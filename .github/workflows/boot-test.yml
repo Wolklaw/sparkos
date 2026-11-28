@@ -733,7 +733,7 @@ jobs:
                 echo "display manager: $(basename "$(readlink /etc/systemd/system/display-manager.service)")"
                 grep -qx "command = \"/usr/libexec/spark-greeter-session\"" /etc/greetd/config.toml && echo "greeter: spark"
                 echo "sessions: $(ls /usr/share/wayland-sessions/ /usr/share/xsessions/ 2>/dev/null | grep "\.desktop$" | paste -sd,)"
-                rpm -q pinentry-gnome3 python3-cryptography >/dev/null && ! rpm -q gnome-keyring gnome-keyring-pam >/dev/null 2>&1 && test -x /usr/bin/spark-secrets && test -x /usr/libexec/spark-secrets-pam && grep -q "spark-secrets-pam" /etc/pam.d/greetd && echo "keyring: spark-secrets"
+                rpm -q pinentry-gnome3 python3-cryptography >/dev/null && ! rpm -q gnome-keyring gnome-keyring-pam >/dev/null 2>&1 && test -x /usr/bin/spark-secrets && test -x /usr/libexec/spark-secrets-pam && grep -q "spark-secrets-pam" "$(ls /etc/pam.d/greetd 2>/dev/null || echo /usr/lib/pam.d/greetd)" && echo "keyring: spark-secrets"
                 grep -qx "org.freedesktop.impl.portal.Secret=sparksecrets" /usr/share/xdg-desktop-portal/sparkwl-portals.conf && echo "secret portal: sparksecrets"
                 grep -qx "default=sparkos" /usr/share/xdg-desktop-portal/sparkwl-portals.conf && test -f /usr/share/xdg-desktop-portal/portals/sparkos.portal && echo "portal backend: sparkos"
                 rpm -q xdg-desktop-portal-gtk >/dev/null 2>&1 || echo "gtk portal: gone"
