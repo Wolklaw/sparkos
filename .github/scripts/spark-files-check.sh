@@ -55,9 +55,12 @@ echo "Spark Files processes: $count"
 [ "$count" = 1 ] || { echo "expected one Spark Files process, found $count"; exit 1; }
 
 echo "== no other file manager"
-if grep -lx 'Name=org.freedesktop.FileManager1' /usr/share/dbus-1/services/*.service | grep -v SparkFiles; then
-  echo "another FileManager1 provider is still there"; exit 1
-fi
+# Spark Files' own file is org.freedesktop.FileManager1.service, so look at what each runs
+for f in $(grep -lx 'Name=org.freedesktop.FileManager1' /usr/share/dbus-1/services/*.service); do
+  if ! grep -q '^Exec=.*spark[-_]files' "$f"; then
+    echo "another FileManager1 provider is still there: $f"; grep '^Exec=' "$f"; exit 1
+  fi
+done
 
 pkill -u "$(id -u)" -f 'spark_files.py' 2>/dev/null || true
 echo "Spark Files is the file manager"
