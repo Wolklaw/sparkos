@@ -174,6 +174,26 @@ class Window(unittest.TestCase):
         self.assertAlmostEqual(self.app.trim_end.get(), 5.0, delta=1.0)
         self.app.trim_window.destroy()
 
+    def test_vertical_makes_a_1080_by_1920_copy_and_keeps_the_original(self):
+        from sparkclips import vertical
+        path = self.with_clip(seconds=5)
+        clip = self.app.current()
+        self.app.do_vertical(clip, 1.0, 3.0, 'fit', 0.5, False)
+        self.assertFalse(self.app.tools['vertical'].enabled)
+        self.pump(60, until=lambda: any(c.name.endswith('vertical') for c in self.app.clips))
+        made = os.path.join(os.path.dirname(path), clip.name + ' vertical.mp4')
+        self.assertTrue(os.path.isfile(path))
+        self.assertEqual(clipfile.probe(made)['size'], (vertical.OUT_W, vertical.OUT_H))
+        self.assertEqual(self.errors, [])
+
+    def test_the_vertical_window_opens(self):
+        self.with_clip(seconds=5)
+        self.app.vertical()
+        self.pump(0.3)
+        self.assertIsNotNone(self.app.vertical_window)
+        self.assertTrue(self.app.vertical_window.winfo_exists())
+        self.app.vertical_window.destroy()
+
     def test_settings_are_saved_and_the_estimate_follows(self):
         app = self.app
         before = app.memory.cget('text')

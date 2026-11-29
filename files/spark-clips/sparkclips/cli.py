@@ -1,4 +1,5 @@
-"""The command line: --daemon runs the replay service, --save and --status talk to it, and
+"""The command line: --daemon runs the replay service, --save and --status talk to it,
+--vertical makes a 1080x1920 copy of a video for TikTok, Shorts and Reels, and
 --version and --self-test never load a window or touch your files (the self-test records a few
 seconds of test pattern into a temporary folder it makes and removes, so it needs no display,
 no GPU and no game)."""
@@ -158,8 +159,43 @@ def _pipeline(failures: List[str], tmp: str) -> None:
         print(f"thumbnail: {'ok' if got and os.path.getsize(thumb) > 0 else 'NONE'}")
         if not got:
             failures.append("thumbnail")
+        from . import vertical
+        tall = os.path.join(tmp, 'selftest vertical.mp4')
+        vertical.make_vertical(reply['path'], tall, 1.0, 3.0, mode='fit')
+        made = clipfile.probe(tall)
+        ok = made['size'] == (vertical.OUT_W, vertical.OUT_H) and 1.5 <= made['duration'] <= 2.5
+        print(f"vertical:  {made['duration']:.1f} s, {made['size'][0]}x{made['size'][1]} "
+              f"with {vertical.pick_h264()}{'' if ok else '  (WRONG)'}")
+        if not ok:
+            failures.append("vertical")
     finally:
         service.shutdown()
+
+
+def cmd_vertical(args: argparse.Namespace) -> int:
+    from . import vertical
+    src = os.path.abspath(args.vertical)
+    if not os.path.isfile(src):
+        print(f"no such file: {src}", file=sys.stderr)
+        return EXIT_PROBLEM
+    folder, base = os.path.split(src)
+    dst = (os.path.abspath(args.output) if args.output
+           else vertical.free_name(folder, os.path.splitext(base)[0]))
+    shown = {'p': -1}
+
+    def progress(done: float) -> None:
+        p = int(done * 100)
+        if p // 10 != shown['p'] // 10 and sys.stdout.isatty():
+            print(f"\r{p:3d}%", end='', flush=True)
+        shown['p'] = p
+    try:
+        vertical.make_vertical(src, dst, args.from_ or 0.0, args.to, mode=args.mode,
+                               position=args.position, mic=args.mic, progress=progress)
+    except (vertical.VerticalError, OSError) as exc:
+        print(f"\rfailed: {exc}", file=sys.stderr)
+        return EXIT_PROBLEM
+    print(f"\r{dst}")
+    return EXIT_OK
 
 
 def self_test() -> int:
@@ -247,6 +283,23 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument('--json', action='store_true', help="with --status: print JSON")
     parser.add_argument('--start', action='store_true', help="turn the replay buffer on")
     parser.add_argument('--stop', action='store_true', help="turn the replay buffer off")
+    parser.add_argument('--vertical', metavar='FILE',
+                        help="make a 1080x1920 MP4 of FILE for TikTok, Shorts and Reels")
+    parser.add_argument('--from', dest='from_', type=float, metavar='SEC',
+                        help="with --vertical: start here (seconds)")
+    parser.add_argument('--to', type=float, metavar='SEC',
+                        help="with --vertical: stop here (seconds)")
+    parser.add_argument('--mode', choices=('crop', 'fit'), default='crop',
+                        help="with --vertical: crop a 9:16 slice (default) or fit the whole "
+                             "picture on a blurred fill")
+    parser.add_argument('--position', type=float, default=0.5, metavar='0-1',
+                        help="with --vertical --mode crop: where the slice sits, 0 left, "
+                             "1 right (default 0.5)")
+    parser.add_argument('--mic', action='store_true',
+                        help="with --vertical: mix in the clip's microphone track")
+    parser.add_argument('--output', metavar='FILE',
+                        help="with --vertical: where to write (default: \"<name> vertical.mp4\" "
+                             "next to it)")
     parser.add_argument('--self-test', action='store_true',
                         help="check the install with a test pattern in a temporary folder; "
                              "needs no display, GPU or game")
@@ -254,6 +307,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
+    if args.vertical:
+        return cmd_vertical(args)
     if args.daemon:
         return cmd_daemon()
     if args.save:

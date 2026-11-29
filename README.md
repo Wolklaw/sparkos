@@ -109,7 +109,7 @@ Everything else, Steam included, installs from Spark Store, or by double-clickin
 | **Spark Space** | 1.0.0 | Shows what takes the space on your drives: a map of every folder, the largest files, and safe moves to the Trash. | [source](files/spark-space) |
 | **Spark Connect** | 0.2.1 | Home servers on one screen, fixed over SSH: services, health, tunnel, failover and websites. | [source](files/spark-connect) |
 | **Spark Clock** | 0.2.0 | Alarms, timers, a stopwatch and world clocks. Alarms ring with the window closed and after a restart. | [source](files/spark-clock) |
-| **Spark Clips** | 0.1.0 | Instant replay for games. It keeps the last seconds on the GPU, Super+Alt+G saves them as a clip, and it has a library and lossless trimming. | [source](files/spark-clips) |
+| **Spark Clips** | 0.2.0 | Instant replay for games. It keeps the last seconds on the GPU, Super+Alt+G saves them as a clip, and it has a library, lossless trimming and vertical copies for TikTok, Shorts and Reels. | [source](files/spark-clips) |
 | **Spark Camera** | 0.1.0 | Your webcam: a preview, photos with a countdown, video with sound, and a voice recorder. | [source](files/spark-camera) |
 
 ## How big it is

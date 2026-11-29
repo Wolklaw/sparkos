@@ -16,6 +16,7 @@ EN = {
     'status.saved': "SAVED  ·  {name}",
     'status.trashed': "MOVED TO THE TRASH  ·  {name}",
     'status.trimming': "CUTTING",
+    'status.vertical': "MAKING THE VERTICAL VIDEO  ·  {percent}%",
     'status.copied': "COPIED  ·  {name}",
 
     # the live panel
@@ -73,6 +74,7 @@ EN = {
                    "and the clip shows up here.",
     'tool.play': "Play",
     'tool.trim': "Trim",
+    'tool.vertical': "Vertical",
     'tool.rename': "Rename",
     'tool.delete': "Delete",
     'tool.copy': "Copy",
@@ -112,6 +114,18 @@ EN = {
     'trim.note': "The cut is lossless: the picture is not re-encoded, so the start moves back "
                  "to the nearest keyframe, up to about a second. The original stays.",
     'trim.save': "Save the trimmed clip",
+    # vertical
+    'vertical.title': "Vertical video",
+    'vertical.framing': "Framing",
+    'vertical.crop': "Crop",
+    'vertical.fit': "Fit",
+    'vertical.framing_note': "Crop fills the phone with a slice of the picture. Fit keeps the "
+                             "whole picture across the middle, on a blurred copy of itself.",
+    'vertical.position': "Slice position",
+    'vertical.mic': "Mix in the microphone",
+    'vertical.note': "Makes a new 1080x1920 MP4 next to the clip, for TikTok, YouTube Shorts and "
+                     "Instagram Reels. The picture is re-encoded, so it takes a moment.",
+    'vertical.save': "Make the vertical video",
 
     # dialogs
     'rename.title': "Rename the clip",
@@ -136,6 +150,8 @@ EN = {
     'error.trim_title': "Can't trim it",
     'error.trim_unreadable': "{name} is too short or can't be read.",
     'error.trim': "The cut failed: {error}",
+    'error.vertical_title': "Can't make the vertical video",
+    'error.vertical': "The export failed: {error}",
 
     # the command line
     'cli.service_off': "The Spark Clips service is not running. Start it from the window or "
@@ -159,6 +175,7 @@ FR = {
     'status.saved': "ENREGISTRÉ  ·  {name}",
     'status.trashed': "À LA CORBEILLE  ·  {name}",
     'status.trimming': "DÉCOUPE",
+    'status.vertical': "VIDÉO VERTICALE  ·  {percent} %",
     'status.copied': "COPIÉ  ·  {name}",
 
     'state.off': "Replay éteint",
@@ -212,6 +229,7 @@ FR = {
                    "pendant un jeu, et le clip apparaît ici.",
     'tool.play': "Lire",
     'tool.trim': "Couper",
+    'tool.vertical': "Vertical",
     'tool.rename': "Renommer",
     'tool.delete': "Supprimer",
     'tool.copy': "Copier",
@@ -250,6 +268,18 @@ FR = {
                  "jusqu'à l'image clé la plus proche, d'environ une seconde au plus. "
                  "L'original reste.",
     'trim.save': "Enregistrer la coupe",
+    # vertical
+    'vertical.title': "Vidéo verticale",
+    'vertical.framing': "Cadrage",
+    'vertical.crop': "Recadrer",
+    'vertical.fit': "Ajuster",
+    'vertical.framing_note': "Recadrer remplit le téléphone avec une tranche de l'image. Ajuster "
+                             "garde toute l'image au milieu, sur une copie floue d'elle-même.",
+    'vertical.position': "Position de la tranche",
+    'vertical.mic': "Ajouter le micro",
+    'vertical.note': "Crée un nouveau MP4 1080x1920 à côté du clip, pour TikTok, YouTube Shorts "
+                     "et Instagram Reels. L'image est ré-encodée, ça prend un moment.",
+    'vertical.save': "Créer la vidéo verticale",
 
     'rename.title': "Renommer le clip",
     'rename.message': "Le nouveau nom, sans le type de fichier.",
@@ -272,6 +302,8 @@ FR = {
     'error.trim_title': "Impossible de le couper",
     'error.trim_unreadable': "{name} est trop court ou illisible.",
     'error.trim': "La coupe a échoué : {error}",
+    'error.vertical_title': "Impossible de créer la vidéo verticale",
+    'error.vertical': "L'export a échoué : {error}",
 
     'cli.service_off': "Le service Spark Clips est arrêté. Démarrez-le depuis la fenêtre ou "
                        "avec : systemctl --user enable --now spark-clips",

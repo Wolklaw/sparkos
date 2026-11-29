@@ -12,7 +12,8 @@ import tkinter as tk
 import tkinter.font as tkfont
 from typing import Any, Callable, Dict, List, Optional
 
-from . import APP_CLASS, APP_NAME, buffer, clipfile, dialogs, ipc, library, servicectl, shortcut, trash
+from . import (APP_CLASS, APP_NAME, buffer, clipfile, dialogs, ipc, library, servicectl, shortcut,
+               trash, vertical)
 from .core import (BITRATES, FRAME_RATES, LENGTHS, SIZES, buffer_dir, clean_name, clips_dir,
                    duration_text, file_when, human_size, load_settings, log, reduced_motion,
                    save_settings)
@@ -105,6 +106,8 @@ class App:
         self.queued: set = set()
         self.columns = 0
         self.trim_window: Optional[tk.Toplevel] = None
+        self.vertical_window: Optional[tk.Toplevel] = None
+        self.exporting = False
 
         self._header()
         body = tk.Frame(self.root, bg=T["bg"])
@@ -188,7 +191,8 @@ class App:
         self.tools: Dict[str, WolkButton] = {}
         for key, command in (('folder', self.open_folder), ('copy', self.copy_file),
                              ('delete', self.delete), ('rename', self.rename),
-                             ('trim', self.trim), ('play', self.play)):
+                             ('trim', self.trim), ('vertical', self.vertical),
+                             ('play', self.play)):
             button = WolkButton(head, t('tool.' + key), command, self.f_label,
                                 variant="danger" if key == 'delete' else "ghost",
                                 padx=px(8), pady=px(3))
@@ -535,8 +539,9 @@ class App:
                         highlightthickness=2 if on else 1)
 
     def set_tools(self) -> None:
-        for key in ('play', 'trim', 'rename', 'delete', 'copy'):
-            self.tools[key].set_enabled(self.selected is not None)
+        for key in ('play', 'trim', 'vertical', 'rename', 'delete', 'copy'):
+            self.tools[key].set_enabled(self.selected is not None
+                                        and not (key == 'vertical' and self.exporting))
 
     # ── thumbnails (a thread; the window only receives the results) ──
 
@@ -743,6 +748,174 @@ class App:
             except OSError:
                 pass
             self.fail('error.trim_title', t('error.trim', error=error))
+            return
+        self.event(self.live, strong=True)
+        self.set_status('status.saved', name=os.path.basename(dst))
+        self.selected = dst
+        self.refresh_library(force=True)
+
+    # ── vertical (TikTok, Shorts, Reels) ──
+
+    def vertical(self) -> None:
+        clip = self.current()
+        if clip is None or self.exporting or (self.vertical_window is not None
+                                              and self.vertical_window.winfo_exists()):
+            return
+        info = clipfile.probe(clip.path)
+        length = float(info.get('duration') or 0)
+        if length < MIN_TRIM * 2 or not info.get('video'):
+            self.fail('error.vertical_title', t('error.trim_unreadable', name=clip.name))
+            return
+        px = self.px
+        win = tk.Toplevel(self.root)
+        self.vertical_window = win
+        win.title(t('vertical.title'))
+        win.configure(bg=T["bg"])
+        win.transient(self.root)
+        body = tk.Frame(win, bg=T["bg"])
+        body.pack(fill="both", expand=True, padx=px(16), pady=px(14))
+        phone = tk.Label(body, bg=T["tile"], width=px(180), height=px(320), bd=0,
+                         highlightthickness=1, highlightbackground=T["line2"])
+        phone.grid(row=0, column=0, sticky="n", padx=(0, px(16)))
+        side = tk.Frame(body, bg=T["bg"])
+        side.grid(row=0, column=1, sticky="nsew")
+        tk.Label(side, text=clip.name, bg=T["bg"], fg=T["text"], font=self.f_title, anchor="w",
+                 wraplength=px(360), justify="left").pack(fill="x", pady=(0, px(8)))
+
+        state = {'mode': 'crop', 'mic': False, 'frame': None, 'photo': None}
+        position = tk.DoubleVar(value=0.5)
+        start = tk.DoubleVar(value=0.0)
+        end = tk.DoubleVar(value=round(length, 1))
+        summary = tk.Label(side, text="", bg=T["bg"], fg=T["accent"], font=self.f_body,
+                           anchor="w")
+
+        def label(parent: tk.Misc, text: str) -> None:
+            tk.Label(parent, text=text.upper(), bg=T["bg"], fg=T["muted"], font=self.f_label,
+                     anchor="w").pack(fill="x", pady=(px(8), px(2)))
+
+        def scale(parent: tk.Misc, var, top, step, command):
+            bar = tk.Scale(parent, variable=var, from_=0.0, to=top, resolution=step,
+                           orient="horizontal", length=px(360), showvalue=False,
+                           command=command, bg=T["bg"], fg=T["text"], troughcolor=T["panel2"],
+                           activebackground=T["accent"], highlightthickness=0, bd=0,
+                           sliderrelief="flat")
+            bar.pack(anchor="w")
+            return bar
+
+        def paint(_v=None):
+            frame = state['frame']
+            if frame is None:
+                return
+            try:
+                from PIL import ImageTk
+                shot = vertical.preview(frame, state['mode'], position.get(), width=px(180))
+                state['photo'] = ImageTk.PhotoImage(shot, master=win)
+                phone.config(image=state['photo'], width=shot.width, height=shot.height)
+            except Exception:                      # noqa: BLE001 - no ImageTk: no preview
+                pass
+
+        def refresh(_v=None):
+            s, e = start.get(), end.get()
+            summary.config(text=t('trim.summary', start=time_text(s), end=time_text(e),
+                                  length=duration_text(max(0.0, e - s))),
+                           fg=T["accent"] if e - s >= MIN_TRIM else T["pink"])
+
+        def set_mode(value: str) -> None:
+            state['mode'] = value
+            if value == 'crop':
+                where.pack(fill="x", before=bottom)
+            else:
+                where.pack_forget()
+            paint()
+
+        label(side, t('vertical.framing'))
+        Segmented(side, [(t('vertical.crop'), 'crop'), (t('vertical.fit'), 'fit')], 'crop',
+                  set_mode, self.f_label).pack(anchor="w")
+        tk.Label(side, text=t('vertical.framing_note'), bg=T["bg"], fg=T["muted"],
+                 font=self.f_small, anchor="w", justify="left",
+                 wraplength=px(360)).pack(fill="x", pady=(px(4), 0))
+        where = tk.Frame(side, bg=T["bg"])
+        where.pack(fill="x")
+        label(where, t('vertical.position'))
+        scale(where, position, 1.0, 0.01, paint)
+        bottom = tk.Frame(side, bg=T["bg"])
+        bottom.pack(fill="x")
+        label(bottom, t('trim.start'))
+        scale(bottom, start, round(length, 1), 0.1, refresh)
+        label(bottom, t('trim.end'))
+        scale(bottom, end, round(length, 1), 0.1, refresh)
+        summary.pack(in_=bottom, fill="x", pady=(px(6), 0))
+        if int(info.get('audio') or 0) >= 2:
+            Toggle(bottom, t('vertical.mic'), False, lambda v: state.update(mic=v),
+                   self.f_label).pack(anchor="w", pady=(px(8), 0))
+        tk.Label(bottom, text=t('vertical.note'), bg=T["bg"], fg=T["muted"], font=self.f_small,
+                 anchor="w", justify="left", wraplength=px(360)).pack(fill="x",
+                                                                     pady=(px(8), px(10)))
+        row = tk.Frame(bottom, bg=T["bg"])
+        row.pack(fill="x")
+
+        def go():
+            s, e = start.get(), end.get()
+            if e - s < MIN_TRIM:
+                refresh()
+                return
+            win.destroy()
+            self.do_vertical(clip, s, e, state['mode'], position.get(), state['mic'])
+
+        WolkButton(row, t('vertical.save'), go, self.f_label, variant="primary").pack(side="left")
+        WolkButton(row, t('button.cancel'), win.destroy, self.f_label).pack(side="left",
+                                                                            padx=(px(8), 0))
+        refresh()
+
+        def grab():
+            """One frame for the preview, a third of the way in, off the window's thread."""
+            shot = os.path.join(library.thumb_dir(), 'vertical-preview.jpg')
+            frame = None
+            if clipfile.thumbnail(clip.path, shot, 640, at=length / 3):
+                try:
+                    from PIL import Image
+                    with Image.open(shot) as img:
+                        frame = img.convert('RGB')
+                except Exception:                  # noqa: BLE001
+                    frame = None
+
+            def show():
+                if frame is not None and win.winfo_exists():
+                    state['frame'] = frame
+                    paint()
+            self.inbox.put(show)
+        threading.Thread(target=grab, daemon=True).start()
+
+    def do_vertical(self, clip: library.Clip, start: float, end: float, mode: str,
+                    position: float, mic: bool) -> None:
+        """Re-encode to 1080x1920 on a thread; the progress shows in the status line."""
+        dst = vertical.free_name(os.path.dirname(clip.path), clip.name)
+        self.exporting = True
+        self.tools['vertical'].set_enabled(False)
+        self.set_status('status.vertical', percent=0)
+        shown = {'p': -1}
+
+        def progress(done: float) -> None:
+            p = int(done * 100)
+            if p != shown['p']:
+                shown['p'] = p
+                self.inbox.put(lambda: self.set_status('status.vertical', percent=p))
+
+        def work():
+            try:
+                vertical.make_vertical(clip.path, dst, start, end, mode=mode, position=position,
+                                       mic=mic, progress=progress, cancelled=lambda: self.closed)
+                error = None
+            except (clipfile.ClipError, OSError) as exc:
+                error = str(exc)
+            self.inbox.put(lambda: self._verticaled(dst, error))
+        threading.Thread(target=work, daemon=True, name='clips-vertical').start()
+
+    def _verticaled(self, dst: str, error: Optional[str]) -> None:
+        self.exporting = False
+        self.set_tools()
+        if error:
+            self.fail('error.vertical_title', t('error.vertical', error=error))
             return
         self.event(self.live, strong=True)
         self.set_status('status.saved', name=os.path.basename(dst))
