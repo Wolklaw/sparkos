@@ -10,6 +10,7 @@ import secrets
 import time
 from typing import Any, Callable, Dict, NamedTuple, Optional
 
+from . import APP_ID
 from .core import log
 from .text import t
 
@@ -17,6 +18,9 @@ PORTAL_BUS = 'org.freedesktop.portal.Desktop'
 PORTAL_PATH = '/org/freedesktop/portal/desktop'
 SCREENCAST = 'org.freedesktop.portal.ScreenCast'
 PORTAL_TIMEOUT = 180            # the user may take a while in the share dialog
+
+
+_registered = False
 
 
 class PortalError(Exception):
@@ -57,6 +61,22 @@ class ScreenCastPortal:
         self.sender = self.bus.get_unique_name()[1:].replace('.', '_')
         self.session: Optional[str] = None
         self.cancelled = False
+        self._register()
+
+    def _register(self) -> None:
+        """Tell the portal who we are. The service runs outside any app scope, so without this
+        the portal sees an app with no id, keeps no permission for it and hands back no
+        restore token: every restart would ask for the screen again. It has to come before any
+        other portal call on this connection, and only once per connection."""
+        global _registered
+        if _registered:
+            return
+        _registered = True
+        try:
+            self._call('Register', self.GLib.Variant('(sa{sv})', (APP_ID, {})),
+                       interface='org.freedesktop.host.portal.Registry')
+        except Exception as exc:                    # noqa: BLE001 - old portal, or too late
+            log.info("portal registry: %s", exc)
 
     def _call(self, method: str, params, reply: Optional[str] = None,
               interface: str = SCREENCAST, path: str = PORTAL_PATH):

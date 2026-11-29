@@ -42,6 +42,7 @@ GAMEMODE_EVERY = 9.0
 EARLY_EXIT = 5.0        # a pipeline that dies this fast counts as a failure
 MAX_FAILURES = 3
 STOP_WAIT = 6.0
+STALL = 10.0            # seconds without a new piece before a recording counts as stuck
 RESTART_KEYS = ('codec', 'fps', 'bitrate', 'size', 'sound', 'mic')
 
 
@@ -69,7 +70,10 @@ class Service:
         self.enc: Optional[pipeline.Encoder] = None
         self.failures = 0
         self.retry_at = 0.0
+        self.dmabuf = True       # frames stay on the GPU; off for good once it fails to start
+        self.using_dmabuf = False
         self.begin_thread: Optional[threading.Thread] = None
+        self.pending: Optional[tuple] = None     # a portal stream waiting for the tick thread
         self.saving = 0
         self.last_clip: Optional[Dict[str, Any]] = None
         self.notes: Dict[int, str] = {}
@@ -150,10 +154,27 @@ class Service:
             if self.state != 'starting':           # turned off while the dialog was open
                 self._close_portal(portal)
                 return
-            self.portal = portal
-            size = stream.props.get('size') or (0, 0)
-            self._launch(pipeline.portal_source(stream.fd, stream.node), int(size[0]),
-                         int(size[1]), stream.fd)
+            # Not started here: PR_SET_PDEATHSIG fires when the thread that forked the
+            # recorder ends, and this thread ends now. The tick thread starts it instead.
+            self.pending = (portal, stream)
+
+    def _launch_pending(self) -> None:
+        portal, stream = self.pending
+        self.pending = None
+        if self.state != 'starting':
+            self._close_portal(portal)
+            return
+        self.portal = portal
+        size = stream.props.get('size') or (0, 0)
+        self.using_dmabuf = bool(self.dmabuf and self.enc and self.enc.gpu)
+        source = pipeline.portal_source(stream.fd, stream.node, self.using_dmabuf,
+                                        pipeline.fps_value(self.settings['fps']))
+        self._launch(source, int(size[0]), int(size[1]), stream.fd)
+
+    def _long_lived_thread(self) -> bool:
+        """The recorder dies with the thread that started it (PR_SET_PDEATHSIG), so only the
+        tick thread and the main thread may start one, never a socket or portal thread."""
+        return threading.current_thread() in (self.tick_thread, threading.main_thread())
 
     @staticmethod
     def _close_portal(portal) -> None:
@@ -168,7 +189,7 @@ class Service:
         os.makedirs(self.folder, mode=0o700, exist_ok=True)
         buffer.clear(self.folder)
         args = pipeline.build(s, self.enc, source, width, height, pipeline.pick_audio_encoder(),
-                              self.folder)
+                              self.folder, dmabuf=fd is not None and self.using_dmabuf)
         tool = pipeline.gst_tool('gst-launch-1.0')
         if not tool:
             return self._fail('missing', 'gst-launch-1.0')
@@ -219,6 +240,9 @@ class Service:
             self.fd = None
         self._close_portal(self.portal)
         self.portal = None
+        if self.pending is not None:
+            self._close_portal(self.pending[0])
+            self.pending = None
         self.started_at = 0.0
         if not self.saving:
             buffer.clear(self.folder)
@@ -226,13 +250,16 @@ class Service:
     def _exited(self) -> None:
         """The pipeline ended by itself."""
         code = self.proc.returncode if self.proc else None
-        quick = time.monotonic() - self.started_at < EARLY_EXIT
+        ran = time.monotonic() - self.started_at
+        quick = ran < EARLY_EXIT
         detail = self._gst_tail()
         self.proc = None
         self._stop_pipeline()
         self.failures = self.failures + 1 if quick or code else 0
-        log.warning("the pipeline ended (code %s, %s s): %s", code,
-                    int(time.monotonic() - self.started_at), detail)
+        if self.using_dmabuf and quick:
+            log.warning("GPU frames did not start; using shared-memory frames from now on")
+            self.dmabuf, self.failures = False, 0
+        log.warning("the pipeline ended (code %s, %s s): %s", code, int(ran), detail)
         if self.failures >= MAX_FAILURES:
             self._fail('pipeline', detail)
         else:
@@ -264,6 +291,8 @@ class Service:
             s = self.settings
             self._watch_games(now)
             wanted = s['keep'] and (not s['only_in_game'] or self.game is not None)
+            if self.pending is not None and self._long_lived_thread():
+                self._launch_pending()
             if self.proc is not None and self.proc.poll() is not None:
                 self._exited()
             if self.proc is not None:
@@ -275,7 +304,12 @@ class Service:
                     self.failures = 0
                 elif self.state == 'starting' and now - self.started_at > 20:
                     self._stop_pipeline()
-                    self._fail('pipeline', self._gst_tail() or 'no picture')
+                    if self.using_dmabuf:
+                        log.warning("no picture with GPU frames; using shared-memory frames")
+                        self.dmabuf, self.using_dmabuf = False, False
+                        self.state, self.retry_at = 'waiting', now
+                    else:
+                        self._fail('pipeline', self._gst_tail() or 'no picture')
             elif self.state != 'starting':
                 if not s['keep']:
                     self.state = 'off'
@@ -286,7 +320,17 @@ class Service:
                         self._clear_problem()
                         self._begin(interactive=False)
             if self.state == 'recording' and not self.saving:
-                buffer.prune(self.folder, s['seconds'], time.time())
+                pieces = buffer.list_pieces(self.folder)
+                if pieces and time.time() - pieces[-1].mtime > STALL:
+                    # No picture is reaching the recorder: start it over rather than keep
+                    # a buffer that a save would find stale or empty.
+                    log.warning("no new picture for %d s; restarting the recorder",
+                                int(time.time() - pieces[-1].mtime))
+                    self._stop_pipeline()
+                    self.state = 'waiting'
+                    self.retry_at = now + 2
+                else:
+                    buffer.prune(self.folder, s['seconds'], time.time())
 
     def _loop(self) -> None:
         while not self.stop_event.wait(TICK):
