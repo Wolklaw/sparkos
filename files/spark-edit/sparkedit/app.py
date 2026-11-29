@@ -1321,13 +1321,17 @@ class App:
 
     def _poll(self) -> None:
         self._poll_id = None
+        ran = False
         while True:
             try:
                 fn = self._jobs.get_nowait()
             except queue.Empty:
                 break
+            ran = True
             fn()
-        self._poll_id = self.root.after(50, self._poll)
+        # later() wakes this itself; the slow tick only covers a job posted when after() failed
+        if self._poll_id is None:
+            self._poll_id = self.root.after(50 if ran else 500, self._poll)
 
     def _on_tk_error(self, exc, value, tb) -> None:
         import traceback

@@ -3,6 +3,7 @@ cups-client. They are read-only except cancelling a job and pausing or resuming 
 `runner(argv)` runs a program and returns a CompletedProcess (core.run, or a fake in tests)."""
 
 import re
+import subprocess
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
@@ -78,23 +79,83 @@ def parse_jobs(text: str) -> List[Job]:
     return jobs
 
 
+def run_async(cmd: List[str], done: Callable, timeout: int = 5) -> None:
+    """Run a program without blocking the main loop. done(CompletedProcess) is called from the
+    main loop, with returncode 127 / 124 / 126 for missing / timed out / failed like core.run."""
+    from gi.repository import Gio, GLib
+    launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.STDOUT_PIPE |
+                                          Gio.SubprocessFlags.STDERR_PIPE)
+    launcher.setenv('LC_ALL', 'C', True)
+    launcher.setenv('LANG', 'C', True)
+    try:
+        proc = launcher.spawnv(list(cmd))
+    except GLib.Error as e:
+        missing = e.matches(GLib.spawn_error_quark(), GLib.SpawnError.NOENT)
+        done(subprocess.CompletedProcess(cmd, 127 if missing else 126, '', f"{cmd[0]}: {e.message}"))
+        return
+    state = {'timed_out': False, 'timer': 0}
+
+    def on_timeout():
+        state['timer'] = 0
+        state['timed_out'] = True
+        proc.force_exit()
+        return False
+
+    def finished(_proc, result):
+        if state['timer']:
+            GLib.source_remove(state['timer'])
+        try:
+            _ok, out, err = proc.communicate_utf8_finish(result)
+        except GLib.Error:
+            out = err = ''
+        if state['timed_out']:
+            done(subprocess.CompletedProcess(cmd, 124, '', f"{cmd[0]}: timed out"))
+            return
+        code = proc.get_exit_status() if proc.get_if_exited() else -1
+        done(subprocess.CompletedProcess(cmd, code, out or '', err or ''))
+
+    state['timer'] = GLib.timeout_add_seconds(timeout, on_timeout)
+    proc.communicate_utf8_async(None, None, finished)
+
+
+def _state_from(r, jobs_out=None) -> PrintState:
+    s = PrintState()
+    if r.returncode == 127:
+        return s
+    if r.returncode != 0 and 'not running' in (r.stderr or '').lower():
+        return s
+    s.available = True
+    s.printers = parse_printers(r.stdout)
+    if jobs_out is not None and jobs_out.returncode == 0:
+        s.jobs = parse_jobs(jobs_out.stdout)
+    return s
+
+
 class Printing:
     def __init__(self, runner: Callable = core.run):
         self.run = runner
 
     def state(self) -> PrintState:
-        s = PrintState()
         r = self.run(['lpstat', '-p', '-d'])
-        if r.returncode == 127:
-            return s
-        if r.returncode != 0 and 'not running' in (r.stderr or '').lower():
-            return s
-        s.available = True
-        s.printers = parse_printers(r.stdout)
-        j = self.run(['lpstat', '-o'])
-        if j.returncode == 0:
-            s.jobs = parse_jobs(j.stdout)
-        return s
+        if r.returncode == 127 or (r.returncode != 0 and
+                                   'not running' in (r.stderr or '').lower()):
+            return _state_from(r)
+        return _state_from(r, self.run(['lpstat', '-o']))
+
+    def state_async(self, done: Callable[[PrintState], None]) -> None:
+        """Like state() but off the main loop. A runner given by a test stays synchronous."""
+        if self.run is not core.run:
+            done(self.state())
+            return
+
+        def got_printers(r):
+            s = _state_from(r)
+            if not s.available:
+                done(s)
+                return
+            run_async(['lpstat', '-o'], lambda j: done(_state_from(r, j)))
+
+        run_async(['lpstat', '-p', '-d'], got_printers)
 
     def cancel(self, job_id: str) -> bool:
         return self.run(['cancel', job_id]).returncode == 0

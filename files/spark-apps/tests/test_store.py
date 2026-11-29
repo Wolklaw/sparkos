@@ -182,6 +182,37 @@ class StoreTests(Fixture):
         self.assertEqual(self.update(net), {self.slug: 'failed'})
         self.assertEqual(self.pick().version, '1.0.1')
 
+    def test_a_failing_bundle_waits_before_the_next_try(self):
+        self.update(self.net(self.release('1.0.1', serial=1)))
+        data, e, _ = self.release('1.0.2')
+        net = self.net((data, e, 2))
+        good = net.files[e['url']]
+        net.files[e['url']] = fetch_mod.FetchError("the server answered 503", offline=True)
+
+        def run(at):
+            net.asked.clear()
+            return store.run_update(self.paths, index_url=INDEX_URL, now=at, fetcher=net,
+                                    compile_pyc=False), \
+                [u for u in net.asked if u == e['url']]
+
+        self.assertEqual(run(NOW)[0], {self.slug: 'failed'})
+        results, bundle_asks = run(NOW + 3600)           # one hour later: still held back
+        self.assertEqual(results, {self.slug: 'backoff'})
+        self.assertEqual(bundle_asks, [])
+        self.assertEqual(run(NOW + 2 * 3600 + 1)[0], {self.slug: 'failed'})   # 2 h: try again
+        self.assertEqual(self.state()['apps'][self.slug]['fail']['count'], 2)
+        self.assertEqual(run(NOW + 3 * 3600)[0], {self.slug: 'backoff'})      # now 4 h
+        net.files[e['url']] = good
+        self.assertEqual(run(NOW + 7 * 3600)[0], {self.slug: 'installed'})
+        self.assertNotIn('fail', self.state()['apps'][self.slug])
+
+    def test_backoff_wait_is_capped_and_a_new_version_resets_it(self):
+        app = {}
+        for _ in range(8):
+            store.note_failure(app, '1.0.2', 1000)
+        self.assertEqual(store.retry_wait(app, '1.0.2', 1000), 24 * 3600)
+        self.assertEqual(store.retry_wait(app, '1.0.3', 1000), 0)
+
     # --- roll back ---
 
     def test_use_builtin_and_back(self):

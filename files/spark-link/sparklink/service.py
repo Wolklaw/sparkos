@@ -43,6 +43,7 @@ URL_RE = re.compile(r'^https?://[^\s\x00-\x1f\x7f]+$', re.IGNORECASE)
 SHA_RE = re.compile(r'^[0-9a-f]{64}$')
 MAX_URL = 8192
 CHUNK = MAX_CHUNK
+CONTROL_IDLE_S = 60              # a control client that says nothing this long is let go
 LOW_BATTERY = 15
 WINDOW_POLL_GRACE = 3.0          # no status request for this long: the window isn't open
 
@@ -158,6 +159,19 @@ def tailscale_addresses() -> List[str]:
             break
     _TAIL_CACHE = (time.monotonic(), found)
     return found
+
+
+def set_keepalive(sock) -> None:
+    """Notice a phone that vanished (left Wi-Fi, died) in about a minute, not hours."""
+    if sock is None:
+        return
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        for name, value in (('TCP_KEEPIDLE', 30), ('TCP_KEEPINTVL', 10), ('TCP_KEEPCNT', 3)):
+            if hasattr(socket, name):
+                sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
+    except OSError as exc:
+        log.info("keepalive not set: %s", exc)
 
 
 def allowed_peer(host: str, tailnet: Optional[bool] = None) -> bool:
@@ -359,6 +373,7 @@ class Service:
             writer.close()
             return
         self.total += 1
+        set_keepalive(writer.get_extra_info('socket'))
         link = Link(reader, writer)
         try:
             try:
@@ -842,10 +857,12 @@ class Service:
             return
         tr.state, link = 'sending', conn.link
         try:
+            loop = asyncio.get_running_loop()
             with open(tr.path, 'rb') as f:
                 seq = 0
                 while True:
-                    data = f.read(CHUNK)
+                    # off the loop: a slow disk or network share must not stall every phone
+                    data = await loop.run_in_executor(None, f.read, CHUNK)
                     last = tr.done + len(data) >= tr.size or len(data) < CHUNK
                     await link.send({'type': 'file.chunk', 'file': tr.offer, 'seq': seq,
                                      'last': last}, data)
@@ -921,7 +938,7 @@ class Service:
         import json
         try:
             while True:
-                line = await reader.readline()
+                line = await asyncio.wait_for(reader.readline(), CONTROL_IDLE_S)
                 if not line:
                     break
                 try:
@@ -933,8 +950,8 @@ class Service:
                     reply = {'ok': False, 'error': f'bad request: {exc}'}
                 writer.write((json.dumps(reply) + '\n').encode('utf-8'))
                 await writer.drain()
-        except (ConnectionError, asyncio.IncompleteReadError, ValueError):
-            pass
+        except (ConnectionError, asyncio.IncompleteReadError, asyncio.TimeoutError, ValueError):
+            pass                                 # gone, or silent for CONTROL_IDLE_S
         finally:
             writer.close()
 

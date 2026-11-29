@@ -114,5 +114,69 @@ class Steam(unittest.TestCase):
         self.assertIn(os.getpid(), procs)
 
 
+class WatcherPolls(unittest.TestCase):
+    """A found game is only checked to be alive; the whole table is read again every so often."""
+
+    def setUp(self):
+        self.reads = self.asks = 0
+        self.now = 100.0
+        self.alive = {50: '777'}
+        self.procs = tree(Proc(50, 1, 'python3', ['python3', 'spark_games.py', '--track',
+                                                  '{"title": "Hollow Knight"}']))
+
+    def watcher(self):
+        def read():
+            self.reads += 1
+            return dict(self.procs)
+
+        def ask():
+            self.asks += 1
+            return []
+        return games.Watcher(9.0, 15.0, read, lambda pid: self.alive.get(pid), ask, lambda: self.now)
+
+    def test_a_known_game_is_not_rescanned_until_the_interval_or_its_end(self):
+        w = self.watcher()
+        self.assertEqual(w().name, 'Hollow Knight')
+        for _ in range(4):
+            self.now += 3
+            self.assertEqual(w().name, 'Hollow Knight')
+        self.assertEqual(self.reads, 1)
+        self.now += 10                                   # past the 15 s rescan
+        w()
+        self.assertEqual(self.reads, 2)
+        self.alive.clear()                               # the game ends: found at once
+        self.procs.clear()
+        self.assertIsNone(w())
+        self.assertEqual(self.reads, 3)
+
+    def test_a_new_process_with_the_same_pid_is_not_the_game(self):
+        w = self.watcher()
+        w()
+        self.alive[50] = '888'
+        self.now += 3
+        w()
+        self.assertEqual(self.reads, 2)
+
+    def test_gamemode_is_asked_only_when_nothing_else_matches_and_not_too_often(self):
+        self.procs.clear()
+        w = self.watcher()
+        for _ in range(3):
+            w()
+            self.now += 3
+        self.assertEqual(self.asks, 1)                   # three polls in 6 s
+        self.now += 10
+        w()
+        self.assertEqual(self.asks, 2)
+
+    def test_start_time_reads_the_stat_file(self):
+        with tempfile.TemporaryDirectory() as root:
+            os.makedirs(os.path.join(root, '9'))
+            fields = ['S'] + ['0'] * 18 + ['4242', '0']
+            with open(os.path.join(root, '9', 'stat'), 'w') as f:
+                f.write('9 (a b) ' + ' '.join(fields))
+            self.assertEqual(games.start_time(9, root), '4242')
+            self.assertIsNone(games.start_time(10, root))
+
+
 if __name__ == '__main__':
     unittest.main()

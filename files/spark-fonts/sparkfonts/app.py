@@ -129,6 +129,9 @@ class App:
         from .xdnd import XDnd
         self.xdnd = XDnd(self.root, self._xdnd_over, self._xdnd_leave, self._xdnd_drop)
         self.root.after(250, lambda: self.xdnd.register(self.root))
+        self._idle_ticks = 0
+        for seq in ('<Key>', '<ButtonPress>'):
+            self.root.bind_all(seq, self._wake, add='+')
         self._tick_job = self.root.after(40, self._tick)
         self.reload()
         if files:
@@ -319,16 +322,23 @@ class App:
     def post(self, fn: Callable[[], None]):
         self.inbox.put(fn)
 
+    def _wake(self, _event=None):
+        self._idle_ticks = 0
+
     def _tick(self):
         if self.closed:
             return
+        worked = 0
         try:
             for _ in range(40):
                 self.inbox.get_nowait()()
+                worked += 1
         except queue.Empty:
             pass
-        self.renderer.poll()
-        self._tick_job = self.root.after(40, self._tick)
+        worked += self.renderer.poll()
+        # quick while things are happening (or the user is), slower after a second of nothing
+        self._idle_ticks = 0 if worked or self.busy else self._idle_ticks + 1
+        self._tick_job = self.root.after(40 if self._idle_ticks < 25 else 120, self._tick)
 
     def reload(self, select: Optional[str] = None):
         """Read the font list again, off the window's thread."""

@@ -44,6 +44,17 @@ class Discovery(unittest.TestCase):
         temps = self.hw.source_temps()
         self.assertEqual((temps['cpu'], temps['gpu'], temps['max']), (52.0, 61.0, 61.0))
 
+    def test_sensors_are_kept_and_picked_again_when_one_stops_answering(self):
+        self.hw.source_temps()
+        kept = self.hw._picked
+        self.hw.source_temps()
+        self.assertIs(self.hw._picked, kept)                      # not looked up again
+        support.put(os.path.join(self.root, 'hwmon3', 'temp1_input'), 'garbage')
+        self.hw.source_temps()
+        self.assertIsNot(self.hw._picked, kept)                   # a silent sensor: looked up again
+        self.hw.forget_sensors()
+        self.assertIsNone(self.hw._picked)
+
     def test_max_is_unknown_when_a_sensor_does_not_answer(self):
         support.put(os.path.join(self.root, 'hwmon3', 'temp1_input'), 'garbage')
         temps = self.hw.source_temps()

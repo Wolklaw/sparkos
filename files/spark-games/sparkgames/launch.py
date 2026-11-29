@@ -35,7 +35,7 @@ from urllib.parse import quote
 
 from . import (BOTTLES_FLATPAK, LUTRIS_FLATPAK, MINECRAFT_FLATPAK, PRISM_FLATPAK,
                STEAM_FLATPAK)
-from .core import Game, data_dir, log, read_json, write_json
+from .core import Game, data_dir, log, read_json, setup_logging, write_json
 
 try:
     import fcntl
@@ -216,24 +216,51 @@ def start(game: Game, options: Optional[Dict[str, Any]] = None,
 
 # ─── Watching a game (the --track helper) ─────────────────────
 
-def running_from(folder: str, proc: str = '/proc', skip: Optional[set] = None) -> bool:
-    """Whether any process's command line points into this folder."""
+def _find_running(folder: str, proc: str, skip: Optional[set]) -> Optional[str]:
+    """The pid (as text) of a process whose command line points into this folder."""
     if not folder or not os.path.isdir(proc):
-        return False
+        return None
     needle = os.path.normpath(folder).encode('utf-8', 'surrogateescape')
     skip = skip or set()
     try:
         pids = [p for p in os.listdir(proc) if p.isdigit() and p not in skip]
     except OSError:
-        return False
+        return None
     for pid in pids:
         try:
             with open(os.path.join(proc, pid, 'cmdline'), 'rb') as f:
                 if needle in f.read():
-                    return True
+                    return pid
         except OSError:
             continue
-    return False
+    return None
+
+
+def running_from(folder: str, proc: str = '/proc', skip: Optional[set] = None) -> bool:
+    """Whether any process's command line points into this folder."""
+    return _find_running(folder, proc, skip) is not None
+
+
+class RunningFrom:
+    """running_from for a look every few seconds. The process found last time is checked on its
+    own (its command line still points into the folder, which also rules out a new process that
+    got its pid); the whole table is read only when it has gone, since another process of the
+    game may have taken over."""
+
+    def __init__(self, folder: str, proc: str = '/proc', skip: Optional[set] = None):
+        self.folder, self.proc, self.skip = folder, proc, skip
+        self.pid: Optional[str] = None
+
+    def __call__(self) -> bool:
+        if self.pid is not None:
+            try:
+                with open(os.path.join(self.proc, self.pid, 'cmdline'), 'rb') as f:
+                    if os.path.normpath(self.folder).encode('utf-8', 'surrogateescape') in f.read():
+                        return True
+            except OSError:
+                pass
+        self.pid = _find_running(self.folder, self.proc, self.skip)
+        return self.pid is not None
 
 
 def _hooks(hooks: Optional[List[Dict[str, Any]]], base_env: Dict[str, str],
@@ -288,10 +315,11 @@ def track(spec: Dict[str, Any], proc: str = '/proc', poll: float = POLL, appear:
                                                  # added launchers): don't scan /proc for 10 min
         skip = {str(os.getpid()), str(child.pid)}
         seen_at = None
+        running = RunningFrom(folder, proc, skip)
         while seen_at is None and clock() - start_time < appear:
             sleep(poll)
             child.poll()                         # reap the launcher command when it returns
-            if running_from(folder, proc, skip):
+            if running():
                 seen_at = clock()
         if seen_at is None:
             return None                          # never started, or nothing to watch
@@ -301,7 +329,7 @@ def track(spec: Dict[str, Any], proc: str = '/proc', poll: float = POLL, appear:
         while misses < 2:                         # two empty looks in a row: it has ended
             sleep(poll)
             child.poll()
-            if running_from(folder, proc, skip):
+            if running():
                 end, misses = clock(), 0
             else:
                 misses += 1
@@ -309,6 +337,18 @@ def track(spec: Dict[str, Any], proc: str = '/proc', poll: float = POLL, appear:
     if end - start_time < MIN_SESSION:
         return None
     return record(spec['key'], spec.get('title', ''), int(start_time), int(end))
+
+
+def track_main(raw: str) -> int:
+    """`spark-games --track <json>`: what the helper process runs. It lives here so the helper
+    does not load the window code (spark_games.py calls this before importing the app)."""
+    try:
+        spec = json.loads(raw)
+    except ValueError:
+        return 2
+    setup_logging()
+    track(spec)
+    return 0
 
 
 # ─── Play sessions ────────────────────────────────────────────

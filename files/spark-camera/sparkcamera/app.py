@@ -23,6 +23,7 @@ PHOTO_EXT = ('.jpg', '.jpeg', '.png')
 VIDEO_EXT = ('.webm', '.mp4', '.mkv')
 AUDIO_EXT = ('.opus', '.flac', '.ogg', '.wav', '.mp3', '.m4a')
 TICK_MS = 40
+HIDDEN_TICK_MS = 250        # minimised: nobody sees the picture, events still need handling
 NO_PICTURE_AFTER = 8.0           # seconds without a first frame before the window says so
 GALLERY_MAX = 14
 
@@ -265,7 +266,11 @@ class App:
             pass
         except Exception:                          # noqa: BLE001 - keep the window alive
             log.exception("tick failed")
-        self.tick_job = self.root.after(TICK_MS, self._tick)
+        try:
+            shown = bool(self.root.winfo_viewable())
+        except tk.TclError:
+            shown = True
+        self.tick_job = self.root.after(TICK_MS if shown else HIDDEN_TICK_MS, self._tick)
 
     def run(self):
         self.root.mainloop()

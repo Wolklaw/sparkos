@@ -6,4 +6,4 @@ APP_NAME = "Spark Clips"
 APP_SLUG = "spark-clips"         # command, folders, log names
 APP_CLASS = "SparkClips"         # X11 window class, matched by the desktop file
 APP_ID = "dev.wolklaw.SparkClips"
-VERSION = "0.1.0"
+VERSION = "0.1.1"

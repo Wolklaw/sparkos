@@ -39,6 +39,9 @@ GRACE = 20             # seconds a game may be gone before the buffer stops (alt
 TICK = 1.0
 GAME_EVERY = 3.0
 GAMEMODE_EVERY = 9.0
+GAME_RESCAN = 15.0      # a known game is only checked to be alive between full rescans
+PRUNE_EVERY = 5.0
+DMABUF_RETRY = 1800.0   # after GPU frames failed, try them again this many seconds later
 EARLY_EXIT = 5.0        # a pipeline that dies this fast counts as a failure
 MAX_FAILURES = 3
 STOP_WAIT = 6.0
@@ -53,7 +56,7 @@ class Service:
         self.lock = threading.RLock()
         self.settings = load_settings()
         self.notifier = notifier
-        self.probe = probe or games.current_game
+        self.probe = probe or games.Watcher(GAMEMODE_EVERY, GAME_RESCAN)
         self.opener = opener or self._xdg_open
         self.folder = folder or buffer_dir()
         self.state = 'off' if not self.settings['keep'] else 'waiting'
@@ -70,7 +73,9 @@ class Service:
         self.enc: Optional[pipeline.Encoder] = None
         self.failures = 0
         self.retry_at = 0.0
-        self.dmabuf = True       # frames stay on the GPU; off for good once it fails to start
+        self.dmabuf = True       # frames stay on the GPU; off after a failed start, retried later
+        self.dmabuf_retry_at = 0.0
+        self.last_prune = 0.0
         self.using_dmabuf = False
         self.begin_thread: Optional[threading.Thread] = None
         self.pending: Optional[tuple] = None     # a portal stream waiting for the tick thread
@@ -83,8 +88,6 @@ class Service:
         self.lock_fd: Optional[int] = None
         if self.notifier is not None:
             self.notifier.on_action = self._note_action
-        self._gm_pids: List[int] = []
-        self._gm_at = 0.0
 
     # ─── The pipeline ───
 
@@ -158,9 +161,22 @@ class Service:
             # recorder ends, and this thread ends now. The tick thread starts it instead.
             self.pending = (portal, stream)
 
+    def _dmabuf_failed(self, why: str) -> None:
+        """GPU frames did not work: use shared-memory frames, and try GPU frames again later."""
+        self.dmabuf = False
+        self.dmabuf_retry_at = time.monotonic() + DMABUF_RETRY
+        log.warning("%s; using shared-memory frames (CPU copies), GPU frames are tried again "
+                    "in %d min, or when the settings change", why, int(DMABUF_RETRY // 60))
+
+    def _retry_dmabuf(self, now: float) -> None:
+        if not self.dmabuf and now >= self.dmabuf_retry_at:
+            self.dmabuf = True
+            log.info("trying GPU frames again")
+
     def _launch_pending(self) -> None:
         portal, stream = self.pending
         self.pending = None
+        self._retry_dmabuf(time.monotonic())
         if self.state != 'starting':
             self._close_portal(portal)
             return
@@ -257,8 +273,8 @@ class Service:
         self._stop_pipeline()
         self.failures = self.failures + 1 if quick or code else 0
         if self.using_dmabuf and quick:
-            log.warning("GPU frames did not start; using shared-memory frames from now on")
-            self.dmabuf, self.failures = False, 0
+            self._dmabuf_failed("GPU frames did not start")
+            self.failures = 0
         log.warning("the pipeline ended (code %s, %s s): %s", code, int(ran), detail)
         if self.failures >= MAX_FAILURES:
             self._fail('pipeline', detail)
@@ -278,6 +294,8 @@ class Service:
             log.exception("game detection failed")
             found = self.game
         if found is not None:
+            if self.game is None or found.name != self.game.name:
+                self.dmabuf_retry_at = 0.0         # a new game: GPU frames may be tried again
             self.game, self.gone_since = found, None
         elif self.game is not None:
             if self.gone_since is None:
@@ -299,14 +317,14 @@ class Service:
                 if tuple(s[k] for k in RESTART_KEYS) != self.running_key or not wanted:
                     self._stop_pipeline()
                     self.state = 'waiting' if s['keep'] else 'off'
-                elif self.state == 'starting' and buffer.list_pieces(self.folder):
+                elif self.state == 'starting' and buffer.newest_piece(self.folder):
                     self.state = 'recording'
                     self.failures = 0
                 elif self.state == 'starting' and now - self.started_at > 20:
                     self._stop_pipeline()
                     if self.using_dmabuf:
-                        log.warning("no picture with GPU frames; using shared-memory frames")
-                        self.dmabuf, self.using_dmabuf = False, False
+                        self._dmabuf_failed("no picture with GPU frames")
+                        self.using_dmabuf = False
                         self.state, self.retry_at = 'waiting', now
                     else:
                         self._fail('pipeline', self._gst_tail() or 'no picture')
@@ -320,16 +338,17 @@ class Service:
                         self._clear_problem()
                         self._begin(interactive=False)
             if self.state == 'recording' and not self.saving:
-                pieces = buffer.list_pieces(self.folder)
-                if pieces and time.time() - pieces[-1].mtime > STALL:
+                newest = buffer.newest_piece(self.folder)
+                if newest and time.time() - newest.mtime > STALL:
                     # No picture is reaching the recorder: start it over rather than keep
                     # a buffer that a save would find stale or empty.
                     log.warning("no new picture for %d s; restarting the recorder",
-                                int(time.time() - pieces[-1].mtime))
+                                int(time.time() - newest.mtime))
                     self._stop_pipeline()
                     self.state = 'waiting'
                     self.retry_at = now + 2
-                else:
+                elif now - self.last_prune >= PRUNE_EVERY:
+                    self.last_prune = now
                     buffer.prune(self.folder, s['seconds'], time.time())
 
     def _loop(self) -> None:
@@ -364,6 +383,8 @@ class Service:
         with self.lock:
             old_keep = self.settings['keep']
             fresh = load_settings()
+            if tuple(fresh[k] for k in RESTART_KEYS) != tuple(self.settings[k] for k in RESTART_KEYS):
+                self.dmabuf_retry_at = 0.0         # new settings: GPU frames may be tried again
             self.settings = fresh
             if clear or fresh['keep'] != old_keep or self.state == 'error':
                 self.failures, self.retry_at = 0, 0.0

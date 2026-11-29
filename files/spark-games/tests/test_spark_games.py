@@ -567,6 +567,28 @@ class LaunchTests(FixtureHome):
         self.assertFalse(launch.running_from(os.path.join(self.tmp, 'Other'), proc))
         self.assertFalse(launch.running_from('', proc))
 
+    def test_running_from_keeps_the_pid_it_found_and_rescans_when_it_is_gone(self):
+        proc = os.path.join(self.tmp, 'proc2')
+        game_dir = os.path.join(self.tmp, 'Games', 'Hades')
+
+        def put(pid, cmd):
+            os.makedirs(os.path.join(proc, pid), exist_ok=True)
+            with open(os.path.join(proc, pid, 'cmdline'), 'wb') as f:
+                f.write(cmd)
+        put('11', b'game\0' + game_dir.encode() + b'/Hades\0')
+        found = launch.RunningFrom(game_dir, proc)
+        self.assertTrue(found())
+        self.assertEqual(found.pid, '11')
+        put('12', b'game\0' + game_dir.encode() + b'/Other\0')     # a second one appears
+        self.assertTrue(found())
+        self.assertEqual(found.pid, '11')                            # no rescan needed
+        put('11', b'something-else')                                 # pid 11 is now another program
+        self.assertTrue(found())                                     # 12 took over
+        self.assertEqual(found.pid, '12')
+        put('12', b'nothing')
+        self.assertFalse(found())
+        self.assertIsNone(found.pid)
+
 
 class FakeClock:
     def __init__(self):

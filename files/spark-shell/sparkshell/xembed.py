@@ -287,6 +287,7 @@ class Tray:
         self.screen = self.d.screen()
         self.root = self.screen.root
         self.icons = {}
+        self._poll_id = 0           # the 1 s redraw timer runs only while an icon is docked
         self._n = 0
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.argb, self.argb_cmap = self._argb_visual()
@@ -345,14 +346,17 @@ class Tray:
                         try:
                             self.icons[data[2]] = Icon(self, data[2])
                             log.info('docked %#x (%s)', data[2], self.icons[data[2]].title)
+                            self._poll_timer()
                         except Exception as exc:          # noqa: BLE001 - it went away already
                             log.warning("couldn't dock %#x: %s", data[2], exc)
                 elif ev.type == X.DestroyNotify and ev.window.id in self.icons:
                     self.icons.pop(ev.window.id).close()
+                    self._poll_timer()
                 elif ev.type == X.ReparentNotify and ev.window.id in self.icons:
                     icon = self.icons[ev.window.id]
                     if ev.parent.id != icon.box.id:
                         self.icons.pop(ev.window.id).close()
+                        self._poll_timer()
                 elif ev.type == X.UnmapNotify and ev.window.id in self.icons:
                     pass        # Wine unmaps while it redraws; the icon goes on DestroyNotify
                 elif ev.type == X.PropertyNotify and ev.window.id in self.icons:
@@ -368,11 +372,22 @@ class Tray:
                 log.warning('X event %s: %s', ev.type, exc)
         return True
 
+    def _poll_timer(self):
+        """Run the redraw timer only while something is docked."""
+        if self.icons and not self._poll_id:
+            self._poll_id = GLib.timeout_add(1000, self.poll)
+        elif not self.icons and self._poll_id:
+            GLib.source_remove(self._poll_id)
+            self._poll_id = 0
+
     def poll(self):
         """Icons redraw (animated, status changes): look again every second."""
         for icon in list(self.icons.values()):
             if icon.snapshot():
                 icon.changed()
+        if not self.icons:
+            self._poll_id = 0
+            return False
         return True
 
 
@@ -387,7 +402,6 @@ def main() -> int:
         log.error('%s', exc)
         return 1
     GLib.io_add_watch(tray.d.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, tray.on_x)
-    GLib.timeout_add(1000, tray.poll)
     tray.on_x()
     GLib.MainLoop().run()
     return 0

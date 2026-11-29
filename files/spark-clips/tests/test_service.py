@@ -11,6 +11,7 @@ import unittest
 
 import testenv
 from sparkclips import buffer, cli, clipfile, core, games, ipc, library, pipeline
+from sparkclips import daemon
 from sparkclips.daemon import Service
 from sparkclips.text import t
 
@@ -114,7 +115,7 @@ class Recording(unittest.TestCase):
             time.sleep(0.5)
         held = buffer.list_pieces(core.buffer_dir())
         self.assertGreater(len(held), 10)
-        self.assertLessEqual(most, 15 + buffer.MARGIN + 3)
+        self.assertLessEqual(most, 15 + buffer.MARGIN + 3 + int(daemon.PRUNE_EVERY))   # pruned every few seconds
         self.assertGreater(held[0].number, 3, "the first pieces should be gone")
         self.assertLess(buffer.used_bytes(held), 15_000_000)
 

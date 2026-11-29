@@ -5,7 +5,7 @@
   "name_fr": "Spark Audio",
   "summary": "Sound mixer: outputs, microphones, per-app volume, a simple equalizer and Focusrite Scarlett controls.",
   "summary_fr": "Mixeur de son : sorties, micros, volume par appli, égaliseur simple et commandes Focusrite Scarlett.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "installed_size_kb": 400,
   "icon": "icons/spark-audio-256.png",
   "categories": ["AudioVideo", "Audio", "Mixer"],

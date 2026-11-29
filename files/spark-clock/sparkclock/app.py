@@ -52,6 +52,7 @@ class App:
         self.config: Dict[str, Any] = store.load_config()
         self.timers: List[Dict[str, Any]] = store.load_timers()
         self.stopwatch: Dict[str, Any] = store.load_stopwatch()
+        self._after = None
         self.service: Dict[str, Any] = store.load_service()
         self.seen = self._mtimes()
         self.ring_keys: tuple = ()
@@ -90,7 +91,7 @@ class App:
         self.glitch.add(self.title, self.mark, self.strip)
         if start_service:
             self.root.after(300, self._ensure_service)
-        self._after = self.root.after(100, self._tick)
+        self._rearm()
 
     def px(self, v: float) -> int:
         return int(round(v * self.scale))
@@ -148,6 +149,7 @@ class App:
         tab.pack(in_=self.body, fill="both", expand=True)
         tab.reload()
         tab.tick(self.clock())
+        self._rearm()
         self.event(tab.heading, strong=False)
 
     # ── the service ──
@@ -190,6 +192,20 @@ class App:
         self.stopwatch = store.load_stopwatch()
         self.service = store.load_service()
         self.tabs[self.current].reload()
+        self._rearm()
+
+    def _rearm(self):
+        """Next tick: tenths while the stopwatch runs on its tab, else on the next whole second
+        (alarms and timers only need the second)."""
+        if self.closed:
+            return
+        if getattr(self, '_after', None):
+            self.root.after_cancel(self._after)
+        if self.current == 'stopwatch' and self.stopwatch.get('started'):
+            delay = 100
+        else:
+            delay = max(20, min(1000, 1005 - int(self.clock() % 1 * 1000)))
+        self._after = self.root.after(delay, self._tick)
 
     def _tick(self):
         if self.closed:
@@ -204,7 +220,7 @@ class App:
             self.tabs[self.current].tick(now)
         except Exception:                      # a bad frame must not stop the clock
             log.exception("tick failed")
-        self._after = self.root.after(100 if self.current == 'stopwatch' else 250, self._tick)
+        self._rearm()
 
     # ── what is ringing ──
 
