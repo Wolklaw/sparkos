@@ -27,7 +27,8 @@ while IFS= read -r name || [ -n "$name" ]; do
   [ -n "$name" ] || continue
   if [ "$check_only" = 0 ]; then
     [ -f "$common/$name" ] || { echo "vendor: files/spark-common/$name does not exist" >&2; exit 1; }
-    cp "$common/$name" "$pkg/$name"
+    # already identical (vendored before a read-only mount, or a second run): nothing to write
+    cmp -s "$common/$name" "$pkg/$name" || cp "$common/$name" "$pkg/$name"
   fi
   if [ ! -s "$pkg/$name" ]; then echo "vendor: $pkg/$name is missing or empty" >&2; rc=1; fi
 done < "$list"
