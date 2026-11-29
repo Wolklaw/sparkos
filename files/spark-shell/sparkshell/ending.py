@@ -88,9 +88,20 @@ def _exe(pid, proc='/proc'):
         return ''
 
 
-def compositors(pids, exe=_exe):
-    """The Spark compositor among the session's processes (its binary, not a wrapper script)."""
-    return [p for p in pids if exe(p).startswith('spark-compositor')]
+def _comm(pid, proc='/proc'):
+    try:
+        with open(f'{proc}/{pid}/comm') as f:
+            return f.read().strip()
+    except OSError:
+        return ''
+
+
+def compositors(pids, exe=_exe, comm=_comm):
+    """The Spark compositor among the session's processes (its binary, not a wrapper script).
+    The compositor has CAP_SYS_NICE (a high-priority GPU queue), which makes the kernel hide its
+    /proc/PID/exe; its comm, the binary's name cut to 15 characters, stays readable."""
+    return [p for p in pids if exe(p).startswith('spark-compositor')
+            or comm(p).startswith('spark-composit')]
 
 
 def _parent(pid, proc='/proc'):
@@ -258,10 +269,14 @@ def sign_out(wait_s=3.0) -> int:
                 os.kill(p, sig)
             except OSError:
                 pass
+        log.info('sign out: sent %s to %d apps', signal.Signals(sig).name, len(apps))
         apps = _wait_gone(apps, wait)
         if not apps:
             break
+    if apps:
+        log.warning('sign out: still running after SIGKILL: %s', apps)
     # 2. the session's services, while the display they run on is still there
+    log.info('sign out: stopping the session services')
     try:
         subprocess.run(['systemctl', '--user', 'stop', *SESSION_TARGETS],
                        timeout=10, stderr=subprocess.DEVNULL)
@@ -269,6 +284,7 @@ def sign_out(wait_s=3.0) -> int:
         log.warning('sign out: could not stop the session services (%s)', e)
     # 3. the compositor quits; the session ends when it is gone
     comps = compositors(pids)
+    log.info('sign out: asking the compositor to quit (%s)', comps or 'not found')
     for p in comps:
         try:
             os.kill(p, signal.SIGTERM)
@@ -279,7 +295,12 @@ def sign_out(wait_s=3.0) -> int:
     if comps:
         log.warning('sign out: the compositor did not end session %s by itself', sid)
     # 4. the fallback, checked: a session still there after this is reported, not left silently
-    r = subprocess.run(['loginctl', 'terminate-session', sid], capture_output=True, text=True)
+    log.info('sign out: loginctl terminate-session %s', sid)
+    try:
+        r = subprocess.run(['loginctl', 'terminate-session', sid], capture_output=True, text=True,
+                           timeout=10)
+    except (OSError, subprocess.SubprocessError) as e:
+        return _failed(f'loginctl terminate-session did not finish ({e}).')
     if _wait_closed(sid, 10.0):
         return 0
     return _failed((r.stderr.strip() or f'Session {sid} is still open.').rstrip('.') + '.')
