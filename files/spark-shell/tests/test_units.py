@@ -293,7 +293,12 @@ class SignOutTest(unittest.TestCase):
 
     def test_the_compositor_binary_is_found_not_its_wrapper(self):
         exes = {10: 'greetd', 11: 'spark-compositor.bin', 12: 'tee', 13: 'bash'}
-        self.assertEqual(ending.compositors(sorted(exes), exe=exes.get), [11])
+        self.assertEqual(ending.compositors(sorted(exes), exe=exes.get, comm=lambda p: ''), [11])
+
+    def test_a_compositor_with_capabilities_is_found_by_its_name(self):
+        # CAP_SYS_NICE hides /proc/PID/exe, so only comm (cut to 15 characters) names it
+        comms = {10: 'greetd', 11: 'spark-composito', 12: 'tee'}
+        self.assertEqual(ending.compositors(sorted(comms), exe=lambda p: '', comm=comms.get), [11])
 
 
 class FindSessionTest(unittest.TestCase):
