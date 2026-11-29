@@ -13,6 +13,7 @@ on:
     branches: [main]
     paths:
       - "files/spark-terminal/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-terminal.sh"
       - "files/system/etc/xdg/kdeglobals"
       - "files/system/etc/xdg/*terminals.list"
@@ -20,6 +21,7 @@ on:
   pull_request:
     paths:
       - "files/spark-terminal/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-terminal.sh"
       - "files/system/etc/xdg/kdeglobals"
       - "files/system/etc/xdg/*terminals.list"
@@ -36,6 +38,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-terminal
 
       - name: Install (system-wide, as the image build does)
         run: bash files/spark-terminal/install.sh --deps
@@ -89,6 +94,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-terminal
 
       - name: Free disk space
         run: |

@@ -1,7 +1,7 @@
 """Draw the Spark Snip icon: viewfinder brackets around lines of text on a dark tile, with the
 magenta and cyan channels slipping out of register behind the mint mark.
 
-Writes icons/spark-snip.svg and icons/spark-snip-<size>.png (16-512 px). Each PNG is drawn at
+Writes icons/spark-snip.svg and icons/spark-snip-<size>.png (16-256 px). Each PNG is drawn at
 its own size from the same 32-unit grid as the SVG, so strokes stay crisp at 16 px.
 
 Run:  python files/spark-snip/make_icons.py
@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'icons')
-SIZES = (16, 22, 24, 32, 48, 64, 128, 256, 512)
+SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
 SUPERSAMPLE = 8
 
 TILE, EDGE = '#0b1a1c', '#1f6a66'

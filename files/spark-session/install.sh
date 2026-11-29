@@ -16,6 +16,16 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
+
+# Shared modules (files/spark-common): copied in from a checkout, and checked either way, because
+# a missing one only shows when the app starts.
+if [ -f "$here/../spark-common/vendor.sh" ]; then bash "$here/../spark-common/vendor.sh" "$here" || exit 1; fi
+if [ -f "$here/common.txt" ]; then
+  while read -r m; do
+    case "$m" in ''|'#'*) continue;; esac
+    ls "$here"/spark*/"$m" >/dev/null 2>&1 || { echo "install: $m is missing from $here; run files/spark-common/vendor.sh $here" >&2; exit 1; }
+  done < "$here/common.txt"
+fi
 ROOT=
 DEPS=0
 TEST=1

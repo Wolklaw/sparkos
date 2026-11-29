@@ -1,7 +1,7 @@
 """Draw the Spark Tray icon: three small squares on a bar (a tray with icons in it) on a dark tile, with the magenta and cyan
 channels slipping out of register behind the mint mark.
 
-Writes icons/spark-tray.svg and icons/spark-tray-<size>.png (16-512 px). Each PNG is drawn at
+Writes icons/spark-tray.svg and icons/spark-tray-<size>.png (16-256 px). Each PNG is drawn at
 its own size from the same 32-unit grid as the SVG (and as Mark in sparktray/ui.py).
 
 Run:  python files/spark-tray/make_icons.py
@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'icons')
-SIZES = (16, 22, 24, 32, 48, 64, 128, 256, 512)
+SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
 SUPERSAMPLE = 8
 
 TILE, EDGE = '#0b1a1c', '#1f6a66'
