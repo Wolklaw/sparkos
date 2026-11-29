@@ -17,8 +17,8 @@ from typing import Callable, Dict, List, Optional, Tuple
 import tkinter as tk
 import tkinter.font as tkfont
 
-from . import (APP_CLASS, APP_NAME, APP_SLUG, BACKGROUND_REFRESH_S, OPEN_REFRESH_S, VERSION,
-               actions, alerts, config as configmod, core, dialogs, report, screen, sites)
+from . import (APP_CLASS, APP_NAME, APP_SLUG, BACKGROUND_REFRESH_S, BACKOFF_MAX_S,
+               OPEN_REFRESH_S, VERSION, actions, alerts, config as configmod, core, dialogs, report, screen, sites)
 from .core import log, reduced_motion
 from .probe import OK, REBOOT_GRACE_S, Problem, Result, problems
 from .text import t, verdict_text
@@ -109,7 +109,11 @@ class App:
         self.due: Dict[Tuple, float] = {}
         self.pending: set = set()
         self.queue: "queue.Queue" = queue.Queue()
+        # probes and the person's own actions (restart, reboot, share) have separate workers, so a
+        # host that hangs for SSH_TIMEOUT_S can't hold a restart in the queue
         self.pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix=APP_SLUG)
+        self.action_pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix=APP_SLUG + '-act')
+        self.fails: Dict[Tuple, int] = {}           # probes in a row that found the host down
         self.alerts = alerts.Alerts()
         self.visible = True
         self._timer: Optional[str] = None
@@ -295,8 +299,15 @@ class App:
             return OPEN_REFRESH_S
         return BACKGROUND_REFRESH_S
 
+    def backoff(self, key: Tuple) -> float:
+        """The wait after a probe: the normal interval, doubled for each miss in a row (a host
+        that is off isn't asked every minute), at most BACKOFF_MAX_S."""
+        base = self.interval(key)
+        return min(base * 2 ** min(self.fails.get(key, 0), 10), max(base, BACKOFF_MAX_S))
+
     def reset_schedule(self, now: bool = True):
         start = time.monotonic() if now else time.monotonic() + BACKGROUND_REFRESH_S
+        self.fails.clear()
         self.due = {('machine', m.name): start for m in self.config.machines}
         self.due.update({('site', s.name): start for s in self.config.sites})
         if self.config_error:
@@ -341,7 +352,7 @@ class App:
 
     def submit(self, key: Tuple, job: Callable, done: Optional[Callable] = None):
         self.pending.add(key)
-        future = self.pool.submit(job)
+        future = (self.pool if done is None else self.action_pool).submit(job)
         future.add_done_callback(lambda f: self.queue.put((key, f, done)))
         if not self._polling:
             self._polling = True
@@ -363,7 +374,8 @@ class App:
                 done(value)
             elif key[0] == 'machine' and isinstance(value, Result):
                 self.apply_result(value)
-                self.due[key] = time.monotonic() + self.interval(key)
+                self.fails[key] = 0 if value.ok else self.fails.get(key, 0) + 1
+                self.due[key] = time.monotonic() + self.backoff(key)
             elif key[0] == 'site' and isinstance(value, sites.SiteResult):
                 self.apply_site(value)
                 self.due[key] = time.monotonic() + self.interval(key)
@@ -374,6 +386,7 @@ class App:
         self.schedule()
 
     def refresh_machine(self, name: str):
+        self.fails.pop(('machine', name), None)     # asked by hand: probe now, start over
         self.start(('machine', name))
 
     # — results —
@@ -677,6 +690,7 @@ class App:
         if self.machine_view is not None:
             self.machine_view.close()
         self.pool.shutdown(wait=False, cancel_futures=True)
+        self.action_pool.shutdown(wait=False, cancel_futures=True)
         try:
             self.root.destroy()
         except tk.TclError:

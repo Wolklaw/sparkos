@@ -11,18 +11,26 @@ name: spark-link
 #          and OpenSSL, uninstalls it and checks nothing is left; reports the image's firewall.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-link/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-link.sh"
       - "docs/spark-link-protocol.md"
       - ".github/workflows/spark-link.yml"
   pull_request:
     paths:
       - "files/spark-link/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-link.sh"
       - "docs/spark-link-protocol.md"
       - ".github/workflows/spark-link.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:
@@ -31,6 +39,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-link
 
       - name: Install (the image build step)
         run: |
@@ -74,6 +85,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-link
 
       - name: Free disk space
         run: |

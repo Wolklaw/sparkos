@@ -560,6 +560,33 @@ class Websites(unittest.TestCase):
         self.assertEqual((gone.ok, gone.error), (False, 'timed out'))
 
 
+class ProbeBackoff(unittest.TestCase):
+    """The wait after a probe, without opening a window: backoff() only reads two attributes."""
+
+    def app(self):
+        from sparkconnect.app import App
+        app = App.__new__(App)
+        app.fails = {}
+        app.open_name = None
+        return app
+
+    def test_wait_doubles_with_each_miss_and_stops_at_ten_minutes(self):
+        app = self.app()
+        key = ('machine', 'box')
+        waits = []
+        for _ in range(6):
+            waits.append(app.backoff(key))
+            app.fails[key] = app.fails.get(key, 0) + 1
+        self.assertEqual(waits, [60, 120, 240, 480, 600, 600])
+        app.fails.pop(key)
+        self.assertEqual(app.backoff(key), 60)
+
+    def test_the_open_machine_keeps_its_fast_rate_until_it_misses(self):
+        app = self.app()
+        app.open_name = 'box'
+        self.assertEqual(app.backoff(('machine', 'box')), 15)
+
+
 class SelfTest(unittest.TestCase):
     def test_self_test(self):
         import io

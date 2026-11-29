@@ -5,7 +5,7 @@
   "name_fr": "Spark Tray",
   "summary": "Tray icons for network, Bluetooth, power, printers and volume. Each one can be turned off.",
   "summary_fr": "Icônes de la zone de notification pour le réseau, le Bluetooth, l'alimentation, les imprimantes et le volume. Chacune peut être désactivée.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "live_update": true,
   "system_api": 1,
   "installed_size_kb": 500,

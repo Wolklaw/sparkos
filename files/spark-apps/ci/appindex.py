@@ -112,6 +112,25 @@ def release_tag(slug, version):
     return f"app-{slug}-{version}"
 
 
+def check_common(app_dir, stage, slug):
+    """Every module the app takes from files/spark-common (its common.txt) must be in the staged
+    tree. A missing one only shows when the app starts, so refuse to build the bundle."""
+    try:
+        with open(os.path.join(app_dir, 'common.txt'), encoding='utf-8') as f:
+            names = [ln.split('#')[0].strip() for ln in f]
+    except FileNotFoundError:
+        return
+    have = set()
+    for root, _dirs, files in os.walk(stage):
+        for name in files:
+            if os.path.getsize(os.path.join(root, name)) > 0:
+                have.add(name)
+    missing = [n for n in names if n and n not in have]
+    if missing:
+        raise SystemExit(f"{slug}: the staged tree lacks shared modules {', '.join(missing)} "
+                         "(run files/spark-common/vendor.sh)")
+
+
 def build_apps(apps_dir, out_dir, slugs):
     """For each slug: run the app's own `install.sh --stage`, pack it, and describe it the way
     the index lists it. Writes <out>/<slug>-<version>.tar.gz and <out>/entries.json."""
@@ -128,6 +147,7 @@ def build_apps(apps_dir, out_dir, slugs):
                            check=True, stdin=subprocess.DEVNULL)
             if not os.path.isfile(os.path.join(stage, 'spark-app.json')):
                 raise SystemExit(f"{slug}: the staged tree has no spark-app.json")
+            check_common(os.path.join(apps_dir, slug), stage, slug)
             bundle = os.path.join(out_dir, f"{slug}-{version}.tar.gz")
             build_bundle(stage, bundle)
         with open(bundle, 'rb') as f:

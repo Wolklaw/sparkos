@@ -249,5 +249,51 @@ class Counters(unittest.TestCase):
         self.assertEqual(bytes(data), before)
 
 
+class RenumberMatchesPacketByPacket(unittest.TestCase):
+    """The bulk _renumber must give the same bytes and the same counters as the slow one."""
+
+    @staticmethod
+    def stream(rng, packets, pids, junk=False):
+        out = bytearray()
+        for _ in range(packets):
+            pid = rng.choice(pids)
+            flags = rng.choice((0x10, 0x20, 0x30)) | rng.randrange(16)   # payload, adaptation only, both
+            out += bytes([0x47, rng.randrange(0xE0, 0x100) & 0xE0 | (pid >> 8) & 0x1F, pid & 0xFF,
+                          flags]) + bytes(rng.randrange(256) for _ in range(184))
+        if junk:
+            out[188 * 3] = 0x00                       # a lost sync byte
+            out += bytes(rng.randrange(256) for _ in range(77))          # a torn tail
+        return out
+
+    def check(self, pieces):
+        fast_last, slow_last = {}, {}
+        for piece in pieces:
+            a, b = bytearray(piece), bytearray(piece)
+            clipfile._renumber(a, fast_last)
+            clipfile._renumber_slow(b, slow_last)
+            self.assertEqual(a, b)
+            self.assertEqual(fast_last, slow_last)
+
+    def test_several_pids_and_pieces(self):
+        import random
+        rng = random.Random(7)
+        pids = [0, 17, 256, 257, 258, 0x100 | 0x0F, 0x1FFF, 0x1FFE, 0x0F00]
+        self.check([self.stream(rng, 400, pids) for _ in range(4)])
+
+    def test_one_pid_and_no_change_needed(self):
+        import random
+        rng = random.Random(3)
+        first = self.stream(rng, 50, [256])
+        second = bytearray(first)                      # starts where the first one ended
+        self.check([first, second, second])
+
+    def test_junk_null_only_and_tiny_pieces(self):
+        import random
+        rng = random.Random(11)
+        self.check([self.stream(rng, 60, [256, 257], junk=True), self.stream(rng, 60, [256, 257]),
+                    self.stream(rng, 20, [0x1FFF]), bytearray(), bytearray(100),
+                    self.stream(rng, 1, [300])])
+
+
 if __name__ == '__main__':
     unittest.main()

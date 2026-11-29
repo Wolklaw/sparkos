@@ -4,6 +4,7 @@ whether it should be on the tray at all, and draws its popup and its right-click
 An item never touches the tray protocol itself: app.py gives each one a StatusNotifierItem and
 calls icon(), tooltip(), menu() and activate() when the tray asks."""
 
+import time
 from typing import Callable, Dict, List, Optional
 
 import gi
@@ -560,24 +561,51 @@ class PrintersItem(TrayItem):
 
     POLL = 10
     POLL_OPEN = 2
+    RETRY = 8              # first wait after CUPS was missing; doubles up to RETRY_MAX
+    RETRY_MAX = 300
 
     def __init__(self, ctx: Context, runner: Callable = core.run):
         super().__init__(ctx)
         self.printing = printers.Printing(runner)
         self.last = printers.PrintState()
         self._timer = 0
+        self._busy = False         # an lpstat run is going
+        self._gen = 0              # bumped by stop(): answers from before it are dropped
+        self._misses = 0           # probes in a row that found no CUPS
+        self._next_probe = 0.0
 
     def start(self) -> bool:
-        self.last = self.printing.state()
-        if not self.last.available:
-            return False
-        self._schedule(self.POLL)
-        return True
+        """Look for CUPS in the background. The item turns itself on when it answers."""
+        if self.started or self._busy or time.monotonic() < self._next_probe:
+            return self.started
+        self._busy = True
+        gen = self._gen
+        self.printing.state_async(lambda s: self._probed(gen, s))
+        return self.started        # true at once only for a test runner, which answers in line
+
+    def _probed(self, gen: int, new) -> None:
+        if gen != self._gen:
+            return
+        self._busy = False
+        if not new.available:
+            self._misses += 1
+            wait = min(self.RETRY * 2 ** (self._misses - 1), self.RETRY_MAX)
+            self._next_probe = time.monotonic() + wait
+            return
+        self._misses = 0
+        self.last = new
+        self.started = True
+        self._schedule(self.POLL_OPEN if self.popup_open() else self.POLL)
+        self.changed()
 
     def stop(self) -> None:
         if self._timer:
             GLib.source_remove(self._timer)
             self._timer = 0
+        self._gen += 1
+        self._busy = False
+        self._misses = 0
+        self._next_probe = 0.0
         self.started = False
 
     def _schedule(self, seconds: int) -> None:
@@ -586,15 +614,34 @@ class PrintersItem(TrayItem):
         self._timer = GLib.timeout_add_seconds(seconds, self._poll)
 
     def _poll(self) -> bool:
-        new = self.printing.state()
+        self._timer = 0
+        if not self._busy:
+            self._busy = True
+            gen = self._gen
+            self.printing.state_async(lambda s: self._polled(gen, s))
+        return False
+
+    def _polled(self, gen: int, new) -> None:
+        if gen != self._gen:
+            return
+        self._busy = False
         if new != self.last:
             self.last = new
             self.changed()
         self._schedule(self.POLL_OPEN if self.popup_open() else self.POLL)
-        return False
 
     def refresh_now(self) -> None:
-        self.last = self.printing.state()
+        if self._busy:
+            return
+        self._busy = True
+        gen = self._gen
+        self.printing.state_async(lambda s: self._polled_now(gen, s))
+
+    def _polled_now(self, gen: int, new) -> None:
+        if gen != self._gen:
+            return
+        self._busy = False
+        self.last = new
         self.changed()
 
     def visible(self) -> bool:

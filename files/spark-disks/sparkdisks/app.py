@@ -291,14 +291,18 @@ class App:
             self.glitch.now(self.title)
 
     # — the list of drives —
-    def reload(self, then: Optional[Callable[[], None]] = None) -> None:
-        """Read the drives again (lsblk, read only) and tell the open tab."""
+    def reload(self, then: Optional[Callable[[], None]] = None, quiet: bool = False) -> None:
+        """Read the drives again (lsblk, read only) and tell the open tab. quiet: the timer's
+        read, which says nothing when the list came back the same."""
         if self._reading:
             return
         self._reading = True
 
         def done(value, error) -> None:
             self._reading = False
+            if quiet and error is None and self.loaded and not self.list_error \
+                    and value == self.disks and not then:
+                return
             if error is not None:
                 self.list_error = str(error)
                 log.warning("could not list drives: %s", error)
@@ -319,7 +323,7 @@ class App:
     def _tick(self) -> None:
         self._tick_id = None
         if self.visible and not self.busy:
-            self.reload()
+            self.reload(quiet=True)
         self._tick_id = self.root.after(REFRESH_MS, self._tick)
 
     def _unmapped(self, event) -> None:

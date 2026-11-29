@@ -86,7 +86,7 @@ class SshTransport:
         if (self.multiplex if mux is None else mux):
             argv += ['-o', 'ControlMaster=auto',
                      '-o', f"ControlPath={os.path.join(cache_dir(), 'cm-%C')}",
-                     '-o', 'ControlPersist=120']
+                     '-o', 'ControlPersist=300']
         if self.multiplex and mux is False:
             argv += ['-o', 'ControlMaster=no', '-o', 'ControlPath=none']
         argv += self.extra

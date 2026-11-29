@@ -15,3 +15,12 @@ disable nfs-client.target
 
 # lm_sensors: nothing to load without sensors-detect's config; `sensors` works without it
 disable lm_sensors.service
+
+# Software center cache: refreshes Fedora's app catalogue at boot (1.75 s); SparkOS uses Spark Store
+disable fedora-atomic-desktop-appstream-cache-refresh.service
+
+# Mobile broadband modems: most desktops have none. `systemctl enable --now ModemManager` turns it on.
+disable ModemManager.service
+
+# Monthly software RAID scrub: SparkOS installs don't use md RAID
+disable raid-check.timer

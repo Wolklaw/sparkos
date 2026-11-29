@@ -5,7 +5,7 @@
   "name_fr": "Spark Disks",
   "summary": "Drives and partitions: mount, format, resize, check health and write an image to a USB stick.",
   "summary_fr": "Disques et partitions : monter, formater, redimensionner, vérifier la santé et écrire une image sur une clé USB.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "installed_size_kb": 400,
   "icon": "icons/spark-disks-256.png",
   "categories": ["System", "Settings"],

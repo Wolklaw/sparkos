@@ -8,16 +8,24 @@ name: spark-games
 #          install.sh --user, --self-test, --uninstall, and checks nothing is left behind.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-games/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-games.sh"
       - ".github/workflows/spark-games.yml"
   pull_request:
     paths:
       - "files/spark-games/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-games.sh"
       - ".github/workflows/spark-games.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:
@@ -26,6 +34,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-games
 
       - name: Install (system-wide, with --deps)
         run: bash files/spark-games/install.sh --deps
@@ -67,6 +78,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/${{ matrix.image }}:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-games
 
       - name: Free disk space
         run: |

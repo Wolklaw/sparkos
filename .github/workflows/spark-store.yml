@@ -21,8 +21,10 @@ name: spark-store
 # The real app is the first of $APPS in the catalog: small apps on the freedesktop runtime.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-store/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-*.sh"            # a new build step changes which apps are optional
       - "files/spark-*/install.sh"
       - "files/spark-*/spark-app.json"
@@ -31,6 +33,7 @@ on:
   pull_request:
     paths:
       - "files/spark-store/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-*.sh"            # a new build step changes which apps are optional
       - "files/spark-*/install.sh"
       - "files/spark-*/spark-app.json"
@@ -41,6 +44,11 @@ on:
 env:
   APPS: com.github.rkoesters.xkcd-gtk ch.imatt.ClipQR dev.edfloreshz.Calculator
 
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   fedora:
     runs-on: ubuntu-24.04
@@ -50,6 +58,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-store
 
       - name: Install (the image build step)
         run: CONFIG_DIRECTORY="$PWD/files" bash files/scripts/spark-store.sh
@@ -129,6 +140,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-store
 
       - name: Free disk space
         run: |

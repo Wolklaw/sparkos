@@ -799,14 +799,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
-    setup_logging()
     if args.track:
-        try:
-            spec = json.loads(args.track)
-        except ValueError:
-            return 2
-        launch.track(spec)
-        return 0
+        return launch.track_main(args.track)
+    setup_logging()
     if args.job:
         try:
             spec = json.loads(args.job)

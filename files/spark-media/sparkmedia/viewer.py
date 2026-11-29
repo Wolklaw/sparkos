@@ -71,6 +71,9 @@ class PhotoView(tk.Frame):
         self.error: Optional[str] = None
         self.cache: Dict[str, Photo] = {}
         self._ready: Dict[str, Photo] = {}        # preloaded by a worker thread
+        self._want: List[str] = []                # paths waiting for the one preload worker
+        self._preloading = False
+        self._want_lock = threading.Lock()
         self.rotation = 0
         self.scale = 1.0
         self.fitted = True
@@ -125,11 +128,26 @@ class PhotoView(tk.Frame):
 
         def work():
             # no Tk calls here: the photo is only handed over, and _load picks it up
-            try:
-                self._ready[path] = Photo(path)
-            except PhotoError:
-                pass
+            while True:
+                with self._want_lock:
+                    if not self._want:
+                        self._preloading = False
+                        return
+                    todo = self._want.pop(0)
+                try:
+                    self._ready[todo] = Photo(todo)
+                except PhotoError:
+                    pass
 
+        # one worker, and only the two newest requests wait: flipping fast does not pile up
+        # a thread (and a decoded picture) for every photo passed
+        with self._want_lock:
+            if path in self._want:
+                return
+            self._want = (self._want + [path])[-2:]
+            if self._preloading:
+                return
+            self._preloading = True
         threading.Thread(target=work, daemon=True).start()
 
     def show(self, index: int):

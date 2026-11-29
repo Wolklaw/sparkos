@@ -42,6 +42,27 @@ def list_pieces(folder: str) -> List[Piece]:
     return out
 
 
+def newest_piece(folder: str) -> Optional[Piece]:
+    """The piece being written, or None. Lists the folder but stats only that one piece."""
+    best = None
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return None
+    for name in names:
+        m = _NAME.match(name)
+        if m and (best is None or name > best[0]):
+            best = (name, int(m.group(1)))
+    if best is None:
+        return None
+    path = os.path.join(folder, best[0])
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return Piece(best[1], path, st.st_mtime, st.st_size)
+
+
 def to_prune(pieces: Sequence[Piece], seconds: int, now: float, margin: int = MARGIN) -> List[Piece]:
     """Pieces older than the buffer length (plus a margin). The newest piece is never in the
     list, whatever its age: it is the one being written."""

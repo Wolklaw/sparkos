@@ -18,7 +18,7 @@ sys.path.insert(0, APP)
 
 from sparklink import identity, qr                                  # noqa: E402
 from sparklink.devices import Devices, clean_name                   # noqa: E402
-from sparklink.service import (allowed_peer, human_size, safe_filename, safe_text,  # noqa: E402
+from sparklink.service import (set_keepalive, allowed_peer, human_size, safe_filename, safe_text,  # noqa: E402
                                unique_path)
 from sparklink import text                                          # noqa: E402
 from sparklink.text import EN                                       # noqa: E402
@@ -225,6 +225,20 @@ class Strings(unittest.TestCase):
                                          'done', 'failed', 'rejected', 'cancelled')}
         missing = sorted(k for k in used | dynamic if k not in EN and not k.endswith('.'))
         self.assertEqual(missing, [])
+
+
+class KeepaliveTest(unittest.TestCase):
+    def test_accepted_sockets_get_keepalive(self):
+        import socket
+        a = socket.socket()
+        self.addCleanup(a.close)
+        set_keepalive(a)
+        self.assertTrue(a.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE))
+        self.assertEqual(a.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE), 30)
+        self.assertEqual(a.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL), 10)
+        self.assertEqual(a.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT), 3)
+        set_keepalive(None)             # a transport without a socket is fine
+
 
 
 if __name__ == '__main__':

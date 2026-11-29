@@ -8,14 +8,24 @@ name: spark-clips
 #          self-test and the unit tests on the image's Python, uninstall, nothing left behind.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-clips/**"
+      - "files/spark-common/**"
+      - "files/spark-common/**"
       - ".github/workflows/spark-clips.yml"
   pull_request:
     paths:
       - "files/spark-clips/**"
+      - "files/spark-common/**"
+      - "files/spark-common/**"
       - ".github/workflows/spark-clips.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:
@@ -24,6 +34,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-clips
 
       - name: Install system-wide (with --deps)
         run: bash files/spark-clips/install.sh --deps --no-test
@@ -59,6 +72,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-clips
 
       - name: Free disk space
         run: |

@@ -22,6 +22,16 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
+
+# Shared modules (files/spark-common): copied in from a checkout, and checked either way, because
+# a missing one only shows when the app starts.
+if [ -f "$here/../spark-common/vendor.sh" ]; then bash "$here/../spark-common/vendor.sh" "$here" || exit 1; fi
+if [ -f "$here/common.txt" ]; then
+  while read -r m; do
+    case "$m" in ''|'#'*) continue;; esac
+    ls "$here"/spark*/"$m" >/dev/null 2>&1 || { echo "install: $m is missing from $here; run files/spark-common/vendor.sh $here" >&2; exit 1; }
+  done < "$here/common.txt"
+fi
 APP_ID=dev.wolklaw.SparkGames
 SLUG=spark-games
 USER_MODE=0
@@ -172,7 +182,7 @@ else
 fi
 put 0644 "$tmp_desktop" "$APPS/$APP_ID.desktop"
 rm -f "$tmp_desktop"
-for size in 16 22 24 32 48 64 128 256 512; do
+for size in 16 22 24 32 48 64 128 256; do
   put 0644 "$here/icons/$SLUG-$size.png" "$ICONS/${size}x${size}/apps/$APP_ID.png"
 done
 put 0644 "$here/icons/$SLUG.svg" "$ICONS/scalable/apps/$APP_ID.svg"

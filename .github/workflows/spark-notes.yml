@@ -9,13 +9,16 @@ name: spark-notes
 #          install and uninstall.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-notes/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-notes.sh"
       - ".github/workflows/spark-notes.yml"
   pull_request:
     paths:
       - "files/spark-notes/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-notes.sh"
       - ".github/workflows/spark-notes.yml"
   workflow_dispatch:
@@ -30,6 +33,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-notes
 
       - name: Install (system-wide, as the image build does)
         run: bash files/spark-notes/install.sh --deps
@@ -74,6 +80,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-notes
 
       - name: Free disk space
         run: |

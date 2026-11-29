@@ -17,13 +17,16 @@ name: spark-archive
 # rarlab's rar may not be redistributed, so it isn't downloaded here.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-archive/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-archive.sh"
       - ".github/workflows/spark-archive.yml"
   pull_request:
     paths:
       - "files/spark-archive/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-archive.sh"
       - ".github/workflows/spark-archive.yml"
   workflow_dispatch:
@@ -39,6 +42,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-archive
 
       - name: What SparkOS has (Python with Tk, libarchive, 7z, zstd, unrar), and Xvfb
         run: |
@@ -119,6 +125,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-archive
 
       - name: Free disk space
         run: |

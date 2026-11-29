@@ -1183,7 +1183,14 @@ static struct wlr_surface *view_surface(struct view *v) {
 }
 
 static void view_activate(struct view *v, bool on) {
-	if (v->is_x11) { if (v->xw) wlr_xwayland_surface_activate(v->xw, on); }
+	if (v->is_x11) {
+		if (v->xw) wlr_xwayland_surface_activate(v->xw, on);
+		/* wlroots answers X11 clipboard reads only while an X11 window has focus, and Wine reads
+		 * the clipboard the moment it changes (with a Wayland app still focused), so it cached
+		 * nothing and Ctrl+V did nothing. Re-setting the seat re-takes X11 clipboard ownership,
+		 * so X11 clients read it again now that one of them has focus. */
+		if (on && v->xw && S.xwayland_up) wlr_xwayland_set_seat(S.xwayland, S.seat);
+	}
 	else wlr_xdg_toplevel_set_activated(v->xdg, on);
 	if (v->ftl) wlr_foreign_toplevel_handle_v1_set_activated(v->ftl, on);
 	v->activated = on;

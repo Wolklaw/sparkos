@@ -14,16 +14,24 @@ name: spark-scan
 #          and checks nothing is left behind and /usr is untouched.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-scan/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-scan.sh"
       - ".github/workflows/spark-scan.yml"
   pull_request:
     paths:
       - "files/spark-scan/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-scan.sh"
       - ".github/workflows/spark-scan.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:
@@ -32,6 +40,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-scan
 
       - name: Install (the image build step)
         run: CONFIG_DIRECTORY="$PWD/files" bash files/scripts/spark-scan.sh
@@ -81,6 +92,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-scan
 
       - name: Free disk space
         run: |

@@ -1,0 +1,39 @@
+name: spark-common
+# files/spark-common holds the one copy of the code every Spark app shares (lang.py).
+# vendor.sh copies it into each app's package; this checks that every app that lists a shared
+# module gets it, and that a missing one stops the install.
+on:
+  push:
+    paths:
+      - "files/spark-common/**"
+      - "files/spark-*/common.txt"
+      - ".github/workflows/spark-common.yml"
+  pull_request:
+    paths:
+      - "files/spark-common/**"
+      - "files/spark-*/common.txt"
+      - ".github/workflows/spark-common.yml"
+  workflow_dispatch:
+
+jobs:
+  vendor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Every app gets its shared modules
+        run: |
+          for list in files/spark-*/common.txt; do
+            app=$(dirname "$list")
+            bash files/spark-common/vendor.sh "$app"
+            bash files/spark-common/vendor.sh --check "$app"
+          done
+
+      - name: A missing shared module is an error
+        run: |
+          cp -r files/spark-calc "$RUNNER_TEMP/calc"
+          rm "$RUNNER_TEMP/calc/sparkcalc/lang.py"
+          if bash "$RUNNER_TEMP/calc/install.sh" --stage "$RUNNER_TEMP/stage" </dev/null; then
+            echo "install.sh accepted an app without lang.py"; exit 1
+          fi

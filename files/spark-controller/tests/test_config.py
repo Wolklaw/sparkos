@@ -174,6 +174,41 @@ class Steps(unittest.TestCase):
         # a fan nobody asked for stays alone
         self.assertEqual(self.number(os.path.join(self.tree, 'hwmon10', 'pwm2_enable')), 5)
 
+    def test_unchanged_duty_is_not_rewritten_until_the_recheck(self):
+        self.write_config()
+        d = self.daemon()
+        d.wall = lambda: self.now
+        d.step()
+        support.put(self.pwm, '7')               # a stray write we would only see on a recheck
+        self.now += 2
+        d.step()
+        self.assertEqual(self.number(self.pwm), 7)
+        self.now += 30
+        d.step()
+        self.assertEqual(self.number(self.pwm), 128)
+
+    def test_firmware_taking_the_fan_back_is_seen_at_the_recheck(self):
+        self.write_config()
+        d = self.daemon()
+        d.wall = lambda: self.now
+        d.step()
+        support.put(self.enable, '5')
+        self.now += 30
+        d.step()
+        self.assertEqual(self.number(self.enable), 1)
+
+    def test_a_resume_rechecks_at_once(self):
+        self.write_config()
+        d = self.daemon()
+        wall = [self.now]
+        d.wall = lambda: wall[0]
+        d.step()
+        support.put(self.enable, '5')
+        self.now += 2
+        wall[0] += 600                          # the monotonic clock stood still while asleep
+        d.step()
+        self.assertEqual(self.number(self.enable), 1)
+
     def test_release_all_gives_the_original_mode_back(self):
         self.write_config()
         d = self.daemon()

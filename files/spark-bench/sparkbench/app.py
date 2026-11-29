@@ -94,6 +94,7 @@ class App:
         self.live: Optional[Dict] = None           # the recording in progress
         self._timer: Optional[str] = None
         self._status_after: Optional[str] = None
+        self._drain_after: Optional[str] = None
         self.closed = False
         self.pending = 0
 
@@ -119,7 +120,6 @@ class App:
         self.glitch.add(self.title, self.mark, self.strip)
         self.check_setup()
         self.rescan()
-        self._drain_after = self.root.after(50, self._drain)
         if self.auto:
             self._timer = self.root.after(WATCH_INTERVAL_MS, self._tick)
 
@@ -258,8 +258,11 @@ class App:
 
         self.pending += 1
         self.pool.submit(lambda: self.queue.put(run()))
+        if self._drain_after is None and not self.closed:
+            self._drain_after = self.root.after(50, self._drain)
 
     def _drain(self):
+        self._drain_after = None
         if self.closed:
             return
         try:
@@ -269,7 +272,8 @@ class App:
                 self._done(tag, args, result, error)
         except queue.Empty:
             pass
-        self._drain_after = self.root.after(50, self._drain)
+        if self.pending > 0 and self._drain_after is None:      # idle when no job is out
+            self._drain_after = self.root.after(50, self._drain)
 
     def wait_idle(self, timeout: float = 10.0) -> None:
         """Tests: run Tk until every job is back."""

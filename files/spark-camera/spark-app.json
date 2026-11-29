@@ -5,7 +5,7 @@
   "name_fr": "Spark Camera",
   "summary": "Your webcam: preview, photos with a countdown, video with sound, and a voice recorder.",
   "summary_fr": "Votre webcam : aperçu, photos avec minuterie, vidéo avec son, et un enregistreur vocal.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "installed_size_kb": 400,
   "icon": "icons/spark-camera-256.png",
   "categories": ["AudioVideo", "Video", "Recorder"],

@@ -20,7 +20,7 @@ import signal
 import sys
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import APP_NAME, RUN_DIR, VERSION, config
 from .curve import FanController
@@ -31,6 +31,11 @@ from .log import log, setup_logging
 INTERVAL_S = 2.0
 RESCAN_S = 60.0           # look for fans that appeared (a USB device plugged in)
 MAX_DT = 10.0             # after a suspend, don't pretend that much time passed
+# Reading a board fan chip can be slow: on ASUS boards the nct67xx chip is read through the
+# BIOS (ACPI WMI), and the first read after 1.5 s refreshes every register, ~77 ms of kernel
+# time. So the fan's mode is checked and an unchanged duty rewritten only this often, and at
+# once after a suspend (the firmware takes the fans back on resume).
+RECHECK_S = 30.0
 
 
 class Daemon:
@@ -51,6 +56,9 @@ class Daemon:
         self.last_scan = -RESCAN_S
         self.stop = False
         self._wake = threading.Event()    # set by request_stop(); run() sleeps on it
+        self.wall = time.time
+        self._wall_last: Optional[float] = None
+        self._sent: Dict[str, Tuple[int, float]] = {}     # hwmon fan -> (pwm value, when checked)
 
     # — files —
     @property
@@ -95,6 +103,7 @@ class Daemon:
         if now - self.last_scan < RESCAN_S and self.fans:
             return
         self.last_scan = now
+        self.hwmon.forget_sensors()                  # the temperature sensors are looked up again too
         fans: Dict[str, Any] = {f.key: f for f in self.hwmon.fans() if f.controllable}
         if self.hub is not None:
             for fan in self.hub.fans():
@@ -106,6 +115,7 @@ class Daemon:
         for key in list(self.fans):
             if key not in fans:
                 self.originals.pop(key, None)
+                self._sent.pop(key, None)
                 del self.fans[key]
 
     # — taking over and handing back —
@@ -134,6 +144,7 @@ class Daemon:
             except Exception as exc:
                 log.error("%s: could not hand back: %s", key, exc)
         self.originals.pop(key, None)
+        self._sent.pop(key, None)
         self.controllers.pop(key, None)
         self.entries.pop(key, None)
 
@@ -175,6 +186,11 @@ class Daemon:
         now = self.clock()
         dt = 0.0 if self.last is None else min(MAX_DT, max(0.0, now - self.last))
         self.last = now
+        wall = self.wall()
+        resumed = self._wall_last is not None and wall - self._wall_last > 3 * INTERVAL_S
+        self._wall_last = wall
+        if resumed:
+            self._sent.clear()
         self.reload()
         self.scan(now)
         wanted = {k: e for k, e in self.config["fans"].items()
@@ -198,17 +214,25 @@ class Daemon:
             controller = self.controllers[key]
             temp = temps.get(entry["source"])
             duty = controller.update(temp, dt)
+            sent = self._sent.get(key) if fan.kind == "hwmon" else None
+            fresh = sent is not None and now - sent[1] < RECHECK_S
             if key not in self.originals:
                 if not self._take(fan):
                     continue
-            elif fan.kind == "hwmon" and fan.mode() != MANUAL:
+            elif fan.kind == "hwmon" and not fresh and fan.mode() != MANUAL:
                 try:
                     fan.takeover()                           # firmware took it back (resume)
                 except OSError as exc:
                     self._fail(key, f"can't keep control: {exc}")
                     continue
             try:
-                fan.set_duty(duty)
+                if fan.kind == "hwmon":
+                    raw = round(max(0.0, min(100.0, duty)) * fan.pwm_max / 100.0)
+                    if not (fresh and sent[0] == raw):
+                        fan.set_duty(duty)
+                        self._sent[key] = (raw, now if not fresh else sent[1])
+                else:
+                    fan.set_duty(duty)
                 self.failed.pop(key, None)
             except Exception as exc:
                 self._fail(key, f"can't write: {exc}")

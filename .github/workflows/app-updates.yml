@@ -17,6 +17,7 @@ on:
     branches: [main]
     paths:
       - "files/spark-*/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-apps.sh"
       - ".github/workflows/app-updates.yml"
   pull_request:

@@ -5,7 +5,7 @@
   "name_fr": "Spark Bench",
   "summary": "Set up MangoHud recording with one Fix (and Undo), get a sound and a notification when a run starts and ends, see each run's FPS and lows, and compare with Windows PresentMon runs.",
   "summary_fr": "Configurer l'enregistrement MangoHud en un clic (et l'annuler), avoir un son et une notification au début et à la fin d'une séance, voir les IPS et les bas de chaque séance, et comparer avec des séances PresentMon de Windows.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "installed_size_kb": 240,
   "icon": "icons/spark-bench-256.png",
   "categories": ["Game", "Utility"],

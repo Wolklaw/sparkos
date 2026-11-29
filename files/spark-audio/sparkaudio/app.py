@@ -255,9 +255,10 @@ class App:
             self.meters.want(wanted)
 
     def _meter_tick(self):
-        self._meter_id = self.root.after(METER_MS, self._meter_tick)
+        self._meter_id = None
         if not self.visible:
             return
+        self._meter_id = self.root.after(METER_MS, self._meter_tick)
         view = self.views.get(self.tab)
         if view is not None:
             view.tick()
@@ -309,6 +310,9 @@ class App:
             self.visible = False
             self.meters.stop_all()
             self._wanted = {}
+            if self._meter_id:
+                self.root.after_cancel(self._meter_id)
+                self._meter_id = None
             self._schedule_scarlett()
             log.info("hidden: meters stopped")
 
@@ -320,6 +324,8 @@ class App:
         if event.widget is not self.root or self.visible:
             return
         self.visible = True
+        if self._meter_id is None:
+            self._meter_id = self.root.after(METER_MS, self._meter_tick)
         self._changed()
         self._schedule_scarlett()
 

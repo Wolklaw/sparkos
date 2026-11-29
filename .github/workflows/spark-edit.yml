@@ -11,16 +11,24 @@ name: spark-edit
 #          50 MB file there, uninstalls it, and checks nothing is left behind.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-edit/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-edit.sh"
       - ".github/workflows/spark-edit.yml"
   pull_request:
     paths:
       - "files/spark-edit/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-edit.sh"
       - ".github/workflows/spark-edit.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:
@@ -29,6 +37,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-edit
 
       - name: Install (the image build step)
         run: CONFIG_DIRECTORY="$PWD/files" bash files/scripts/spark-edit.sh
@@ -78,6 +89,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-edit
 
       - name: Free disk space
         run: |

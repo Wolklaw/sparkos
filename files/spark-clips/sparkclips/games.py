@@ -16,7 +16,8 @@ Anything else is no game; the clip folder is then "Desktop".
 import json
 import os
 import re
-from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence
+import time
+from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Sequence, Union
 
 DESKTOP = "Desktop"
 
@@ -219,12 +220,13 @@ def _gamemode(procs: Dict[int, Proc], pids: Iterable[int]) -> Optional[Game]:
     return None
 
 
-def detect(procs: Dict[int, Proc], gamemode_pids: Iterable[int] = (),
+def detect(procs: Dict[int, Proc], gamemode_pids: Union[Iterable[int], Callable[[], Iterable[int]]] = (),
            names: Optional[Callable[[str], Optional[str]]] = None) -> Optional[Game]:
     kids = _children(procs)
     names = names or steam_name
+    # a callable is only asked when no other rule found a game
     return (_spark_games(procs) or _steam(procs, kids, names) or _wine(procs)
-            or _gamemode(procs, gamemode_pids))
+            or _gamemode(procs, gamemode_pids() if callable(gamemode_pids) else gamemode_pids))
 
 
 def gamemode_clients() -> List[int]:
@@ -245,3 +247,49 @@ def gamemode_clients() -> List[int]:
 
 def current_game() -> Optional[Game]:
     return detect(read_procs(), gamemode_clients())
+
+
+def start_time(pid: int, proc: str = '/proc') -> Optional[str]:
+    """When the process started (clock ticks since boot, as text), or None if it is gone. With
+    the pid it tells one process from a later one that got the same number."""
+    try:
+        with open(os.path.join(proc, str(pid), 'stat'), 'rb') as f:
+            fields = f.read().rpartition(b')')[2].split()
+        return fields[19].decode()
+    except (OSError, IndexError):
+        return None
+
+
+class Watcher:
+    """current_game for a poll that runs every few seconds. Reading every process is the costly
+    part, so once a game is found only that process is checked (same pid, same start time)
+    until `rescan` seconds have passed or it is gone. GameMode is asked at most every
+    `gamemode_every` seconds, and only when no other rule found a game."""
+
+    def __init__(self, gamemode_every: float = 9.0, rescan: float = 15.0,
+                 read: Callable[[], Dict[int, Proc]] = read_procs,
+                 started: Callable[[int], Optional[str]] = start_time,
+                 gamemode: Callable[[], List[int]] = gamemode_clients,
+                 clock: Callable[[], float] = time.monotonic):
+        self.gamemode_every, self.rescan = gamemode_every, rescan
+        self.read, self.started, self.gamemode, self.clock = read, started, gamemode, clock
+        self.game: Optional[Game] = None
+        self.stamp: Optional[str] = None
+        self.scanned = 0.0
+        self.pids: List[int] = []
+        self.asked = 0.0
+
+    def _pids(self, now: float) -> List[int]:
+        if not self.asked or now - self.asked >= self.gamemode_every:
+            self.pids, self.asked = self.gamemode(), now
+        return self.pids
+
+    def __call__(self) -> Optional[Game]:
+        now = self.clock()
+        if (self.game is not None and self.stamp is not None and now - self.scanned < self.rescan
+                and self.started(self.game.pid) == self.stamp):
+            return self.game
+        game = detect(self.read(), lambda: self._pids(now))
+        self.game, self.scanned = game, now
+        self.stamp = self.started(game.pid) if game else None
+        return game

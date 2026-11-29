@@ -8,7 +8,7 @@ APP_NAME = "Spark Bench"
 APP_SLUG = "spark-bench"         # command, folders, log names
 APP_CLASS = "SparkBench"         # X11 window class, matched by the desktop file
 APP_ID = "dev.wolklaw.SparkBench"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 DEFAULT_HOTKEY = "Control_L+F11"     # MangoHud's name for Ctrl+F11
 DEFAULT_DURATION_S = 90

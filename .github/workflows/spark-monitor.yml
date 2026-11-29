@@ -10,16 +10,24 @@ name: spark-monitor
 #          Python, uninstalls it, and checks nothing is left behind.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-monitor/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-monitor.sh"
       - ".github/workflows/spark-monitor.yml"
   pull_request:
     paths:
       - "files/spark-monitor/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-monitor.sh"
       - ".github/workflows/spark-monitor.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:
@@ -28,6 +36,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-monitor
 
       - name: Install (the image build step)
         run: CONFIG_DIRECTORY="$PWD/files" bash files/scripts/spark-monitor.sh
@@ -66,6 +77,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-monitor
 
       - name: Free disk space
         run: |

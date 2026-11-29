@@ -13,6 +13,16 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
+
+# Shared modules (files/spark-common): copied in from a checkout, and checked either way, because
+# a missing one only shows when the app starts.
+if [ -f "$here/../spark-common/vendor.sh" ]; then bash "$here/../spark-common/vendor.sh" "$here" || exit 1; fi
+if [ -f "$here/common.txt" ]; then
+  while read -r m; do
+    case "$m" in ''|'#'*) continue;; esac
+    ls "$here"/spark*/"$m" >/dev/null 2>&1 || { echo "install: $m is missing from $here; run files/spark-common/vendor.sh $here" >&2; exit 1; }
+  done < "$here/common.txt"
+fi
 PREFIX=/usr/lib/spark-snip
 DEPS=0
 TEST=1
@@ -88,7 +98,7 @@ chmod 0755 /usr/bin/spark-snip
 install -Dm 0644 "$here/$APP_ID.desktop" "/usr/share/applications/$APP_ID.desktop"
 
 # Icons
-for size in 16 22 24 32 48 64 128 256 512; do
+for size in 16 22 24 32 48 64 128 256; do
   install -Dm 0644 "$here/icons/spark-snip-$size.png" \
     "/usr/share/icons/hicolor/${size}x${size}/apps/$APP_ID.png"
 done

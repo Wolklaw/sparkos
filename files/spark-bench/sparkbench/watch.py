@@ -13,7 +13,7 @@ import subprocess
 import time
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 
-from . import APP_ID, APP_NAME, APP_SLUG, WATCH_INTERVAL_MS, core
+from . import APP_ID, APP_NAME, APP_SLUG, core
 from .core import log
 
 STARTED, STOPPED = 'started', 'stopped'
@@ -131,6 +131,10 @@ class AlertLock:
             self.fd = None
 
 
+# the background service runs during games: list the folder rarely (the window uses 0.5 s)
+WATCH_SERVICE_S = 2.5
+
+
 def run_watch(folders: List[str], duration: int, sound: bool = True,
               stop_after: Optional[float] = None) -> int:
     """The background watcher. Waits for the alert lock (the window may have it), then alerts
@@ -140,7 +144,7 @@ def run_watch(folders: List[str], duration: int, sound: bool = True,
     end = None if stop_after is None else time.monotonic() + stop_after
     log.info("watching %s", folders)
     while end is None or time.monotonic() < end:
-        time.sleep(WATCH_INTERVAL_MS / 1000)
+        time.sleep(WATCH_SERVICE_S)
         events = watcher.poll()
         if not lock.try_take():
             continue                 # the window is open and alerting

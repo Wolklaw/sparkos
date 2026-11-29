@@ -9,4 +9,4 @@ APP_NAME = "Spark Audio"
 APP_SLUG = "spark-audio"         # command, folders, log names
 APP_CLASS = "SparkAudio"         # X11 window class, matched by the desktop file
 APP_ID = "dev.wolklaw.SparkAudio"
-VERSION = "0.1.0"
+VERSION = "0.1.1"

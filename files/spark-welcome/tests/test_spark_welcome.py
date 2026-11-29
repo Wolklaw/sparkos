@@ -959,7 +959,7 @@ class PackagingTests(unittest.TestCase):
         self.assertIn('NoDisplay=true', auto)
 
     def test_icons_exist(self):
-        for size in (16, 22, 24, 32, 48, 64, 128, 256, 512):
+        for size in (16, 22, 24, 32, 48, 64, 128, 256):
             self.assertTrue(os.path.isfile(os.path.join(APP_DIR, 'icons',
                                                         f'spark-welcome-{size}.png')))
         for size in (160, 240, 320):

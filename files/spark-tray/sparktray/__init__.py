@@ -8,4 +8,4 @@ APP_NAME = "Spark Tray"
 APP_SLUG = "spark-tray"
 APP_ID = "dev.wolklaw.SparkTray"
 BUS_NAME = APP_ID
-VERSION = "0.1.0"
+VERSION = "0.1.1"
