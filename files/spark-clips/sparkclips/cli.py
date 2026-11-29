@@ -1,4 +1,6 @@
-"""The command line: --daemon runs the replay service, --save and --status talk to it, and
+"""The command line: --daemon runs the replay service, --save and --status talk to it,
+--vertical makes a 1080x1920 copy of a video for TikTok, Shorts and Reels, --short joins
+several moments into one such video with cards, captions and music, and
 --version and --self-test never load a window or touch your files (the self-test records a few
 seconds of test pattern into a temporary folder it makes and removes, so it needs no display,
 no GPU and no game)."""
@@ -158,8 +160,103 @@ def _pipeline(failures: List[str], tmp: str) -> None:
         print(f"thumbnail: {'ok' if got and os.path.getsize(thumb) > 0 else 'NONE'}")
         if not got:
             failures.append("thumbnail")
+        from . import vertical
+        tall = os.path.join(tmp, 'selftest vertical.mp4')
+        vertical.make_vertical(reply['path'], tall, 1.0, 3.0, mode='fit')
+        made = clipfile.probe(tall)
+        ok = made['size'] == (vertical.OUT_W, vertical.OUT_H) and 1.5 <= made['duration'] <= 2.5
+        print(f"vertical:  {made['duration']:.1f} s, {made['size'][0]}x{made['size'][1]} "
+              f"with {vertical.pick_h264()}{'' if ok else '  (WRONG)'}")
+        if not ok:
+            failures.append("vertical")
+        from . import short
+        joined = os.path.join(tmp, 'selftest short.mp4')
+        short.make_short({'title': 'Self-test', 'end': 'Spark Clips',
+                          'moments': [{'file': reply['path'], 'from': 0.5, 'to': 2.0,
+                                       'caption': 'Test pattern'},
+                                      {'file': reply['path'], 'from': 2.0, 'to': 3.0,
+                                       'mode': 'fit'}]}, joined)
+        made = clipfile.probe(joined)
+        want = short.TITLE_SECONDS + 2.5 + short.END_SECONDS
+        ok = (made['size'] == (short.W, short.H) and made['audio'] == 1
+              and abs(made['duration'] - want) < 0.5)
+        print(f"short:     {made['duration']:.1f} s of {want:.1f}, {made['size'][0]}x"
+              f"{made['size'][1]}{'' if ok else '  (WRONG)'}")
+        if not ok:
+            failures.append("short")
     finally:
         service.shutdown()
+
+
+def cmd_vertical(args: argparse.Namespace) -> int:
+    from . import vertical
+    src = os.path.abspath(args.vertical)
+    if not os.path.isfile(src):
+        print(f"no such file: {src}", file=sys.stderr)
+        return EXIT_PROBLEM
+    folder, base = os.path.split(src)
+    dst = (os.path.abspath(args.output) if args.output
+           else vertical.free_name(folder, os.path.splitext(base)[0]))
+    shown = {'p': -1}
+
+    def progress(done: float) -> None:
+        p = int(done * 100)
+        if p // 10 != shown['p'] // 10 and sys.stdout.isatty():
+            print(f"\r{p:3d}%", end='', flush=True)
+        shown['p'] = p
+    try:
+        vertical.make_vertical(src, dst, args.from_ or 0.0, args.to, mode=args.mode,
+                               position=args.position, mic=args.mic, progress=progress)
+    except (vertical.VerticalError, OSError) as exc:
+        print(f"\rfailed: {exc}", file=sys.stderr)
+        return EXIT_PROBLEM
+    print(f"\r{dst}")
+    return EXIT_OK
+
+
+def short_plan(args: argparse.Namespace) -> Dict[str, Any]:
+    """The plan from --short's files (one JSON plan, or videos used whole) and the flags, which
+    win over the plan's own values."""
+    files = [os.path.abspath(os.path.expanduser(f)) for f in args.short]
+    if len(files) == 1 and files[0].lower().endswith('.json'):
+        with open(files[0], encoding='utf-8') as fh:
+            plan = json.load(fh)
+        if not isinstance(plan, dict):
+            raise ValueError("the plan has to be a JSON object")
+    else:
+        plan = {'moments': [{'file': f, 'mode': args.mode, 'position': args.position,
+                             'mic': args.mic} for f in files]}
+    for key in ('title', 'subtitle', 'end', 'music'):
+        if getattr(args, key, None) is not None:
+            plan[key] = getattr(args, key)
+    return plan
+
+
+def cmd_short(args: argparse.Namespace) -> int:
+    from . import short
+    try:
+        plan = short.check_plan(short_plan(args))
+    except (short.ShortError, OSError, ValueError) as exc:
+        print(f"failed: {exc}", file=sys.stderr)
+        return EXIT_PROBLEM
+    first = plan['moments'][0]['file']
+    name = plan['title'] or os.path.splitext(os.path.basename(first))[0]
+    dst = (os.path.abspath(args.output) if args.output
+           else short.free_name(os.path.dirname(first), name.replace('/', '-')))
+    shown = {'p': -1}
+
+    def progress(done: float) -> None:
+        p = int(done * 100)
+        if p // 10 != shown['p'] // 10 and sys.stdout.isatty():
+            print(f"\r{p:3d}%", end='', flush=True)
+        shown['p'] = p
+    try:
+        short.make_short(plan, dst, progress=progress)
+    except (short.ShortError, OSError) as exc:
+        print(f"\rfailed: {exc}", file=sys.stderr)
+        return EXIT_PROBLEM
+    print(f"\r{dst}")
+    return EXIT_OK
 
 
 def self_test() -> int:
@@ -247,6 +344,31 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument('--json', action='store_true', help="with --status: print JSON")
     parser.add_argument('--start', action='store_true', help="turn the replay buffer on")
     parser.add_argument('--stop', action='store_true', help="turn the replay buffer off")
+    parser.add_argument('--vertical', metavar='FILE',
+                        help="make a 1080x1920 MP4 of FILE for TikTok, Shorts and Reels")
+    parser.add_argument('--from', dest='from_', type=float, metavar='SEC',
+                        help="with --vertical: start here (seconds)")
+    parser.add_argument('--to', type=float, metavar='SEC',
+                        help="with --vertical: stop here (seconds)")
+    parser.add_argument('--mode', choices=('crop', 'fit'), default='crop',
+                        help="with --vertical: crop a 9:16 slice (default) or fit the whole "
+                             "picture on a blurred fill")
+    parser.add_argument('--position', type=float, default=0.5, metavar='0-1',
+                        help="with --vertical --mode crop: where the slice sits, 0 left, "
+                             "1 right (default 0.5)")
+    parser.add_argument('--mic', action='store_true',
+                        help="with --vertical: mix in the clip's microphone track")
+    parser.add_argument('--output', metavar='FILE',
+                        help="with --vertical or --short: where to write (default: \"<name> "
+                             "vertical.mp4\" or \"<name> short.mp4\" next to the first clip)")
+    parser.add_argument('--short', nargs='+', metavar='FILE',
+                        help="join videos (each used whole) or the moments of a JSON plan into "
+                             "one 1080x1920 short; --mode, --position and --mic apply to videos")
+    parser.add_argument('--title', help="with --short: a title card at the start")
+    parser.add_argument('--subtitle', help="with --short: a smaller line on the title card")
+    parser.add_argument('--end', help="with --short: an end card")
+    parser.add_argument('--music', metavar='FILE',
+                        help="with --short: a song under it all, quieter while the game is heard")
     parser.add_argument('--self-test', action='store_true',
                         help="check the install with a test pattern in a temporary folder; "
                              "needs no display, GPU or game")
@@ -254,6 +376,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
+    if args.vertical:
+        return cmd_vertical(args)
+    if args.short:
+        return cmd_short(args)
     if args.daemon:
         return cmd_daemon()
     if args.save:
