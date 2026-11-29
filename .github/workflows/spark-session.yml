@@ -141,7 +141,9 @@ jobs:
 
       - name: Lock screen check in a headless Spark compositor
         run: |
-          sudo podman run --rm -v "$PWD/files/spark-session:/src:ro" "$IMAGE" \
+          # the image gives spark-compositor cap_sys_nice=ep (high-priority GPU queue);
+          # without SYS_NICE in the container's bounding set the kernel refuses to exec it
+          sudo podman run --rm --cap-add SYS_NICE -v "$PWD/files/spark-session:/src:ro" "$IMAGE" \
             bash -euo pipefail -c 'SPARK_ALLOW_LOCK_TEST=1 bash /src/tests/lock/run_lock_test.sh'
 
       - name: "Staging install, and the display manager stays the same"
