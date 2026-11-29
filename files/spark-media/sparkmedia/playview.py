@@ -173,8 +173,13 @@ class PlayerView(tk.Frame, _Stage):
             self._show_problem(tr('play.need_gst'), problem)
             return
         self.update_idletasks()
+        handle = self.surface.winfo_id()
+        # winfo_id makes the X window, but the request can still sit in Tk's buffer; the sink
+        # asks about it on its own X connection, gets BadWindow and Xlib ends the app. The
+        # idle pass ends in XSync, so the server has the window before the sink sees the id.
+        self.update_idletasks()
         try:
-            self.player = gst.Player(self._on_event, window_handle=self.surface.winfo_id(),
+            self.player = gst.Player(self._on_event, window_handle=handle,
                                      audio_sink=os.environ.get('SPARK_MEDIA_AUDIO_SINK'))
         except RuntimeError as exc:
             self._disable()
