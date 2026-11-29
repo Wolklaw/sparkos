@@ -9,6 +9,7 @@ name: spark-emoji
 #          install and uninstall.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-emoji/**"
       - "files/scripts/spark-emoji.sh"

@@ -11,6 +11,7 @@ name: spark-edit
 #          50 MB file there, uninstalls it, and checks nothing is left behind.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-edit/**"
       - "files/scripts/spark-edit.sh"
@@ -21,6 +22,11 @@ on:
       - "files/scripts/spark-edit.sh"
       - ".github/workflows/spark-edit.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:

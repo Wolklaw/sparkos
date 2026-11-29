@@ -17,6 +17,7 @@ name: spark-archive
 # rarlab's rar may not be redistributed, so it isn't downloaded here.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-archive/**"
       - "files/scripts/spark-archive.sh"

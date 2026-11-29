@@ -9,6 +9,7 @@ name: spark-notes
 #          install and uninstall.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-notes/**"
       - "files/scripts/spark-notes.sh"

@@ -62,8 +62,51 @@ concurrency:
   cancel-in-progress: false # a newer build waits for the running test instead of killing it
 
 jobs:
+  # After a build from a push to main: skip the VM boot when every commit since the last
+  # successful build only changed Spark apps' own code (those have their own spark-*.yml tests
+  # and reach PCs as app releases). The daily build, Sundays and Run workflow always boot.
+  changes:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      apps_only: ${{ steps.diff.outputs.apps_only }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          # the build before this one that succeeded on main
+          prev=$(gh api "repos/${{ github.repository }}/actions/workflows/build.yml/runs?branch=main&status=success&per_page=20" \
+                   --jq "[.workflow_runs[] | select(.id != $RUN_ID) | .head_sha][0] // empty")
+          if [ -z "$prev" ] || ! git cat-file -e "$prev^{commit}" 2>/dev/null; then
+            echo "no earlier build to compare with: boot"; echo "apps_only=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          apps_only=true
+          while IFS= read -r f; do
+            case "$f" in
+              files/spark-*/install.sh|files/spark-*/spark-app.json) apps_only=false ;;
+              files/spark-*/*|*.md|.github/workflows/spark-*.yml) ;;
+              *) apps_only=false ;;
+            esac
+          done < <(git diff --name-only "$prev" "$HEAD_SHA")
+          echo "changes since $prev: $(git diff --name-only "$prev" "$HEAD_SHA" | wc -l) files, apps only: $apps_only"
+          echo "apps_only=$apps_only" >> "$GITHUB_OUTPUT"
+
   boot:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    needs: changes
+    if: >-
+      !cancelled() && (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' && needs.changes.outputs.apps_only != 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
