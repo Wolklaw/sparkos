@@ -11,10 +11,14 @@ on:
     branches: [main]
     paths:
       - "files/spark-camera/**"
+      - "files/spark-common/**"
+      - "files/spark-common/**"
       - ".github/workflows/spark-camera.yml"
   pull_request:
     paths:
       - "files/spark-camera/**"
+      - "files/spark-common/**"
+      - "files/spark-common/**"
       - ".github/workflows/spark-camera.yml"
   workflow_dispatch:
 
@@ -30,6 +34,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-camera
 
       - name: Install system-wide (with --deps)
         run: bash files/spark-camera/install.sh --deps
@@ -59,6 +66,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-camera
 
       - name: Free disk space
         run: |

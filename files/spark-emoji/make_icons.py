@@ -1,7 +1,7 @@
 """Draw the Spark Emoji icon: a face made of two square eyes and a smile on a dark tile, with
 the magenta and cyan channels slipping out of register behind the mint mark.
 
-Writes icons/spark-emoji.svg and icons/spark-emoji-<size>.png (16-512 px). Each PNG is drawn
+Writes icons/spark-emoji.svg and icons/spark-emoji-<size>.png (16-256 px). Each PNG is drawn
 at its own size from the same 32-unit grid as the SVG.
 
 Run:  python files/spark-emoji/make_icons.py
@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'icons')
 SLUG = 'spark-emoji'
-SIZES = (16, 22, 24, 32, 48, 64, 128, 256, 512)
+SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
 SUPERSAMPLE = 8
 
 TILE, EDGE = '#100f26', '#2c2a5c'

@@ -18,11 +18,15 @@ on:
     branches: [main]
     paths:
       - "files/spark-connect/**"
+      - "files/spark-common/**"
+      - "files/spark-common/**"
       - "files/system/usr/bin/spark-share"
       - ".github/workflows/spark-connect.yml"
   pull_request:
     paths:
       - "files/spark-connect/**"
+      - "files/spark-common/**"
+      - "files/spark-common/**"
       - "files/system/usr/bin/spark-share"
       - ".github/workflows/spark-connect.yml"
   workflow_dispatch:
@@ -39,6 +43,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-connect
 
       - name: Install system-wide (with --deps)
         run: bash files/spark-connect/install.sh --deps
@@ -68,6 +75,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-connect
+
       - name: Run the probe in ${{ matrix.image }}
         run: |
           # the settings Spark Connect puts above the probe, then the probe, on stdin
@@ -91,6 +101,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-connect
 
       - name: Build a throwaway server (sshd, systemd, a dummy user unit)
         run: |
@@ -166,6 +179,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-connect
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -185,6 +201,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-connect
 
       - name: Free disk space
         run: |

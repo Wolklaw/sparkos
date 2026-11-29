@@ -24,6 +24,7 @@ on:
     branches: [main]
     paths:
       - "files/spark-store/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-*.sh"            # a new build step changes which apps are optional
       - "files/spark-*/install.sh"
       - "files/spark-*/spark-app.json"
@@ -32,6 +33,7 @@ on:
   pull_request:
     paths:
       - "files/spark-store/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-*.sh"            # a new build step changes which apps are optional
       - "files/spark-*/install.sh"
       - "files/spark-*/spark-app.json"
@@ -56,6 +58,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-store
 
       - name: Install (the image build step)
         run: CONFIG_DIRECTORY="$PWD/files" bash files/scripts/spark-store.sh
@@ -135,6 +140,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-store
 
       - name: Free disk space
         run: |

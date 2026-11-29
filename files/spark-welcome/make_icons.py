@@ -1,6 +1,6 @@
 """Draw Spark Welcome's icons and the SparkOS bot for the welcome page.
 
-- icons/spark-welcome.svg and icons/spark-welcome-<size>.png (16-512 px): an arrow going in
+- icons/spark-welcome.svg and icons/spark-welcome-<size>.png (16-256 px): an arrow going in
   through an open frame on a dark tile, with the magenta and cyan channels slipping out of
   register behind the mint mark. Same 32-unit grid as Mark in sparkwelcome/widgets.py.
 - icons/sparkos-bot-<size>.png (160, 240, 320 px): branding/sparkos-bot.svg rendered with
@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'icons')
 BOT_SVG = os.path.join(HERE, '..', '..', 'branding', 'sparkos-bot.svg')
-SIZES = (16, 22, 24, 32, 48, 64, 128, 256, 512)
+SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
 BOT_SIZES = (160, 240, 320)
 SUPERSAMPLE = 8
 

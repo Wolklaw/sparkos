@@ -13,11 +13,13 @@ on:
     branches: [main]
     paths:
       - "files/spark-fonts/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-fonts.sh"
       - ".github/workflows/spark-fonts.yml"
   pull_request:
     paths:
       - "files/spark-fonts/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-fonts.sh"
       - ".github/workflows/spark-fonts.yml"
   workflow_dispatch:
@@ -34,6 +36,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-fonts
 
       - name: Install (the image build step) and some fonts to look at
         run: |
@@ -64,6 +69,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-fonts
 
       - name: Free disk space
         run: |
