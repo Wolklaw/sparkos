@@ -87,6 +87,10 @@ COPY --from=capslock-build /sparkos-capslock /usr/libexec/sparkos-capslock
 # 3c. The experimental Spark compositor (session "spark-wl", the login screen's default). Its runtime
 #     library and portal come from packages.sh in step 4.
 COPY --from=compositor-build /spark-compositor /usr/bin/spark-compositor
+#     CAP_SYS_NICE gets its renderer a high-priority GPU queue, so a game holding the GPU at 100%
+#     doesn't make the desktop or screen recording miss frames (gamescope does the same). The
+#     compositor turns it on only while it makes a renderer; the programs it starts never get it.
+RUN setcap cap_sys_nice=ep /usr/bin/spark-compositor
 COPY --from=compositor-build /spark-wl-windows /usr/libexec/spark-wl-windows
 #     spark-rdp: the RDP server spark-share starts for Spark Connect's Take control (FreeRDP's
 #     shadow server on the compositor's screencopy and virtual input; runtime library from step 4).

@@ -22,7 +22,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
+#include <linux/capability.h>
 #include <time.h>
 #include <unistd.h>
 #include <linux/input-event-codes.h>
@@ -3760,17 +3762,14 @@ static void cap_request_frame(struct wlr_ext_image_capture_source_v1 *base, bool
 	if (schedule) wlr_output_update_needs_frame(src->output);
 }
 
-/* Draw an HDR frame into an 8-bit buffer as SDR. Returns a locked buffer or NULL. */
-static struct wlr_buffer *cap_hdr_to_sdr(struct cap_src *src, struct wlr_buffer *hdr) {
+/* Draw an HDR frame into an 8-bit buffer as SDR. */
+static bool cap_draw_sdr(struct cap_src *src, struct wlr_buffer *hdr, struct wlr_buffer *dst) {
 	struct wlr_output *wo = src->output;
 	struct wlr_renderer *r = wo->renderer;
-	if (!src->sdr_chain) return NULL;
-	struct wlr_buffer *dst = wlr_swapchain_acquire(src->sdr_chain);
-	if (!dst) return NULL;
 	struct wlr_texture *tex = wlr_texture_from_buffer(r, hdr);
-	if (!tex) { wlr_buffer_unlock(dst); return NULL; }
+	if (!tex) return false;
 	struct wlr_render_pass *pass = wlr_renderer_begin_buffer_pass(r, dst, NULL);
-	if (!pass) { wlr_texture_destroy(tex); wlr_buffer_unlock(dst); return NULL; }
+	if (!pass) { wlr_texture_destroy(tex); return false; }
 	struct output *o = wo->data;
 	double white = o && o->sdr_white > 0 ? o->sdr_white : 203;
 	float mult = (float)(10000.0 / white);
@@ -3785,7 +3784,16 @@ static struct wlr_buffer *cap_hdr_to_sdr(struct cap_src *src, struct wlr_buffer 
 	});
 	bool ok = wlr_render_pass_submit(pass);
 	wlr_texture_destroy(tex);
-	if (!ok) { wlr_buffer_unlock(dst); return NULL; }
+	return ok;
+}
+
+/* The same into a buffer of our own, for clients whose buffer can't be drawn into (shared
+ * memory). Returns a locked buffer or NULL. */
+static struct wlr_buffer *cap_hdr_to_sdr(struct cap_src *src, struct wlr_buffer *hdr) {
+	if (!src->sdr_chain) return NULL;
+	struct wlr_buffer *dst = wlr_swapchain_acquire(src->sdr_chain);
+	if (!dst) return NULL;
+	if (!cap_draw_sdr(src, hdr, dst)) { wlr_buffer_unlock(dst); return NULL; }
 	return dst;
 }
 
@@ -3795,6 +3803,17 @@ static void cap_copy_frame(struct wlr_ext_image_capture_source_v1 *base,
 	struct cap_src *src = wl_container_of(base, src, base);
 	struct cap_frame_event *ev = wl_container_of(base_event, ev, base);
 	struct wlr_buffer *buf = ev->buffer, *sdr = NULL;
+	struct wlr_dmabuf_attributes dmabuf;
+	if (cap_hdr(src) && wlr_buffer_get_dmabuf(frame->buffer, &dmabuf)) {
+		/* A GPU buffer (Spark Clips, OBS): convert straight into it, one pass instead of
+		 * converting into our own buffer and then copying that. */
+		if (cap_draw_sdr(src, buf, frame->buffer))
+			wlr_ext_image_copy_capture_frame_v1_ready(frame, src->output->transform, &ev->when);
+		else
+			wlr_ext_image_copy_capture_frame_v1_fail(frame,
+				EXT_IMAGE_COPY_CAPTURE_FRAME_V1_FAILURE_REASON_UNKNOWN);
+		return;
+	}
 	if (cap_hdr(src)) {
 		sdr = cap_hdr_to_sdr(src, buf);
 		if (!sdr) {
@@ -4009,15 +4028,35 @@ static void cap_mgr_bind(struct wl_client *client, void *data, uint32_t version,
 	wl_resource_set_implementation(r, &cap_mgr_impl, data, NULL);
 }
 
+/* CAP_SYS_NICE (the image sets it on the binary) is what lets the renderer get a
+ * high-priority GPU queue: without it the compositor's drawing and screen captures wait
+ * behind a game that keeps the GPU at 100%, and frames miss the screen's refresh. The cap is
+ * only switched on while a renderer is made; the rest of the time it is off. Programs the
+ * compositor starts never get it (no ambient or inheritable caps). */
+static bool nice_cap(bool on) {
+	struct __user_cap_header_struct h = { .version = _LINUX_CAPABILITY_VERSION_3 };
+	struct __user_cap_data_struct d[2];
+	if (syscall(SYS_capget, &h, d) != 0) return false;
+	unsigned bit = 1u << (CAP_SYS_NICE % 32);
+	struct __user_cap_data_struct *w = &d[CAP_SYS_NICE / 32];
+	if (!(w->permitted & bit)) return false;
+	if (on) w->effective |= bit; else w->effective &= ~bit;
+	return syscall(SYS_capset, &h, d) == 0;
+}
+
 static struct wlr_renderer *make_renderer(struct server *s) {
 	bool forced = getenv("WLR_RENDERER") != NULL;
 	if (s->want_vulkan && !forced) setenv("WLR_RENDERER", "vulkan", 1);
+	bool nice = nice_cap(true);
+	if (nice) wlr_log(WLR_INFO, "renderer: asking for a high-priority GPU queue");
+	else wlr_log(WLR_INFO, "renderer: no CAP_SYS_NICE, so the GPU queue has normal priority");
 	struct wlr_renderer *r = wlr_renderer_autocreate(s->backend);
 	if (!r && s->want_vulkan && !forced) {
 		wlr_log(WLR_ERROR, "the Vulkan renderer failed; HDR stays off");
 		unsetenv("WLR_RENDERER");
 		r = wlr_renderer_autocreate(s->backend);
 	}
+	if (nice) nice_cap(false);
 	if (s->want_vulkan && !forced) unsetenv("WLR_RENDERER");   /* not passed on to clients */
 	return r;
 }
