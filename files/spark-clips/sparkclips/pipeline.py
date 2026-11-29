@@ -105,14 +105,20 @@ def bitrate_kbps(mbps: int, width: int, height: int, fps: int) -> int:
     return max(2000, int(mbps * 1000 * scale))
 
 
-def video_chain(enc: Encoder, settings: dict, width: int, height: int) -> List[str]:
+def video_chain(enc: Encoder, settings: dict, width: int, height: int,
+                dmabuf: bool = False) -> List[str]:
     """Everything from the raw frames to the parsed, encoded stream."""
     fps = fps_value(settings['fps'])
     out_w, out_h = (scaled_size(width, height, settings['size']) if width and height else (0, 0))
     tokens: List[str] = ['queue', 'max-size-buffers=4', 'max-size-bytes=0', 'max-size-time=0',
                          'leaky=downstream', '!']
-    if fps:
-        tokens += ['videorate', '!', f'video/x-raw,framerate={fps}/1', '!']
+    if fps and not dmabuf:
+        # GPU frames get their rate cap from the portal (see portal_source): videorate
+        # can't negotiate them.
+        # Only drops frames above the rate, never makes new ones: a capture that pauses
+        # (a still screen, a stall) would otherwise be filled with copies all at once, and
+        # encoding minutes of copies in one go is a spike the game feels.
+        tokens += ['videorate', f'max-rate={fps}', '!']
     kbps = bitrate_kbps(int(settings['bitrate']), out_w, out_h, fps or 60)
     key = key_interval(settings['fps'])
     size_caps = f',width={out_w},height={out_h}' if out_w else ''
@@ -172,10 +178,10 @@ def audio_sources(sound: bool, mic: bool) -> List[List[str]]:
 
 
 def build(settings: dict, enc: Encoder, video_source: List[str], width: int, height: int,
-          audio_enc, folder: str) -> List[str]:
+          audio_enc, folder: str, dmabuf: bool = False) -> List[str]:
     """gst-launch arguments (without the program name)."""
     args = ['-e', '-q', *video_source, '!',
-            *video_chain(enc, settings, width, height), '!', 'sink.video']
+            *video_chain(enc, settings, width, height, dmabuf), '!', 'sink.video']
     if audio_enc:
         for i, source in enumerate(audio_sources(settings['sound'], settings['mic'])):
             args += [*audio_chain(source, audio_enc), '!', f'sink.audio_{i}']
@@ -191,9 +197,17 @@ def fake_source(settings: dict, width: int = 640, height: int = 360) -> List[str
             f'video/x-raw,width={width},height={height},framerate={fps}/1']
 
 
-def portal_source(fd: int, node: int) -> List[str]:
-    return ['pipewiresrc', f'fd={fd}', f'path={node}', 'do-timestamp=true',
-            'keepalive-time=1000', 'always-copy=true']
+def portal_source(fd: int, node: int, dmabuf: bool = False,
+                  fps: Optional[int] = None) -> List[str]:
+    """The shared screen. With dmabuf the frames stay on the graphics card (the compositor
+    copies GPU to GPU and the VA encoder reads them in place); without it every frame is read
+    back into shared memory on the compositor's thread, which costs the game frames. Only the
+    GPU encoders can take dmabuf frames."""
+    src = ['pipewiresrc', f'fd={fd}', f'path={node}', 'do-timestamp=true', 'keepalive-time=1000']
+    if dmabuf:
+        rate = f',max-framerate={fps}/1' if fps else ''
+        return src + ['!', f'video/x-raw(memory:DMABuf),format=DMA_DRM{rate}']
+    return src + ['always-copy=true']
 
 
 def missing_elements(exists: Callable[[str], bool] = element_exists) -> List[str]:

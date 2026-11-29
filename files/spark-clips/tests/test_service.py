@@ -163,6 +163,34 @@ class Recording(unittest.TestCase):
         self.assertEqual(status['last_clip']['path'], path)
 
 
+class PortalHandOff(unittest.TestCase):
+    """The recorder dies with the thread that started it (PR_SET_PDEATHSIG). The portal thread
+    ends right after the share dialog, so it must leave the start to the tick thread: started
+    there, the recorder was killed 0.2 s in and the window went back to "pick the screen"."""
+
+    def test_only_a_long_lived_thread_starts_the_recorder(self):
+        import threading
+        from types import SimpleNamespace
+        testenv.reset()
+        service = Service(notifier=None, probe=lambda: GAME)
+        self.addCleanup(service.shutdown)
+        launched = []
+        service._launch = lambda *args: launched.append(threading.current_thread())
+        service.state = 'starting'
+        portal = SimpleNamespace(close=lambda: None)
+        stream = SimpleNamespace(fd=None, node=1, props={'size': (64, 36)})
+        service.pending = (portal, stream)
+        worker = threading.Thread(target=service.tick)
+        worker.start()
+        worker.join()
+        self.assertEqual(launched, [])
+        self.assertIsNotNone(service.pending)
+        service.tick()
+        self.assertEqual(launched, [threading.main_thread()])
+        self.assertIsNone(service.pending)
+        self.assertIs(service.portal, portal)
+
+
 class Without(unittest.TestCase):
     """No service running: the command line says so and exits with its own code."""
 
