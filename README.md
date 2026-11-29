@@ -4,7 +4,12 @@ A Linux desktop for gaming and everyday work. It starts from Fedora's atomic bas
 
 Status: early. It is the daily system on one real PC (AMD, since 21 Nov 2026), and the plan is for it to be that PC's only system: Windows is still on another drive while the move finishes. Since 25 Nov 2026 that PC runs the Spark desktop session every day. From the 26 Nov 2026 image, the base has no desktop of its own and KDE, Plasma and KWin are not installed at all. CI boots every build in a VM ([boot-test](.github/workflows/boot-test.yml)) and checks the system name, the signed image, the preinstalled apps and the default apps. Expect rough edges, and check that your games and apps run on Linux before SparkOS becomes your only system. The roadmap is in [PLAN.md](PLAN.md).
 
-On that PC, Marvel's Spider-Man 2 runs **18% faster on SparkOS than on Windows 11**: 92.4 vs 78.6 FPS on average, with 1% lows of 62.6 vs 48.4. Both used the same settings, with HDR on. The method and the limits are in [docs/benchmarks.md](docs/benchmarks.md). This was measured on the Plasma session, before the Spark compositor.
+On that PC, against Windows 11 with the same settings:
+
+- **Marvel's Spider-Man 2 runs 18% faster on SparkOS**: 92.4 vs 78.6 FPS on average, with 1% lows of 62.6 vs 48.4 (HDR on, Plasma session).
+- **Clair Obscur: Expedition 33 runs at the same frame rate but much smoother**: in a boss fight, 78.0 vs 76.4 FPS on average, 1% lows of 57.6 vs 43.5, and a worst frame of 21 ms vs 55 ms (Spark session).
+
+The method, every run and the limits are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## The desktop
 
