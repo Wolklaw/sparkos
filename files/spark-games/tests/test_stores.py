@@ -775,6 +775,16 @@ class LauncherTests(StoreCase):
             self.assertTrue(launchers.host_allowed(slug, info['url']), slug)
             self.assertTrue(info['exes'])
 
+    def test_jagex_launcher_found_in_its_prefix(self):
+        self.assertTrue(launchers.host_allowed('jagex', 'https://cdn.jagex.com/x.exe'))
+        self.assertFalse(launchers.host_allowed('jagex', 'https://jagex.com.evil.example/x.exe'))
+        exe = self.fake_install('jagex')
+        self.assertEqual(launchers.detect_exe('jagex', launchers.prefix_dir('jagex')), exe)
+        tiles = [g for g in launchers.scan(self.tmp, []) if g.source == 'jagex']
+        self.assertEqual([g.key for g in tiles], ['jagex:launcher'])
+        self.assertEqual(tiles[0].title, 'Jagex Launcher')
+        self.assertEqual(tiles[0].launch['exe'], exe)
+
     def test_own_frames_set_once_and_user_choice_kept(self):
         prefix = os.path.join(self.tmp, 'pfx')
         os.makedirs(prefix)

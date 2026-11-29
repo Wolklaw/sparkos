@@ -78,7 +78,7 @@ repository each link comes from.
 | gogdl | GOG | 1.4.0 | https://github.com/Heroic-Games-Launcher/heroic-gogdl/releases/download/v1.4.0/gogdl_linux_x86_64 | 2aa2b59c83d3bfbe7b60ead91c6297b263b5d1e6c233a04b7409bafe26738f02 |
 | nile | Amazon Games | 1.2.0 | https://github.com/imLinguin/nile/releases/download/v1.2.0/nile_linux_x86_64 | d73519514df9d52c50c6feec629373cc3a0d9504e087b6c7372a8ca8a95e7bfe |
 
-Spark Games' "Add a launcher" downloads the Battle.net, EA app, Ubisoft Connect and Rockstar
+Spark Games' "Add a launcher" downloads the Battle.net, EA app, Ubisoft Connect, Rockstar and Jagex
 installers from their companies' own sites when you ask, and runs them in their own Wine
 folder. Those are the companies' programs under their own terms; nothing of them is bundled.
 
