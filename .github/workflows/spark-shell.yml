@@ -87,7 +87,9 @@ jobs:
       - name: "Boot the session headless on 3 outputs and check it"
         run: |
           mkdir -p shots
-          sudo podman run --rm \
+          # the image gives spark-compositor cap_sys_nice=ep (high-priority GPU queue);
+          # without SYS_NICE in the container's bounding set the kernel refuses to exec it
+          sudo podman run --rm --cap-add SYS_NICE \
             -v "$PWD/files:/src:ro" -v "$PWD/shots:/shots" spark-shell-test \
             bash /src/spark-shell/tests/headless.sh 3 /shots
 
