@@ -66,6 +66,10 @@ ln -sf protontricks /usr/bin/protontricks-launch
 # greenboot: Bazzite's settings, services on
 install -Dm644 "$src/greenboot.conf" /etc/greenboot/greenboot.conf
 systemctl enable greenboot-healthcheck.service greenboot-set-rollback-trigger.service
+# The only check left on (watchdog) needs no network, so the health check doesn't wait
+# for network-online: that wait held the desktop back about 6 s each boot
+mkdir -p /etc/systemd/system/greenboot-healthcheck.service.d
+ln -sfn /dev/null /etc/systemd/system/greenboot-healthcheck.service.d/10-network-online.conf
 
 # Shell: `open FILE` opens it in its app; `sudo -A` asks in a Spark window. Same names as Bazzite's
 # files, so on a move from Bazzite they replace its copies.
@@ -95,7 +99,8 @@ mkdir -p "${out%/*}"
 for f in /usr/bin/winetricks /usr/bin/ls-iommu /usr/bin/boot-windows /usr/bin/protontricks \
          /usr/bin/protontricks-launch /usr/bin/pulseaudio /usr/bin/edit \
          /usr/share/fonts/nerd-fonts/SymbolsNerdFont-Regular.ttf /etc/fonts/conf.d/10-nerd-font-symbols.conf \
-         /etc/profile.d/open.sh /etc/profile.d/askpass.sh /usr/bin/spark-askpass; do
+         /etc/profile.d/open.sh /etc/profile.d/askpass.sh /usr/bin/spark-askpass \
+         /etc/systemd/system/greenboot-healthcheck.service.d/10-network-online.conf; do
   test -e "$f" || { echo "missing: $f"; exit 1; }
 done
 [[ $(fc-list : family) == *'Symbols Nerd Font'* ]] || { echo "Symbols Nerd Font not found by fontconfig"; exit 1; }
