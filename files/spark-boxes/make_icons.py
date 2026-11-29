@@ -1,7 +1,7 @@
 """Draw the Spark Boxes icon: a screen on a stand, with a window inside it, on a dark tile, with the
 magenta and cyan channels slipping out of register behind the mint mark.
 
-Writes icons/spark-boxes.svg and icons/spark-boxes-<size>.png (16-512 px). Each PNG is drawn at
+Writes icons/spark-boxes.svg and icons/spark-boxes-<size>.png (16-256 px). Each PNG is drawn at
 its own size from the same 32-unit grid as the SVG.
 
 Run:  python files/spark-boxes/make_icons.py
@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, 'icons')
 SLUG = 'spark-boxes'
-SIZES = (16, 22, 24, 32, 48, 64, 128, 256, 512)
+SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
 SUPERSAMPLE = 8
 
 TILE, EDGE = '#100f26', '#2c2a5c'

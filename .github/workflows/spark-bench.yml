@@ -13,10 +13,14 @@ on:
     branches: [main]
     paths:
       - "files/spark-bench/**"
+      - "files/spark-common/**"
+      - "files/spark-common/**"
       - ".github/workflows/spark-bench.yml"
   pull_request:
     paths:
       - "files/spark-bench/**"
+      - "files/spark-common/**"
+      - "files/spark-common/**"
       - ".github/workflows/spark-bench.yml"
   workflow_dispatch:
 
@@ -32,6 +36,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-bench
 
       - name: Install system-wide (with --deps)
         run: bash files/spark-bench/install.sh --deps
@@ -67,6 +74,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-bench
 
       - name: Free disk space
         run: |

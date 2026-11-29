@@ -10,10 +10,14 @@ on:
     branches: [main]
     paths:
       - "files/spark-space/**"
+      - "files/spark-common/**"
+      - "files/spark-common/**"
       - ".github/workflows/spark-space.yml"
   pull_request:
     paths:
       - "files/spark-space/**"
+      - "files/spark-common/**"
+      - "files/spark-common/**"
       - ".github/workflows/spark-space.yml"
   workflow_dispatch:
 
@@ -29,6 +33,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-space
 
       - name: Install system-wide (with --deps)
         run: bash files/spark-space/install.sh --deps
@@ -58,6 +65,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-space
 
       - name: Free disk space
         run: |

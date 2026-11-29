@@ -16,11 +16,13 @@ on:
     branches: [main]
     paths:
       - "files/spark-run/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-run.sh"
       - ".github/workflows/spark-run.yml"
   pull_request:
     paths:
       - "files/spark-run/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-run.sh"
       - ".github/workflows/spark-run.yml"
   workflow_dispatch:
@@ -37,6 +39,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-run
       - name: Tools
         run: |
           dnf -y install --setopt=install_weak_deps=False mingw64-gcc mingw32-gcc \
@@ -56,6 +61,9 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-run
 
       - name: Install (the image build step)
         run: CONFIG_DIRECTORY="$PWD/files" bash files/scripts/spark-run.sh
@@ -142,6 +150,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-run
 
       - name: Free disk space
         run: |

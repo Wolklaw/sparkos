@@ -15,12 +15,14 @@ on:
     branches: [main]
     paths:
       - "files/spark-tray/**"
+      - "files/spark-common/**"
       - "files/spark-audio/sparkaudio/**"
       - "files/scripts/spark-tray.sh"
       - ".github/workflows/spark-tray.yml"
   pull_request:
     paths:
       - "files/spark-tray/**"
+      - "files/spark-common/**"
       - "files/spark-audio/sparkaudio/**"
       - "files/scripts/spark-tray.sh"
       - ".github/workflows/spark-tray.yml"
@@ -38,6 +40,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-tray
 
       - name: Install (the image build step)
         run: CONFIG_DIRECTORY="$PWD/files" bash files/scripts/spark-tray.sh
@@ -68,6 +73,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-tray
 
       - name: Free disk space
         run: |

@@ -30,6 +30,16 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
+
+# Shared modules (files/spark-common): copied in from a checkout, and checked either way, because
+# a missing one only shows when the app starts.
+if [ -f "$here/../spark-common/vendor.sh" ]; then bash "$here/../spark-common/vendor.sh" "$here" || exit 1; fi
+if [ -f "$here/common.txt" ]; then
+  while read -r m; do
+    case "$m" in ''|'#'*) continue;; esac
+    ls "$here"/spark*/"$m" >/dev/null 2>&1 || { echo "install: $m is missing from $here; run files/spark-common/vendor.sh $here" >&2; exit 1; }
+  done < "$here/common.txt"
+fi
 APP_ID=dev.wolklaw.SparkStore
 SLUG=spark-store
 PREFIX=/usr/lib/$SLUG
@@ -53,7 +63,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-SIZES="16 22 24 32 48 64 128 256 512"
+SIZES="16 22 24 32 48 64 128 256"
 
 refresh_menus() {   # $1: the applications folder
   command -v update-desktop-database >/dev/null && update-desktop-database -q "$1" 2>/dev/null || true
@@ -123,6 +133,9 @@ if [ -n "$SOURCES" ]; then
   for slug in $apps; do
     rm -rf -- "${SOURCES:?}/$slug"
     cp -r -- "$here/../$slug" "$SOURCES/$slug"
+    chmod -R u+w "$SOURCES/$slug"
+    # vendor into the copy, not the source tree: that one can be read-only (CI mounts it so)
+    bash "$here/../spark-common/vendor.sh" "$SOURCES/$slug"
     rm -rf -- "$SOURCES/$slug/tests"
     find "$SOURCES/$slug" \( -name __pycache__ -o -name '*.pyc' -o -name make_icons.py \) -prune \
       -exec rm -rf -- {} +

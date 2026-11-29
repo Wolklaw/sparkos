@@ -14,6 +14,7 @@ on:
     branches: [main]
     paths:
       - "files/spark-session/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-session.sh"
       - "files/system/usr/share/xdg-desktop-portal/**"
       - "files/system/usr/bin/spark"
@@ -27,6 +28,7 @@ on:
   pull_request:
     paths:
       - "files/spark-session/**"
+      - "files/spark-common/**"
       - "files/scripts/spark-session.sh"
       - "files/system/usr/share/xdg-desktop-portal/**"
       - "files/system/usr/bin/spark"
@@ -51,6 +53,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-session
+
       - name: Foreground booster against a fake /proc, cgroup tree and compositor socket
         run: python3 -m unittest discover -s .github/scripts/foreground-booster -v
 
@@ -60,6 +65,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-session
 
       - name: Install dependencies
         run: |
@@ -93,6 +101,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-session
+
       - name: Install dependencies
         run: |
           dnf -y install --setopt=install_weak_deps=False python3 python3-gobject python3-cairo gobject-introspection gtk4 \
@@ -125,6 +136,9 @@ jobs:
       IMAGE: ghcr.io/wolklaw/sparkos:latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-session
 
       - name: Free disk space
         run: |
@@ -167,6 +181,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-session
+
       - name: Install dependencies
         run: |
           dnf -y install --setopt=install_weak_deps=False python3 python3-gobject gobject-introspection gtk4 \
@@ -193,6 +210,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-session
 
       - name: Install dependencies
         run: |
