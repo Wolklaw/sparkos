@@ -77,9 +77,10 @@ def encoder_tokens(element: str, fps: int) -> List[str]:
 
 
 def video_description(mode: str, width: int, height: int, position: float,
-                      encoder: List[str]) -> str:
+                      encoder: List[str], overlay: bool = False) -> str:
     """The video part of the pipeline, from raw frames (the `vin` queue) to the muxer, in
-    gst-launch syntax. Kept as text so a test can read it."""
+    gst-launch syntax. Kept as text so a test can read it. With overlay, a full-size picture
+    (a short's caption) is laid over the result; its file is set on the `caption` element."""
     left, right, top, bottom = crop_box(width, height, position)
     crop = f'videocrop left={left} right={right} top={top} bottom={bottom}'
     out_caps = f'video/x-raw,width={OUT_W},height={OUT_H},pixel-aspect-ratio=1/1'
@@ -88,6 +89,8 @@ def video_description(mode: str, width: int, height: int, position: float,
     pixels = 'NV12' if encoder[0].startswith('va') else 'I420'
     tail = (f' ! videoconvert ! video/x-raw,format={pixels} ! {" ".join(encoder)} '
             '! h264parse ! queue ! mux.video_0')
+    if overlay:
+        tail = ' ! videoconvert ! gdkpixbufoverlay name=caption' + tail
     if mode == 'crop':
         return head + f'{crop} ! videoscale add-borders=false ! {out_caps}' + tail
     if mode != 'fit':
@@ -127,12 +130,12 @@ def pick_h264(forced: Optional[str] = None) -> str:
 
 class _Job:
     def __init__(self, src: str, dst: str, info: Dict, mode: str, position: float, mic: bool,
-                 encoder: str):
+                 encoder: str, overlay: Optional[str] = None):
         Gst = clipfile.Gst
         width, height = info['size']
         self.audio_wanted = min(info['audio'], 2 if mic else 1)
         tokens = encoder_tokens(encoder, MAX_FPS) + ['name=enc']
-        desc = (video_description(mode, width, height, position, tokens)
+        desc = (video_description(mode, width, height, position, tokens, bool(overlay))
                 + ' mp4mux name=mux faststart=true ! filesink name=out')
         if self.audio_wanted:
             desc += ' ' + AUDIO
@@ -142,6 +145,8 @@ class _Job:
         except Exception as exc:                   # noqa: BLE001 - GLib.Error
             raise VerticalError(f"the pipeline could not be built: {exc}") from exc
         self.pipe.get_by_name('out').set_property('location', dst)
+        if overlay:
+            self.pipe.get_by_name('caption').set_property('location', overlay)
         self.vin = self.pipe.get_by_name('vin')
         # The first frame (from 0 s) reaches the encoder before the seek; the seek's flush
         # throws its keyframe away, and openh264enc and x264enc then carry on with P-frames.
@@ -255,9 +260,11 @@ def make_vertical(src: str, dst: str, start: float = 0.0, end: Optional[float] =
                   mode: str = 'crop', position: float = 0.5, mic: bool = False,
                   progress: Optional[Callable[[float], None]] = None,
                   cancelled: Callable[[], bool] = lambda: False,
-                  encoder: Optional[str] = None, timeout: float = 1800.0) -> None:
+                  encoder: Optional[str] = None, timeout: float = 1800.0,
+                  overlay: Optional[str] = None) -> None:
     """Write a 1080x1920 copy of src (from start to end seconds) to dst. With mic, a clip's
-    second audio track (the microphone) is mixed in; without it only the first is kept."""
+    second audio track (the microphone) is mixed in; without it only the first is kept.
+    overlay is a 1080x1920 picture with transparency (a caption) laid over every frame."""
     problem = clipfile.init()
     if problem:
         raise VerticalError(problem)
@@ -274,7 +281,7 @@ def make_vertical(src: str, dst: str, start: float = 0.0, end: Optional[float] =
     os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
     tmp = dst + '.part'
     try:
-        _Job(src, tmp, info, mode, position, mic, element).run(start, end, progress, timeout,
+        _Job(src, tmp, info, mode, position, mic, element, overlay).run(start, end, progress, timeout,
                                                                cancelled)
         if not os.path.isfile(tmp) or os.path.getsize(tmp) < 1000:
             raise VerticalError("the file came out empty")

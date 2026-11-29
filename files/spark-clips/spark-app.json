@@ -5,7 +5,7 @@
   "name_fr": "Spark Clips",
   "summary": "Instant replay for games: keeps the last seconds on the GPU, and Meta+Alt+G saves them as a clip you can trim.",
   "summary_fr": "Relecture instantanée pour les jeux : garde les dernières secondes sur le GPU, et Meta+Alt+G les enregistre en clip que vous pouvez couper.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "installed_size_kb": 500,
   "icon": "icons/spark-clips-256.png",
   "optional": true,

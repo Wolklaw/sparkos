@@ -18,6 +18,8 @@ EN = {
     'status.trimming': "CUTTING",
     'status.vertical': "MAKING THE VERTICAL VIDEO  ·  {percent}%",
     'status.copied': "COPIED  ·  {name}",
+    'status.short': "MAKING THE SHORT  ·  {percent}%",
+    'status.picked': "{count} CLIPS PICKED  ·  SHORT JOINS THEM",
 
     # the live panel
     'state.off': "Replay off",
@@ -75,6 +77,7 @@ EN = {
     'tool.play': "Play",
     'tool.trim': "Trim",
     'tool.vertical': "Vertical",
+    'tool.short': "Short",
     'tool.rename': "Rename",
     'tool.delete': "Delete",
     'tool.copy': "Copy",
@@ -126,6 +129,35 @@ EN = {
     'vertical.note': "Makes a new 1080x1920 MP4 next to the clip, for TikTok, YouTube Shorts and "
                      "Instagram Reels. The picture is re-encoded, so it takes a moment.",
     'vertical.save': "Make the vertical video",
+    # short
+    'short.title': "Make a short",
+    'short.moments': "Moments",
+    'short.up': "Up",
+    'short.down': "Down",
+    'short.remove': "Remove",
+    'short.add': "Add the selected clip",
+    'short.add_note': "Ctrl+click clips in the library to pick several before opening this "
+                      "window, or select one there and press Add.",
+    'short.caption': "Caption",
+    'short.cards': "Cards",
+    'short.card_title': "Title card",
+    'short.card_sub': "Line under the title",
+    'short.card_end': "End card",
+    'short.cards_note': "Leave a card empty to skip it.",
+    'short.sound': "Sound",
+    'short.music': "Music",
+    'short.no_music': "No music: the game sound only.",
+    'short.choose': "Choose",
+    'short.clear': "None",
+    'short.pick_title': "Music for the short",
+    'short.game_level': "Game sound",
+    'short.music_level': "Music",
+    'short.summary': "{count} moments, {length} with the cards",
+    'short.full': "A short holds {count} moments at most.",
+    'short.note': "Makes a new 1080x1920 MP4 next to the first clip, for TikTok, YouTube Shorts "
+                  "and Instagram Reels. The music plays quieter while the game is heard and "
+                  "fades out at the end. Use music you have the rights to.",
+    'short.save': "Make the short",
 
     # dialogs
     'rename.title': "Rename the clip",
@@ -152,6 +184,9 @@ EN = {
     'error.trim': "The cut failed: {error}",
     'error.vertical_title': "Can't make the vertical video",
     'error.vertical': "The export failed: {error}",
+    'error.short_title': "Can't make the short",
+    'error.short': "The export failed: {error}",
+    'error.no_picker': "No file dialog could be opened (spark-pick is missing).",
 
     # the command line
     'cli.service_off': "The Spark Clips service is not running. Start it from the window or "
@@ -176,6 +211,8 @@ FR = {
     'status.trashed': "À LA CORBEILLE  ·  {name}",
     'status.trimming': "DÉCOUPE",
     'status.vertical': "VIDÉO VERTICALE  ·  {percent} %",
+    'status.short': "SHORT EN COURS  ·  {percent} %",
+    'status.picked': "{count} CLIPS CHOISIS  ·  SHORT LES ASSEMBLE",
     'status.copied': "COPIÉ  ·  {name}",
 
     'state.off': "Replay éteint",
@@ -230,6 +267,7 @@ FR = {
     'tool.play': "Lire",
     'tool.trim': "Couper",
     'tool.vertical': "Vertical",
+    'tool.short': "Short",
     'tool.rename': "Renommer",
     'tool.delete': "Supprimer",
     'tool.copy': "Copier",
@@ -280,6 +318,35 @@ FR = {
     'vertical.note': "Crée un nouveau MP4 1080x1920 à côté du clip, pour TikTok, YouTube Shorts "
                      "et Instagram Reels. L'image est ré-encodée, ça prend un moment.",
     'vertical.save': "Créer la vidéo verticale",
+    # short
+    'short.title': "Créer un short",
+    'short.moments': "Moments",
+    'short.up': "Monter",
+    'short.down': "Descendre",
+    'short.remove': "Retirer",
+    'short.add': "Ajouter le clip choisi",
+    'short.add_note': "Ctrl+clic sur des clips de la bibliothèque pour en choisir plusieurs "
+                      "avant d'ouvrir cette fenêtre, ou choisissez-en un et cliquez sur Ajouter.",
+    'short.caption': "Légende",
+    'short.cards': "Cartons",
+    'short.card_title': "Carton de titre",
+    'short.card_sub': "Ligne sous le titre",
+    'short.card_end': "Carton de fin",
+    'short.cards_note': "Laissez un carton vide pour l'omettre.",
+    'short.sound': "Son",
+    'short.music': "Musique",
+    'short.no_music': "Pas de musique : le son du jeu seulement.",
+    'short.choose': "Choisir",
+    'short.clear': "Aucune",
+    'short.pick_title': "Musique du short",
+    'short.game_level': "Son du jeu",
+    'short.music_level': "Musique",
+    'short.summary': "{count} moments, {length} avec les cartons",
+    'short.full': "Un short contient {count} moments au plus.",
+    'short.note': "Crée un nouveau MP4 1080x1920 à côté du premier clip, pour TikTok, YouTube "
+                  "Shorts et Instagram Reels. La musique baisse quand on entend le jeu et "
+                  "s'éteint à la fin. Utilisez une musique dont vous avez les droits.",
+    'short.save': "Créer le short",
 
     'rename.title': "Renommer le clip",
     'rename.message': "Le nouveau nom, sans le type de fichier.",
@@ -304,6 +371,9 @@ FR = {
     'error.trim': "La coupe a échoué : {error}",
     'error.vertical_title': "Impossible de créer la vidéo verticale",
     'error.vertical': "L'export a échoué : {error}",
+    'error.short_title': "Impossible de créer le short",
+    'error.short': "L'export a échoué : {error}",
+    'error.no_picker': "Aucune fenêtre de fichiers n'a pu s'ouvrir (spark-pick est absent).",
 
     'cli.service_off': "Le service Spark Clips est arrêté. Démarrez-le depuis la fenêtre ou "
                        "avec : systemctl --user enable --now spark-clips",

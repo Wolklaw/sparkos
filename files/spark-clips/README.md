@@ -1,6 +1,6 @@
 # Spark Clips
 
-Instant replay for games on SparkOS. Version 0.2.0. It is an optional Spark app: install it from Spark
+Instant replay for games on SparkOS. Version 0.3.0. It is an optional Spark app: install it from Spark
 Store, or per user with `install.sh --user`.
 
 While the replay buffer is on, Spark Clips keeps the last 15, 30, 60, 120 or 300 seconds of one monitor,
@@ -46,6 +46,40 @@ spark-clips --vertical clip.mp4 --mode fit
 
 Unlike a trim, this re-encodes the picture (its shape changes): H.264 on the GPU (`vah264enc`), else
 OpenH264, else x264, at most 60 frames a second, with AAC sound. The window shows the progress.
+
+## Shorts
+
+A short joins several moments from your clips into one 1080x1920 video, with an optional title card and end
+card and your own music under it.
+
+- Pick a clip, Ctrl+click more clips, and press **Short**. While the window is open, **Add the selected clip**
+  puts another clip at the end. The same clip can be used more than once.
+- For each moment: its start and end, Crop or Fit (and the slice position for Crop), a caption across the
+  top, and the microphone if the clip has one. Up and Down change the order. A phone-shaped preview shows the
+  framing and the caption.
+- **Title card** (with an optional line under it) at the start, **end card** at the end. Leave them empty
+  for none. They tear in the same magenta/cyan glitch as the app.
+- **Music**: choose an audio file of your own. There is no built-in music. The game sound plays over the
+  moments, the music is turned down under it and comes back up over the cards, then fades out. The two
+  sliders set each level. With no music file, only the game sound is used.
+- It is saved next to the first clip as `<title> short.mp4` (or `<first clip> short.mp4` with no title),
+  then `short 2`, and so on: it never overwrites. At most 20 moments, each 0.5 s at least.
+
+On the command line, `--short` takes whole clips, or one JSON plan with every setting:
+
+```
+spark-clips --short a.mp4 b.mp4 --mode fit --title "Best of the week" --end "wolklaw.dev" --music song.ogg
+spark-clips --short plan.json
+```
+
+```json
+{"title": "Expedition 33", "subtitle": "first hour", "end": "Made on SparkOS",
+ "music": "~/Music/track.ogg", "game_level": 0.7, "music_level": 0.8,
+ "moments": [{"file": "~/Videos/Clips/Game/clip.mp4", "from": 12.0, "to": 16.5,
+              "mode": "crop", "position": 0.5, "caption": "Perfect parry", "mic": false}]}
+```
+
+There is no free timeline, no keyframes and no effects: a short is moments in order, with cards and music.
 
 ## How it works
 

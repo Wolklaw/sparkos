@@ -194,6 +194,33 @@ class Window(unittest.TestCase):
         self.assertTrue(self.app.vertical_window.winfo_exists())
         self.app.vertical_window.destroy()
 
+    def test_the_short_window_takes_the_picked_clips_and_makes_a_short(self):
+        from sparkclips import short
+        one = make_clip(name='Test Game 2026-11-24 20.00.00', seconds=5)
+        two = make_clip(name='Test Game 2026-11-24 21.00.00', seconds=4)
+        self.app.refresh_library(force=True)
+        self.pump(0.3)
+        self.app.select(one)
+        self.app.pick(two)
+        self.assertEqual(set(self.app.picked), {one, two})
+        self.app.make_short()
+        self.pump(0.5)
+        self.assertIsNotNone(self.app.short_window)
+        self.assertTrue(self.app.short_window.winfo_exists())
+        self.app.short_window.destroy()
+        self.pump(0.1)
+        self.assertIsNone(self.app.short_window)
+        plan = {'moments': [{'file': one, 'from': 0.5, 'to': 2.0},
+                            {'file': two, 'from': 0.0, 'to': 1.5}],
+                'title': 'Test', 'end': ''}
+        self.app.do_short(plan)
+        self.assertFalse(self.app.tools['short'].enabled)
+        self.pump(90, until=lambda: any(c.name.endswith(' short') for c in self.app.clips))
+        made = [c for c in self.app.clips if c.name.endswith(' short')]
+        self.assertTrue(made, [c.name for c in self.app.clips])
+        self.assertEqual(clipfile.probe(made[0].path)['size'], (short.W, short.H))
+        self.assertEqual(self.errors, [])
+
     def test_settings_are_saved_and_the_estimate_follows(self):
         app = self.app
         before = app.memory.cget('text')

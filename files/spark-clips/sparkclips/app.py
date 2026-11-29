@@ -13,10 +13,11 @@ import tkinter.font as tkfont
 from typing import Any, Callable, Dict, List, Optional
 
 from . import (APP_CLASS, APP_NAME, buffer, clipfile, dialogs, ipc, library, servicectl, shortcut,
-               trash, vertical)
+               short, trash, vertical)
 from .core import (BITRATES, FRAME_RATES, LENGTHS, SIZES, buffer_dir, clean_name, clips_dir,
                    duration_text, file_when, human_size, load_settings, log, reduced_motion,
                    save_settings)
+from .shortwin import ShortWindow
 from .text import t
 from .widgets import (T, Choice, Glitch, GlitchPanel, GlitchText, Mark, Segmented, Strip, Toggle,
                       WolkButton, pick_mono)
@@ -107,6 +108,9 @@ class App:
         self.columns = 0
         self.trim_window: Optional[tk.Toplevel] = None
         self.vertical_window: Optional[tk.Toplevel] = None
+        self.short_window: Optional[tk.Toplevel] = None
+        self.short_add: Optional[Callable[[library.Clip], None]] = None
+        self.picked: List[str] = []                # Ctrl+click: the clips for a short, in order
         self.exporting = False
 
         self._header()
@@ -191,8 +195,8 @@ class App:
         self.tools: Dict[str, WolkButton] = {}
         for key, command in (('folder', self.open_folder), ('copy', self.copy_file),
                              ('delete', self.delete), ('rename', self.rename),
-                             ('trim', self.trim), ('vertical', self.vertical),
-                             ('play', self.play)):
+                             ('trim', self.trim), ('short', self.make_short),
+                             ('vertical', self.vertical), ('play', self.play)):
             button = WolkButton(head, t('tool.' + key), command, self.f_label,
                                 variant="danger" if key == 'delete' else "ghost",
                                 padx=px(8), pady=px(3))
@@ -499,6 +503,7 @@ class App:
             picture.config(image=thumb, width=thumb.width(), height=thumb.height())
         for widget in (card, picture, title, meta):
             widget.bind("<Button-1>", lambda _e, p=clip.path: self.select(p))
+            widget.bind("<Control-Button-1>", lambda _e, p=clip.path: self.pick(p))
             widget.bind("<Double-Button-1>", lambda _e, p=clip.path: (self.select(p), self.play()))
             widget.bind("<Button-4>", lambda _e: self.canvas.yview_scroll(-2, "units"))
             widget.bind("<Button-5>", lambda _e: self.canvas.yview_scroll(2, "units"))
@@ -529,19 +534,35 @@ class App:
 
     def select(self, path: str) -> None:
         self.selected = path
+        self.picked = [path]
         self.mark_selected()
         self.set_tools()
 
+    def pick(self, path: str) -> str:
+        """Ctrl+click: add the clip to (or take it out of) the ones a short is made from."""
+        if path in self.picked:
+            self.picked.remove(path)
+            self.selected = self.picked[-1] if self.picked else None
+        else:
+            self.picked.append(path)
+            self.selected = path
+        self.mark_selected()
+        self.set_tools()
+        if len(self.picked) > 1:
+            self.set_status('status.picked', count=len(self.picked))
+        return "break"
+
     def mark_selected(self) -> None:
+        self.picked = [p for p in self.picked if p in self.cards]
         for path, card in self.cards.items():
-            on = path == self.selected
+            on = path == self.selected or path in self.picked
             card.config(highlightbackground=T["accent"] if on else T["line"],
                         highlightthickness=2 if on else 1)
 
     def set_tools(self) -> None:
-        for key in ('play', 'trim', 'vertical', 'rename', 'delete', 'copy'):
+        for key in ('play', 'trim', 'vertical', 'short', 'rename', 'delete', 'copy'):
             self.tools[key].set_enabled(self.selected is not None
-                                        and not (key == 'vertical' and self.exporting))
+                                        and not (key in ('vertical', 'short') and self.exporting))
 
     # ── thumbnails (a thread; the window only receives the results) ──
 
@@ -920,6 +941,84 @@ class App:
         self.event(self.live, strong=True)
         self.set_status('status.saved', name=os.path.basename(dst))
         self.selected = dst
+        self.refresh_library(force=True)
+
+    # ── a short: several moments in one vertical video ──
+
+    def make_short(self) -> None:
+        """Open the short window with the picked clips (or the selected one)."""
+        if self.short_window is not None and self.short_window.winfo_exists():
+            clip = self.current()
+            if clip is not None and self.short_add is not None:
+                self.short_add(clip)
+            self.short_window.lift()
+            return
+        if self.exporting:
+            return
+        paths = self.picked if self.picked else ([self.selected] if self.selected else [])
+        clips = [c for p in paths for c in self.clips if c.path == p]
+        if not clips:
+            return
+        ShortWindow(self, clips)
+
+    def choose_music(self, done: Callable[[Optional[str]], None]) -> None:
+        """Ask spark-pick (Spark Files' dialog) for a music file, off the window's thread."""
+        exe = shutil.which('spark-pick')
+        if exe is None:
+            self.fail('error.short_title', t('error.no_picker'))
+            return
+        start = os.path.expanduser('~/Music')
+        if not os.path.isdir(start):
+            start = os.path.expanduser('~')
+
+        def work():
+            try:
+                out = subprocess.run([exe, '--getopenfilename', start,
+                                      '*.mp3 *.ogg *.oga *.opus *.flac *.wav *.m4a *.aac|'
+                                      + t('short.music'), '--title', t('short.pick_title')],
+                                     capture_output=True, text=True, timeout=3600)
+                path = out.stdout.strip().splitlines()[0] if out.returncode == 0 and \
+                    out.stdout.strip() else None
+            except (OSError, subprocess.SubprocessError):
+                path = None
+            self.inbox.put(lambda: done(path))
+        threading.Thread(target=work, daemon=True, name='clips-pick').start()
+
+    def do_short(self, plan: Dict[str, Any]) -> None:
+        """Make the short on a thread; the progress shows in the status line."""
+        first = plan['moments'][0]['file']
+        name = clean_name(plan.get('title') or '') or os.path.splitext(os.path.basename(first))[0]
+        dst = short.free_name(os.path.dirname(first), name)
+        self.exporting = True
+        self.set_tools()
+        self.set_status('status.short', percent=0)
+        shown = {'p': -1}
+
+        def progress(done: float) -> None:
+            p = int(done * 100)
+            if p != shown['p']:
+                shown['p'] = p
+                self.inbox.put(lambda: self.set_status('status.short', percent=p))
+
+        def work():
+            try:
+                short.make_short(plan, dst, progress=progress, cancelled=lambda: self.closed)
+                error = None
+            except (clipfile.ClipError, OSError) as exc:
+                error = str(exc)
+            self.inbox.put(lambda: self._shorted(dst, error))
+        threading.Thread(target=work, daemon=True, name='clips-short').start()
+
+    def _shorted(self, dst: str, error: Optional[str]) -> None:
+        self.exporting = False
+        self.set_tools()
+        if error:
+            self.fail('error.short_title', t('error.short', error=error))
+            return
+        self.event(self.live, strong=True)
+        self.set_status('status.saved', name=os.path.basename(dst))
+        self.selected = dst
+        self.picked = [dst]
         self.refresh_library(force=True)
 
     # ── errors, timer, closing ──
