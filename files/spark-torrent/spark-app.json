@@ -1,0 +1,33 @@
+{
+  "id": "dev.wolklaw.SparkTorrent",
+  "slug": "spark-torrent",
+  "name": "Spark Torrent",
+  "name_fr": "Spark Torrent",
+  "summary": "Download magnet links and .torrent files: pause, resume, and stop sharing at the ratio you pick.",
+  "summary_fr": "Télécharger les liens magnet et les fichiers .torrent : pause, reprise, et fin du partage au ratio choisi.",
+  "version": "0.1.0",
+  "live_update": true,
+  "system_api": 1,
+  "installed_size_kb": 400,
+  "icon": "icons/spark-torrent-256.png",
+  "categories": ["Network", "FileTransfer"],
+  "needs": {
+    "root": false,
+    "commands": ["python3"],
+    "python": ">=3.9",
+    "python_modules": ["tkinter", "libtorrent"],
+    "optional": {
+      "spark-files": "Show in folder selects the file (xdg-open opens the folder otherwise)",
+      "xdg-mime": "Makes Spark Torrent open magnet links and .torrent files"
+    },
+    "system": "Linux"
+  },
+  "install": {
+    "user": "bash install.sh --user",
+    "uninstall": "bash install.sh --user --uninstall",
+    "system": "sudo bash install.sh --deps",
+    "self_test": "spark-torrent --self-test"
+  },
+  "license": "LicenseRef-proprietary",
+  "source": "https://github.com/Wolklaw/sparkos/tree/main/files/spark-torrent"
+}

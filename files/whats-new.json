@@ -2,6 +2,12 @@
   "about": "SparkOS release notes, newest first. Spark Update shows every note a PC didn't have yet, so someone who skips updates still sees all of them. Add one entry per change people will notice, in plain words, the day it merges: a unique id, the date (YYYY-MM-DD), en, and fr. The image build puts the newest 200 in /usr/share/sparkos/release.json (files/scripts/spark-update.sh).",
   "notes": [
     {
+      "id": "2026-11-29-spark-torrent",
+      "date": "2026-11-29",
+      "en": "Spark Torrent 0.1.0 downloads magnet links and .torrent files. Install it from Spark Store. It then opens the magnet links you click in Soot and the .torrent files you open in Spark Files. You can pick which files of a torrent to get, pause, resume, choose the folder and set when to stop sharing. A magnet link writes nothing to the disk until you pick its files, and Download stays off when they don't fit on the drive. Closing the window stops every transfer. The SparkOS image now includes the libtorrent library it uses. Spark Firewall has a Spark Torrent switch, off by default, that lets other peers connect to you.",
+      "fr": "Spark Torrent 0.1.0 télécharge les liens magnet et les fichiers .torrent. Installez-le depuis Spark Store. Il ouvre ensuite les liens magnet cliqués dans Soot et les fichiers .torrent ouverts dans Spark Files. Vous pouvez choisir les fichiers d'un torrent à télécharger, mettre en pause, reprendre, choisir le dossier et décider quand arrêter le partage. Un lien magnet n'écrit rien sur le disque avant que vous ayez choisi ses fichiers, et Télécharger reste désactivé s'ils ne tiennent pas sur le disque. Fermer la fenêtre arrête tous les transferts. L'image SparkOS inclut maintenant la bibliothèque libtorrent qu'il utilise. Spark Firewall a un interrupteur Spark Torrent, désactivé par défaut, qui laisse les autres pairs se connecter à vous."
+    },
+    {
       "id": "2026-11-27-spark-update-prs",
       "date": "2026-11-27",
       "en": "Spark Update 1.3.0 lists the pull requests each update brings, with when they were merged, under the release notes. It also shows the time a version was built, not only the day. The list starts with this build: older versions don't carry it.",

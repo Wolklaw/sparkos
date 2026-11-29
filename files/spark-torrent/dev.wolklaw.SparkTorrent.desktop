@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Spark Torrent
+Name[fr]=Spark Torrent
+GenericName=Torrent downloads
+GenericName[fr]=Téléchargements torrent
+Comment=Download magnet links and .torrent files
+Comment[fr]=Télécharger les liens magnet et les fichiers .torrent
+Exec=spark-torrent %U
+Icon=dev.wolklaw.SparkTorrent
+Terminal=false
+Categories=Network;FileTransfer;P2P;
+MimeType=x-scheme-handler/magnet;application/x-bittorrent;
+Keywords=torrent;magnet;bittorrent;download;p2p;seed;téléchargement;
+StartupWMClass=SparkTorrent
+SingleMainWindow=true
