@@ -2,8 +2,9 @@ name: installer-install-test
 # Installs SparkOS from the installer ISO next to Windows-style partitions, in a VM, and
 # checks that nothing that was on the disks changed and that the installed system boots.
 #
-# The ISO is the one in the draft "installer" release (built by installer-iso.yml), joined
-# and checked with its own join-iso.sh, then booted from a USB stick in QEMU with UEFI.
+# The ISO is the one in the "installer" release, or "installer-nvidia" when that is the release
+# asked for or the build that triggered this was the Nvidia one (both built by installer-iso.yml),
+# joined and checked with its own join-iso.sh, then booted from a USB stick in QEMU with UEFI.
 # GRUB gets one test-only kernel argument (a root shell on the serial port); from there
 # Anaconda runs in command-line mode with a kickstart that starts from the ISO's own
 # interactive-defaults.ks (the WebUI's defaults: same scripts, same payload) and answers
@@ -40,7 +41,8 @@ permissions:
   actions: read # an installer-iso run's artifact (a private repo's artifacts need it)
 
 concurrency:
-  group: installer-install-test-${{ github.ref }}
+  # One group per tested build, so a main and an Nvidia test don't replace each other
+  group: installer-install-test-${{ github.ref }}-${{ github.event.workflow_run.id || inputs.iso_run || inputs.release || 'installer' }}
   cancel-in-progress: false
 
 jobs:
@@ -100,9 +102,16 @@ jobs:
           mkdir -p "$W/iso" && cd "$W/iso"
           # Which ISO: an installer-iso run's artifact (asked for, the run that triggered this,
           # or the newest successful build of this branch when it isn't main), else the release
-          has_iso() { [ -n "$1" ] && gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts" --jq '.artifacts[] | select(.name=="installer-iso" and .expired==false) | .id' | grep -q .; }
+          # The Nvidia build has its own artifact, release and ISO name
+          artifact=installer-iso
+          iso_name=SparkOS-installer.iso
+          nvidia() { artifact=installer-iso-nvidia; iso_name=SparkOS-Nvidia-installer.iso; RELEASE=installer-nvidia; }
+          artifact_of() { [ -n "$1" ] && gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts" --jq '.artifacts[] | select(.expired==false) | .name' | grep -xE 'installer-iso(-nvidia)?' | head -1; }
+          has_iso() { [ -n "$1" ] && gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts" --jq '.artifacts[] | select(.name=="'"$artifact"'" and .expired==false) | .id' | grep -q .; }
+          [ "$RELEASE" = installer-nvidia ] && nvidia
           run="${{ inputs.iso_run }}"
           [ -z "$run" ] && [ "$GITHUB_EVENT_NAME" = workflow_run ] && run="${{ github.event.workflow_run.id }}"
+          [ -n "$run" ] && [ "$(artifact_of "$run")" = installer-iso-nvidia ] && nvidia
           if [ -z "$run" ] && [ "$GITHUB_REF_NAME" != main ]; then
             run=$(gh run list -R "$GITHUB_REPOSITORY" -w installer-iso -b "$GITHUB_REF_NAME" -s success -L 1 --json databaseId --jq '.[0].databaseId // empty')
           fi
@@ -112,7 +121,7 @@ jobs:
             rm -f ./*
             # A file replaced mid-download can stall the transfer: give each try 12 minutes
             if [ -n "$run" ]; then
-              timeout 720 gh run download "$run" -R "$GITHUB_REPOSITORY" -n installer-iso -D . && sha256sum -c --ignore-missing SHA256SUMS && break
+              timeout 720 gh run download "$run" -R "$GITHUB_REPOSITORY" -n "$artifact" -D . && sha256sum -c --ignore-missing SHA256SUMS && break
             else
               timeout 720 gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" && sha256sum -c --ignore-missing SHA256SUMS && break
             fi
@@ -122,17 +131,17 @@ jobs:
           sha=$(grep -oE '[0-9a-f]{64}' join-iso.sh | head -1)
           # join-iso.sh as a person runs it (its output kept out of the log: a broken one can
           # print the ISO), then the ISO's SHA-256 from the join scripts
-          if timeout 600 sh join-iso.sh >"$W/join-iso-sh.log" 2>&1 && echo "$sha  SparkOS-installer.iso" | sha256sum -c -; then
+          if timeout 600 sh join-iso.sh >"$W/join-iso-sh.log" 2>&1 && echo "$sha  $iso_name" | sha256sum -c -; then
             printf 'PASS\tjoin-iso.sh joins the parts and checks the SHA-256\t%s\n' "$(tail -1 "$W/join-iso-sh.log" | cut -c1-80)" >>"$W/results.tsv"
           else
             printf 'FAIL\tjoin-iso.sh joins the parts and checks the SHA-256\t%s\n' "it does not (fixed in installer-iso.yml; the test joins the parts itself)" >>"$W/results.tsv"
-            cat $(ls SparkOS-installer.iso.part* | sort) >SparkOS-installer.iso
-            echo "$sha  SparkOS-installer.iso" | sha256sum -c -
+            cat $(ls $iso_name.part* | sort) >$iso_name
+            echo "$sha  $iso_name" | sha256sum -c -
           fi
           rm -f "$W/join-iso-sh.log"
           grep -q "$sha" join-iso.cmd && printf 'PASS\tjoin-iso.cmd checks the same SHA-256\t%s\n' "${sha:0:16}..." >>"$W/results.tsv"
-          test -s SparkOS-installer.iso
-          rm -f SparkOS-installer.iso.part*
+          test -s $iso_name
+          rm -f $iso_name.part*
           if [ -n "$run" ]; then
             echo "From installer-iso run $run" | tee "$W/release-notes.md"
             grep -oE 'sha256:[0-9a-f]{64}' image-digest.txt | head -1 >"$W/expected-digest" || true
@@ -142,8 +151,8 @@ jobs:
             grep -oE 'sha256:[0-9a-f]{64}' "$W/release-notes.md" | head -1 >"$W/expected-digest" || true
             name="release: $(gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json name --jq .name)"
           fi
-          echo "ISO=$W/iso/SparkOS-installer.iso" >>"$GITHUB_ENV"
-          printf 'INFO\tInstaller ISO\t%s\n' "$name, sha256 $(sha256sum SparkOS-installer.iso | cut -c1-16)..., image $(cut -c1-19 "$W/expected-digest")..." >>"$W/results.tsv"
+          echo "ISO=$W/iso/$iso_name" >>"$GITHUB_ENV"
+          printf 'INFO\tInstaller ISO\t%s\n' "$name, sha256 $(sha256sum $iso_name | cut -c1-16)..., image $(cut -c1-19 "$W/expected-digest")..." >>"$W/results.tsv"
           ls -l
 
       - name: Look inside the ISO
