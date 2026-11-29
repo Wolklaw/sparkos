@@ -103,15 +103,22 @@ def gst_tool(name: str) -> Optional[str]:
     return shutil.which(name)
 
 
+_ELEMENTS: Dict[str, bool] = {}      # plugins do not change while the app runs
+
+
 def element_exists(element: str) -> bool:
+    if element in _ELEMENTS:
+        return _ELEMENTS[element]
     tool = gst_tool('gst-inspect-1.0')
     if not tool:
         return False
     try:
-        return subprocess.run([tool, '--exists', element], stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL, timeout=10).returncode == 0
+        found = subprocess.run([tool, '--exists', element], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=10).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
+    _ELEMENTS[element] = found
+    return found
 
 
 def available_encoders() -> List[Encoder]:

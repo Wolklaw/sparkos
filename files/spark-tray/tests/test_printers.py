@@ -79,6 +79,13 @@ class PrintersTest(unittest.TestCase):
         self.assertEqual(run.calls, [['cancel', 'Office-12'], ['cupsdisable', 'Office'],
                                      ['cupsenable', 'Office']])
 
+    def test_state_async_with_a_test_runner_answers_in_line(self):
+        run = Fake({'lpstat -p': result(LPSTAT_P), 'lpstat -o': result(LPSTAT_O)})
+        got = []
+        printers.Printing(run).state_async(got.append)
+        self.assertEqual(len(got[0].printers), 3)
+        self.assertEqual(len(got[0].jobs), 2)
+
     def test_add_printer_prefers_spark_settings(self):
         have = {'spark-settings': '/x', 'system-config-printer': '/y'}
         self.assertEqual(printers.add_printer_command(have.get),

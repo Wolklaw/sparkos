@@ -3,8 +3,10 @@ without re-encoding, read a clip's length and tracks, cut a clip at keyframes (a
 re-encoding), and grab a picture for the library."""
 
 import os
+import sys
 import threading
 import time
+from array import array
 from typing import Any, Dict, List, Optional, Tuple
 
 from .core import log
@@ -161,7 +163,82 @@ def _run_remux(src: str, dst: str, demuxer: str, timeout: float,
 def _renumber(data: bytearray, last: Dict[int, int]) -> None:
     """Every piece comes from its own muxer, so its 4-bit continuity counters start over.
     GStreamer's tsdemux takes that for lost packets and drops frames (the keyframes with
-    them). Shift each piece's counters so they carry on from the piece before."""
+    them). Shift each piece's counters so they carry on from the piece before.
+
+    A piece of 100 MB is a million packets, too many to visit one by one in Python. For a clean
+    piece (a sync byte at every 188) the header bytes are sliced out, the pids are found with
+    C-level set and index calls, and the counters of a shifted pid are rewritten with one
+    translate table and a bit mask over all packets."""
+    n = len(data) // 188
+    if n == 0:
+        return
+    if data[0:n * 188:188] != b'\x47' * n:
+        _renumber_slow(data, last)
+        return
+    hi = bytes(data[1:n * 188:188]).translate(_MASK_PID_HIGH)
+    lo = bytes(data[2:n * 188:188])
+    flags = bytes(data[3:n * 188:188])
+    pairs = bytearray(2 * n)
+    pairs[0::2] = hi
+    pairs[1::2] = lo
+    keys = array('H')
+    keys.frombytes(bytes(pairs))
+    found = set(keys)
+    found.discard(array('H', bytes([0x1F, 0xFF]))[0])           # null packets are left alone
+    if not found:
+        return
+    backwards = array('H', keys)
+    backwards.reverse()
+    new_flags = flags
+    mask = 0
+    shifted = 0
+    changes = []
+    tails: Dict[int, int] = {}                                   # pid -> index of its last packet
+    for key in found:
+        pid = int.from_bytes(key.to_bytes(2, sys.byteorder), 'big')
+        first = keys.index(key)
+        tails[pid] = n - 1 - backwards.index(key)
+        cc, payload = flags[first] & 0x0F, bool(flags[first] & 0x10)
+        shift = (last[pid] + (1 if payload else 0) - cc) & 0x0F if pid in last else 0
+        if shift:
+            changes.append((pid, shift))
+    for pid, shift in changes:
+        hit = int.from_bytes(hi.translate(_equals(pid >> 8)), 'little') \
+            & int.from_bytes(lo.translate(_equals(pid & 0xFF)), 'little')
+        mask |= hit
+        shifted |= int.from_bytes(flags.translate(_shift_table(shift)), 'little') & hit
+    if mask:
+        out = (int.from_bytes(flags, 'little') & ~mask) | shifted
+        new_flags = out.to_bytes(n, 'little')
+        data[3:n * 188:188] = new_flags
+    for pid, index in tails.items():
+        last[pid] = new_flags[index] & 0x0F
+
+
+_MASK_PID_HIGH = bytes(v & 0x1F for v in range(256))
+_tables: Dict[Tuple[str, int], bytes] = {}
+
+
+def _equals(value: int) -> bytes:
+    """A translate table: 0xFF for the byte `value`, 0 for any other."""
+    table = _tables.get(('eq', value))
+    if table is None:
+        table = _tables[('eq', value)] = bytes(0xFF if v == value else 0 for v in range(256))
+    return table
+
+
+def _shift_table(shift: int) -> bytes:
+    """A translate table that adds `shift` to the low four bits (the counter) of a flags byte."""
+    table = _tables.get(('shift', shift))
+    if table is None:
+        table = _tables[('shift', shift)] = bytes((v & 0xF0) | (((v & 0x0F) + shift) & 0x0F)
+                                                  for v in range(256))
+    return table
+
+
+def _renumber_slow(data: bytearray, last: Dict[int, int]) -> None:
+    """One packet at a time. Used for a piece that is not a clean run of 188-byte packets;
+    _renumber does the same work in bulk for the usual case."""
     delta: Dict[int, int] = {}
     for i in range(0, len(data) - 187, 188):
         if data[i] != 0x47:

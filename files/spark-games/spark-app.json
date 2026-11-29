@@ -2,10 +2,10 @@
   "id": "dev.wolklaw.SparkGames",
   "slug": "spark-games",
   "name": "Spark Games",
-  "summary": "One library for every game: sign in to Epic, GOG and Amazon and install, update and start games from here, add Battle.net, EA, Ubisoft and Rockstar, and see Steam, Lutris, itch, Bottles, Minecraft and your own too. Controller and big-screen mode.",
-  "summary_fr": "Une seule bibliothèque pour tous les jeux : connectez-vous à Epic, GOG et Amazon pour installer, mettre à jour et lancer vos jeux d’ici, ajoutez Battle.net, EA, Ubisoft et Rockstar, et retrouvez aussi Steam, Lutris, itch, Bottles, Minecraft et les vôtres. Manette et mode grand écran.",
-  "version": "0.3.5",
-  "size_kb": 310,
+  "summary": "One library for every game: sign in to Epic, GOG and Amazon and install, update and start games from here, add Battle.net, EA, Ubisoft, Rockstar and Jagex, and see Steam, Lutris, itch, Bottles, Minecraft and your own too. Controller and big-screen mode.",
+  "summary_fr": "Une seule bibliothèque pour tous les jeux : connectez-vous à Epic, GOG et Amazon pour installer, mettre à jour et lancer vos jeux d’ici, ajoutez Battle.net, EA, Ubisoft, Rockstar et Jagex, et retrouvez aussi Steam, Lutris, itch, Bottles, Minecraft et les vôtres. Manette et mode grand écran.",
+  "version": "0.3.6",
+  "size_kb": 443,
   "optional": false,
   "in_image": true,
   "icon": "icons/spark-games-256.png",
@@ -66,5 +66,5 @@
     "~/.cache/spark-games",
     "~/.local/state/spark-games"
   ],
-  "network": "Store sign-in and game downloads go to Epic, GOG and Amazon through legendary, gogdl and nile, which Spark Games downloads once from GitHub and checks by SHA-256. Launcher installers come from Battle.net, EA, Ubisoft and Rockstar when you add one. Optional: the public AreWeAntiCheatYet game list at most once a week (can be turned off in Settings)."
+  "network": "Store sign-in and game downloads go to Epic, GOG and Amazon through legendary, gogdl and nile, which Spark Games downloads once from GitHub and checks by SHA-256. Launcher installers come from Battle.net, EA, Ubisoft, Rockstar and Jagex when you add one. Optional: the public AreWeAntiCheatYet game list at most once a week (can be turned off in Settings)."
 }

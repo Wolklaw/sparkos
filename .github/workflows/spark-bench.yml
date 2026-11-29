@@ -10,6 +10,7 @@ name: spark-bench
 #          background watcher unit Spark Bench wrote), nothing left behind, /usr unchanged.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-bench/**"
       - ".github/workflows/spark-bench.yml"
@@ -18,6 +19,11 @@ on:
       - "files/spark-bench/**"
       - ".github/workflows/spark-bench.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:

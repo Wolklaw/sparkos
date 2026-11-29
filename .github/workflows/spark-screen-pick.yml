@@ -3,6 +3,7 @@ name: spark-screen-pick
 # and the script headless with a fake wlr-randr and spark-wl-windows. No window is opened.
 on:
   push:
+    branches: [main]
     paths:
       - "files/system/usr/libexec/spark-screen-pick"
       - "files/system/etc/xdg/xdg-desktop-portal-wlr/**"
@@ -17,6 +18,11 @@ on:
       - ".github/scripts/screen-pick/**"
       - ".github/workflows/spark-screen-pick.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:

@@ -11,6 +11,7 @@ name: spark-settings
 #          uninstalls it, and checks nothing is left behind.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-settings/**"
       - "files/scripts/spark-settings.sh"
@@ -21,6 +22,11 @@ on:
       - "files/scripts/spark-settings.sh"
       - ".github/workflows/spark-settings.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:

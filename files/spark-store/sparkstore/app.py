@@ -16,7 +16,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import tkinter as tk
 import tkinter.font as tkfont
 
-from . import APP_CLASS, APP_NAME, APP_SLUG, CATALOG_MAX_AGE_H, VERSION
+from . import APP_CLASS, APP_NAME, APP_SLUG, CATALOG_MAX_AGE_H, CATALOG_RETRY_H, VERSION
 from . import flatpak, sparkapps
 from .appstream import App, find_sources, installation_dirs
 from .catalog import Catalog
@@ -322,6 +322,13 @@ class Store:
         src = self.catalog.source
         if src is not None and time.time() - src.mtime < CATALOG_MAX_AGE_H * 3600:
             return
+        try:
+            tried = float(self.settings.get('catalog_tried') or 0)
+        except (TypeError, ValueError):
+            tried = 0.0
+        if time.time() - tried < CATALOG_RETRY_H * 3600:
+            return              # flatpak was asked lately: a refresh that changes nothing is not repeated
+        self.settings['catalog_tried'] = time.time()
 
         def work():
             if flatpak.REMOTE not in flatpak.remotes().get('user', []):

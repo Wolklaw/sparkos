@@ -9,6 +9,7 @@ name: spark-disks
 #         that only records what it was asked, and temp files in place of a USB stick.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-disks/**"
       - "files/scripts/spark-disks.sh"
@@ -19,6 +20,11 @@ on:
       - "files/scripts/spark-disks.sh"
       - ".github/workflows/spark-disks.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:

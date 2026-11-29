@@ -34,7 +34,8 @@ except ImportError:
     ImageTk = None
 
 HIDE_DELAY_MS = 250         # let the compositor finish hiding our window before the grab
-HEARTBEAT_MS = 250
+HEARTBEAT_MS = 250          # while recording
+IDLE_BEAT_MS = 1000         # otherwise only the stop signal needs watching
 BUTTON_LABELS = {mode: t(f'btn.{mode}') for mode in MODES}
 
 
@@ -133,7 +134,7 @@ class App:
         if hasattr(signal, 'SIGUSR1'):
             # `spark-snip video` while a recording runs asks this process to stop it
             signal.signal(signal.SIGUSR1, lambda *_: setattr(self, '_stop_requested', True))
-        self.root.after(HEARTBEAT_MS, self._heartbeat)
+        self._beat_id = self.root.after(IDLE_BEAT_MS, self._heartbeat)
 
         if self.snip_only:
             self.root.after(1, self.start_capture)
@@ -489,6 +490,11 @@ class App:
                                  self.stop_recording)
         self.rec_bar.waiting()
         write_pid_file()
+        try:
+            self.root.after_cancel(self._beat_id)      # from the slow idle tick to the fast one
+        except (tk.TclError, ValueError):
+            pass
+        self._beat_id = self.root.after(HEARTBEAT_MS, self._heartbeat)
         self._button_state(True, t('btn.stop'))
         self._set_status(t('status.share'), T["gold"])
 
@@ -509,7 +515,8 @@ class App:
             if self.recording is not None:
                 self._tick_recording()
         finally:
-            self.root.after(HEARTBEAT_MS, self._heartbeat)
+            self._beat_id = self.root.after(
+                HEARTBEAT_MS if self.recording is not None else IDLE_BEAT_MS, self._heartbeat)
 
     def _tick_recording(self):
         from .windows import RecordFrame

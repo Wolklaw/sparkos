@@ -5,6 +5,9 @@ Documentation=file:///usr/lib/udev/rules.d/80-sparkos-capslock.rules
 BindsTo=dev-input-%i.device
 After=dev-input-%i.device
 ConditionPathExists=/usr/libexec/sparkos-capslock
+# A crash loop stops after 5 tries in 30 s instead of restarting forever
+StartLimitIntervalSec=30
+StartLimitBurst=5
 
 [Service]
 ExecStart=/usr/libexec/sparkos-capslock /dev/input/%I

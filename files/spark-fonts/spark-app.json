@@ -5,7 +5,7 @@
   "name_fr": "Spark Fonts",
   "summary": "See the fonts on your computer, install new ones and remove the ones you added.",
   "summary_fr": "Voyez les polices de votre ordinateur, installez-en de nouvelles et retirez celles que vous avez ajoutées.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "live_update": true,
   "system_api": 1,
   "installed_size_kb": 420,

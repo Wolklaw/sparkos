@@ -10,6 +10,7 @@ name: spark-boxes
 #          per-user install and uninstall.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-boxes/**"
       - "files/scripts/spark-boxes.sh"

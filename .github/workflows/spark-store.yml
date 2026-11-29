@@ -21,6 +21,7 @@ name: spark-store
 # The real app is the first of $APPS in the catalog: small apps on the freedesktop runtime.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-store/**"
       - "files/scripts/spark-*.sh"            # a new build step changes which apps are optional
@@ -40,6 +41,11 @@ on:
 
 env:
   APPS: com.github.rkoesters.xkcd-gtk ch.imatt.ClipQR dev.edfloreshz.Calculator
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:

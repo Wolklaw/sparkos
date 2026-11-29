@@ -32,6 +32,13 @@ cat > /usr/lib/systemd/zram-generator.conf.d/50-sparkos.conf <<'EOS'
 compression-algorithm = zstd
 zram-size = min(ram / 2, 16384)
 EOS
+# zram is far faster than a disk, so the kernel should swap to it sooner and one page at a
+# time (Fedora's defaults, 60 and 3, are for swap on disk). Same values as Pop!_OS and SteamOS.
+cat > /usr/lib/sysctl.d/72-sparkos-zram.conf <<'EOS'
+# SparkOS: swap goes to zram (RAM), not disk
+vm.swappiness = 180
+vm.page-cluster = 0
+EOS
 
 # Disk I/O schedulers (Bazzite's 60-schedulers.rules): kyber for SSDs and NVMe, BFQ for hard
 # drives and SD cards. Fedora's 60-block-scheduler.rules gives every sd* disk BFQ, SSDs too;
@@ -122,7 +129,8 @@ systemctl --global enable dmemcg-booster-user.service
 rpm -q vkBasalt python3-pyinotify dmemcg-booster
 python3 -c 'import pyinotify'
 for f in /usr/lib/sysctl.d/75-sparkos-network.conf /usr/lib/udev/rules.d/60-sparkos-io-scheduler.rules \
-  /usr/lib/systemd/zram-generator.conf.d/50-sparkos.conf /usr/lib/tmpfiles.d/sparkos-btrfs-reclaim.conf \
+  /usr/lib/systemd/zram-generator.conf.d/50-sparkos.conf /usr/lib/sysctl.d/72-sparkos-zram.conf \
+  /usr/lib/tmpfiles.d/sparkos-btrfs-reclaim.conf \
   /usr/lib/systemd/system/fstrim.service.d/50-sparkos-mounted.conf \
   /usr/lib/systemd/system.conf.d/50-sparkos-timeout.conf /usr/lib/systemd/user.conf.d/50-sparkos-timeout.conf \
   /etc/security/limits.d/90-sparkos-memlock.conf /usr/lib/modprobe.d/sparkos-bluetooth.conf \
@@ -148,6 +156,7 @@ done
     zram-generator --qf '%{NAME} %{VERSION}-%{RELEASE} (%{VENDOR})\n'
   echo "sysctl: $(grep -hv '^#' /usr/lib/sysctl.d/75-sparkos-network.conf | paste -sd ' ')"
   echo "zram: $(grep -v '^[#[]' /usr/lib/systemd/zram-generator.conf.d/50-sparkos.conf | paste -sd ' ')"
+  echo "zram sysctl: $(grep -hv '^#' /usr/lib/sysctl.d/72-sparkos-zram.conf | paste -sd ' ')"
   echo "services: ds-inhibit dmemcg-booster-system (system), dmemcg-booster-user (all users)"
 } | tee /usr/share/sparkos/fedora-base/tuning-layer.txt
 echo "Tuning layer ready."

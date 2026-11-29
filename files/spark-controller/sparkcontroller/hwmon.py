@@ -134,6 +134,7 @@ class HwmonFan:
 class Hwmon:
     def __init__(self, root: str = ROOT):
         self.root = root
+        self._picked: Optional[tuple] = None      # (cpu, gpu) sensors kept between reads
 
     def chips(self) -> List[Chip]:
         try:
@@ -211,12 +212,23 @@ class Hwmon:
     def gpu_sensor(self) -> Optional[TempSensor]:
         return self._pick(r"^(amdgpu|nouveau)$", ["edge", "junction"])
 
+    def forget_sensors(self) -> None:
+        """Pick the cpu and gpu sensors again on the next source_temps()."""
+        self._picked = None
+
     def source_temps(self) -> Dict[str, Optional[float]]:
-        cpu, gpu = self.cpu_sensor(), self.gpu_sensor()
-        values: Dict[str, Optional[float]] = {
-            "cpu": cpu.read() if cpu else None,
-            "gpu": gpu.read() if gpu else None,
-        }
+        # Listing the whole tree is the costly part, so the sensors are picked once and kept.
+        # They are picked again when forget_sensors() is called or a kept sensor stops answering.
+        if self._picked is None:
+            self._picked = (self.cpu_sensor(), self.gpu_sensor())
+        cpu, gpu = self._picked
+        cpu_v = cpu.read() if cpu else None
+        gpu_v = gpu.read() if gpu else None
+        if (cpu and cpu_v is None) or (gpu and gpu_v is None):
+            cpu, gpu = self._picked = (self.cpu_sensor(), self.gpu_sensor())
+            cpu_v = cpu.read() if cpu else None
+            gpu_v = gpu.read() if gpu else None
+        values: Dict[str, Optional[float]] = {"cpu": cpu_v, "gpu": gpu_v}
         # "max" needs every sensor that exists to answer: a missing reading must not hide a hot CPU
         present = [v for v, sensor in ((values["cpu"], cpu), (values["gpu"], gpu)) if sensor]
         values["max"] = max(present) if present and None not in present else None

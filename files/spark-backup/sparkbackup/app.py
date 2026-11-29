@@ -188,6 +188,7 @@ class App:
         self.tab: Optional[str] = None
         self.visible = True
         self._tick_id: Optional[str] = None
+        self._sampling = False
         self._status_id: Optional[str] = None
         self._drives_busy = False
         self._drives_at = 0.0
@@ -354,22 +355,35 @@ class App:
                       drives=lambda: self.model.drives)
 
     def take_sample(self) -> None:
+        self._apply_sample(self._read_sample())
+
+    def _read_sample(self) -> Dict[str, Any]:
+        """Everything the views show, read from config, snapshots and the drive. Touches no
+        widgets, so the timer can run it off the UI thread (a sleeping USB drive can stall)."""
         m = self.model
         try:
-            m.cfg, m.cfg_error = config.load(), ""
+            cfg, cfg_error = config.load(), ""
         except config.ConfigError as exc:
-            m.cfg, m.cfg_error = config.default(), str(exc)
-        backup = self.backup()
-        m.layout = backup.fs.is_subvolume(backup.source)
-        m.snap_dir = backup.snap_dir
-        m.local = backup.local()
-        m.drive = targets.find(m.drives, m.cfg["target"]["uuid"]) if m.cfg.get("target") else None
-        m.copy_root, m.copies = None, []
-        if m.drive is not None and m.drive.mountpoint and m.drive.usable:
-            m.copy_root = targets.backup_root(m.drive.mountpoint, backup.host)
-            m.copies = backup.copy_names(m.copy_root, m.drive.method, check=False)
-        m.progress = state.read_progress()
-        m.last = state.last_run()
+            cfg, cfg_error = config.default(), str(exc)
+        backup = Backup(cfg, self.runner, source=self.source, drives=lambda: m.drives)
+        got: Dict[str, Any] = {"cfg": cfg, "cfg_error": cfg_error,
+                               "layout": backup.fs.is_subvolume(backup.source),
+                               "snap_dir": backup.snap_dir, "local": backup.local()}
+        drive = targets.find(m.drives, cfg["target"]["uuid"]) if cfg.get("target") else None
+        got["drive"], got["copy_root"], got["copies"] = drive, None, []
+        if drive is not None and drive.mountpoint and drive.usable:
+            got["copy_root"] = targets.backup_root(drive.mountpoint, backup.host)
+            got["copies"] = backup.copy_names(got["copy_root"], drive.method, check=False)
+        got["progress"] = state.read_progress()
+        got["last"] = state.last_run()
+        return got
+
+    def _apply_sample(self, got: Dict[str, Any]) -> None:
+        m = self.model
+        m.cfg, m.cfg_error = got["cfg"], got["cfg_error"]
+        m.layout, m.snap_dir, m.local = got["layout"], got["snap_dir"], got["local"]
+        m.drive, m.copy_root, m.copies = got["drive"], got["copy_root"], got["copies"]
+        m.progress, m.last = got["progress"], got["last"]
         self.set_busy(m.progress)
 
     def set_busy(self, progress: Optional[Dict[str, Any]]) -> None:
@@ -404,12 +418,20 @@ class App:
         self._tick_id = None
         if not self.visible:
             return
-        self.take_sample()
+        if not self._sampling:                  # one read at a time; a slow drive skips ticks
+            self._sampling = True
+
+            def done(value, error) -> None:
+                self._sampling = False
+                if error is None:
+                    self._apply_sample(value)
+                    view = self.views.get(self.tab) if self.tab else None
+                    if view is not None:
+                        view.refresh()
+
+            self.worker.run(self._read_sample, done)
         if time.time() - self._drives_at > DRIVES_EVERY_S:
             self.refresh_drives()
-        view = self.views.get(self.tab)
-        if view is not None:
-            view.refresh()
         self._tick_id = self.root.after(INTERVAL_MS, self._tick)
 
     def _unmapped(self, event) -> None:

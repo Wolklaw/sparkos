@@ -74,11 +74,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - gpu: amd
-            image: sparkos
-          - gpu: nvidia
-            image: sparkos-nvidia
+        # A pull request checks the main image only. Main, the daily build and Run workflow
+        # build both, so sparkos-nvidia is never behind what ships.
+        include: ${{ fromJSON(github.event_name == 'pull_request'
+          && '[{"gpu":"amd","image":"sparkos"}]'
+          || '[{"gpu":"amd","image":"sparkos"},{"gpu":"nvidia","image":"sparkos-nvidia"}]') }}
     env:
       GPU: ${{ matrix.gpu }}
       IMAGE_NAME: ${{ matrix.image }}

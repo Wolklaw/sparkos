@@ -408,7 +408,7 @@ class Cli(unittest.TestCase):
     def test_version(self):
         r = self.run_cli('--version')
         self.assertEqual(r.returncode, 0)
-        self.assertIn('Spark Fonts 0.1.0', r.stdout)
+        self.assertIn('Spark Fonts 0.1.1', r.stdout)
 
     @unittest.skipUnless(HAVE_FC, "fontconfig isn't installed")
     def test_self_test_passes(self):

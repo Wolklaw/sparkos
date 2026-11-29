@@ -1,4 +1,4 @@
-"""Battle.net, EA, Ubisoft Connect and Rockstar launchers, run by Spark Games through umu-run,
+"""Battle.net, EA, Ubisoft Connect, Rockstar and Jagex launchers, run by Spark Games through umu-run,
 and Mojang's own Linux Minecraft Launcher.
 
 "Add a launcher" downloads the vendor's installer, runs it in its own Wine prefix under
@@ -69,6 +69,14 @@ LAUNCHERS: Dict[str, Dict[str, Any]] = {
         'hosts': ('rockstargames.com',),
         'exes': ('drive_c/Program Files/Rockstar Games/Launcher/Launcher.exe',),
         'lutris': ('rockstar-games-launcher', 'rockstar-launcher', 'rockstar')},
+    # Old School RuneScape and RuneScape. The launcher installs RuneLite (or the official
+    # client) into the same prefix, under %LOCALAPPDATA%, and starts it there.
+    'jagex': {
+        'name': 'Jagex Launcher',
+        'url': 'https://cdn.jagex.com/Jagex%20Launcher%20Installer.exe',
+        'hosts': ('jagex.com',),
+        'exes': ('drive_c/Program Files (x86)/Jagex Launcher/JagexLauncher.exe',),
+        'lutris': ('jagex-launcher', 'jagex')},
     'minecraft': {
         'name': 'Minecraft Launcher',
         'url': 'https://launcher.mojang.com/download/Minecraft.tar.gz',

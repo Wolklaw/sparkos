@@ -165,12 +165,11 @@ class Backup:
             return [n for n in self.fs.names(root)
                     if not check or self.fs.is_readonly(os.path.join(root, n))]
         try:
-            found = os.listdir(root)
+            with os.scandir(root) as it:
+                return sorted(e.name for e in it if is_name(e.name)
+                              and not e.is_symlink() and e.is_dir(follow_symlinks=False))
         except OSError:
             return []
-        return sorted(n for n in found if is_name(n)
-                      and os.path.isdir(os.path.join(root, n))
-                      and not os.path.islink(os.path.join(root, n)))
 
     # — copying —
     def _copy_btrfs(self, name: str, root: str) -> int:

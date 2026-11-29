@@ -8,6 +8,7 @@ name: spark-welcome
 #   mode stays for the future Spark Portal.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-welcome/**"
       - "files/scripts/spark-welcome.sh"
@@ -18,6 +19,11 @@ on:
       - "files/scripts/spark-welcome.sh"
       - ".github/workflows/spark-welcome.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:

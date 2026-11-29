@@ -9,6 +9,7 @@ name: spark-media
 #          H.265 and AAC are required.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-media/**"
       - "files/scripts/spark-media.sh"

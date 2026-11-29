@@ -3,6 +3,7 @@ Music: cover art, the play queue and the same transport bar, driving the app's m
 so the music keeps playing when you go back to the library."""
 
 import os
+import time
 from typing import Any, Callable, List, Optional
 
 import tkinter as tk
@@ -14,7 +15,9 @@ from .core import clock, folder_cover, load_json, log, save_json
 from .text import tr
 from .widgets import T, IconButton, Seek
 
-POLL_MS = 100
+POLL_MS = 250          # while playing
+POLL_FAST_MS = 100     # briefly after a seek or load, so a paused view catches up
+POLL_GRACE_S = 1.5
 HIDE_CONTROLS_MS = 2500
 RESUME_MIN = 180          # remember where a video was left if it runs at least this long (s)
 RESUME_KEEP = 200         # how many videos to remember
@@ -166,6 +169,7 @@ class PlayerView(tk.Frame, _Stage):
         self.player: Optional[gst.Player] = None
         self.positions = load_json('positions.json')
         self._poll_id = self._hide_id = None
+        self._poll_until = 0.0
         self._last_drag_seek = 0.0
         problem = gst.init()
         if problem:
@@ -192,7 +196,6 @@ class PlayerView(tk.Frame, _Stage):
         self.bar.paint_mute(self.player.muted, self.player.volume)
         if self.player.sink is None:
             self._show_problem(tr('play.no_video_out'), tr('play.no_video_out_detail'))
-        self._poll_id = self.after(POLL_MS, self._poll)
         for widget in (self, self.surface, self.stage):
             widget.bind("<Motion>", self._activity, add="+")
         self.play_index(self.index)
@@ -215,6 +218,7 @@ class PlayerView(tk.Frame, _Stage):
             start = float(saved)
         log.info("playing %s%s", path, f" from {clock(start)}" if start else "")
         self.player.load(path, video=True, start=start)
+        self._wake()
         self.app.set_window_title(os.path.basename(path))
         count = f"{self.index + 1} / {len(self.files)}" if len(self.files) > 1 else ""
         self.bar.set_title(os.path.splitext(os.path.basename(path))[0], count)
@@ -251,18 +255,29 @@ class PlayerView(tk.Frame, _Stage):
             self.bar.set_playing(False)
             self.app.set_status(tr('status.finished'), T["muted"])
 
+    def _wake(self):
+        """Poll for a moment (and for as long as it plays). Idle otherwise."""
+        self._poll_until = time.monotonic() + POLL_GRACE_S
+        if self._poll_id is None and self.player is not None:
+            self._poll_id = self.after(POLL_FAST_MS, self._poll)
+
     def _poll(self):
-        self._poll_id = self.after(POLL_MS, self._poll)
+        self._poll_id = None
         if self.player is None:
             return
         self.player.poll()
         self.bar.set_time(self.player.position(), self.player.duration)
         self.bar.set_playing(self.player.playing)
+        if self.player.playing:
+            self._poll_id = self.after(POLL_MS, self._poll)
+        elif time.monotonic() < self._poll_until:
+            self._poll_id = self.after(POLL_FAST_MS, self._poll)
 
     def toggle(self):
         if self.player is None:
             return
         self.player.toggle()
+        self._wake()
         self.bar.set_playing(self.player.playing)
         self.app.set_status(tr('status.playing') if self.player.playing else tr('status.paused'),
                             T["accent"] if self.player.playing else T["muted"])
@@ -277,12 +292,14 @@ class PlayerView(tk.Frame, _Stage):
         pos = self.player.position() or 0
         if pos > 3 or len(self.files) < 2:
             self.player.seek(0)
+            self._wake()
             return
         self.play_index(self.index - 1)
 
     def _seek_to(self, fraction: float):
         if self.player and self.player.duration:
             self.player.seek(fraction * self.player.duration)
+            self._wake()
 
     def _seek_drag(self, fraction: float):
         if self.player and self.player.duration:
@@ -291,6 +308,7 @@ class PlayerView(tk.Frame, _Stage):
             if now - self._last_drag_seek > 120:
                 self._last_drag_seek = now
                 self.player.seek(fraction * self.player.duration, accurate=False)
+                self._wake()
 
     def _volume_set(self, value: float):
         if self.player:
@@ -381,8 +399,10 @@ class PlayerView(tk.Frame, _Stage):
             self.toggle()
         elif k in ('Right', 'l', 'L'):
             self.player and self.player.step(SEEK_BIG if shift else SEEK_STEP)
+            self._wake()
         elif k in ('Left', 'j', 'J'):
             self.player and self.player.step(-(SEEK_BIG if shift else SEEK_STEP))
+            self._wake()
         elif k == 'Up':
             self.change_volume(0.05)
         elif k == 'Down':
@@ -395,6 +415,7 @@ class PlayerView(tk.Frame, _Stage):
             self.prev()
         elif k == 'Home':
             self.player and self.player.seek(0)
+            self._wake()
         elif k in ('s', 'S', 'v', 'V'):
             self.toggle_subtitles()
         elif k in ('a', 'A'):

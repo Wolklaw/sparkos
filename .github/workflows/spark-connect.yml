@@ -15,6 +15,7 @@ name: spark-connect
 #          self-test and the unit tests on the image's Python, uninstall, nothing left behind.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-connect/**"
       - "files/system/usr/bin/spark-share"
@@ -25,6 +26,11 @@ on:
       - "files/system/usr/bin/spark-share"
       - ".github/workflows/spark-connect.yml"
   workflow_dispatch:
+
+concurrency:
+  # a newer push to a pull request replaces the run still going; main always finishes
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fedora:

@@ -229,6 +229,32 @@ def _app_folders(paths: Paths) -> List[str]:
 
 # ─── The update run ────────────────────────────────────────
 
+BACKOFF_MAX_H = 24
+
+
+def retry_wait(app: Dict[str, Any], version: str, now: float, sha256: str = '') -> float:
+    """Seconds to wait before trying this version again; 0 when it may be tried now. Only a
+    bundle that failed is held back: a new version, or a re-issued bundle, starts clean."""
+    fail = app.get('fail')
+    if not isinstance(fail, dict) or fail.get('version') != version \
+            or fail.get('sha256', sha256) != sha256:
+        return 0.0
+    try:
+        hours = min(2 ** int(fail.get('count', 1)), BACKOFF_MAX_H)
+        return max(0.0, float(fail.get('last', 0)) + hours * 3600 - now)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+
+
+def note_failure(app: Dict[str, Any], version: str, now: float, sha256: str = '') -> None:
+    fail = app.get('fail')
+    same = isinstance(fail, dict) and fail.get('version') == version \
+        and fail.get('sha256', sha256) == sha256
+    count = fail.get('count', 0) if same else 0
+    app['fail'] = {'version': version, 'sha256': sha256, 'count': int(count) + 1,
+                   'last': int(now)}
+
+
 def run_update(paths: Paths, *, index_url: str = INDEX_URL, allow_http: bool = False,
                now: Optional[float] = None, openssl: str = index_mod.OPENSSL,
                fetcher: Callable[..., bytes] = fetch_mod.fetch,
@@ -284,6 +310,12 @@ def run_update(paths: Paths, *, index_url: str = INDEX_URL, allow_http: bool = F
             if version_key(entry.version) <= floor or app.get('rejected') == entry.version:
                 results[slug] = 'current'
                 continue
+            wait = retry_wait(app, entry.version, now, entry.sha256)
+            if wait > 0:
+                failures += 1
+                results[slug] = 'backoff'
+                log(f"{slug} {entry.version}: failed before, next try in {int(wait // 60)} min")
+                continue
             try:
                 install_bundle(paths, entry, rec['system_api'], fetcher,
                                allow_http=allow_http, compile_pyc=compile_pyc)
@@ -291,12 +323,14 @@ def run_update(paths: Paths, *, index_url: str = INDEX_URL, allow_http: bool = F
                 failures += 1
                 results[slug] = 'failed'
                 app['last_error'] = str(exc)
+                note_failure(app, entry.version, now, entry.sha256)
                 log(f"{slug} {entry.version}: not installed: {exc}")
                 continue
             previous = app.get('active')
             app['previous'] = previous if previous != entry.version else app.get('previous')
             app['active'], app['use'], app['last_error'] = entry.version, 'live', ''
             app['installed_at'] = int(now)
+            app.pop('fail', None)
             save_state(paths, state)
             prune(paths, slug, [v for v in (app['active'], app.get('previous')) if v])
             results[slug] = 'installed'

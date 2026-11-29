@@ -10,6 +10,7 @@ name: spark-terminal
 #          same tests on the image's own Python and GTK, and a per-user install and uninstall.
 on:
   push:
+    branches: [main]
     paths:
       - "files/spark-terminal/**"
       - "files/scripts/spark-terminal.sh"
