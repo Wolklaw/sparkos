@@ -209,8 +209,13 @@ jobs:
           gh release edit "$RELEASE" --notes-file notes.md --title "$TITLE ($(date -u +%Y-%m-%d))"
           # Point the tag at the commit this ISO was built from, and if the release is already
           # public, publish it again so GitHub shows this build's date instead of the first one's.
-          # A draft stays a draft: the owner publishes it by hand.
-          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$RELEASE" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          # A draft stays a draft: the owner publishes it by hand. A draft has no tag yet, so
+          # create it when it is missing.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$RELEASE" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$RELEASE" -f sha="$GITHUB_SHA" >/dev/null
+          fi
           if [ "$(gh release view "$RELEASE" --json isDraft --jq .isDraft)" = false ]; then
             gh release edit "$RELEASE" --draft=true
             # Only the main installer is marked as the repository's latest release
