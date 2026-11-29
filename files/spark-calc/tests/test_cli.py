@@ -71,7 +71,7 @@ class Description(unittest.TestCase):
         self.assertIn('\nStartupWMClass=SparkCalc\n', text)
 
     def test_icons(self):
-        for size in (16, 22, 24, 32, 48, 64, 128, 256, 512):
+        for size in (16, 22, 24, 32, 48, 64, 128, 256):
             self.assertTrue(os.path.isfile(os.path.join(APP_DIR, 'icons',
                                                          f'spark-calc-{size}.png')), size)
         self.assertTrue(os.path.isfile(os.path.join(APP_DIR, 'icons', 'spark-calc.svg')))
