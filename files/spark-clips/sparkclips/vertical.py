@@ -112,9 +112,31 @@ def video_description(mode: str, width: int, height: int, position: float,
             f'sink_1::ypos={(OUT_H - middle) // 2} ! {out_caps}' + tail)
 
 
-AUDIO = (f'audiomixer name=amix ! audioconvert ! audioresample '
-         f'! audio/x-raw,rate=48000,channels=2 ! avenc_aac bitrate={AUDIO_BPS} ! aacparse '
-         '! queue ! mux.audio_0')
+def audio_tokens() -> str:
+    """The sound encoder and its parser in gst-launch syntax: AAC from libav or fdk-aac (the
+    one this system has, the same pick as the replay service), else Opus. All take bits/s."""
+    found = pipeline.pick_audio_encoder()
+    element, parser = (found[0], found[1]) if found else ('avenc_aac', 'aacparse')
+    return f'{element} bitrate={AUDIO_BPS} ! {parser}'
+
+
+def audio_description() -> str:
+    return ('audiomixer name=amix ! audioconvert ! audioresample '
+            f'! audio/x-raw,rate=48000,channels=2 ! {audio_tokens()} ! queue ! mux.audio_0')
+
+
+def overlay_pixbuf(path: str):
+    """The caption picture as a GdkPixbuf made from its pixels (Pillow reads the PNG), so no
+    gdk-pixbuf image loader is needed: those can be missing or sandboxed (glycin) and fail."""
+    import gi
+    gi.require_version('GdkPixbuf', '2.0')
+    from gi.repository import GdkPixbuf, GLib
+    from PIL import Image
+    with Image.open(path) as img:
+        rgba = img.convert('RGBA')
+    w, h = rgba.size
+    return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(rgba.tobytes()),
+                                           GdkPixbuf.Colorspace.RGB, True, 8, w, h, w * 4)
 
 
 def pick_h264(forced: Optional[str] = None) -> str:
@@ -138,7 +160,7 @@ class _Job:
         desc = (video_description(mode, width, height, position, tokens, bool(overlay))
                 + ' mp4mux name=mux faststart=true ! filesink name=out')
         if self.audio_wanted:
-            desc += ' ' + AUDIO
+            desc += ' ' + audio_description()
         log.info("vertical: %s", desc)
         try:
             self.pipe = Gst.parse_launch(desc)
@@ -146,7 +168,12 @@ class _Job:
             raise VerticalError(f"the pipeline could not be built: {exc}") from exc
         self.pipe.get_by_name('out').set_property('location', dst)
         if overlay:
-            self.pipe.get_by_name('caption').set_property('location', overlay)
+            caption = self.pipe.get_by_name('caption')
+            try:
+                caption.set_property('pixbuf', overlay_pixbuf(overlay))
+            except Exception as exc:               # noqa: BLE001 - no GdkPixbuf typelib, Pillow
+                log.info("vertical: caption from pixels failed (%s), from the file", exc)
+                caption.set_property('location', overlay)
         self.vin = self.pipe.get_by_name('vin')
         # The first frame (from 0 s) reaches the encoder before the seek; the seek's flush
         # throws its keyframe away, and openh264enc and x264enc then carry on with P-frames.

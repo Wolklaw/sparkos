@@ -336,8 +336,8 @@ def _card_video(frames: Iterator[Any], count: int, dst: str, encoder: str,
             'pixel-aspect-ratio=1/1 ! videoconvert ! video/x-raw,format=' + pixels + ' ! '
             + ' '.join(tokens) + ' ! h264parse ! queue ! mux.video_0 '
             f'audiotestsrc wave=silence samplesperbuffer={samples} num-buffers={count} '
-            '! audio/x-raw,rate=48000,channels=2 ! audioconvert ! avenc_aac '
-            f'bitrate={vertical.AUDIO_BPS} ! aacparse ! queue ! mux.audio_0 '
+            '! audio/x-raw,rate=48000,channels=2 ! audioconvert ! '
+            f'{vertical.audio_tokens()} ! queue ! mux.audio_0 '
             'mp4mux name=mux faststart=true ! filesink name=out')
     try:
         pipe = Gst.parse_launch(desc)
@@ -412,7 +412,7 @@ def join_description(parts: List[Dict[str, Any]], encoder: List[str], music: boo
             'mp4mux name=mux faststart=true ! filesink name=out',
             'concat name=acat ! queue ! amix.',
             f'audiomixer name=amix ! audioconvert ! audioresample ! audio/x-raw,rate=48000,'
-            f'channels=2 ! avenc_aac bitrate={vertical.AUDIO_BPS} ! aacparse ! queue ! mux.audio_0']
+            f'channels=2 ! {vertical.audio_tokens()} ! queue ! mux.audio_0']
     raw = 'audio/x-raw,format=F32LE,rate=48000,channels=2,layout=interleaved'
     for n, part in enumerate(parts):
         desc.append(f'queue name=vin{n} ! videoconvert ! videoscale add-borders=false ! videorate '

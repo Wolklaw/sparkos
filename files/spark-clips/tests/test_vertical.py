@@ -89,7 +89,7 @@ class Export(unittest.TestCase):
         os.system(f'gst-launch-1.0 -q -e videotestsrc num-buffers=150 pattern=ball ! '
                   f'video/x-raw,width=640,height=360,framerate=30/1 ! videoconvert ! {enc} ! '
                   f'h264parse ! mp4mux name=m ! filesink location="{cls.src}" '
-                  f'audiotestsrc num-buffers=230 ! audioconvert ! avenc_aac ! aacparse ! m. '
+                  f'audiotestsrc num-buffers=230 ! audioconvert ! {vertical.audio_tokens()} ! m. '
                   f'>/dev/null 2>&1')
         if not os.path.isfile(cls.src) or os.path.getsize(cls.src) < 1000:
             raise unittest.SkipTest("could not make a test clip")
