@@ -156,8 +156,10 @@ class Udisks(Backend):
 
     def create_partition(self, disk: str, offset: int, size: int, fstype: str, label: str,
                          table: str) -> None:
-        options = {'label': label} if label else {}
+        options: Dict[str, Any] = {'label': label} if label else {}
         fs = '' if fstype == 'empty' else fstype
+        if fs in ('ext2', 'ext3', 'ext4', 'xfs', 'btrfs'):
+            options['take_ownership'] = True    # as format() does: the user can write to it
         if fs:
             self._call(self._block(disk), f'{IFACE}.PartitionTable', 'CreatePartitionAndFormat',
                        'ttssa{sv}sa{sv}',
