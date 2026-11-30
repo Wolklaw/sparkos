@@ -87,8 +87,10 @@ own, or free space on a drive. 200 GB or more leaves room for games.
    loaded. On the Nvidia image the Nvidia driver is one of these modules: with Secure Boot on and
    the key not enrolled yet, nothing drives the card but the firmware's basic display (that image
    turns nouveau off), so the desktop may not start: if you get the text login, sign in there and
-   run `spark secureboot enroll`, or turn Secure Boot off. The modules are signed, but no PC has
-   enrolled the key yet; with Secure Boot off none of this is needed.
+   run `spark secureboot enroll`, or turn Secure Boot off. Enrolling the key and then turning
+   Secure Boot on was tried on an ASUS AMD board on 2026-11-30: the modules load. On ASUS
+   firmware, Secure Boot is on when Boot > Secure Boot > OS Type is "Windows UEFI mode" ("Other
+   OS" means off). With Secure Boot off none of this is needed.
 
 ## First start
 
