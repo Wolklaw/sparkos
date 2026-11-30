@@ -21,13 +21,21 @@ esac
 [ -e "$flag" ] && exit 0
 [ -f "$SOUND" ] || exit 0
 
-# Give the sound system a moment at sign-in, then play at a polite volume
-for _ in $(seq 1 20); do
-  pactl info >/dev/null 2>&1 && break
+# At sign-in PipeWire answers before WirePlumber has picked an output, and a sound played then goes nowhere
+# ("no target node available"). Wait up to 10 s for a real default output, then play; try once more if it fails.
+has_output() {
+  local sink
+  sink=$(pactl get-default-sink 2>/dev/null) && [ -n "$sink" ] && [ "$sink" != auto_null ]
+}
+for _ in $(seq 1 40); do
+  has_output && break
   sleep 0.25
 done
-if command -v pw-play >/dev/null 2>&1; then
-  exec pw-play --volume 0.7 "$SOUND"
-elif command -v paplay >/dev/null 2>&1; then
-  exec paplay "$SOUND"
-fi
+play() {
+  if command -v pw-play >/dev/null 2>&1; then
+    pw-play --volume 0.7 "$SOUND"
+  elif command -v paplay >/dev/null 2>&1; then
+    paplay "$SOUND"
+  fi
+}
+play 2>/dev/null || { sleep 2; play; }
