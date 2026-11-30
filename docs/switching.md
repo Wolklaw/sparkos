@@ -29,7 +29,7 @@ This guide covers what this PC has installed and plugged in, checked on 2026-11-
 | Bluetooth adapter | **Works** | |
 | Realtek 2.5 GbE network | **Works** | |
 | RX 6800 XT | **Works** | Open drivers are built in. **Spark Controller** (in the image) shows temperatures and sets fan curves. For overclocking and undervolting, **LACT** (Flathub) replaces Adrenalin; it isn't in the image because it needs a system service. |
-| Three monitors, mixed refresh rates | **Works** | The Spark compositor runs each monitor at its own refresh rate. Set them up in **Spark Settings**, Displays. VRR turned on for a fullscreen game (Elden Ring) in a test build on 2026-11-30; it is not in the image yet. HDR is not supported yet. |
+| Three monitors, mixed refresh rates | **Works** | The Spark compositor runs each monitor at its own refresh rate. Set them up in **Spark Settings**, Displays. VRR turns on for fullscreen games (tried in Elden Ring on 2026-11-30). HDR is not supported yet. |
 | RGB: ASUS Aura, Patriot Viper RAM and SSD, Corsair RAM, Holtek RAM (SignalRGB) | **Partly** | **Spark Controller** (in the image) drives most of these through OpenRGB. RAM lighting sometimes needs one extra setting to work, so check it on day one. |
 | Steam virtual mic and speakers, VB-CABLE | **Replaced** | PipeWire virtual devices. Route audio with **qpwgraph** (from the Store), or run `spark audio-channels on` for Game, Voice, Browser and Music outputs. |
 
