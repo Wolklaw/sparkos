@@ -68,9 +68,12 @@ spare=$(hub enroll spare --role device --url "http://localhost:8787" 2>/dev/null
 hub list
 
 echo "--- start the agent container and enroll it"
-# systemd as PID 1 raises the core limit and stops if it may not (rootful podman on the CI runner)
+# On an AppArmor host (the Ubuntu CI runner) the default container profile denies the mounts systemd makes once
+# it holds SYS_ADMIN, and the container stops at once; this throwaway container runs unconfined there.
+extra=()
+[ "$($P info --format '{{.Host.Security.AppArmorEnabled}}' 2>/dev/null)" = true ] && extra+=(--security-opt apparmor=unconfined)
 $P run -d --name sc-agent --network container:sc-hub --systemd=always --cap-add=SYS_ADMIN \
-  --ulimit core=-1:-1 sc-agent-image >/dev/null
+  ${extra[@]+"${extra[@]}"} sc-agent-image >/dev/null
 for _ in $(seq 1 60); do
   $P exec sc-agent systemctl is-active spark-dummy >/dev/null 2>&1 && break
   if [ "$($P inspect -f '{{.State.Running}}' sc-agent 2>/dev/null)" != true ]; then
