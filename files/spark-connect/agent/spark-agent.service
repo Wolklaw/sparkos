@@ -1,0 +1,28 @@
+[Unit]
+Description=Spark Connect agent (dials out to the hub; listens on nothing)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=spark-agent
+Group=spark-agent
+SupplementaryGroups=systemd-journal
+ExecStart=/usr/bin/python3 -I /usr/lib/spark-agent/spark_agent.py run
+Environment=SPARK_AGENT_PROBE=/usr/lib/spark-agent/probe.sh
+Restart=always
+RestartSec=5
+# Not NoNewPrivileges: restarting a unit goes through sudo (setuid), which that setting blocks.
+# The sudoers file lists the exact commands, so the privilege stays as narrow as it can be.
+ProtectHome=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+PrivateTmp=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

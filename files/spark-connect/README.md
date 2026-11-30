@@ -67,7 +67,18 @@ Unit names, the host, paths and health URLs are checked against a short list of 
 - Every 15 seconds for the machine that is open, every 60 seconds for the rest and the websites; nothing while the window is minimized. All SSH calls and site checks run on worker threads, so the window never waits.
 - On Linux one connection per host is reused (`ControlMaster`, socket in `~/.cache/spark-connect/`, closed 2 minutes after the last call). Windows' OpenSSH can't do that, so each refresh there is a new connection.
 - Website checks: one GET from this PC, 5 second timeout, user agent `SparkConnect/<version>`, nothing else. A GET that times out or can't connect is tried once more over IPv4 only, so an IPv6 route that stalls for a minute doesn't show a working site as down; the time shown then covers both tries.
-- Ready for later: a machine has a `kind` (`linux`) and a `transport` (`ssh`); the screens only see the probe's JSON, so a hub transport can return the same format, and a tablet view can be added beside the machine view (`sparkconnect/views.py`). Neither exists yet.
+- `transport = "hub"` machines are not reached over SSH at all: a small agent on the machine dials out to a hub, and the app asks the hub. See "The hub and the agent" below. The screens only see the probe's JSON, so they don't know the difference. A tablet view is not built yet.
+
+## The hub and the agent
+
+For machines that can't be reached by SSH (a venue laptop on someone else's network). Nothing listens on the internet: the agent dials out to the hub, which sits behind the Cloudflare tunnel on loopback. The full protocol, threat model and limits are in [../../docs/spark-connect-hub-protocol.md](../../docs/spark-connect-hub-protocol.md).
+
+- **Keys.** Every device and the app each have their own key, made once with `spark-hub enroll NAME --role device|owner --url https://HUB`, which prints a one-time credential line (`sc1....`). `spark-hub revoke NAME` cuts one key off from its next message; the others keep working. Messages are signed with HMAC-SHA256 and carry a time and a nonce, so recorded ones can't be replayed.
+- **Hub** ([hub/](hub/)): `spark_hub.py`, a standard-library Python server on `127.0.0.1:8787`, with `install.sh` and a hardened systemd unit.
+- **Agent** ([agent/](agent/)): `spark_agent.py`, standard-library Python 3.8+, a systemd service under its own user on Ubuntu or Fedora. It reports the same probe JSON as the SSH transport every 20 seconds. `install.sh` installs it; `install.sh --sudoers` writes a sudo rule for the exact `systemctl restart` of the units in its `restartable` list and nothing else. `spark-agent enroll 'sc1....'`, `spark-agent check`.
+- **Actions** are the same two as over SSH, always confirmed: restart a listed unit, and tail a unit's journal. There is no reboot, no shell and no file access over the hub. A key enrolled with `--kind tablet` (the GD tablet kiosk app) gets a separate list instead (`reload`, `generic`, `restart_app`, `banner`); the hub keeps the two lists apart by the key's kind.
+- **In the app:** `spark-connect --hub-key 'sc1....'` stores the owner's credential in `~/.config/spark-connect/hub.json`; a machine with `transport = "hub"` and `device = "NAME"` (see [machines.example.toml](machines.example.toml)) then behaves like the others. A report older than 75 seconds shows the machine as unreachable.
+- **Not run against anything real.** Tested with throwaway keys: unit tests (`tests/test_hub.py`) and `tests/e2e_hub.sh`, which runs a hub and an agent in podman containers (systemd, the real `install.sh`) and drives the app's transport through restart, logs, forged and replayed messages and revocation.
 
 ## Install, run, test
 
@@ -82,6 +93,7 @@ spark-connect --status                    # every machine and website once, as J
 spark-connect --status --json             # the short form Spark Shell's tray reads (below)
 py spark_connect.py                       # Windows, from this folder (no installer yet)
 python3 -m unittest discover -s tests -v
+bash tests/e2e_hub.sh                     # hub and agent in containers (podman), throwaway keys
 python3 make_icons.py                     # redraw icons/ after changing the mark
 ```
 

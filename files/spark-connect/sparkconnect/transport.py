@@ -1,10 +1,10 @@
-"""How Spark Connect reaches a machine. Only SSH for now: the system ssh client, so the owner's
-key, ~/.ssh/config aliases and known_hosts work as they do in a terminal.
+"""How Spark Connect reaches a machine: SSH (the system ssh client, so the owner's key,
+~/.ssh/config aliases and known_hosts work as they do in a terminal), or the hub for a machine
+that dials out (hubtransport.py). Both return the same Result, so the screens don't change;
+RoutingTransport picks one per machine from its `transport` setting.
 
-Every call uses BatchMode (never a password prompt) and strict host key checking (an unknown or
-changed host key stops the call; Spark Connect never accepts one). A later part adds a hub
-transport for machines that dial out; it returns the same probe JSON through the same Result,
-so the screens don't change."""
+Every SSH call uses BatchMode (never a password prompt) and strict host key checking (an unknown
+or changed host key stops the call; Spark Connect never accepts one)."""
 
 import os
 import shlex
@@ -184,6 +184,34 @@ class SshTransport:
         remote = ((USER_ENV + "journalctl --user " if scope == USER else "journalctl ") +
                   f"-u {shlex.quote(unit)} -f -n {int(lines)} -o short-iso --no-pager")
         return Tail(self.base_argv(machine) + [remote], on_line)
+
+
+class RoutingTransport:
+    """Sends each call to the transport the machine's config names: ssh, or the hub for a
+    machine that dials out. Anything else (the screen share's ssh argv, for one) is SSH's."""
+
+    def __init__(self, ssh: Optional[SshTransport] = None, hub=None):
+        from .hubtransport import HubTransport
+        self.ssh = ssh or SshTransport()
+        self.hub = hub or HubTransport()
+
+    def _for(self, machine: Machine):
+        return self.hub if machine.transport == 'hub' else self.ssh
+
+    def fetch(self, machine: Machine) -> Result:
+        return self._for(machine).fetch(machine)
+
+    def restart(self, machine: Machine, scope: str, unit: str) -> ActionResult:
+        return self._for(machine).restart(machine, scope, unit)
+
+    def reboot(self, machine: Machine) -> ActionResult:
+        return self._for(machine).reboot(machine)
+
+    def tail(self, machine: Machine, scope: str, unit: str, on_line, lines: int = 200):
+        return self._for(machine).tail(machine, scope, unit, on_line, lines)
+
+    def __getattr__(self, name):      # base_argv and the rest of SshTransport
+        return getattr(self.ssh, name)
 
 
 def result_from_ssh(name: str, returncode: Optional[int], stdout: str, stderr: str) -> Result:

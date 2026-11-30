@@ -10,6 +10,10 @@ name: spark-connect
 # ssh:     sshd and systemd in a container, a dummy user unit, a throwaway key; refresh through
 #          the real ssh client, restart the dummy unit, sudo's password refusal, an unknown host
 #          key refused, a journal tail.
+# hub:     a hub container and an agent container (systemd, the real agent install.sh, a dummy
+#          unit), throwaway keys, the app's transport against both: refresh, restart, a tail,
+#          a forged, tampered and replayed message refused, a device key and an owner key
+#          revoked. Nothing leaves the runner.
 # windows: the unit tests on windows-latest (Python from the runner, Windows' own OpenSSH).
 # sparkos: inside the published SparkOS image, install.sh --user as a normal user, the
 #          self-test and the unit tests on the image's Python, uninstall, nothing left behind.
@@ -173,6 +177,23 @@ jobs:
       - name: Server log on failure
         if: failure()
         run: sudo podman exec sc-box journalctl -n 120 --no-pager || true
+
+  hub:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vendor the shared modules (files/spark-common)
+        run: bash files/spark-common/vendor.sh files/spark-connect
+
+      - name: Hub and agent unit tests
+        run: python3 files/spark-connect/tests/test_hub.py
+
+      - name: End to end (hub container, agent container, the app's transport)
+        env:
+          PODMAN: sudo podman
+        run: bash files/spark-connect/tests/e2e_hub.sh
 
   windows:
     runs-on: windows-latest

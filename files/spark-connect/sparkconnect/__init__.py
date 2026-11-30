@@ -11,7 +11,7 @@ APP_NAME = "Spark Connect"
 APP_SLUG = "spark-connect"       # command, folders, log names
 APP_CLASS = "SparkConnect"       # X11 window class, matched by the desktop file
 APP_ID = "dev.wolklaw.SparkConnect"
-VERSION = "0.2.2"
+VERSION = "0.3.0"
 
 OPEN_REFRESH_S = 15              # the machine view that is open
 BACKOFF_MAX_S = 600              # a host that keeps failing is asked this often at most

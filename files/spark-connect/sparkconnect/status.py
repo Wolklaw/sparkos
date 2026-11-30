@@ -125,8 +125,8 @@ def report(config_path: Optional[str] = None, transport=None) -> Dict[str, Any]:
         out.update(level=OK, summary=t('status.no_config'), machines=[], sites=[], empty=True)
         return out
     if transport is None:
-        from .transport import SshTransport
-        transport = SshTransport()
+        from .transport import RoutingTransport
+        transport = RoutingTransport()
     out.update(collect(cfg, transport))
     return out
 
@@ -208,8 +208,8 @@ def json_main(config_path: Optional[str] = None, transport=None) -> int:
         cfg = config.Config()
         extra['error'] = str(exc)
     if transport is None and (cfg.machines or cfg.sites):
-        from .transport import SshTransport
-        transport = SshTransport()
+        from .transport import RoutingTransport
+        transport = RoutingTransport()
     out = json_report(cfg, transport)
     out.update(extra)
     print(json.dumps(out, ensure_ascii=False))

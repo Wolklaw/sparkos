@@ -1,0 +1,30 @@
+[Unit]
+Description=Spark Connect hub (loopback only; the tunnel is the way in)
+After=network.target
+
+[Service]
+User=spark-hub
+Group=spark-hub
+StateDirectory=spark-hub
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -I /usr/lib/spark-hub/spark_hub.py serve --listen 127.0.0.1:8787
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

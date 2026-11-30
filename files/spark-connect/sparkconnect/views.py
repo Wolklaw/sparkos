@@ -418,8 +418,9 @@ class MachineView(tk.Frame):
                    app.font(8)).pack(side="right", padx=(px(4), 0))
         WolkButton(buttons, t('action.report'), lambda: app.copy_report(machine),
                    app.font(8)).pack(side="right", padx=(px(4), 0))
-        WolkButton(buttons, t('action.terminal'), lambda: app.ask_terminal(machine),
-                   app.font(8), "primary").pack(side="right", padx=(px(4), 0))
+        if machine.transport != 'hub':     # a dial-out machine has no SSH to open a terminal on
+            WolkButton(buttons, t('action.terminal'), lambda: app.ask_terminal(machine),
+                       app.font(8), "primary").pack(side="right", padx=(px(4), 0))
         if 'update' in machine.allow:
             WolkButton(buttons, t('action.update'), lambda: app.ask_update(machine),
                        app.font(8)).pack(side="right", padx=(px(4), 0))

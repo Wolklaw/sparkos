@@ -51,6 +51,18 @@ def self_test(config_path: Optional[str] = None) -> int:
     except config.ConfigError as exc:
         print(f"config:    ERROR in {path}: {exc}")
         failures.append("config")
+    try:
+        hub_machines = [m.name for m in config.load(path).machines if m.transport == 'hub']
+    except config.ConfigError:
+        hub_machines = []
+    if hub_machines:
+        from .hubtransport import hub_file, load_credential
+        if load_credential():
+            print(f"hub key:   {hub_file()}")
+        else:
+            print(f"hub key:   MISSING for {', '.join(hub_machines)}: run spark-connect "
+                  "--hub-key 'sc1....'")
+            failures.append("hub key")
     if failures:
         print("FAILED: " + ", ".join(failures))
         return 1
@@ -71,8 +83,21 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument('--json', action='store_true',
                         help="with --status: the short form Spark Shell's tray reads "
                         "(summary ok|warn|down|empty; exit 2 when there is nothing to check)")
+    parser.add_argument('--hub-key', metavar='CREDENTIAL',
+                        help="store the owner credential `spark-hub enroll NAME --role owner` "
+                        "printed (sc1....), for machines that use transport = \"hub\"; connects "
+                        "to nothing")
     parser.add_argument('--version', action='version', version=f"{APP_NAME} {VERSION}")
     args = parser.parse_args(argv)
+    if args.hub_key:
+        from . import hubproto, hubtransport
+        try:
+            key_id = hubtransport.save_credential(args.hub_key)
+        except hubproto.ProtoError as exc:
+            print(f"{APP_SLUG}: {exc}", file=sys.stderr)
+            return 2
+        print(f"stored the hub key '{key_id}' in {hubtransport.hub_file()}")
+        return 0
     if args.self_test:
         return self_test(args.config)
     if args.status:

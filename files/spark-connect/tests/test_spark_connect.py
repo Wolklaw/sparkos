@@ -336,7 +336,10 @@ class Config(unittest.TestCase):
             '[[machine]]\nname = "a"\nhost = "a"\nunits = ["x; rm -rf /"]\n': 'unit name',
             '[[machine]]\nname = "a"\nhost = "a"\nrestartable = ["caddy"]\n': 'not in units',
             '[[machine]]\nname = "a"\nhost = "a"\nkind = "tablet"\n': "isn't supported",
-            '[[machine]]\nname = "a"\nhost = "a"\ntransport = "hub"\n': "isn't supported",
+            '[[machine]]\nname = "a"\nhost = "a"\ntransport = "carrier-pigeon"\n': "isn't supported",
+            '[[machine]]\nname = "a"\ntransport = "hub"\n': 'device',
+            '[[machine]]\nname = "a"\nhost = "a"\ntransport = "hub"\ndevice = "x"\n': 'no host',
+            '[[machine]]\nname = "a"\nhost = "a"\ndevice = "x"\n': 'only for',
             '[[machine]]\nname = "a"\nhost = "a"\nlocal_checks = { x = "https://example.org/" }'
             '\n': '127.0.0.1',
             '[[machine]]\nname = "a"\nhost = "a"\npasword = 1\n': 'unknown setting',

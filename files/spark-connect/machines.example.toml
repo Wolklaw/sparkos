@@ -63,6 +63,17 @@ name = "GD host"
 host = "gd-host"
 console = true
 
+# A machine that can't be reached by SSH, such as a laptop at a venue: its agent dials out to the
+# hub and the app asks the hub (spark-connect --hub-key 'sc1....' stores the owner's credential).
+# device is the name the machine was enrolled under. units are reported; restartable are the only
+# ones the app offers to restart (the agent's own list must agree).
+# [[machine]]
+# name = "Venue laptop"
+# transport = "hub"
+# device = "venue-laptop"
+# units = ["nginx"]
+# restartable = ["nginx"]
+
 [[site]]
 name = "example.org"
 url = "https://example.org/"
