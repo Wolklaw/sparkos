@@ -195,7 +195,7 @@ def draw(cr, width, height, p):
     cr.restore()
 
 
-def build_widget(animated, size=128):
+def build_widget(animated, size=256):
     """A Gtk.DrawingArea showing the bot. The returned object has .blow() (one ambient blow),
     .final(done) (the sign-in blow, then done() is called) and .stop(). With animated False it
     shows the still picture and blow()/final() do not move it (final calls done at once)."""
