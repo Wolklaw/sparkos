@@ -131,7 +131,7 @@ Base the palette on the wolklaw web tokens: `#0a0919` background, `#141233` surf
   - Time boot to desktop on both.
   - Put the results in `docs/benchmarks.md`.
   - Anything slower gets looked into before Windows goes.
-- **Done when:** a normal week of work and games happens on SparkOS without reaching for Windows, except for the games and tools marked **No** in the switching guide.
+- **Done when:** a normal week of work and games happens on SparkOS without reaching for Windows, except for the games and tools marked **No** in the switching guide. **Done 2026-11-30:** the owner has started only SparkOS since 2026-11-22, the day after installing it, for work and games. The benchmarks against Windows above are still to do.
 
 ### Phase 6: Upkeep (minutes a week)
 - CI rebuilds daily against the latest Fedora base-atomic. Updates are atomic, and a bad update rolls back from the boot menu.
