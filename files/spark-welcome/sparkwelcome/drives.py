@@ -211,7 +211,7 @@ def taken_names(base: str = BASE) -> Set[str]:
 def mount_options(fstype: str, uid: int, gid: int) -> str:
     opts = ['nosuid', 'nodev', 'nofail', 'x-gvfs-show', 'x-mount.mkdir', 'x-systemd.device-timeout=10s']
     if fstype in OWNER_FS:
-        opts += [f'uid={uid}', f'gid={gid}', 'umask=022']
+        opts += [f'uid={uid}', f'gid={gid}', 'umask=077']
     return ','.join(opts)
 
 

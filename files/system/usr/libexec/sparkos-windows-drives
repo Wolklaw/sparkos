@@ -234,7 +234,10 @@ def run(cmd):
 def mount(device, point, mode, uid, gid):
     """(mode actually used, problem). Read-write first when asked; read-only when that fails."""
     os.makedirs(point, exist_ok=True)
-    owner_opts = f"nosuid,nodev,uid={uid},gid={gid},umask=022"
+    # umask=077: only the PC's own user can read the Windows files. They hold that person's sign-ins (Claude Code's
+    # .credentials.json, browser profiles), which NTFS's own permissions don't protect once mounted here. The volume's root folder
+    # still shows as 777 (ntfs3 always reports it so): other accounts can list the top-level names but open nothing.
+    owner_opts = f"nosuid,nodev,uid={uid},gid={gid},umask=077"
     attempts = [("rw", f"rw,{owner_opts},windows_names"), ("rw", f"rw,{owner_opts}")] if mode == "rw" else []
     attempts += [("ro", f"ro,{owner_opts}")]
     problem = ""
