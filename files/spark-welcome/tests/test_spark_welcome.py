@@ -832,6 +832,7 @@ class DrivesTests(unittest.TestCase):
         opts = drives.mount_options('exfat', 1000, 1000)
         self.assertIn('nofail', opts)
         self.assertIn('uid=1000', opts)
+        self.assertIn('umask=077', opts)   # only the PC's own user reads it, not other accounts
         self.assertNotIn('uid=', drives.mount_options('ext4', 1000, 1000))
 
     def test_add_command(self):

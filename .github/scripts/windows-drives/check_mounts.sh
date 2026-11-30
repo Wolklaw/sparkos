@@ -28,6 +28,7 @@ for l in c d e; do
 done
 findmnt -n -o OPTIONS /var/mnt/d | grep -q '^ro' || { echo "D: isn't read-only"; exit 1; }
 [ "$(stat -c %U /var/mnt/e)" = "$user" ] || { echo "E: belongs to $(stat -c %U /var/mnt/e), not $user"; exit 1; }
+[ "$(stat -c %a /var/mnt/e)" = "700" ] || { echo "E: is mode $(stat -c %a /var/mnt/e), not 700: other accounts could read it"; exit 1; }
 as 'touch "/var/mnt/e/Personal Projects/demo/written-on-linux" && rm "/var/mnt/e/Personal Projects/demo/written-on-linux"'
 as 'touch /var/mnt/c/Users/Tester/.claude/linux-test && rm /var/mnt/c/Users/Tester/.claude/linux-test'
 if as 'touch /var/mnt/d/should-fail' 2>/dev/null; then echo "wrote to D:"; exit 1; fi
