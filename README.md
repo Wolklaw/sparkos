@@ -2,14 +2,14 @@
 
 A Linux desktop for gaming and everyday work. It starts from Fedora's atomic base image (base-atomic, which has no desktop) and adds its own desktop: the Spark compositor, Spark Shell and the Spark apps. It is built from one [Containerfile](Containerfile) ([how it's built](docs/building.md)).
 
-Status: early. It is the daily system on one real PC (AMD, since 21 Nov 2026), and the plan is for it to be that PC's only system: Windows is still on another drive while the move finishes. Since 25 Nov 2026 that PC runs the Spark desktop session every day. From the 26 Nov 2026 image, the base has no desktop of its own and KDE, Plasma and KWin are not installed at all. CI boots every build in a VM ([boot-test](.github/workflows/boot-test.yml)) and checks the system name, the signed image, the preinstalled apps and the default apps. Expect rough edges, and check that your games and apps run on Linux before SparkOS becomes your only system. The roadmap is in [PLAN.md](PLAN.md).
+Status: early. It is the daily system on one real PC (AMD, since 21 Nov 2026), and the plan is for it to be that PC's only system: Windows is still on another drive while the move finishes. Since 25 Nov 2026 that PC runs the Spark desktop session every day. From the 26 Nov 2026 image, the base has no desktop of its own and KDE, Plasma and KWin are not installed at all. CI boots every build in a VM ([boot-test](.github/workflows/boot-test.yml)) and checks the system name, the signed image, the preinstalled apps and the default apps. Expect rough edges, and check that your games and apps run on Linux before SparkOS becomes your only system. There is no 1.0 yet. What is left before it, mainly trying SparkOS on hardware other than that one PC, is in [Road to 1.0](PLAN.md#road-to-10-2026-11-30), and the full roadmap is in [PLAN.md](PLAN.md).
 
 On that PC, against Windows 11 with the same settings:
 
 - **Marvel's Spider-Man 2 runs 18% faster on SparkOS**: 92.4 vs 78.6 FPS on average, with 1% lows of 62.6 vs 48.4 (HDR on, Plasma session).
 - **Clair Obscur: Expedition 33 runs at the same frame rate but much smoother**: in a boss fight, 78.0 vs 76.4 FPS on average, 1% lows of 57.6 vs 43.5, and a worst frame of 21 ms vs 55 ms (Spark session).
 
-The method, every run and the limits are in [docs/benchmarks.md](docs/benchmarks.md).
+Windows had FreeSync on for these runs; SparkOS turned variable refresh on for fullscreen games only on 30 Nov 2026, after them. The method, every run and the limits are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## The desktop
 
@@ -40,7 +40,7 @@ Not tried on real hardware yet: VRR, tearing and direct scanout are written but 
 
 SparkOS ships only its own apps:
 - **Preinstalled**: Soot, FreeSuite and 30 Spark apps and desktop parts. They come with the system and update with it.
-- **Optional**: 6 more Spark apps, which Spark Store installs for your account in one click.
+- **Optional**: 7 more Spark apps, which Spark Store installs for your account in one click.
 
 Everything else, Steam included, installs from Spark Store, or by double-clicking a downloaded `.exe`, `.msi`, `.AppImage` or `.rpm`. The versions below are the current ones.
 
@@ -62,10 +62,10 @@ Everything else, Steam included, installs from Spark Store, or by double-clickin
 | **Spark Files** | 1.3.0 | The file manager. It has tabs and a split view, copies in the background, search, thumbnails, the Trash, your Windows drives and network places (SSH, cloud with rclone). It also provides the Open and Save dialogs for other apps. | [source](files/spark-files) |
 | **Spark Terminal** | 1.1.0 | Tabs, split panes, search in the scrollback and clickable links. Opens with Ctrl+Alt+T. | [source](files/spark-terminal) |
 | **Spark Settings** | 1.1.0 | Displays, sound, network, Bluetooth, power, default apps, date and language, printers, startup and shortcuts. | [source](files/spark-settings) |
-| **Spark Store** | 0.1.1 | The Spark apps first, then every app on Flathub. It tells you in plain words what each one can access. One click installs. | [source](files/spark-store) |
+| **Spark Store** | 0.1.2 | The Spark apps first, then every app on Flathub. It tells you in plain words what each one can access. One click installs. | [source](files/spark-store) |
 | **Spark Update** | 1.3.0 | Gets the next version ready in the background and tells you when a restart will start it. It shows the changes each update brings and can roll back. | [source](files/spark-update) |
 | **Spark Welcome** | 1.2.0 | Opens once, at first login, as a step-by-step guide. It shows the Spark app for each Windows program, copies your files, fonts and Steam games from Windows, suggests apps to add and checks the PC. | [source](files/spark-welcome) |
-| **Spark Tray** | 0.1.0 | Tray icons for network, Bluetooth, power, printers and volume, each with a small popup. | [source](files/spark-tray) |
+| **Spark Tray** | 0.1.1 | Tray icons for network, Bluetooth, power, printers and volume, each with a small popup. | [source](files/spark-tray) |
 
 ### Everyday
 
@@ -73,44 +73,45 @@ Everything else, Steam included, installs from Spark Store, or by double-clickin
 |---|---|---|---|
 | **Spark Snip** | 1.3.1 | Screenshots with Print, then an annotate step (arrows, text, pixelate, crop). It also copies text off the screen (English and French) and records the screen. | [source](files/spark-snip) |
 | **Spark Media** | 1.2.0 | Photos (including camera RAW and HEIC), videos with subtitles, and a music library with playlists and media keys. | [source](files/spark-media) |
-| **Spark Edit** | 1.0.2 | Text and code, with tabs, find and replace and syntax colours. Files keep their own encoding, and unsaved tabs come back. | [source](files/spark-edit) |
+| **Spark Edit** | 1.0.3 | Text and code, with tabs, find and replace and syntax colours. Files keep their own encoding, and unsaved tabs come back. | [source](files/spark-edit) |
 | **Spark Calc** | 1.0.1 | Exact sums (0.1 + 0.2 is 0.3), with scientific and programmer modes and a history. | [source](files/spark-calc) |
-| **Spark Fonts** | 0.1.0 | Shows, installs and removes fonts, with previews, characters and licence details. It finds the fonts on a Windows drive. | [source](files/spark-fonts) |
+| **Spark Fonts** | 0.1.1 | Shows, installs and removes fonts, with previews, characters and licence details. It finds the fonts on a Windows drive. | [source](files/spark-fonts) |
 | **Spark Archive** | 1.2.2 | Opens and makes zip, 7z, tar, rar and iso, including multi-part archives and passwords. Extract and Compress are on the right-click menu. | [source](files/spark-archive) |
 | **Spark Scan** | 1.1.0 | Scans from the glass or the feeder and straightens pages. It saves one PDF (searchable if you want) or one image per page. | [source](files/spark-scan) |
 | **Spark Notes** | 0.1.1 | Quick notes saved as plain files. Also clipboard history on Super+V, with search, pins and a pause. No account. | [source](files/spark-notes) |
 | **Spark Emoji** | 0.1.0 | Emoji and symbols on Super+. (full stop). Search in English or French, with recents and skin tones, plus arrows, maths and accented letters. | [source](files/spark-emoji) |
 | **Spark Boxes** | 0.1.0 | Virtual machines. Make one from an ISO, start it, see its screen, take snapshots and pass USB devices through. It sets up UEFI, Secure Boot and a TPM for Windows 11. It runs on libvirt and KVM (run `spark virt setup` first). | [source](files/spark-boxes) |
-| **Spark Audio** | 0.1.0 | The sound mixer: outputs, microphones with a test, volume per app, and a simple equalizer. | [source](files/spark-audio) |
+| **Spark Audio** | 0.1.1 | The sound mixer: outputs, microphones with a test, volume per app, and a simple equalizer. | [source](files/spark-audio) |
 
 ### Looking after the PC
 
 | App | Version | What it does | |
 |---|---|---|---|
 | **Spark Monitor** | 1.1.1 | The task manager, on Ctrl+Shift+Esc. It groups processes by app and has End task, live graphs, startup apps, the live system log and a hardware summary you can copy. | [source](files/spark-monitor) |
-| **Spark Disks** | 0.1.0 | Drives and partitions. Mount, format and resize, check drive health (SMART) and write an image to a USB stick. | [source](files/spark-disks) |
-| **Spark Backup** | 0.1.2 | Takes snapshots of your home folder on a schedule, keeps a copy on another drive and restores files. Not tried on a real PC yet. | [source](files/spark-backup) |
+| **Spark Disks** | 0.1.1 | Drives and partitions. Mount, format and resize, check drive health (SMART) and write an image to a USB stick. | [source](files/spark-disks) |
+| **Spark Backup** | 0.1.3 | Takes snapshots of your home folder on a schedule, keeps a copy on another drive and restores files. Not tried on a real PC yet. | [source](files/spark-backup) |
 | **Spark Firewall** | 0.1.2 | The firewall in plain words. Turn it on or off, open what a game or app needs, and set a zone for each network. | [source](files/spark-firewall) |
 
 ### Games, hardware and phone
 
 | App | Version | What it does | |
 |---|---|---|---|
-| **Spark Games** | 0.3.5 | One library for every game. Sign in to Epic, GOG and Amazon here, add Battle.net, EA, Ubisoft and Rockstar, and see Steam, Lutris, itch and more. It has controller and big-screen modes. | [source](files/spark-games) |
-| **Spark Controller** | 1.2.0 | Fan curves, RGB lighting on every part, game controllers with a live button tester, and firmware updates. | [source](files/spark-controller) |
-| **Spark Run** | 1.0.1 | Runs Windows programs on Wine, or installs them as apps with their own menu entry. Wine downloads the first time you use it. | [source](files/spark-run) |
-| **Spark Link** | 1.1.0 | Your phone over the local network: links, files, notifications, battery, find my phone, the last screenshot, and an optional shared clipboard. Pairs with Soot for Android. | [source](files/spark-link) |
+| **Spark Games** | 0.3.6 | One library for every game. Sign in to Epic, GOG and Amazon here, add Battle.net, EA, Ubisoft and Rockstar, and see Steam, Lutris, itch and more. It has controller and big-screen modes. | [source](files/spark-games) |
+| **Spark Controller** | 1.2.1 | Fan curves, RGB lighting on every part, game controllers with a live button tester, and firmware updates. | [source](files/spark-controller) |
+| **Spark Run** | 1.0.1 | Runs Windows programs on Wine, or installs them as apps with their own menu entry. Links a program registers (such as a game's sign-in) open in that program. Wine downloads the first time you use it. | [source](files/spark-run) |
+| **Spark Link** | 1.1.1 | Your phone over the local network: links, files, notifications, battery, find my phone, the last screenshot, and an optional shared clipboard. Pairs with Soot for Android. | [source](files/spark-link) |
 
 ### Optional, from Spark Store
 
 | App | Version | What it does | |
 |---|---|---|---|
-| **Spark Bench** | 0.1.0 | Game benchmarks. Sets up MangoHud recording in one click, plays a sound when a run starts and ends, and shows FPS and lows per run, compared with Windows. | [source](files/spark-bench) |
+| **Spark Bench** | 0.1.1 | Game benchmarks. Sets up MangoHud recording in one click, plays a sound when a run starts and ends, and shows FPS and lows per run, compared with Windows. | [source](files/spark-bench) |
 | **Spark Space** | 1.0.0 | Shows what takes the space on your drives: a map of every folder, the largest files, and safe moves to the Trash. | [source](files/spark-space) |
-| **Spark Connect** | 0.2.1 | Home servers on one screen, fixed over SSH: services, health, tunnel, failover and websites. | [source](files/spark-connect) |
-| **Spark Clock** | 0.2.0 | Alarms, timers, a stopwatch and world clocks. Alarms ring with the window closed and after a restart. | [source](files/spark-clock) |
-| **Spark Clips** | 0.2.0 | Instant replay for games. It keeps the last seconds on the GPU, Super+Alt+G saves them as a clip, and it has a library, lossless trimming and vertical copies for TikTok, Shorts and Reels. | [source](files/spark-clips) |
-| **Spark Camera** | 0.1.0 | Your webcam: a preview, photos with a countdown, video with sound, and a voice recorder. | [source](files/spark-camera) |
+| **Spark Connect** | 0.3.0 | Home servers on one screen, fixed over SSH: services, health, tunnel, failover and websites. Machines away from home can reach it through a hub they dial out to, so nothing on them listens on the internet. | [source](files/spark-connect) |
+| **Spark Clock** | 0.2.1 | Alarms, timers, a stopwatch and world clocks. Alarms ring with the window closed and after a restart, and can wake the PC from sleep. | [source](files/spark-clock) |
+| **Spark Clips** | 0.3.0 | Instant replay for games. It keeps the last seconds on the GPU, Super+Alt+G saves them as a clip, and it has a library, lossless trimming, and vertical copies and shorts for TikTok, Shorts and Reels, with captions, title and end cards and your own music. | [source](files/spark-clips) |
+| **Spark Camera** | 0.1.1 | Your webcam: a preview, photos with a countdown, video with sound, and a voice recorder. | [source](files/spark-camera) |
+| **Spark Torrent** | 0.1.0 | Opens magnet links and .torrent files. A magnet link writes nothing to the drive until you pick its files. Letting other peers connect is a switch in Spark Firewall, off by default. | [source](files/spark-torrent) |
 
 ## How big it is
 
@@ -150,6 +151,7 @@ About 44,000 of the SparkOS lines are tests. Most of the code is Python (190,000
 **Games**
 
 - gamescope, MangoHud, GameMode and umu-launcher come with it.
+- A fullscreen game gets variable refresh rate (FreeSync, adaptive sync) on monitors that support it, and can turn vsync off (tearing) when it asks to.
 - SparkOS builds extra drivers for each kernel: Xbox wireless adapters, racing wheels, AMD CPU power sensors, virtual cameras and disc drives.
 - It adds device rules for controllers and wheels, and tunes memory, network, zram and disk schedulers for games. A VRAM booster is included.
 - Full video decoding and encoding on the graphics card, from RPM Fusion, for recording and streaming.
@@ -194,7 +196,7 @@ Games with kernel-level anti-cheat don't run on Linux. These include Valorant, F
 | Intel graphics | 5th gen Core (Broadwell) and newer, Arc A and B series | Older Intel graphics show the desktop, with weaker or no Vulkan. |
 | Nvidia graphics | GTX 16, RTX 20, 30, 40 and 50 series, with the `sparkos-nvidia` image | Not yet tried on a real Nvidia PC. GTX 10 and older only get the open nouveau driver: the desktop works, games mostly don't. |
 | Firmware | 64-bit UEFI | No legacy BIOS boot. |
-| Secure Boot | On or off | SparkOS starts with Secure Boot on: the kernel is Fedora's, signed by Fedora. SparkOS's extra kernel modules (Xbox wireless adapters, racing wheels, CPU power sensors, virtual webcam, virtual disc drive and, in the Nvidia image, the Nvidia driver) are signed with SparkOS's own key, and with Secure Boot on they load only after you enroll that key once with `spark secureboot enroll` ([how](docs/install.md)). On the Nvidia image, until the key is enrolled the desktop may not start (nouveau is turned off there), so enroll right after installing or turn Secure Boot off. The modules are signed, but no PC has enrolled the key yet. With Secure Boot off, none of this is needed. |
+| Secure Boot | On or off | SparkOS starts with Secure Boot on: the kernel is Fedora's, signed by Fedora. SparkOS's extra kernel modules (Xbox wireless adapters, racing wheels, CPU power sensors, virtual webcam, virtual disc drive and, in the Nvidia image, the Nvidia driver) are signed with SparkOS's own key, and with Secure Boot on they load only after you enroll that key once with `spark secureboot enroll` ([how](docs/install.md)). On the Nvidia image, until the key is enrolled the desktop may not start (nouveau is turned off there), so enroll right after installing or turn Secure Boot off. Tried on one PC so far (ASUS, AMD): with the key enrolled and Secure Boot on, every SparkOS module whose hardware is present loads. With Secure Boot off, none of this is needed. |
 | Disk | 100 GB, 200 GB or more for games | A drive of its own, or free space next to Windows. |
 
 Tested on real hardware so far: one PC, with a Ryzen 7 7800X3D and a Radeon RX 6800 XT. Everything else in the table comes from what the drivers in the image support, not from tests. If SparkOS runs, or fails, on your hardware, an [issue](https://github.com/Wolklaw/sparkos/issues) helps.
