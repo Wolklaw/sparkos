@@ -92,8 +92,15 @@ test "$n" -eq 50
 for f in bullet.png entry.png lock.png capslock.png keyboard.png keymap-render.png; do
   if [ -f "/usr/share/plymouth/themes/spinner/$f" ]; then cp "/usr/share/plymouth/themes/spinner/$f" "$PLY/"; fi
 done
+# Do not draw the splash on simpledrm (the firmware framebuffer). On an AMD PC amdgpu loads in the
+# initramfs a few seconds after Plymouth starts and takes the screen over from simpledrm: the
+# journal of a real boot shows plymouth-start at 3.5 s, amdgpu initialising at 6.0 s and taking
+# fb0 at 8.9 s. The splash sat on the device that was then removed, so the screen went black
+# until the console showed through (and in the VM, with virtio-gpu, the same handoff gave black
+# then boot text). With UseSimpledrmNoLuks=0 Plymouth waits for the real GPU driver (up to
+# DeviceTimeout, then falls back to simpledrm) and draws once, on the device that stays.
 mkdir -p /etc/plymouth
-printf '[Daemon]\nTheme=sparkos\nShowDelay=0\nDeviceTimeout=15\nUseSimpledrmNoLuks=1\n' > /etc/plymouth/plymouthd.conf
+printf '[Daemon]\nTheme=sparkos\nShowDelay=0\nDeviceTimeout=15\nUseSimpledrm=0\nUseSimpledrmNoLuks=0\n' > /etc/plymouth/plymouthd.conf
 
 # --- os-release: the SparkOS logo and SparkOS's own links
 sed -i \
@@ -135,6 +142,8 @@ lsinitrd "/usr/lib/modules/$KVER/initramfs.img" > "$WORK/initrd.txt"
 grep -q 'plymouth/themes/sparkos/throbber-0050.png' "$WORK/initrd.txt" || { echo "SparkOS boot splash is not in the initramfs"; exit 1; }
 grep -q 'Theme=sparkos' <(lsinitrd -f etc/plymouth/plymouthd.conf "/usr/lib/modules/$KVER/initramfs.img") \
   || { echo "initramfs plymouthd.conf does not select sparkos"; exit 1; }
+grep -q 'UseSimpledrmNoLuks=0' <(lsinitrd -f etc/plymouth/plymouthd.conf "/usr/lib/modules/$KVER/initramfs.img") \
+  || { echo "initramfs plymouthd.conf still lets the splash start on simpledrm"; exit 1; }
 
 # --- clean up
 dnf -y remove librsvg2-tools

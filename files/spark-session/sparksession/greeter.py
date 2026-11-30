@@ -115,6 +115,17 @@ def build_window(client_factory=None, users=None, sessions=None, memory=None, po
                              halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
             outer.set_child(column)
 
+            # The bot hammers once when the screen appears, again every 10 s, and once more
+            # (the heavy blow) when you sign in. Reduced motion: a still picture, no waiting.
+            self.bot = None
+            try:
+                from . import bot
+                self.bot = bot.build_widget(animated=_motion_on())
+                column.append(self.bot)
+                self.bot.every(10)
+            except (ImportError, ValueError):       # no pycairo: the screen works without the bot
+                self.bot = None
+
             self.clock = Gtk.Label(label='')
             self.clock.add_css_class('big')
             column.append(self.clock)
@@ -294,7 +305,11 @@ def build_window(client_factory=None, users=None, sessions=None, memory=None, po
         def succeeded(self, username, session):
             memory.remember(username, session.ident)
             self.password.set_text('')
-            if on_done:
+            if not on_done:
+                return
+            if self.bot is not None:
+                self.bot.final(on_done)
+            else:
                 on_done()
 
         def _power(self, _button, action, key):
@@ -308,6 +323,11 @@ def build_window(client_factory=None, users=None, sessions=None, memory=None, po
                 self.status.remove_css_class(name)
             if kind:
                 self.status.add_css_class(kind)
+
+    def _motion_on():
+        if os.environ.get('SPARK_GREETER_REDUCED_MOTION', '').lower() in ('1', 'true', 'yes'):
+            return False
+        return style.animations_on()
 
     def _post(fn, *args):
         def run():
