@@ -501,15 +501,13 @@ def write_entry(app: App) -> str:
 
 def refresh_menu() -> None:
     folder = applications_dir()
-    for cmd in (['update-desktop-database', '-q', folder], ['kbuildsycoca6', '--noincremental']):
-        if cmd[0] == 'kbuildsycoca6' and not os.environ.get('DBUS_SESSION_BUS_ADDRESS'):
-            continue
-        if shutil.which(cmd[0]):
-            try:
-                subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                 stdin=subprocess.DEVNULL, start_new_session=True)
-            except OSError:
-                pass
+    if shutil.which('update-desktop-database'):
+        try:
+            subprocess.Popen(['update-desktop-database', '-q', folder], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                             start_new_session=True)
+        except OSError:
+            pass
 
 
 # ─── Opening, options, uninstalling ──────────────────────────
