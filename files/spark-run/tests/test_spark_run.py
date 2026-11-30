@@ -406,6 +406,20 @@ class UrlHandlerTests(Temp):
         self.assertFalse(os.path.exists(paths[0]))
 
 
+    def test_native_handler_is_kept(self):
+        from unittest import mock
+        app = self.make()
+        calls = []
+        def run(argv, **kw):
+            calls.append(argv)
+            out = 'steam.desktop\n' if argv[:3] == ['xdg-mime', 'query', 'default'] else ''
+            return subprocess.CompletedProcess(argv, 0, stdout=out, stderr='')
+        with mock.patch.object(apps.shutil, 'which', return_value='/usr/bin/xdg-mime'), \
+                mock.patch.object(apps.subprocess, 'run', side_effect=run), \
+                mock.patch.object(apps, 'refresh_menu'):
+            apps.sync_url_handlers(app)
+        self.assertFalse([c for c in calls if c[:2] == ['xdg-mime', 'default']])
+
 # ─── The whole flow, on the fake Wine ────────────────────────
 
 @unittest.skipUnless(POSIX, "the fake Wine is a shell script")

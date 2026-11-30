@@ -579,6 +579,9 @@ def sync_url_handlers(app: App) -> List[str]:
         refresh_menu()
         if shutil.which('xdg-mime'):
             for path, scheme in want.items():
+                current = default_handler(scheme)
+                if current and not current.startswith(ENTRY_PREFIX):
+                    continue      # a native app (Steam, Discord...) already opens these links: keep it
                 try:
                     subprocess.run(['xdg-mime', 'default', os.path.basename(path),
                                     f'x-scheme-handler/{scheme}'], timeout=20,
@@ -587,6 +590,16 @@ def sync_url_handlers(app: App) -> List[str]:
                 except (OSError, subprocess.TimeoutExpired):
                     pass
     return written
+
+
+def default_handler(scheme: str) -> str:
+    """The desktop entry that opens scheme:// links now, or '' if none (or no xdg-mime)."""
+    try:
+        r = subprocess.run(['xdg-mime', 'query', 'default', f'x-scheme-handler/{scheme}'],
+                           capture_output=True, text=True, timeout=20, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+    return r.stdout.strip() if r.returncode == 0 else ''
 
 
 def _listdir(path: str) -> List[str]:
