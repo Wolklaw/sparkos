@@ -109,12 +109,13 @@ the existing watchdog; don't duplicate them.
 
 ## Ready for later
 
-- A machine has a `kind` (`linux` now; `tablet` later) and a `transport` (`ssh` now; `hub` later, for
-  machines that dial out to the hub on the main server). Keep the probe's JSON as the one format both
+- A machine has a `kind` (`linux` now; `tablet` later) and a `transport` (`ssh`, or `hub` for
+  machines that dial out to the hub on the main server). The probe's JSON is the one format both
   transports return, so the screens don't care how the data came in.
+- The hub, the dial-out agent and the `hub` transport exist (part two of Remote care). The protocol
+  is in [../docs/spark-connect-hub-protocol.md](../docs/spark-connect-hub-protocol.md).
 - Keep the UI modules separate from the transport, so the tablet view (live screen and controls) can
-  be added as another machine view.
-- Don't build the hub, the agent or anything for tablets now.
+  be added as another machine view. The tablet app itself (part three) is not built.
 
 ## Runs on SparkOS and Windows
 
