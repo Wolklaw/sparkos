@@ -4,7 +4,7 @@
  *
  * What it is: floating windows (xdg-shell and XWayland), any number of outputs with their own
  * mode, scale, transform and position, the protocols a shell and screen capture need, and a
- * small config file. What it is not: a finished compositor yet (no HDR, no tested VRR, no
+ * small config file. What it is not: a finished compositor yet (VRR, tearing and direct scanout are not yet proven on a GPU, no
  * mixed-refresh handling beyond what wlroots does per output). See briefs/spark-compositor.md.
  *
  * Config: ~/.config/spark/compositor/compositor.conf (and outputs.conf next to it), see
@@ -121,6 +121,8 @@ struct bind { struct wl_list link; uint32_t mods; xkb_keysym_t sym; enum action 
 struct ptr_cfg { double accel; int flat, natural, left_handed, tap, dwt; };
 struct kb_cfg { char layout[64], variant[64], options[128]; int rate, delay; };
 
+enum vrr_mode { VRR_AUTO, VRR_OFF, VRR_ON };   /* VRR_AUTO is the zero value: the default */
+
 struct out_cfg {
 	struct wl_list link;
 	char *name;            /* output name or "*" */
@@ -128,7 +130,8 @@ struct out_cfg {
 	double scale;
 	enum wl_output_transform transform;
 	bool has_pos; int x, y;
-	bool enabled, vrr, hdr;
+	bool enabled, hdr;
+	enum vrr_mode vrr;     /* off | on (always) | auto (only under a fullscreen window) */
 	double sdr_white;      /* cd/m2 for SDR white on an HDR screen; 0 = 203 (wlroots) */
 };
 
@@ -227,11 +230,13 @@ struct server {
 	struct wl_listener request_start_drag, start_drag, drag_icon_destroy;
 	struct wlr_scene_tree *drag_icon;
 	struct wl_listener renderer_lost;
+	enum { TEAR_HINT, TEAR_ALWAYS, TEAR_OFF } tear_mode;   /* gaming tearing=: who may tear */
+	bool scanout_on;                      /* gaming scanout=: let wlroots scan a fullscreen buffer out */
 	bool want_vulkan;                     /* HDR asked for the Vulkan renderer at start */
 	struct wl_listener new_output, new_xdg_toplevel, new_xdg_popup, new_layer_surface, new_input,
 		new_xwayland_surface, xwayland_ready, request_set_cursor, request_set_selection,
 		request_set_primary, cursor_motion, cursor_motion_abs, cursor_button, cursor_axis,
-		cursor_frame, new_deco, new_lock, new_inhibitor, activate, ftl_new_obj, tearing_new,
+		cursor_frame, new_deco, new_lock, new_inhibitor, activate, ftl_new_obj,
 		cursor_shape, layout_change, output_apply, output_test, new_constraint, new_vkb,
 		new_vptr, om_set_mode, pointer_focus_change, seat_destroy_dummy;
 };
@@ -251,6 +256,9 @@ struct output {
 	struct view *tear_view;
 	int tear_refresh;
 	bool tear_ok;
+	int tear_retry;                       /* frames until a refused tearing flip is tried again */
+	bool vrr_failed;                      /* the driver refused adaptive sync: stop asking */
+	bool scanout;                         /* the last frame went straight from the client's buffer */
 };
 
 struct view {
@@ -290,7 +298,6 @@ struct view {
 	int tseq;
 	struct wlr_foreign_toplevel_handle_v1 *ftl;
 	struct wlr_ext_foreign_toplevel_handle_v1 *ext_ftl;
-	struct wlr_tearing_control_v1 *tearing_obj;
 	struct wl_listener map, unmap, commit, destroy, request_move, request_resize,
 		request_maximize, request_fullscreen, set_title, set_app_id, ftl_activate,
 		ftl_close, ftl_fullscreen, ftl_maximize, xw_associate, xw_dissociate,
@@ -329,7 +336,6 @@ struct popup { struct wlr_xdg_popup *wlr; struct wl_listener commit, destroy; };
 struct deco { struct wlr_xdg_toplevel_decoration_v1 *wlr; struct wl_listener mode, destroy, commit; bool waiting; };
 struct lock_surface { struct wlr_session_lock_surface_v1 *wlr; struct wl_listener destroy, map; struct server *server; };
 struct inhibitor_ref { struct server *server; struct wl_listener destroy; };
-struct tearing_ref { struct wlr_tearing_control_v1 *obj; struct wl_listener destroy; };
 
 static struct server S;
 static void deco_sync(struct view *v);
@@ -510,7 +516,11 @@ static void parse_output_line(struct server *s, char *rest) {
 		else if (!strcmp(kv, "scale")) c->scale = atof(v) > 0 ? atof(v) : 1.0;
 		else if (!strcmp(kv, "pos")) { if (sscanf(v, "%d,%d", &c->x, &c->y) == 2) c->has_pos = true; }
 		else if (!strcmp(kv, "enabled")) c->enabled = strcmp(v, "off") && strcmp(v, "false") && strcmp(v, "0");
-		else if (!strcmp(kv, "vrr")) c->vrr = !strcmp(v, "on") || !strcmp(v, "true") || !strcmp(v, "1");
+		else if (!strcmp(kv, "vrr")) {
+			if (!strcmp(v, "on") || !strcmp(v, "true") || !strcmp(v, "1") || !strcmp(v, "always")) c->vrr = VRR_ON;
+			else if (!strcmp(v, "off") || !strcmp(v, "false") || !strcmp(v, "0")) c->vrr = VRR_OFF;
+			else c->vrr = VRR_AUTO;   /* auto, game, fullscreen */
+		}
 		else if (!strcmp(kv, "sdr_white")) { double w = atof(v); c->sdr_white = w >= 80 && w <= 1000 ? w : 0; }
 		else if (!strcmp(kv, "hdr")) c->hdr = !strcmp(v, "on") || !strcmp(v, "true") || !strcmp(v, "1");
 		else if (!strcmp(kv, "transform")) {
@@ -552,6 +562,25 @@ static void reset_input_cfg(struct server *s) {
 	memset(&s->kb_cfg, 0, sizeof s->kb_cfg);
 	s->kb_cfg.rate = 25; s->kb_cfg.delay = 600;
 	s->idle_cfg.lock = s->idle_cfg.screen_off = s->idle_cfg.suspend = 0;
+	s->tear_mode = TEAR_HINT; s->scanout_on = true;
+}
+
+/* gaming tearing=hint|always|off scanout=on|off
+ * tearing: hint (default) tears a fullscreen window only if it asked through wp_tearing_control;
+ * always tears every fullscreen window (X11 and Proton games cannot ask); off never tears.
+ * scanout: whether a fullscreen window's own buffer may go to the screen without composition. */
+static void parse_gaming_line(struct server *s, char *rest) {
+	char *save = NULL;
+	for (char *kv = strtok_r(rest, " \t", &save); kv; kv = strtok_r(NULL, " \t", &save)) {
+		char *eq = strchr(kv, '=');
+		if (!eq) continue;
+		*eq = 0; const char *v = eq + 1;
+		if (!strcmp(kv, "tearing")) {
+			if (!strcmp(v, "always")) s->tear_mode = TEAR_ALWAYS;
+			else if (!strcmp(v, "off") || !strcmp(v, "false") || !strcmp(v, "0")) s->tear_mode = TEAR_OFF;
+			else s->tear_mode = TEAR_HINT;
+		} else if (!strcmp(kv, "scanout")) s->scanout_on = cfg_bool(v);
+	}
 }
 
 /* idle lock=SECONDS screen_off=SECONDS suspend=SECONDS (0 or missing = never) */
@@ -614,6 +643,7 @@ static void load_config_file(struct server *s, const char *path) {
 		else if (!strncmp(l, "keyboard ", 9)) parse_keyboard_line(&s->kb_cfg, l + 9);
 		else if (!strncmp(l, "cursor ", 7)) parse_cursor_line(s, l + 7);
 		else if (!strncmp(l, "idle ", 5)) parse_idle_line(s, l + 5);
+		else if (!strncmp(l, "gaming ", 7)) parse_gaming_line(s, l + 7);
 		else if (!strncmp(l, "workspaces ", 11)) {
 			char *save = NULL;
 			for (char *kv = strtok_r(l + 11, " \t", &save); kv; kv = strtok_r(NULL, " \t", &save))
@@ -730,7 +760,7 @@ static void apply_cfg_to_state(struct wlr_output *wo, struct out_cfg *c, struct 
 	}
 	wlr_output_state_set_scale(st, (float)c->scale);
 	wlr_output_state_set_transform(st, c->transform);
-	if (c->vrr) wlr_output_state_set_adaptive_sync_enabled(st, true);
+	if (c->vrr == VRR_ON) wlr_output_state_set_adaptive_sync_enabled(st, true);
 	output_state_set_hdr(wo, st, c->hdr);
 }
 
@@ -771,46 +801,106 @@ static bool output_build_state(struct output *o, struct wlr_output_state *st) {
 	return ok;
 }
 
+static struct wlr_surface *view_surface(struct view *v);
+static struct wlr_output *view_output(struct view *v);
+static bool view_shown(struct view *v);
+
+/* The fullscreen window (a game) that fills this output right now: mapped, on this workspace,
+ * on the fullscreen layer (Alt+Tab to another window drops it behind that one) and on this
+ * screen. A window on another screen or one that was sent behind does not count. */
+static struct view *output_fullscreen_view(struct output *o) {
+	struct server *s = o->server;
+	struct view *v;
+	wl_list_for_each(v, &s->views, link) {
+		if (!v->mapped || !v->fullscreen || v->unmanaged || !view_shown(v)) continue;
+		if (v->tree->node.parent != s->layers[L_FULLSCREEN]) continue;
+		if (view_output(v) == o->wlr_output) return v;
+	}
+	return NULL;
+}
+
+/* Adaptive sync: outputs.conf vrr=off never, on always, auto (the default) only while a
+ * fullscreen window fills the screen, so the desktop never flickers with a changing refresh.
+ * The switch rides along with a frame commit; the DRM backend does it without a modeset. */
+static void output_vrr_sync(struct output *o, struct wlr_output_state *st, bool game) {
+	struct wlr_output *wo = o->wlr_output;
+	if (!wo->adaptive_sync_supported || o->vrr_failed) return;
+	struct out_cfg *c = find_out_cfg(o->server, wo->name);
+	enum vrr_mode m = c ? c->vrr : VRR_AUTO;
+	bool want = m == VRR_ON || (m == VRR_AUTO && game);
+	bool on = wo->adaptive_sync_status == WLR_OUTPUT_ADAPTIVE_SYNC_ENABLED;
+	if (want == on) return;
+	wlr_output_state_set_adaptive_sync_enabled(st, want);
+	wlr_log(WLR_INFO, "output %s: adaptive sync %s", wo->name, want ? "on" : "off");
+}
+
+/* A buffer that is not one of the output's own render buffers is a client's, scanned out as is. */
+static bool buffer_is_scanout(struct wlr_output *wo, struct wlr_buffer *b) {
+	if (!b || !wo->swapchain) return false;
+	for (int i = 0; i < WLR_SWAPCHAIN_CAP; i++)
+		if (wo->swapchain->slots[i].buffer == b) return false;
+	return true;
+}
+
 static void output_frame(struct wl_listener *l, void *data) {
 	struct output *o = wl_container_of(l, o, frame);
 	struct server *s = o->server;
 	struct wlr_scene_output *so = o->scene_output;
 	struct wlr_output *wo = o->wlr_output;
 
-	struct view *fv = s->focused_view;
-	bool tear = fv && fv->fullscreen && fv->tearing_obj &&
-		fv->tearing_obj->current == WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC;
-	if (tear && wo->needs_frame) {
-		/* Tearing: a fullscreen game that asked for async presentation gets it, if the
-		 * driver accepts the flip. Everything else stays vsynced. */
+	struct view *game = output_fullscreen_view(o);
+	/* Tearing: only the window the user is playing (focused, so not under Spark Snip's overlay),
+	 * fullscreen on this screen, and only if it asked (wp_tearing_control async) or the
+	 * config says always (X11 and Proton games have no way to ask). Everything else is vsynced. */
+	bool tear = game && game == s->focused_view && s->tear_mode != TEAR_OFF &&
+		(s->tear_mode == TEAR_ALWAYS ||
+		 wlr_tearing_control_manager_v1_surface_hint_from_surface(s->tearing, view_surface(game))
+			== WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC);
+	if (!tear) o->tear_view = NULL;
+
+	if (wlr_scene_output_needs_frame(so)) {
 		struct wlr_output_state st;
 		wlr_output_state_init(&st);
 		if (output_build_state(o, &st)) {
-			/* a test commit is a full atomic check in the kernel: do it once per fullscreen
-			 * window and mode, not every frame. A refused tearing commit is redone vsynced. */
-			if (o->tear_view != fv || o->tear_refresh != wo->refresh) {
-				o->tear_view = fv; o->tear_refresh = wo->refresh;
-				st.tearing_page_flip = true;
-				o->tear_ok = wlr_output_test_state(wo, &st);
-				wlr_log(WLR_INFO, "output %s: tearing %s", wo->name, o->tear_ok ? "on" : "refused by the driver");
+			output_vrr_sync(o, &st, game != NULL);
+			if (tear) {
+				/* a test commit is a full atomic check in the kernel: do it once per fullscreen
+				 * window and mode, and again every ten seconds or so after a refusal (the first
+				 * frames can be refused while the buffer changes format). */
+				if (o->tear_view != game || o->tear_refresh != wo->refresh ||
+				    (!o->tear_ok && --o->tear_retry <= 0)) {
+					bool was = o->tear_ok, fresh = o->tear_view != game || o->tear_refresh != wo->refresh;
+					o->tear_view = game; o->tear_refresh = wo->refresh;
+					st.tearing_page_flip = true;
+					o->tear_ok = wlr_output_test_state(wo, &st);
+					o->tear_retry = 1800;
+					if (fresh || was != o->tear_ok)
+						wlr_log(WLR_INFO, "output %s: tearing %s", wo->name, o->tear_ok ? "on" : "refused by the driver");
+				}
+				st.tearing_page_flip = o->tear_ok;
 			}
-			st.tearing_page_flip = o->tear_ok;
-			if (!wlr_output_commit_state(wo, &st) && st.tearing_page_flip) {
-				o->tear_ok = false;
+			bool ok = wlr_output_commit_state(wo, &st);
+			if (!ok && st.tearing_page_flip) {
+				o->tear_ok = false; o->tear_retry = 1800;
 				st.tearing_page_flip = false;
-				wlr_output_commit_state(wo, &st);
+				ok = wlr_output_commit_state(wo, &st);
+			}
+			if (!ok && (st.committed & WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED)) {
+				wlr_log(WLR_ERROR, "output %s: the driver refused an adaptive sync change, leaving it alone", wo->name);
+				o->vrr_failed = true;
+				st.committed &= ~WLR_OUTPUT_STATE_ADAPTIVE_SYNC_ENABLED;
+				ok = wlr_output_commit_state(wo, &st);
+			}
+			if (ok) {
+				bool sc = buffer_is_scanout(wo, st.buffer);
+				if (sc != o->scanout) {
+					o->scanout = sc;
+					wlr_log(WLR_INFO, "output %s: direct scanout %s%s", wo->name, sc ? "on" : "off",
+						sc && st.tearing_page_flip ? " (tearing)" : "");
+				}
 			}
 		}
 		wlr_output_state_finish(&st);
-	} else if (o->hdr_tr && wo->image_description) {
-		if (wlr_scene_output_needs_frame(so)) {
-			struct wlr_output_state st;
-			wlr_output_state_init(&st);
-			if (output_build_state(o, &st)) wlr_output_commit_state(wo, &st);
-			wlr_output_state_finish(&st);
-		}
-	} else {
-		wlr_scene_output_commit(so, NULL);
 	}
 	struct timespec now; clock_gettime(CLOCK_MONOTONIC, &now);
 	wlr_scene_output_send_frame_done(so, &now);
@@ -908,10 +998,10 @@ static void new_output(struct wl_listener *l, void *data) {
 		t.hdr = false; apply_cfg_to_state(wo, &t, &st);
 		ok = wlr_output_commit_state(wo, &st);
 	}
-	if (!ok && c && t.vrr) { /* adaptive sync refused: same settings without it */
+	if (!ok && c && t.vrr == VRR_ON) { /* adaptive sync refused: same settings without it */
 		wlr_log(WLR_ERROR, "output %s: adaptive sync was refused, turning it off", wo->name);
 		wlr_output_state_finish(&st); wlr_output_state_init(&st);
-		t.vrr = false; apply_cfg_to_state(wo, &t, &st);
+		t.vrr = VRR_OFF; apply_cfg_to_state(wo, &t, &st);
 		ok = wlr_output_commit_state(wo, &st);
 	}
 	if (!ok && c) { /* the configured mode failed: fall back to the preferred one */
@@ -2580,23 +2670,6 @@ static void activate_request(struct wl_listener *l, void *data) {
 		if (v->mapped && view_surface(v) == e->surface) { if (!s->locked) focus_view(v, NULL); return; }
 }
 
-static void tearing_destroy(struct wl_listener *l, void *d) {
-	struct tearing_ref *t = wl_container_of(l, t, destroy);
-	struct view *v;
-	wl_list_for_each(v, &S.views, link) if (v->tearing_obj == t->obj) v->tearing_obj = NULL;
-	UNLISTEN(&t->destroy); free(t);
-}
-static void tearing_new(struct wl_listener *l, void *data) {
-	struct server *s = wl_container_of(l, s, tearing_new);
-	struct wlr_tearing_control_v1 *obj = data;
-	struct tearing_ref *t = calloc(1, sizeof *t);
-	t->obj = obj;
-	LISTEN(obj->events.destroy, &t->destroy, tearing_destroy);
-	/* tie the object to its window when the surface is a view */
-	struct view *v;
-	wl_list_for_each(v, &s->views, link) if (view_surface(v) == obj->surface) v->tearing_obj = obj;
-}
-
 static void inhibitor_destroy(struct wl_listener *l, void *d) {
 	struct inhibitor_ref *r = wl_container_of(l, r, destroy);
 	r->server->inhibitors--;
@@ -4166,6 +4239,9 @@ int main(int argc, char **argv) {
 	wlr_subcompositor_create(s->display);
 	wlr_data_device_manager_create(s->display);
 	s->output_layout = wlr_output_layout_create(s->display);
+	/* wlroots scans a fullscreen window's buffer out by itself; its switch is an environment
+	 * variable read when the scene is created, so gaming scanout=off applies at the next login */
+	if (!s->scanout_on) setenv("WLR_SCENE_DISABLE_DIRECT_SCANOUT", "1", 1);
 	s->scene = wlr_scene_create();
 	s->scene_layout = wlr_scene_attach_output_layout(s->scene, s->output_layout);
 	for (int i = 0; i < L_COUNT; i++) s->layers[i] = wlr_scene_tree_create(&s->scene->tree);
@@ -4238,7 +4314,6 @@ int main(int argc, char **argv) {
 	LISTEN(s->output_mgr->events.test, &s->output_test, output_config_test);
 	LISTEN(s->output_layout->events.change, &s->layout_change, layout_changed);
 	s->tearing = wlr_tearing_control_manager_v1_create(s->display, 1);
-	LISTEN(s->tearing->events.new_object, &s->tearing_new, tearing_new);
 	s->constraints = wlr_pointer_constraints_v1_create(s->display);
 	LISTEN(s->constraints->events.new_constraint, &s->new_constraint, new_constraint);
 	wl_list_init(&s->active_constraint_destroy.link);
@@ -4307,7 +4382,7 @@ int main(int argc, char **argv) {
 	struct wl_listener *server_listeners[] = {
 		&s->new_xdg_toplevel, &s->new_xdg_popup, &s->new_layer_surface, &s->new_lock,
 		&s->new_inhibitor, &s->activate, &s->output_apply, &s->output_test, &s->layout_change,
-		&s->tearing_new, &s->new_constraint, &s->cursor_motion, &s->cursor_motion_abs,
+		&s->new_constraint, &s->cursor_motion, &s->cursor_motion_abs,
 		&s->cursor_button, &s->cursor_axis, &s->cursor_frame, &s->request_set_cursor,
 		&s->request_set_selection, &s->request_set_primary, &s->new_input, &s->new_output,
 		&s->new_deco, &s->new_vkb, &s->new_vptr, &s->cursor_shape,
