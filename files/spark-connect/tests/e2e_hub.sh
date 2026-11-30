@@ -71,6 +71,11 @@ echo "--- start the agent container and enroll it"
 $P run -d --name sc-agent --network container:sc-hub --systemd=always --cap-add=SYS_ADMIN sc-agent-image >/dev/null
 for _ in $(seq 1 60); do
   $P exec sc-agent systemctl is-active spark-dummy >/dev/null 2>&1 && break
+  if [ "$($P inspect -f '{{.State.Running}}' sc-agent 2>/dev/null)" != true ]; then
+    echo "the agent container stopped:"; $P inspect -f '{{.State.ExitCode}} {{.State.Error}}' sc-agent || true
+    $P logs --tail 60 sc-agent || true
+    exit 1
+  fi
   sleep 1
 done
 $P exec sc-agent systemctl is-active spark-dummy
