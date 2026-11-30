@@ -32,6 +32,7 @@ __pycache__/
 /files/spark-shell/sparkshell/lang.py
 /files/spark-snip/sparksnip/lang.py
 /files/spark-space/sparkspace/lang.py
+/files/spark-torrent/sparktorrent/lang.py
 /files/spark-store/sparkstore/lang.py
 /files/spark-terminal/sparkterminal/lang.py
 /files/spark-tray/sparktray/lang.py
@@ -62,6 +63,7 @@ __pycache__/
 /files/spark-settings/sparksettings/shared_widgets.py
 /files/spark-snip/sparksnip/shared_widgets.py
 /files/spark-space/sparkspace/shared_widgets.py
+/files/spark-torrent/sparktorrent/shared_widgets.py
 /files/spark-store/sparkstore/shared_widgets.py
 /files/spark-update/sparkupdate/shared_widgets.py
 /files/spark-welcome/sparkwelcome/shared_widgets.py

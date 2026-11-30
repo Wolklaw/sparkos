@@ -69,6 +69,10 @@ dnf_install python3-gobject gobject-introspection gtk3 gtk-layer-shell
 # with it.
 dnf_install mokutil
 
+# libtorrent's Python module, for Spark Torrent (files/spark-torrent). The app itself is optional
+# and installed from Spark Store; the library is here because /usr is read-only for a user install.
+dnf_install rb_libtorrent-python3
+
 # Device access rules Bazzite ships that Fedora packages itself (all tiny, no dependencies):
 # - steam-devices: Valve's controller and VR rules, so Steam (also from Flathub) can use them
 # - openrgb-udev-rules: RGB controllers (ASUS AURA, NZXT, ...) for OpenRGB without root

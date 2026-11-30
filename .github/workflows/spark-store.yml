@@ -193,6 +193,9 @@ jobs:
             echo "--- the image build step from this commit, then each one installs from its source"
             CONFIG_DIRECTORY=/src bash /src/scripts/spark-store.sh > /tmp/build-step.txt 2>&1 || { cat /tmp/build-step.txt; exit 1; }
             tail -1 /tmp/build-step.txt
+            # Spark Torrent needs libtorrent (build_files/packages.sh); a published image older than
+            # that change lacks it, so add it here, as the image build would
+            python3 -c "import libtorrent" 2>/dev/null || dnf -y -q install --setopt=install_weak_deps=False rb_libtorrent-python3
             usr_before=$(find /usr -newer /etc/hostname 2>/dev/null | wc -l)
 
             echo "--- what the image has"

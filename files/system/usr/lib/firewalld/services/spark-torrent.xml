@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>Spark Torrent</short>
+  <description>Spark Torrent: other peers start connections to this PC on port 51413 (TCP, and UDP for uTP and the DHT). Downloads work without it, more slowly. Spark Torrent is an optional app; with it absent or closed nothing listens on this port.</description>
+  <port protocol="tcp" port="51413"/>
+  <port protocol="udp" port="51413"/>
+</service>
