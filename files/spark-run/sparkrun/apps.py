@@ -496,7 +496,104 @@ def write_entry(app: App) -> str:
     ]
     write_text(app.entry, '\n'.join(line for line in lines if line is not None))
     refresh_menu()
+    sync_url_handlers(app)
     return app.entry
+
+
+# ─── URL protocols a program registers (a sign-in page handing back to the app) ──────────
+
+# Schemes Wine ships; they open the browser, not a program.
+WINE_SCHEMES = {'http', 'https', 'ftp', 'mailto', 'file', 'news', 'nntp', 'gopher', 'telnet',
+                'irc', 'ldap', 'ms-its', 'mk', 'res', 'about', 'javascript', 'vbscript',
+                'shell', 'ie.http', 'its', 'wine'}
+SCHEME = re.compile(r'[a-z][a-z0-9+.-]*')
+
+
+def url_schemes(prefix: str) -> List[str]:
+    """URL protocols a program registered in its prefix (HKCU or HKLM Software\\Classes\\<name>
+    with a "URL Protocol" value and an open command), leaving out Wine's own."""
+    marked, commands = set(), {}
+    for name in ('user.reg', 'system.reg'):
+        try:
+            with open(os.path.join(prefix, name), 'r', encoding='utf-8', errors='replace') as f:
+                lines = f.read().splitlines()
+        except OSError:
+            continue
+        section = ''
+        for line in lines:
+            if line.startswith('['):
+                section = line[1:line.find(']')] if ']' in line else ''
+                continue
+            parts = section.split(BS * 2)
+            if len(parts) < 3 or parts[0] != 'Software' or parts[1].lower() != 'classes':
+                continue
+            scheme = parts[2].lower()
+            if len(parts) == 3 and line.lower().startswith('"url protocol"'):
+                marked.add(scheme)
+            elif [x.lower() for x in parts[3:]] == ['shell', 'open', 'command'] and \
+                    line.startswith('@='):
+                commands[scheme] = line.lower()
+    return sorted(s for s in marked if SCHEME.fullmatch(s) and s not in WINE_SCHEMES
+                  and s in commands and 'winebrowser' not in commands[s])
+
+
+def url_entry(app: App, scheme: str) -> str:
+    return os.path.join(applications_dir(), f'{ENTRY_PREFIX}{app.slug}.url-{scheme}.desktop')
+
+
+def sync_url_handlers(app: App) -> List[str]:
+    """One hidden desktop entry per URL protocol the app registered, so a browser can hand
+    `scheme://...` links to it: they open the app in its own prefix, which passes the link
+    to the running copy. Entries for protocols that are gone are removed."""
+    cmd = ' '.join(exec_quote(a) for a in spark_run_command())
+    want = {}
+    for scheme in url_schemes(app.prefix):
+        want[url_entry(app, scheme)] = scheme
+    changed, written = False, []
+    for scheme in want.values():
+        lines = ['[Desktop Entry]', 'Type=Application', f'Name={_entry_value(app.name)}',
+                 'Comment=Opens links for a Windows program, runs with Spark Run (Wine)',
+                 f'Exec={cmd} --open {app.slug} %u', 'Terminal=false', 'NoDisplay=true',
+                 f'MimeType=x-scheme-handler/{scheme};', f'X-SparkRun-App={app.slug}', '']
+        path = url_entry(app, scheme)
+        text = '\n'.join(lines)
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                same = f.read() == text
+        except OSError:
+            same = False
+        if not same:
+            write_text(path, text)
+            changed = True
+        written.append(path)
+    stale = [os.path.join(applications_dir(), n) for n in _listdir(applications_dir())
+             if n.startswith(f'{ENTRY_PREFIX}{app.slug}.url-') and n.endswith('.desktop')]
+    for path in stale:
+        if path not in want:
+            try:
+                os.unlink(path)
+                changed = True
+            except OSError:
+                pass
+    if changed:
+        refresh_menu()
+        if shutil.which('xdg-mime'):
+            for path, scheme in want.items():
+                try:
+                    subprocess.run(['xdg-mime', 'default', os.path.basename(path),
+                                    f'x-scheme-handler/{scheme}'], timeout=20,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                   stdin=subprocess.DEVNULL)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+    return written
+
+
+def _listdir(path: str) -> List[str]:
+    try:
+        return os.listdir(path)
+    except OSError:
+        return []
 
 
 def refresh_menu() -> None:
@@ -553,6 +650,7 @@ def open_app(app: App, files: Optional[List[str]] = None,
     if wine.prefix_ready(app.prefix):
         wine.ensure_fonts(app.prefix, log_path)
     fixes.apply(app.prefix, app.program, exe)
+    sync_url_handlers(app)        # a program may register its link scheme on its first run
     proc = wine.start(app.prefix, exe, args, overrides=overrides, log_path=log_path,
                       cwd=os.path.dirname(exe))
     return Launch(proc, log_path, wine.has_mono, app.name)
@@ -627,7 +725,7 @@ def uninstall(app: App) -> None:
     wine = winemod.installed()
     if wine is not None and os.path.isdir(app.prefix):
         wine.stop(app.prefix)
-    for path in (app.entry,):
+    for path in [app.entry] + [url_entry(app, s) for s in url_schemes(app.prefix)]:
         try:
             os.unlink(path)
         except FileNotFoundError:
