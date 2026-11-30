@@ -197,7 +197,8 @@ if [ "$SYSTEMD" = true ]; then
       | awk '{print "system " $1}'
     systemctl --user list-units --state=failed --no-legend --plain --no-pager 2>/dev/null \
       | awk '{print "user " $1}'; } \
-    | awk '{printf "%s{\"scope\":\"%s\",\"name\":\"%s\"}", (n++?",":""), $1, $2}'
+    | awk '{gsub(/\\/, "\\\\", $2); gsub(/"/, "\\\"", $2)   # unit names carry \x2d escapes: keep the JSON valid
+           printf "%s{\"scope\":\"%s\",\"name\":\"%s\"}", (n++?",":""), $1, $2}'
 fi
 printf '],'
 
