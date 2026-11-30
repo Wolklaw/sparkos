@@ -17,13 +17,14 @@ except ImportError:                     # pragma: no cover - older Pythons
     tomllib = None                      # type: ignore[assignment]
 
 KINDS = ('linux',)                      # 'tablet' comes with a later part
-TRANSPORTS = ('ssh',)                   # 'hub' comes with a later part
+TRANSPORTS = ('ssh', 'hub')             # hub: a machine that dials out (hubtransport.py)
 POWER = ('update', 'reboot')            # what a machine's `allow` can name
 SYSTEM, USER = 'system', 'user'
 
 _UNIT = re.compile(r'^[A-Za-z0-9][A-Za-z0-9@._\-\\:]{0,127}$')
 _HOST = re.compile(r'^[A-Za-z0-9_\[][A-Za-z0-9@._\-\[\]:]{0,252}$')
 _LOCAL_URL = re.compile(r'^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?(/[^\s\'"`$\\;|&<>]*)?$')
+_DEVICE = re.compile(r'^[a-z0-9][a-z0-9-]{0,31}$')
 _SITE_URL = re.compile(r'^https?://[^\s]+$')
 _PATH = re.compile(r'^[A-Za-z0-9~/._\- ]{1,200}$')
 _PATTERN = re.compile(r'^[A-Za-z0-9@._\-\\:*?\[\]]{1,128}$')
@@ -60,6 +61,7 @@ class Machine:
     allow: List[str] = field(default_factory=list)  # 'update', 'reboot'
     desktop: bool = False                           # a SparkOS desktop: see and control its screen
     console: bool = False                           # a server with no desktop: see its console
+    device: str = ''                                # hub transport: the device's key name on the hub
 
     def watched(self) -> List[Tuple[str, str]]:
         return [(SYSTEM, u) for u in self.units] + [(USER, u) for u in self.user_units]
@@ -130,24 +132,36 @@ def _machine(raw: Any, index: int) -> Machine:
     where = f"machine '{name}'"
     known = {'name', 'host', 'port', 'kind', 'transport', 'units', 'user_units', 'restartable',
              'known_failed', 'tunnel', 'tunnel_hostnames', 'local_checks', 'failover',
-             'allow', 'desktop', 'console'}
+             'allow', 'desktop', 'console', 'device'}
     extra = sorted(set(raw) - known)
     if extra:
         raise ConfigError(f"{where}: unknown setting {', '.join(extra)}")
-    host = raw.get('host')
-    if not isinstance(host, str) or not _HOST.match(host):
-        raise ConfigError(f"{where}: host should be an ssh alias or user@address")
+    transport = raw.get('transport', 'ssh')
+    if transport not in TRANSPORTS:
+        raise ConfigError(f"{where}: transport '{transport}' isn't supported "
+                          f"(only {', '.join(TRANSPORTS)})")
+    device = raw.get('device', '')
+    if transport == 'hub':
+        if not isinstance(device, str) or not _DEVICE.match(device):
+            raise ConfigError(f"{where}: a hub machine needs device = \"name\" (the name given "
+                              "to `spark-hub enroll`: lowercase letters, digits, dashes)")
+        if raw.get('host') is not None or raw.get('port') is not None:
+            raise ConfigError(f"{where}: a hub machine has no host or port; it dials out and "
+                              "is found by its device name")
+        host = f"via hub: {device}"
+    else:
+        if device:
+            raise ConfigError(f"{where}: device is only for transport = \"hub\"")
+        host = raw.get('host')
+        if not isinstance(host, str) or not _HOST.match(host):
+            raise ConfigError(f"{where}: host should be an ssh alias or user@address")
     port = raw.get('port')
     if port is not None and (not isinstance(port, int) or not 0 < port < 65536):
         raise ConfigError(f"{where}: port should be a number from 1 to 65535")
     kind = raw.get('kind', 'linux')
     if kind not in KINDS:
         raise ConfigError(f"{where}: kind '{kind}' isn't supported yet (only {', '.join(KINDS)})")
-    transport = raw.get('transport', 'ssh')
-    if transport not in TRANSPORTS:
-        raise ConfigError(f"{where}: transport '{transport}' isn't supported yet "
-                          f"(only {', '.join(TRANSPORTS)})")
-    units = [_bare(_unit(u, f"{where} units")) for u in _strings(raw.get('units'), f"{where} units")]
+    units =[_bare(_unit(u, f"{where} units")) for u in _strings(raw.get('units'), f"{where} units")]
     user_units = [_bare(_unit(u, f"{where} user_units"))
                   for u in _strings(raw.get('user_units'), f"{where} user_units")]
     restartable = [parse_scoped(u, f"{where} restartable")
@@ -206,7 +220,17 @@ def _machine(raw: Any, index: int) -> Machine:
     if flags['desktop'] and flags['console']:
         raise ConfigError(f"{where}: desktop and console are for different machines: "
                           "a machine with a desktop shares its screen, a server shows its console")
-    return Machine(name=name.strip(), host=host, port=port, kind=kind, transport=transport,
+    if transport == 'hub':
+        # the agent restarts system units from its own list and reads their logs; nothing else
+        bad = [k for k, v in (('user_units', user_units), ('allow', allow), ('failover', failover),
+                              ('local_checks', checks), ('tunnel_hostnames', hostnames)) if v]
+        bad += [k for k in ('desktop', 'console') if flags[k]]
+        if tunnel and tunnel[0] == USER:
+            bad.append('a user-scope tunnel')
+        if bad:
+            raise ConfigError(f"{where}: over the hub only system units, a system tunnel, restart "
+                              f"and logs are supported; remove {', '.join(bad)}")
+    return Machine(name=name.strip(), host=host, device=device, port=port, kind=kind, transport=transport,
                    units=units, user_units=user_units, restartable=restartable,
                    known_failed=known_failed, tunnel=tunnel, tunnel_hostnames=hostnames,
                    local_checks=checks, failover=failover, allow=list(dict.fromkeys(allow)), **flags)

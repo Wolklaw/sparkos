@@ -1,0 +1,6 @@
+{
+  "units": ["nginx", "myapp"],
+  "restartable": ["myapp"],
+  "tunnel": "",
+  "log_lines": 5
+}

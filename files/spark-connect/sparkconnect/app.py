@@ -22,7 +22,7 @@ from . import (APP_CLASS, APP_NAME, APP_SLUG, BACKGROUND_REFRESH_S, BACKOFF_MAX_
 from .core import log, reduced_motion
 from .probe import OK, REBOOT_GRACE_S, Problem, Result, problems
 from .text import t, verdict_text
-from .transport import DONE, NEEDS_PASSWORD, SshTransport
+from .transport import DONE, NEEDS_PASSWORD, RoutingTransport
 from .screen import DENIED
 from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, Mark, Strip
 
@@ -94,7 +94,7 @@ class App:
         self.config_path = config_path
         self.config, self.config_error = load_config(config_path)
         self.example_path = EXAMPLE
-        self.transport = transport or SshTransport()
+        self.transport = transport or RoutingTransport()
         self.check_site = site_checker or sites.check
         self.notifier = notifier or alerts.notify
         self.auto = auto_refresh
@@ -531,6 +531,8 @@ class App:
         self.submit(('reboot', machine.name), lambda: self.transport.reboot(machine), finished)
 
     def ask_terminal(self, machine: configmod.Machine):
+        if machine.transport == 'hub':
+            return
         if self.confirm(actions.confirm_terminal(machine)):
             self._terminal(machine)
 
