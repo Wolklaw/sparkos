@@ -360,6 +360,83 @@ class RcloneBackend(TempDir):
         self.assertEqual(argv[argv.index('--config') + 1], self.conf)
 
 
+class FlushOnUnmount(TempDir):
+    """An rclone mount is only let go once its uploads are done; sshfs mounts are not waited on."""
+    def setUp(self):
+        super().setUp()
+        old = os.environ.get('XDG_RUNTIME_DIR')
+        os.environ['XDG_RUNTIME_DIR'] = self.dir
+        self.addCleanup(lambda: os.environ.__setitem__('XDG_RUNTIME_DIR', old)
+                        if old is not None else os.environ.pop('XDG_RUNTIME_DIR'))
+        self.point = self.path('spark-net/smb/me@nas')
+        os.makedirs(self.point)
+        self.sock = network.rc_socket(self.point)
+        os.makedirs(os.path.dirname(self.sock))
+        open(self.sock, 'w').close()
+        self.log = []
+
+    def fake(self, pending, fuse_codes=(0,)):
+        pending, codes = list(pending), list(fuse_codes)
+
+        def run(argv, **kw):
+            self.log.append(argv)
+            if argv[0] == 'rclone':
+                n = pending.pop(0) if len(pending) > 1 else pending[0]
+                body = json.dumps({'diskCache': {'uploadsInProgress': n, 'uploadsQueued': 0}})
+                return subprocess.CompletedProcess(argv, 0, body, '')
+            code = codes.pop(0) if len(codes) > 1 else codes[0]
+            return subprocess.CompletedProcess(argv, code, '', '')
+        return run
+
+    def unmount(self, run):
+        with mock.patch.object(network.subprocess, 'run', run), \
+                mock.patch.object(network.os.path, 'ismount', return_value=True), \
+                mock.patch.object(network, '_fusermount', return_value='fusermount3'), \
+                mock.patch.object(network.time, 'sleep'):
+            network._unmount(self.point)
+
+    def test_socket_path_is_short_and_private(self):
+        self.assertLess(len(self.sock), 108)
+        self.assertEqual(os.path.dirname(self.sock), self.path('spark-net/rc'))
+
+    def test_argv_has_the_control_socket_and_a_short_write_back(self):
+        argv = network.Rclone(conf='c').argv(':smb:', self.point, 30)
+        self.assertEqual(argv[argv.index('--vfs-write-back') + 1], '1s')
+        self.assertEqual(argv[argv.index('--rc-addr') + 1], 'unix://' + self.sock)
+        self.assertIn('--rc', argv)
+
+    def test_waits_for_uploads_then_unmounts_plainly(self):
+        run = self.fake([2, 1, 0])
+        self.unmount(run)
+        kinds = [a[0] for a in self.log]
+        self.assertEqual(kinds, ['rclone', 'rclone', 'rclone', 'fusermount3'])
+        self.assertEqual(self.log[-1], ['fusermount3', '-u', self.point])
+        self.assertFalse(os.path.exists(self.sock))
+
+    def test_lazy_unmount_only_when_the_plain_one_fails(self):
+        self.unmount(self.fake([0], fuse_codes=(1, 0)))
+        self.assertEqual(self.log[-2:], [['fusermount3', '-u', self.point],
+                                         ['fusermount3', '-u', '-z', self.point]])
+
+    def test_gives_up_waiting_after_the_limit(self):
+        times = iter([0, 1, 2, 100, 100])
+        with mock.patch.object(network.time, 'monotonic', lambda: next(times)):
+            self.unmount(self.fake([5]))
+        self.assertEqual(self.log[-1], ['fusermount3', '-u', self.point])
+
+    def test_dead_rclone_is_not_waited_for(self):
+        def run(argv, **kw):
+            self.log.append(argv)
+            return subprocess.CompletedProcess(argv, 1 if argv[0] == 'rclone' else 0, '', '')
+        self.unmount(run)
+        self.assertEqual([a[0] for a in self.log], ['rclone', 'fusermount3'])
+
+    def test_sshfs_mount_has_no_wait(self):
+        os.unlink(self.sock)
+        self.unmount(self.fake([9]))
+        self.assertEqual(self.log, [['fusermount3', '-u', self.point]])
+
+
 class Connecting(TempDir):
     def setUp(self):
         super().setUp()

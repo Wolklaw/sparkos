@@ -13,12 +13,15 @@ Passwords: never in settings.json and never in a bookmark. They go to the Secret
 """
 
 import configparser
+import hashlib
+import json
 import logging
 import os
 import re
 import shutil
 import subprocess
 import threading
+import time
 from typing import Callable, Dict, List, Optional, Tuple
 from urllib.parse import quote, unquote, urlsplit
 
@@ -309,10 +312,53 @@ def _fusermount() -> Optional[str]:
     return shutil.which('fusermount3') or shutil.which('fusermount')
 
 
+FLUSH_WAIT = 60                   # seconds an unmount waits for uploads to finish
+
+
+def rc_socket(point: str) -> str:
+    """The control socket of the rclone that serves `point` (short: unix paths stop at 108)."""
+    tag = hashlib.sha1(point.encode('utf-8')).hexdigest()[:16]
+    return os.path.join(mount_root(), 'rc', tag + '.sock')
+
+
+def _pending_uploads(sock: str) -> Optional[int]:
+    """Uploads rclone still has to do, or None when it can't be asked (it is gone)."""
+    try:
+        done = subprocess.run(['rclone', 'rc', '--unix-socket', sock, 'vfs/stats'],
+                              capture_output=True, text=True, timeout=10)
+        if done.returncode != 0:
+            return None
+        cache = json.loads(done.stdout or '{}').get('diskCache') or {}
+        return int(cache.get('uploadsInProgress', 0)) + int(cache.get('uploadsQueued', 0))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _flush(sock: str, limit: float = FLUSH_WAIT) -> None:
+    """Wait until rclone has sent everything written to the mount (or `limit` runs out)."""
+    end = time.monotonic() + limit
+    while time.monotonic() < end:
+        left = _pending_uploads(sock)
+        if not left:
+            return
+        time.sleep(0.5)
+    log.warning('unmount: uploads still pending after %ss', limit)
+
+
 def _unmount(point: str) -> None:
     tool = _fusermount()
-    if tool and os.path.ismount(point):
+    if not (tool and os.path.ismount(point)):
+        return
+    sock = rc_socket(point)
+    if os.path.exists(sock):                       # an rclone mount: let its uploads finish
+        _flush(sock)
+    done = subprocess.run([tool, '-u', point], capture_output=True, timeout=10)
+    if done.returncode != 0:
         subprocess.run([tool, '-u', '-z', point], capture_output=True, timeout=10)
+    try:
+        os.unlink(sock)
+    except OSError:
+        pass
 
 
 def unmount_all() -> None:
@@ -445,7 +491,8 @@ class Rclone:
     def argv(self, remote: str, mountpoint: str, timeout: float) -> List[str]:
         return ['rclone', 'mount', remote, mountpoint, '--config', self.conf,
                 '--daemon', '--daemon-wait', f'{int(timeout)}s',
-                '--vfs-cache-mode', 'writes', '--dir-cache-time', '15s']
+                '--vfs-cache-mode', 'writes', '--dir-cache-time', '15s',
+                '--vfs-write-back', '1s', '--rc', '--rc-addr', 'unix://' + rc_socket(mountpoint)]
 
     def mount(self, server, password: Optional[str] = None,
               timeout: float = CONNECT_TIMEOUT) -> str:
@@ -461,6 +508,11 @@ class Rclone:
         point = self.mountpoint(server)
         os.makedirs(point, mode=0o700, exist_ok=True)
         if not os.path.ismount(point):
+            os.makedirs(os.path.dirname(rc_socket(point)), mode=0o700, exist_ok=True)
+            try:
+                os.unlink(rc_socket(point))        # a leftover from a crashed mount
+            except OSError:
+                pass
             try:
                 done = self.runner(self.argv(remote, point, timeout),
                                    env=dict(os.environ, **env), stdin=subprocess.DEVNULL,
