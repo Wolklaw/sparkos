@@ -251,8 +251,15 @@ try:
                 f"r = tkinter.Tk(); r.title({title!r}); r.configure(bg={colour!r})\n"
                 "r.geometry('2560x1440+0+0'); r.attributes('-fullscreen', True)\n"
                 "r.attributes('-topmost', True); r.mainloop()\n"])
+        # an X11 game cannot ask for tearing, so the config line is what turns it on: the
+        # compositor must try it for the focused fullscreen window (headless refusing is fine)
+        with open(os.path.join(cfg, "compositor.conf"), "a") as f:
+            f.write("gaming tearing=always scanout=on\n")
+        comp.send_signal(signal.SIGHUP)
         game = fs_window("fs-game", "#ff0000")
         check(wait_log(r"mapped x11 window .*title=fs-game", 40), "fullscreen game window mapped")
+        check(wait_log(r"output HEADLESS-1: tearing (on|refused by the driver)", 15),
+              "gaming tearing=always: tearing is tried for the fullscreen window")
         time.sleep(1)
         snip = fs_window("fs-overlay", "#00ff00")
         check(wait_log(r"mapped x11 window .*title=fs-overlay", 40), "fullscreen overlay mapped over it")
@@ -264,6 +271,10 @@ try:
         for p in (snip, game):
             p.terminate(); p.wait(10)
         time.sleep(1)
+        with open(os.path.join(cfg, "compositor.conf"), "a") as f:
+            f.write("gaming tearing=hint\n")
+        comp.send_signal(signal.SIGHUP)
+        check(comp.poll() is None, "compositor survives a fullscreen window with tearing on")
 
     # 9. lock screen (ext-session-lock): lock, see it, unlock
     lock = start(["swaylock", "-c", "000000"]) if shutil.which("swaylock") else None

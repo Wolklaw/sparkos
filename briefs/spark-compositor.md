@@ -30,7 +30,7 @@ with a real client.
 
 ## Missing against KWin
 
-HDR (not started), VRR, mixed-refresh monitors, Steam overlay, direct scanout (all unproven), window
+HDR (done), VRR (auto: only under a fullscreen window), tearing (wp_tearing_control or `gaming tearing=always`) and direct scanout (wlroots', logged) are written but unproven on a GPU; mixed-refresh monitors, Steam overlay, window
 decorations, workspaces, per-app rules, keyboard and pointer settings, a screen-share picker, Spark
 Settings integration (no output-layout key exists; outputs.conf is its own file).
 

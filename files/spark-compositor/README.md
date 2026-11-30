@@ -28,8 +28,13 @@ has no output-layout key yet, so these two files are the source of truth.
 
     output DP-1 mode=2560x1440@144 scale=1 pos=0,0
     output HDMI-A-1 mode=1920x1080@60 scale=1.5 pos=2560,0 vrr=off
+    output DP-1 mode=2560x1440@180 vrr=auto
     output DP-2 mode=1920x1080@60 transform=90 pos=4480,0
     output eDP-1 enabled=off
+
+`vrr` is `auto` (the default), `on` or `off`. `auto` turns adaptive sync on while a fullscreen window fills the
+screen and off again when it leaves, so the desktop never runs at a changing refresh rate (flicker on many panels).
+`on` keeps it on all the time, `off` never. A screen that does not report VRR support is left alone.
 
 `transform` is 0, 90, 180, 270 or flipped, flipped-90, flipped-180, flipped-270. Outputs without a line
 are placed to the right of the others, at their preferred mode.
@@ -41,12 +46,21 @@ are placed to the right of the others, at their preferred mode.
 
 Other lines (Spark Settings writes them too):
 
+    gaming tearing=hint scanout=on
     keyboard layout=ca variant=fr options=caps:none repeat_rate=30 repeat_delay=400
     mouse accel=0 profile=flat natural=off left_handed=off
     touchpad tap=on natural=on dwt=on
     idle lock=300 screen_off=600 suspend=0
     cursor theme=SparkOS-cursors size=24
     workspaces count=4
+
+`gaming` (not written by Spark Settings yet; a Games page there would be the place for it):
+`tearing=hint` (default) lets a fullscreen window tear only if it asked through wp_tearing_control with the
+async hint, `tearing=always` does it for every fullscreen window (X11 and Proton games cannot ask), `tearing=off`
+never. Tearing needs the window to be fullscreen on that screen and focused (Spark Snip's overlay or Alt+Tab
+back to the desktop ends it), and the kernel to accept an async page flip; if it refuses the compositor goes
+back to vsynced frames and tries again about every ten seconds. `scanout=off` stops fullscreen buffers going
+straight to the screen (needs a new login; `WLR_SCENE_DISABLE_DIRECT_SCANOUT=1` does the same).
 
 Actions: `exec CMD`, `close`, `quit`, `focus-next`, `fullscreen`, `maximize`, `output-next`, `reload`,
 `snap-left`, `snap-right`, `restore-down`, `show-desktop`, `workspace-next`, `workspace-prev`, `workspace N`,
@@ -122,6 +136,10 @@ minimized window is untested, its scene node is disabled), data-device drag and 
 ## Missing
 
 HDR is in (the owner runs hdr=on on DP-1 daily). VRR, tearing and direct scanout are written but still
-untested on a GPU. Mixed-refresh handling beyond what wlroots does per output. A proven Steam overlay and
+untested on a GPU (only the headless parts are tested). Direct scanout is wlroots' own: a fullscreen window whose
+buffer the kernel accepts on the primary plane skips composition; not while the screen is in HDR (the SDR to PQ
+conversion needs composition), while a screen capture runs, or while anything else (Spark Snip's overlay, a
+notification, a software cursor) is on the screen. The log says `direct scanout on|off` and `tearing on|refused`
+per output when that changes. Mixed-refresh handling beyond what wlroots does per output. A proven Steam overlay and
 Steam Input. Per-app rules beyond the screen-share picker. Night light. NVIDIA work. Gamescope nested has
 not been tried. Touch input.
