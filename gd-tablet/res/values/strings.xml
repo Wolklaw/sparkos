@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GD Tablet</string>
+    <string name="setup_title">GD Tablet setup</string>
+    <string name="setup_intro">This tablet has no setup yet. Enter the venue address and the hub credential, or push a config file over adb.</string>
+    <string name="kiosk_on">Kiosk lock: on (this app is the device owner)</string>
+    <string name="kiosk_off">Kiosk lock: off (this app is not the device owner yet)</string>
+    <string name="f_url">Venue address (https://...)</string>
+    <string name="f_credential">Hub credential (sc1.…), optional</string>
+    <string name="f_generic_user">Department account, user name</string>
+    <string name="f_generic_password">Department account, password</string>
+    <string name="f_idle">Minutes idle before sign-out (default 5)</string>
+    <string name="f_label">Label for this tablet, optional</string>
+    <string name="setup_save">Save and start</string>
+    <string name="sign_in_head">Sign in as me</string>
+    <string name="sign_out">Sign out</string>
+    <string name="bar_generic">Department account</string>
+    <string name="bar_head">Signed in as you · signs out in %1$s</string>
+    <string name="banner_viewed">This screen is being viewed</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GD Tablet</string>
+    <string name="setup_title">Configuration de GD Tablet</string>
+    <string name="setup_intro">Cette tablette n\'est pas encore configurée. Entrez l\'adresse du site et l\'identifiant du hub, ou envoyez un fichier de configuration par adb.</string>
+    <string name="kiosk_on">Verrouillage kiosque : actif (l\'application est propriétaire de l\'appareil)</string>
+    <string name="kiosk_off">Verrouillage kiosque : inactif (l\'application n\'est pas encore propriétaire de l\'appareil)</string>
+    <string name="f_url">Adresse du site (https://...)</string>
+    <string name="f_credential">Identifiant du hub (sc1.…), facultatif</string>
+    <string name="f_generic_user">Compte du département, nom d\'utilisateur</string>
+    <string name="f_generic_password">Compte du département, mot de passe</string>
+    <string name="f_idle">Minutes d\'inactivité avant la déconnexion (5 par défaut)</string>
+    <string name="f_label">Nom de cette tablette, facultatif</string>
+    <string name="setup_save">Enregistrer et démarrer</string>
+    <string name="sign_in_head">Me connecter</string>
+    <string name="sign_out">Me déconnecter</string>
+    <string name="bar_generic">Compte du département</string>
+    <string name="bar_head">Connecté sous votre nom · déconnexion dans %1$s</string>
+    <string name="banner_viewed">Cet écran est en cours de visionnement</string>
+</resources>
