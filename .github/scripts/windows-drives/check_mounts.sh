@@ -28,7 +28,13 @@ for l in c d e; do
 done
 findmnt -n -o OPTIONS /var/mnt/d | grep -q '^ro' || { echo "D: isn't read-only"; exit 1; }
 [ "$(stat -c %U /var/mnt/e)" = "$user" ] || { echo "E: belongs to $(stat -c %U /var/mnt/e), not $user"; exit 1; }
-[ "$(stat -c %a /var/mnt/e)" = "700" ] || { echo "E: is mode $(stat -c %a /var/mnt/e), not 700: other accounts could read it"; exit 1; }
+# umask=077: only the owner can open what is on the drive. ntfs3 always reports a volume's root folder as 777, so the
+# check looks one level down, and another account (nobody) must not be able to read a file.
+mode=$(stat -c %a "/var/mnt/e/Personal Projects")
+[ "$mode" = 700 ] || { echo "E:\\Personal Projects is mode $mode, not 700: other accounts could read it"; exit 1; }
+if [ "$(id -u)" = 0 ] && sudo -u nobody cat "/var/mnt/e/Personal Projects/demo/app.py" >/dev/null 2>&1; then
+  echo "another account read a file on E:"; exit 1
+fi
 as 'touch "/var/mnt/e/Personal Projects/demo/written-on-linux" && rm "/var/mnt/e/Personal Projects/demo/written-on-linux"'
 as 'touch /var/mnt/c/Users/Tester/.claude/linux-test && rm /var/mnt/c/Users/Tester/.claude/linux-test'
 if as 'touch /var/mnt/d/should-fail' 2>/dev/null; then echo "wrote to D:"; exit 1; fi
