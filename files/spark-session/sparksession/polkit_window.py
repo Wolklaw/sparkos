@@ -9,7 +9,7 @@ gi.require_version('Gtk', '4.0')
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 from . import style  # noqa: E402
-from .polkit_agent import program_of  # noqa: E402
+from .polkit_agent import asker_name, program_of  # noqa: E402
 from .strings import t  # noqa: E402
 
 
@@ -35,7 +35,7 @@ class AuthWindow(Gtk.Window):
         self.set_resizable(False)
         self.set_deletable(True)
         program, command = program_of(request.details)
-        who = os.path.basename(program) if program else t('auth.unknown_program')
+        who = asker_name(request.action_id, request.details) or t('auth.unknown_program')
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         for side in ('top', 'bottom', 'start', 'end'):

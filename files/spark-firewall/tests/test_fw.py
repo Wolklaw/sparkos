@@ -1,6 +1,8 @@
 """Reading firewalld: the parsers on the PC's real output, and the snapshot through a fake runner.
 Also: reading never runs anything that changes the firewall."""
 
+import os
+import tempfile
 import unittest
 
 import support
@@ -55,9 +57,16 @@ class Parsers(unittest.TestCase):
 
 
 class Snapshot(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="spark-firewall-services-")
+        support.write_services(self.dir)
+
+    def firewall(self, runner):
+        return fw.Firewall(runner, service_dirs=[self.dir])
+
     def test_running(self):
         runner = support.FakeRun()
-        snap = fw.Firewall(runner).snapshot(has_cmd=True)
+        snap = self.firewall(runner).snapshot(has_cmd=True)
         self.assertTrue(snap.running)
         self.assertTrue(snap.at_boot)
         self.assertEqual(snap.default_zone, "FedoraWorkstation")
@@ -71,14 +80,14 @@ class Snapshot(unittest.TestCase):
                          ["steam_remote_play", "steam_transfer", "spark_link", "nova"])
 
     def test_stopped(self):
-        snap = fw.Firewall(support.FakeRun(running=False)).snapshot(has_cmd=True)
+        snap = self.firewall(support.FakeRun(running=False)).snapshot(has_cmd=True)
         self.assertFalse(snap.running)
         self.assertEqual(snap.zone, {})
         self.assertEqual(snap.zones, [])
 
     def test_not_installed(self):
         runner = support.FakeRun()
-        snap = fw.Firewall(runner).snapshot(has_cmd=False)
+        snap = self.firewall(runner).snapshot(has_cmd=False)
         self.assertFalse(snap.available)
         self.assertEqual(runner.calls, [])
 
@@ -91,9 +100,58 @@ class Snapshot(unittest.TestCase):
                 return super().__call__(argv)
         self.assertFalse(fw.Firewall(Disabled()).snapshot(has_cmd=True).at_boot)
 
+    def test_a_polkit_refusal_is_not_a_stopped_firewall(self):
+        runner = support.FakeRun()
+        runner.denied = True
+        snap = self.firewall(runner).snapshot(has_cmd=True)
+        self.assertTrue(snap.needs_auth)
+        self.assertTrue(snap.running)        # systemctl says active
+        self.assertIn(["systemctl", "is-active", "firewalld.service"], runner.calls)
+
+    def test_stopped_is_still_stopped_without_a_refusal(self):
+        snap = self.firewall(support.FakeRun(running=False)).snapshot(has_cmd=True)
+        self.assertFalse(snap.running)
+        self.assertFalse(snap.needs_auth)
+
+    def test_a_refusal_of_one_read_is_flagged(self):
+        class OneDenied(support.FakeRun):
+            def __call__(self, argv):
+                if argv[:2] == ["firewall-cmd", "--get-services"]:
+                    self.calls.append(argv)
+                    return 253, "", "Error: NOT_AUTHORIZED"
+                return super().__call__(argv)
+        snap = self.firewall(OneDenied()).snapshot(has_cmd=True)
+        self.assertTrue(snap.running)
+        self.assertTrue(snap.needs_auth)
+
+    def test_a_healthy_read_needs_no_permission(self):
+        snap = self.firewall(support.FakeRun()).snapshot(has_cmd=True)
+        self.assertFalse(snap.needs_auth)
+
+    def test_service_ports_come_from_the_files_not_the_config_interface(self):
+        runner = support.FakeRun()
+        snap = self.firewall(runner).snapshot(has_cmd=True)
+        self.assertTrue(snap.service_ports)
+        for argv in runner.calls:
+            self.assertFalse(any(a.startswith("--info-service") for a in argv))
+
+    def test_an_etc_copy_overrides_the_shipped_service(self):
+        etc = tempfile.mkdtemp(prefix="spark-firewall-etc-")
+        with open(os.path.join(etc, "ssh.xml"), "w") as handle:
+            handle.write('<service><port protocol="tcp" port="2222"/></service>')
+        self.assertEqual(fw.read_service_ports("ssh", [etc, self.dir]), ["2222/tcp"])
+        self.assertEqual(fw.read_service_ports("ssh", [self.dir]), ["22/tcp"])
+        self.assertEqual(fw.read_service_ports("nope", [self.dir]), [])
+        self.assertEqual(fw.read_service_ports("../x", [self.dir]), [])
+
+    def test_denied_words(self):
+        self.assertTrue(fw.is_denied("Authorization failed.\n Make sure polkit agent is running"))
+        self.assertTrue(fw.is_denied("Error: NOT_AUTHORIZED: ..."))
+        self.assertFalse(fw.is_denied("FirewallD is not running"))
+
     def test_reading_never_changes_anything(self):
         runner = support.FakeRun()
-        fw.Firewall(runner).snapshot(want="public", has_cmd=True)
+        self.firewall(runner).snapshot(want="public", has_cmd=True)
         for argv in runner.calls:
             line = " ".join(argv).replace("is-enabled", "is-read")
             for word in ("--add", "--remove", "--set", "--change", "--reload", "--permanent",

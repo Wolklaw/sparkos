@@ -74,7 +74,10 @@ class Window(unittest.TestCase):
     def make(self, runner=None, sender=None, tab=None):
         from sparkfirewall.app import App
         runner = runner or support.FakeRun()
-        app = App(fw.Firewall(runner), tab=tab, sender=sender or Sender())
+        import tempfile
+        services = tempfile.mkdtemp(prefix='spark-firewall-services-')
+        support.write_services(services)
+        app = App(fw.Firewall(runner, service_dirs=[services]), tab=tab, sender=sender or Sender())
         self.addCleanup(app.close)
         return app
 

@@ -32,6 +32,8 @@ def self_test() -> int:
         print("firewalld: firewall-cmd not found (the window says so)")
     elif not snap.running:
         print("firewalld: installed, not running")
+    elif snap.needs_auth and not snap.zones:
+        print("firewalld: running, but polkit refused the read (needs permission)")
     else:
         zone = snap.zone.get(snap.default_zone)
         print(f"firewalld: running, default zone {snap.default_zone}, {len(snap.zones)} zones, "
