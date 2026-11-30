@@ -10,7 +10,8 @@
 # --no-test  skip the self-test at the end (the self-test only reads the firewall).
 #
 # Installs: the app and its launchers (/usr/bin/spark-firewall, /usr/libexec/spark-firewall-helper),
-# the polkit action, the desktop entry and the icons. It never changes the firewall itself: no
+# the polkit action, the polkit rule that lets anyone read firewalld's settings without a password,
+# the desktop entry and the icons. It never changes the firewall itself: no
 # rule, zone or service state is touched by installing or removing it.
 set -euo pipefail
 
@@ -44,6 +45,7 @@ while [ $# -gt 0 ]; do
 done
 SIZES="16 22 24 32 48 64 128 256"
 POLICY=usr/share/polkit-1/actions/$APP_ID.policy
+RULES=usr/share/polkit-1/rules.d/50-$SLUG.rules
 
 if [ "$(id -u)" != 0 ]; then
   echo "install.sh: Spark Firewall installs system-wide and needs root." >&2
@@ -52,7 +54,7 @@ fi
 
 if [ "$UNINSTALL" = 1 ]; then
   rm -rf -- "$PREFIX"
-  rm -f /usr/bin/$SLUG /usr/libexec/$SLUG-helper "/$POLICY" \
+  rm -f /usr/bin/$SLUG /usr/libexec/$SLUG-helper "/$POLICY" "/$RULES" \
         "/usr/share/applications/$APP_ID.desktop" \
         "/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
   for size in $SIZES; do
@@ -95,6 +97,7 @@ EOF
 chmod 0755 /usr/bin/$SLUG /usr/libexec/$SLUG-helper
 
 install -Dm 0644 "$here/system/$POLICY" "/$POLICY"
+install -Dm 0644 "$here/system/$RULES" "/$RULES"
 install -Dm 0644 "$here/$APP_ID.desktop" "/usr/share/applications/$APP_ID.desktop"
 for size in $SIZES; do
   install -Dm 0644 "$here/icons/$SLUG-$size.png" \
@@ -108,6 +111,7 @@ test -x /usr/bin/$SLUG
 test -x /usr/libexec/$SLUG-helper
 test -f "$PREFIX/sparkfirewall/app.py"
 test -f "/$POLICY"
+test -f "/$RULES"
 test -f "/usr/share/applications/$APP_ID.desktop"
 /usr/bin/$SLUG --version
 if [ "$TEST" = 1 ]; then

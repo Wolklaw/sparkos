@@ -10,7 +10,7 @@ Spark Firewall ships in the SparkOS image ([build step](../scripts/spark-firewal
 - **Rules:** one switch per plain rule for the chosen zone. A rule says what it opens and whether the zone already covers it (Fedora's default zone opens every port from 1025 up).
 - **Ports:** every service and port a zone opens, with Remove, and Add port (TCP or UDP).
 
-Nothing changes until you press Apply, and Apply asks for your password once (polkit). Reading the firewall needs no password. Settings are in `~/.config/spark-firewall/`.
+Nothing changes until you press Apply, and Apply asks for your password once (polkit). Reading the firewall needs no password: firewalld's service files are read directly, and `50-spark-firewall.rules` lets anyone read zone settings (firewalld's `config.info` action), as Fedora Workstation does. Changes still ask. Settings are in `~/.config/spark-firewall/`.
 
 ## Tests
 
