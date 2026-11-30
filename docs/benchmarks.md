@@ -78,3 +78,4 @@ A fourth Windows run isn't counted: the walk took 6 seconds longer, so the recor
 - One PC, an all-AMD one. Results on NVIDIA or Intel graphics, or other games, may differ.
 - Two or three runs per setup. Run-to-run spread was about 2 FPS on SparkOS.
 - The Windows GPU driver version wasn't noted.
+- **VRR was on for Windows only.** Windows ran with FreeSync, while the SparkOS runs above were made before SparkOS turned on VRR (adaptive sync) for fullscreen games; that came on 2026-11-30 ([#184](https://github.com/Wolklaw/sparkos/pull/184)). The frame-time numbers come from the game's side and barely depend on VRR, but what you see does: without VRR, a frame that misses the monitor's 180 Hz beat waits for the next one. The owner noticed Clair Obscur was smoother on SparkOS the evening VRR came on. The Clair Obscur runs can't be repeated as they were (that save is past the story boss), so they weren't re-recorded.
