@@ -498,9 +498,10 @@ jobs:
         if: ${{ !cancelled() && steps.ssh.outcome == 'success' }}
         run: |
           # The firewall in plain words, in firewall-config's place: the files, the polkit action,
-          # a self-test that only reads firewalld, a helper that refuses a bad operation without
+          # a self-test that only reads firewalld (as user spark over SSH, not an active session:
+          # the zone read must pass without a password, through 50-spark-firewall.rules), a helper that refuses a bad operation without
           # running anything, and firewall-config gone from the image
-          $SSH 'set -e; spark-firewall --version; ls -l /usr/bin/spark-firewall /usr/libexec/spark-firewall-helper /usr/share/applications/dev.wolklaw.SparkFirewall.desktop /usr/share/polkit-1/actions/dev.wolklaw.SparkFirewall.policy'
+          $SSH 'set -e; spark-firewall --version; ls -l /usr/bin/spark-firewall /usr/libexec/spark-firewall-helper /usr/share/applications/dev.wolklaw.SparkFirewall.desktop /usr/share/polkit-1/actions/dev.wolklaw.SparkFirewall.policy /usr/share/polkit-1/rules.d/50-spark-firewall.rules'
           $SSH 'spark-firewall --self-test' 2>&1 | tee "$WORK/spark-firewall-self-test.txt"
           grep -q '^self-test passed' "$WORK/spark-firewall-self-test.txt"
           $SSH 'echo "{\"ops\": [{\"op\": \"service\", \"zone\": \"--reload\", \"name\": \"ssh\", \"add\": true}]}" | /usr/libexec/spark-firewall-helper apply; echo "exit $?"' 2>&1 | tee "$WORK/spark-firewall-refuse.txt"

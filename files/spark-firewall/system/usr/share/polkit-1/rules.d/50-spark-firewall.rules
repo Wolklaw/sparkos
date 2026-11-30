@@ -1,0 +1,11 @@
+// Spark Firewall: reading the firewall's settings (a zone's services, ports and rules) needs no
+// password, as on Fedora Workstation (firewalld's desktop policy). firewalld puts these reads
+// behind org.fedoraproject.FirewallD1.config.info, which Kinoite's server policy sets to
+// auth_admin_keep, so opening the window asked for a password just to look. Only the read is
+// opened up: changing the firewall still asks (the Spark Firewall helper's own action, and
+// firewalld's config, direct and policies actions are untouched).
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.fedoraproject.FirewallD1.config.info") {
+        return polkit.Result.YES;
+    }
+});
