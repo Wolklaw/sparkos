@@ -40,6 +40,8 @@ EN = {
                       "can be reached from the network.",
     'power.missing': "firewalld is not installed on this system, so there is nothing to control.",
 
+    'hint.auth': "The firewall is on, but this desktop didn't allow reading its rules. Try "
+                 "again and approve the request, or ask an administrator.",
     'hint.stopped': "The firewall is off. Nothing is blocked, and rules can't be changed until "
                     "it is turned on.",
     'hint.wide': "The zone {zone} already allows every port from 1025 to 65535, so a rule for a "
@@ -174,6 +176,8 @@ FR = {
                       "est joignable depuis le réseau.",
     'power.missing': "firewalld n'est pas installé sur ce système, il n'y a rien à contrôler.",
 
+    'hint.auth': "Le pare-feu est actif, mais ce bureau n'a pas autorisé la lecture de ses "
+                 "règles. Réessayez en approuvant la demande, ou demandez à un administrateur.",
     'hint.stopped': "Le pare-feu est inactif. Rien n'est bloqué, et les règles ne peuvent pas "
                     "être modifiées avant de l'activer.",
     'hint.wide': "La zone {zone} autorise déjà tous les ports de 1025 à 65535 : une règle pour un "

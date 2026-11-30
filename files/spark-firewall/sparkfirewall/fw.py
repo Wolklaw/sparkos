@@ -4,10 +4,12 @@ is-enabled); nothing changes the firewall. Changes are built in ops.py and run b
 Every call goes through a runner, run(argv) -> (returncode, stdout, stderr), so the tests feed it
 recorded output and no firewalld has to exist."""
 
+import os
 import re
 import shutil
 import subprocess
-from typing import Callable, Dict, List, Optional, Tuple
+import xml.etree.ElementTree as ET
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from .catalog import KNOWN_SERVICES
 
@@ -20,6 +22,36 @@ def default_run(argv: List[str], timeout: float = 15.0) -> Tuple[int, str, str]:
         return done.returncode, done.stdout, done.stderr
     except (OSError, subprocess.SubprocessError) as exc:
         return 127, "", str(exc)
+
+
+# Where firewalld keeps its service definitions. Both are world-readable, so a service's ports
+# are read from the file: `firewall-cmd --info-service` asks firewalld's *config* interface, and
+# polkit makes that ask for an administrator password on every call.
+SERVICE_DIRS = ("/etc/firewalld/services", "/usr/lib/firewalld/services")
+
+# What firewall-cmd prints when polkit (not firewalld) said no.
+_DENIED = ("authorization failed", "not_authorized", "notauthorized", "accessdenied",
+           "access denied", "polkit agent")
+
+
+def is_denied(text: str) -> bool:
+    """True when a failed firewall-cmd was refused by polkit, as opposed to firewalld being off."""
+    low = text.lower()
+    return any(word in low for word in _DENIED)
+
+
+def read_service_ports(name: str, dirs: Sequence[str] = SERVICE_DIRS) -> List[str]:
+    """The ports in firewalld's service file (a copy under /etc wins over the shipped one)."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", name):
+        return []
+    for folder in dirs:
+        try:
+            root = ET.parse(os.path.join(folder, name + ".xml")).getroot()
+        except (OSError, ET.ParseError):
+            continue
+        return [f"{p.get('port')}/{p.get('protocol')}" for p in root.findall("port")
+                if p.get("port") and p.get("protocol")]
+    return []
 
 
 class Zone:
@@ -54,6 +86,7 @@ class Snapshot:
         self.services: List[str] = []   # every service firewalld defines
         self.service_ports: Dict[str, List[str]] = {}
         self.error = ""
+        self.needs_auth = False         # polkit refused a read: not the same as "not running"
 
 
 def parse_zone(text: str) -> Zone:
@@ -144,12 +177,16 @@ def parse_connections(text: str) -> List[Tuple[str, str, str, str]]:
 
 
 class Firewall:
-    def __init__(self, run: Runner = default_run):
+    def __init__(self, run: Runner = default_run, service_dirs: Sequence[str] = SERVICE_DIRS):
         self.run = run
+        self.service_dirs = tuple(service_dirs)
+        self.denied = False
         self._ports: Dict[str, List[str]] = {}
 
     def _out(self, *argv: str) -> Optional[str]:
-        code, out, _err = self.run(list(argv))
+        code, out, err = self.run(list(argv))
+        if code != 0 and is_denied(err + out):
+            self.denied = True
         return out.strip() if code == 0 else None
 
     def snapshot(self, want: Optional[str] = None, has_cmd: Optional[bool] = None) -> Snapshot:
@@ -161,8 +198,14 @@ class Firewall:
         _code, state, _err = self.run(["systemctl", "is-enabled", "firewalld.service"])
         state = state.strip()      # "disabled" comes with a non-zero exit code
         snap.at_boot = state in ("enabled", "enabled-runtime") if state else None
-        code, _out, _err = self.run(["firewall-cmd", "--state"])
+        self.denied = False
+        code, out, err = self.run(["firewall-cmd", "--state"])
         snap.running = code == 0
+        if not snap.running and is_denied(err + out):
+            # polkit said no; the daemon may be fine. Ask systemd, which needs no permission.
+            snap.needs_auth = True
+            _code, active, _err = self.run(["systemctl", "is-active", "firewalld.service"])
+            snap.running = active.strip() == "active"
         snap.networks = self.networks()
         if not snap.running:
             return snap
@@ -182,6 +225,7 @@ class Firewall:
             snap.service_ports[name] = self.ports_of(name)
         for net in snap.networks:
             net.zone = self._out("firewall-cmd", f"--get-zone-of-interface={net.device}") or ""
+        snap.needs_auth = snap.needs_auth or self.denied
         return snap
 
     def networks(self) -> List[Network]:
@@ -191,6 +235,5 @@ class Firewall:
 
     def ports_of(self, service: str) -> List[str]:
         if service not in self._ports:
-            self._ports[service] = parse_service(
-                self._out("firewall-cmd", f"--info-service={service}") or "")
+            self._ports[service] = read_service_ports(service, self.service_dirs)
         return self._ports[service]

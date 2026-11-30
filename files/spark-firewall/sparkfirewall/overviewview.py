@@ -189,7 +189,9 @@ class OverviewView(View):
             self.power_note.config(text=t("power.on_note"))
 
         messages: List[str] = []
-        if snap.available and not snap.running:
+        if snap.needs_auth and snap.running and not snap.zone:
+            messages.append(t("hint.auth"))
+        elif snap.available and not snap.running:
             messages.append(t("hint.stopped"))
         elif snap.running and info and wide_open(info.ports):
             messages.append(t("hint.wide", zone=info.name))

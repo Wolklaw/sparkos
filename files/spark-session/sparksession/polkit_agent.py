@@ -10,6 +10,7 @@ here writes the password, or anything typed, to a log; the tests check that.
 
 The code is split so it can be tested without a screen:
   describe_identities / program_of    plain data for the window
+  asker_name                          the name the window shows for who is asking
   AuthFlow                            the state machine (sessions, retries, cancel), no GTK
   Agent                               the D-Bus object polkitd talks to
   AuthWindow (polkit_window.py)       the GTK4 window, one implementation of the AuthFlow UI
@@ -19,6 +20,7 @@ import grp
 import logging
 import os
 import pwd
+import re
 import sys
 
 log = logging.getLogger('spark-polkit')
@@ -91,6 +93,41 @@ def program_of(details: dict):
         except OSError:
             program = ''
     return program, command
+
+
+ACTIONS_DIR = '/usr/share/polkit-1/actions'
+
+
+def vendor_of(action_id: str, actions_dir: str = ACTIONS_DIR) -> str:
+    """The <vendor> of the .policy file that declares this action ('FirewallD', 'GNOME'...), or
+    ''. Programs that ask polkitd over D-Bus (firewall-cmd, NetworkManager's tools) leave no
+    program or pid in the details, but their action is always declared by a policy file."""
+    try:
+        names = sorted(os.listdir(actions_dir))
+    except OSError:
+        return ''
+    marker = f'<action id="{action_id}"'
+    for name in names:
+        if not name.endswith('.policy'):
+            continue
+        try:
+            with open(os.path.join(actions_dir, name), encoding='utf-8', errors='replace') as f:
+                text = f.read()
+        except OSError:
+            continue
+        if marker in text:
+            found = re.search(r'<vendor>([^<]{1,64})</vendor>', text)
+            return found.group(1).strip() if found else ''
+    return ''
+
+
+def asker_name(action_id: str, details: dict, actions_dir: str = ACTIONS_DIR) -> str:
+    """Who to say is asking: the program's file name when polkit gave us the program, else the
+    vendor that declared the action. '' when neither is known."""
+    program, _command = program_of(details)
+    if program:
+        return os.path.basename(program)
+    return vendor_of(action_id, actions_dir)
 
 
 def details_dict(details) -> dict:

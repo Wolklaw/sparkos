@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
 from sparksession import polkit_agent  # noqa: E402
-from sparksession.polkit_agent import AuthFlow, Choice, program_of  # noqa: E402
+from sparksession.polkit_agent import AuthFlow, Choice, asker_name, program_of  # noqa: E402
 
 
 class FakeSession:
@@ -152,6 +152,28 @@ class HelperTests(unittest.TestCase):
         self.assertTrue(choices[0].label.endswith('(you)'))
         french = polkit_agent.describe_identities(ids, you=uid, language='fr')
         self.assertTrue(french[0].label.endswith('(vous)'))
+
+
+class AskerName(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        self.dir = tempfile.mkdtemp(prefix='spark-polkit-actions-')
+        with open(os.path.join(self.dir, 'x.policy'), 'w') as f:
+            f.write('<policyconfig><vendor>FirewallD</vendor>'
+                    '<action id="org.fedoraproject.FirewallD1.config.info"></action>'
+                    '</policyconfig>')
+
+    def test_the_program_wins(self):
+        self.assertEqual(asker_name('org.fedoraproject.FirewallD1.config.info',
+                                    {'program': '/usr/bin/pkexec'}, self.dir), 'pkexec')
+
+    def test_a_dbus_caller_is_named_by_the_vendor_of_its_action(self):
+        self.assertEqual(asker_name('org.fedoraproject.FirewallD1.config.info', {}, self.dir),
+                         'FirewallD')
+
+    def test_nothing_known_gives_an_empty_name(self):
+        self.assertEqual(asker_name('org.example.nope', {}, self.dir), '')
+        self.assertEqual(asker_name('org.example.nope', {}, '/nonexistent-dir'), '')
 
 
 if __name__ == '__main__':

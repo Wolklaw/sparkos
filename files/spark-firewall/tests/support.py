@@ -74,6 +74,7 @@ class FakeRun:
         self.zones.setdefault("public", PUBLIC)
         self.default = "FedoraWorkstation" if workstation else "public"
         self.fail_on: str = ""
+        self.denied = False     # polkit refuses every firewall-cmd call, the daemon is fine
 
     def __call__(self, argv: List[str]) -> Tuple[int, str, str]:
         self.calls.append(list(argv))
@@ -81,12 +82,17 @@ class FakeRun:
             return 1, "", "Error: INVALID_SERVICE: nope"
         cmd = argv[0]
         if cmd == "systemctl":
+            if argv[1] == "is-active":
+                return (0, "active\n", "") if (self.running or self.denied) else (3, "inactive\n", "")
             return (0, "enabled\n", "") if argv[1] == "is-enabled" else (0, "", "")
         if cmd == "nmcli":
             return 0, NMCLI, ""
         if cmd != "firewall-cmd":
             return 127, "", "not found"
         arg = argv[1]
+        if self.denied:
+            return 253, "", "Authorization failed.\n    Make sure polkit agent is running or " \
+                            "run the application as superuser."
         if arg == "--state":
             return (0, "running\n", "") if self.running else (252, "not running\n", "")
         if not self.running:
@@ -105,7 +111,18 @@ class FakeRun:
             return (0, self.zones[name], "") if name in self.zones else (1, "", "INVALID_ZONE")
         if arg.startswith("--get-zone-of-interface="):
             return (0, self.default + "\n", "") if arg.endswith("eno1") else (1, "no zone\n", "")
-        if arg.startswith("--info-service="):
-            name = arg.split("=", 1)[1]
-            return 0, SERVICE_INFO.get(name, f"{name}\n  ports: \n"), ""
+        if arg.startswith("--info-service="):     # asks the config interface: prompts on a PC
+            raise AssertionError("a read must not use --info-service")
         return 0, "success\n", ""
+
+
+def write_services(folder: str) -> None:
+    """Service files like firewalld's own (one port element per port), from SERVICE_INFO."""
+    os.makedirs(folder, exist_ok=True)
+    for name, info in SERVICE_INFO.items():
+        ports = info.split("ports:")[1].split("\n")[0].split()
+        body = "".join(f'  <port protocol="{p.split("/")[1]}" port="{p.split("/")[0]}"/>\n'
+                       for p in ports)
+        with open(os.path.join(folder, name + ".xml"), "w") as handle:
+            handle.write(f'<?xml version="1.0" encoding="utf-8"?>\n<service>\n'
+                         f'  <short>{name}</short>\n{body}</service>\n')
