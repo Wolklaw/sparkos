@@ -29,7 +29,7 @@ This guide covers what this PC has installed and plugged in, checked on 2026-11-
 | Bluetooth adapter | **Works** | |
 | Realtek 2.5 GbE network | **Works** | |
 | RX 6800 XT | **Works** | Open drivers are built in. **Spark Controller** (in the image) shows temperatures and sets fan curves. For overclocking and undervolting, **LACT** (Flathub) replaces Adrenalin; it isn't in the image because it needs a system service. |
-| Three monitors, mixed refresh rates | **Works** | The Spark compositor runs each monitor at its own refresh rate. Set them up in **Spark Settings**, Displays. VRR is written but not tried on a real screen, and HDR is not supported yet. |
+| Three monitors, mixed refresh rates | **Works** | The Spark compositor runs each monitor at its own refresh rate. Set them up in **Spark Settings**, Displays. VRR turned on for a fullscreen game (Elden Ring) in a test build on 2026-11-30; it is not in the image yet. HDR is not supported yet. |
 | RGB: ASUS Aura, Patriot Viper RAM and SSD, Corsair RAM, Holtek RAM (SignalRGB) | **Partly** | **Spark Controller** (in the image) drives most of these through OpenRGB. RAM lighting sometimes needs one extra setting to work, so check it on day one. |
 | Steam virtual mic and speakers, VB-CABLE | **Replaced** | PipeWire virtual devices. Route audio with **qpwgraph** (from the Store), or run `spark audio-channels on` for Game, Voice, Browser and Music outputs. |
 
@@ -55,7 +55,7 @@ This guide covers what this PC has installed and plugged in, checked on 2026-11-
 | Dragon Ball Sparking! Zero | **Works** | ProtonDB Gold, trending Platinum (97 reports, strong confidence). Steam Deck: Playable. Checked 2026-11-19. |
 | Forza Horizon 6 | **Works** | ProtonDB Gold (best report Platinum), 1,099 reports, strong confidence. Steam Deck: Verified. Checked 2026-11-19. |
 | Harry Potter: Quidditch Champions | **Works** | ProtonDB Gold (best report Platinum), only 10 reports. Steam Deck: Verified. Needs an internet connection even for single player. Checked 2026-11-19. |
-| Pokémon TCG Live | **Check** | No official Linux build; the Pokémon Company ships Windows, macOS, iOS and Android only. Tried 2026-11-30: Spark Run installed and launched the Windows version (the installer warned about a CRC error in its bundled vc_redist, and the game still started). Sign-in opens the browser, which then hands a `tpcitcgapp://` link back to the game; Spark Run didn't pass that link to the game at first, so sign-in never finished. That is fixed (merged in Spark Run, and the handler is already set up on the owner's PC) but sign-in hasn't been tried again yet. One report says the game's network protection can block Wine. Fallback: the Android version in Androidbox, not tried. |
+| Pokémon TCG Live | **Works** | No official Linux build; the Pokémon Company ships Windows, macOS, iOS and Android only. Tried 2026-11-30: Spark Run installed and launched the Windows version (the installer warned about a CRC error in its bundled vc_redist, and the game still started). Sign-in opens the browser, which hands a `tpcitcgapp://` link back to the game; Spark Run passes that link on, and sign-in worked. One report says the game's network protection can block Wine. Fallback: the Android version in Androidbox, not tried. |
 | Blitz (League companion) | **No** | Not needed without League. |
 
 ## Work, creative and everyday apps
