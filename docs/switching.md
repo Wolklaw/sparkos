@@ -15,7 +15,7 @@ This guide covers what this PC has installed and plugged in, checked on 2026-11-
 | Device | On SparkOS | Notes |
 |---|---|---|
 | Canon TR4700 series (network) printer | **Works** | Printing is driverless (IPP/AirPrint). SparkOS finds the printer on the network by itself. Add or check it in **Spark Settings**, Printers. |
-| Canon TR4700 scanner | **Works** (check) | SANE's `pixma` and `airscan` scanner support is in the image. Scan with **Spark Scan**, SparkOS's own scanning app: preview, crop, the glass or the feeder, one PDF (searchable, if you want) or an image per page, saved to Documents/Scans. It has only been tested with SANE's test scanner so far; confirm with your printer on the first day. |
+| Canon TR4700 scanner | **Works** | SANE finds it over the network (`airscan`, eSCL). A 75 dpi test scan through `scanimage` saved a PNG on 2026-11-30 (glass only; the feeder wasn't tried). Scan with **Spark Scan**, SparkOS's own scanning app: preview, crop, the glass or the feeder, one PDF (searchable, if you want) or an image per page, saved to Documents/Scans. Spark Scan itself hasn't been run against this scanner yet. |
 | Canon fax | **No** (probably) | The Linux printing system has no Canon fax support. Fax from the printer's own panel. |
 | Canon IJ Printer Assistant (nozzle check, cleaning) | **Replaced** | Open the printer's IP address in a browser to reach its own maintenance page (Remote UI). |
 | Logitech G502 HERO | **Works** | Mouse works as is. **Piper** (from the Store) sets DPI, buttons and lighting, replacing G HUB. Profiles already saved on the mouse keep working. |
@@ -44,14 +44,18 @@ This guide covers what this PC has installed and plugged in, checked on 2026-11-
 | Rockstar: GTA V Enhanced | **Partly** | **Spark Games** adds the Rockstar launcher. Story mode works. **GTA Online doesn't**: its anti-cheat blocks Linux. LSPD First Response depends on script hooks under Proton, so check it. |
 | League of Legends, Teamfight Tactics | **No** | Riot Vanguard is kernel anti-cheat. Keep Windows for these. |
 | Minecraft and CurseForge | **Replaced** | **Prism Launcher** (from the Store) signs in with your Microsoft account and imports CurseForge modpacks. |
-| Jagex Launcher and RuneLite | **Replaced** | **Bolt** (from the Store) signs in with Jagex accounts. **RuneLite** (from the Store) runs natively. |
+| Jagex Launcher and RuneLite | **Works** | **Spark Games** → Add a launcher → Jagex Launcher installs the official launcher under Wine. It installs RuneLite inside its own folder; copy `%USERPROFILE%\.runelite` from Windows to bring your plugins and settings. You sign in once. |
 | RSI Launcher (Star Citizen) | **Partly** | Runs through the community LUG Helper. Not supported by CIG. |
 | Crusader Kings III, Valheim, Undertale | **Works** | Native Linux versions on Steam. |
-| Hogwarts Legacy, Palworld, Teardown, TCG Card Shop Simulator, Dawn of War Soulstorm | **Works** (check) | Generally fine under Proton. Check each on ProtonDB. |
+| Hogwarts Legacy | **Works** | ProtonDB Gold (best report Platinum, trending Platinum), 818 reports, strong confidence. Steam Deck: Verified. Checked 2026-11-30. |
+| Palworld | **Works** | ProtonDB Platinum, 593 reports, strong confidence. Steam Deck: Verified. Checked 2026-11-30. |
+| Teardown | **Works** | ProtonDB Gold (best report Platinum, trending Platinum), 408 reports, strong confidence. Steam Deck: Verified. Checked 2026-11-30. |
+| TCG Card Shop Simulator | **Works** | ProtonDB Platinum, 72 reports, strong confidence. Steam Deck: Playable (Valve's notes: default controller setup and small text on the Deck's screen, which don't matter on a PC with a mouse). Checked 2026-11-30. |
+| Warhammer 40,000: Dawn of War Soulstorm | **Works** | ProtonDB Gold (best report Platinum, trending Platinum), 67 reports, strong confidence. Steam Deck: Playable (Valve's notes: controller, text size and resolution, Deck-only issues). Checked 2026-11-30. |
 | Dragon Ball Sparking! Zero | **Works** | ProtonDB Gold, trending Platinum (97 reports, strong confidence). Steam Deck: Playable. Checked 2026-11-19. |
 | Forza Horizon 6 | **Works** | ProtonDB Gold (best report Platinum), 1,099 reports, strong confidence. Steam Deck: Verified. Checked 2026-11-19. |
 | Harry Potter: Quidditch Champions | **Works** | ProtonDB Gold (best report Platinum), only 10 reports. Steam Deck: Verified. Needs an internet connection even for single player. Checked 2026-11-19. |
-| Pokémon TCG Live | **Check** | Not on Steam or ProtonDB. Try its Windows installer with **Spark Run** (double-click the .exe); not tested yet. Fallback: the Android version in Androidbox, not confirmed. If neither works, use Windows or a phone. |
+| Pokémon TCG Live | **Check** | No official Linux build; the Pokémon Company ships Windows, macOS, iOS and Android only. Tried 2026-11-30: Spark Run installed and launched the Windows version (the installer warned about a CRC error in its bundled vc_redist, and the game still started). Sign-in opens the browser, which then hands a `tpcitcgapp://` link back to the game; Spark Run didn't pass that link to the game at first, so sign-in never finished. That is fixed (merged in Spark Run, and the handler is already set up on the owner's PC) but sign-in hasn't been tried again yet. One report says the game's network protection can block Wine. Fallback: the Android version in Androidbox, not tried. |
 | Blitz (League companion) | **No** | Not needed without League. |
 
 ## Work, creative and everyday apps
@@ -96,14 +100,19 @@ This guide covers what this PC has installed and plugged in, checked on 2026-11-
 | Git | **Works** | Built in. |
 | Node.js, Python 3.13, GitHub CLI, JDK 17 | **Works** | Run `sparkos-dev-setup` once and Homebrew installs all four. The list is in `/usr/share/sparkos/Brewfile`. |
 | VS Code | **Works** | In the image, as a Flatpak. For full access to system tools, open a terminal inside VS Code or use a Distrobox container. |
-| Unity 6 and Unity Hub | **Works** (check) | **Unity Hub** (from the Store) is the community Flatpak. Unity also publishes an official Linux Hub. |
+| Unity 6 and Unity Hub | **Partly** | Unity's own Linux Hub page lists `.deb` (Ubuntu), `.rpm` (dnf repo, labelled unsupported for Fedora), an AppImage and a Flatpak. Only Ubuntu is officially supported. The Hub from the Store is the community Flatpak; Unity's own Flatpak bundle also exists. Unity 6 Editor runs on Linux, but Unity lists only Ubuntu 22.04 and 24.04 as supported, with GNOME on X11 or Wayland and AMD Mesa or Nvidia proprietary drivers. Fedora works at your own risk, and nothing has been installed on this PC yet. Checked 2026-11-30 (docs.unity.com/en-us/hub/install-hub-linux). |
 | Ollama | **Works** | Use the official Linux install or the **Alpaca** app (Flathub). The RX 6800 XT is supported by ROCm. |
 | Claude Code | **Works** | Open **Claude Code** from the app menu, right-click a folder in Spark Files and choose **Open Claude Code here**, or run `sparkos-claude` in a terminal. The first start installs it with Anthropic's official installer (into `~/.local`, updates itself). Run `sparkos-claude-import` once to bring over your Windows `CLAUDE.md`, skills, agents and commands. See [claude-code.md](claude-code.md). |
-| Claude desktop app (Chat, Cowork, Code tab) | **No** | Its Linux version is a beta for Ubuntu and Debian only. On SparkOS, use Claude Code (above), and claude.ai in the browser for chat. |
-| Antigravity IDE | **Check** | Look for a Linux download. |
+| Claude desktop app (Chat, Cowork, Code tab) | **No** | Its Linux version is a beta for Ubuntu and Debian only. On SparkOS, Nova's Code tab runs Claude Code, and Claude Code also works on its own (above). |
+| Antigravity IDE | **No** | Not needed: Claude Code covers it. |
 | Inno Setup (Windows installers for your apps) | **Partly** | Runs under Wine through Spark Run (double-click the .exe). For building and testing Windows releases, a Windows VM in Spark Boxes is the dependable choice. |
-| Androidbox | **Works** (check) | Not preinstalled. SparkOS has everything it needs, so install it for your user (no admin password): download the latest release's source from github.com/Wolklaw/Androidbox/releases, unpack it, and run `bash packaging/linux/install.sh --user`. It then appears in the app menu. To update, do the same with a newer release. Android needs virtualization (KVM) turned on in the BIOS. The boot test installs and starts it this way on every build, but no Android has been run in it on SparkOS yet. The boss key and other shortcuts that work while another program is in front don't work on Linux. |
-| Your own apps: Nova, BotWatch, Broke'nt, OSRS Toolkit, Upscape, Delta | **Check each** | They're Windows builds. Each needs a Linux build, as Soot and FreeSuite got, or runs in the Windows VM. |
+| Androidbox | **Works** | Not preinstalled. SparkOS has everything it needs, so install it for your user (no admin password): download the latest release's source from github.com/Wolklaw/Androidbox/releases, unpack it, and run `bash packaging/linux/install.sh --user`. It then appears in the app menu. To update, do the same with a newer release. Android needs virtualization (KVM) turned on in the BIOS. The boot test installs and starts it this way on every build, and it's installed and in use on the owner's PC (checked 2026-11-30, where its Claude plugin runs the emulators). The boss key and other shortcuts that work while another program is in front don't work on Linux. |
+| Nova | **Works** | Linux build in use on the owner's PC. Install with `linux/install.sh --user` from the Nova source folder (`~/.local/share/nova-app`). |
+| BotWatch | **Works** | Python with Tk, so it runs from its source folder: `python3 botwatch_gui.py` (the image has Python 3 and Tk 9). Checked 2026-11-30 with the command-line version on the sample corpus. `BotWatch.exe` is the Windows build and isn't needed here. The source lives in one folder only (`Make an AI watch X`) and has no Git repository, so keep a backup of it. |
+| Upscape | **Works** | It's a web app (HTML and JavaScript) with Android and Windows wrappers. Play it in the browser, or the Android build in Androidbox. The local folder matches github.com/Wolklaw/upscape (1.0.5, checked 2026-11-30). |
+| GestionDirecte (Delta) | **Works** | A web app (PWA): it opens in any browser, and its server already has a Linux deployment (`deploy/linux`). The backend is Python and the frontend plain HTML, so it can be developed here too. |
+| Broke'nt | **No Linux build yet** | The Electron app's build script targets Windows only (`electron-builder --win`). No Linux install script. Use the Windows VM. |
+| OSRS Toolkit | **No Linux build yet** | Windows packaging only (`build_app.py`, Inno Setup `installer.iss`). Its Discord bot and sync server are separate Python projects with no Linux script. Use the Windows VM. |
 
 ## Faster than Windows 11?
 
