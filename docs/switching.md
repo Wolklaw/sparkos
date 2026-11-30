@@ -119,7 +119,7 @@ This guide covers what this PC has installed and plugged in, checked on 2026-11-
 Honest answer: for most of what you do, it should be at least as fast, but some things can be slower, and it gets measured rather than assumed (Phase 5 in PLAN.md).
 - **Usually as fast or faster:** boot to desktop, the desktop itself, file operations, and many games on an AMD GPU. Current Mesa drivers do well on AMD GPUs, and Windows background services are gone.
 - **Can be slower:** some DirectX 12 games under Proton run a few percent behind Windows. The first run of a game can stutter while shaders compile, and it settles after that.
-- **The measurement:** the same games at the same settings and resolution on both systems. Linux is logged with MangoHud and Windows with PresentMon, and **Spark Bench** (an optional Spark app) reads both and compares average FPS and 1% lows. Boot time is timed on both. Results go into `docs/benchmarks.md`.
+- **The measurement:** the same games at the same settings and resolution on both systems. Linux is logged with MangoHud and Windows with PresentMon, and **Spark Bench** (an optional Spark app) reads both and compares average FPS and 1% lows. Results go into `docs/benchmarks.md`.
 
 ## The switch, step by step
 
