@@ -481,6 +481,17 @@ Until then, with Secure Boot on, the kernel refuses them and the system still st
 enroll: you choose a one-time password now. At the next restart a blue screen (MOK manager) opens:
 pick 'Enroll MOK', 'Continue', 'Yes', type that password (some keyboards ask for only certain
 characters of it), then 'Reboot'. If you miss the screen, run enroll again. It is needed once per PC."
+# yes, no or unknown. mokutil --test-key exits 1 even when it answers "already enrolled", so read
+# its words, not its exit code (with pipefail, 'mokutil | grep' would fail either way).
+sb_key_enrolled() {
+  local out
+  out=$(mokutil --test-key "$SB_CERT" 2>&1 || true)
+  case "$out" in
+    *"already enrolled"*) echo yes ;;
+    *"not enrolled"*) echo no ;;
+    *) echo unknown ;;
+  esac
+}
 cmd_secureboot() {
   local action=${1:-status} state
   case "$action" in
@@ -493,7 +504,7 @@ cmd_secureboot() {
   if [ "$action" = enroll ]; then
     need_uefi "Enrolling the key"
     [ -f "$SB_CERT" ] || die "this image has no SparkOS module certificate ($SB_CERT), so its modules aren't signed. Nothing to enroll."
-    if mokutil --test-key "$SB_CERT" 2>&1 | grep -qi 'already enrolled'; then
+    if [ "$(sb_key_enrolled)" = yes ]; then
       say "The SparkOS module key is already enrolled. Nothing to do."
       return 0
     fi
@@ -514,8 +525,7 @@ cmd_secureboot() {
   say "Secure Boot: ${state:-unknown}"
   local enrolled="unknown"
   if [ -f "$SB_CERT" ]; then
-    if mokutil --test-key "$SB_CERT" 2>&1 | grep -qi 'already enrolled'; then enrolled="yes"
-    elif mokutil --test-key "$SB_CERT" 2>&1 | grep -qi 'not enrolled'; then enrolled="no"; fi
+    enrolled=$(sb_key_enrolled)
     say "Module key:  $SB_CERT"
     say "Enrolled:    $enrolled"
     if [ "$enrolled" = no ] && mokutil --list-new 2>/dev/null | grep -qi 'SparkOS'; then
@@ -548,7 +558,7 @@ With Secure Boot on, modules signed by a key the firmware doesn't know are refus
 spark secureboot enroll" ;;
   esac
   say ""
-  say "'not loaded' isn't always a refusal: zenergy and xone load when the CPU or device is there."
+  say "'not loaded' isn't always a refusal: zenergy, xone and the tminit modules load when the CPU or device is there."
 }
 
 # ---- service / ssh ----
