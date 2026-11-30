@@ -127,10 +127,10 @@ class HubCase(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.addCleanup(self.server.server_close)
 
-    def enroll(self, name, role):
+    def enroll(self, name, role, kind='pc'):
         with mock.patch('builtins.print') as p:
             rc = spark_hub.cmd_enroll(argparse.Namespace(name=name, role=role, url=self.url,
-                                                         state=self.state))
+                                                         kind=kind, state=self.state))
         self.assertEqual(rc, 0)
         return proto.parse_credential(p.call_args_list[0][0][0])
 
@@ -261,6 +261,71 @@ class HubServer(HubCase):
         self.raw(other, 'POST', '/v1/poll', {'results': [{'id': cid, 'ok': True}], 'wait': 0})
         body = self.raw(self.owner, 'GET', f'/v1/commands/{cid}')[1]
         self.assertEqual(body['state'], 'sent')
+
+    def test_tablet_probe_is_stored_and_shown(self):
+        tab = self.enroll('tab-1', 'device', 'tablet')
+        probe = {'probe': 1, 'kind': 'tablet', 'time': 1, 'app_version': '0.1', 'url_reachable': True,
+                 'battery': {'percent': 80, 'charging': True}, 'wifi': {'connected': True, 'rssi_dbm': -50},
+                 'mode': 'generic', 'banner': False, 'device_owner': True, 'lock_task': True,
+                 'last_error': None, 'last_load': 1.5}
+        self.assertEqual(self.raw(tab, 'POST', '/v1/poll', {'probe': probe, 'wait': 0})[0], 200)
+        body = self.raw(self.owner, 'GET', '/v1/devices/tab-1/probe')[1]
+        self.assertEqual(body['probe']['kind'], 'tablet')
+        devs = {d['id']: d for d in self.raw(self.owner, 'GET', '/v1/devices')[1]['devices']}
+        self.assertEqual((devs['tab-1']['kind'], devs['tab-1']['online']), ('tablet', True))
+        self.assertEqual(devs['tab-1']['status']['battery']['percent'], 80)
+        self.assertEqual(devs['venue']['kind'], 'pc')
+        self.assertNotIn('status', devs['venue'])
+
+    def test_probe_kind_must_match_the_key(self):
+        tab = self.enroll('tab-1', 'device', 'tablet')
+        self.raw(tab, 'POST', '/v1/poll', {'probe': PROBE, 'wait': 0})             # a PC probe from a tablet key
+        self.assertEqual(self.raw(self.owner, 'GET', '/v1/devices/tab-1/probe')[0], 404)
+        self.raw(self.dev, 'POST', '/v1/poll', {'probe': {'probe': 1, 'kind': 'tablet'}, 'wait': 0})
+        self.assertEqual(self.raw(self.owner, 'GET', '/v1/devices/venue/probe')[0], 404)
+
+    def test_tablet_actions_reach_a_tablet_only(self):
+        tab = self.enroll('tab-1', 'device', 'tablet')
+        self.raw(tab, 'POST', '/v1/poll', {'probe': {'probe': 1, 'kind': 'tablet'}, 'wait': 0})
+        self.poll()
+        send = lambda dev, cmd: self.raw(self.owner, 'POST', f'/v1/devices/{dev}/commands', cmd)  # noqa: E731
+        sent = []
+        for cmd in ({'action': 'reload'}, {'action': 'generic'}, {'action': 'restart_app'},
+                    {'action': 'banner', 'on': True}, {'action': 'banner', 'on': False}):
+            status, body, _, _ = send('tab-1', cmd)
+            self.assertEqual(status, 200, cmd)
+            sent.append(cmd)
+        got = self.raw(tab, 'POST', '/v1/poll', {'wait': 0})[1]['commands']
+        self.assertEqual([{k: v for k, v in c.items() if k not in ('id', 'expires')} for c in got], sent)
+        # a tablet refuses PC actions and malformed tablet ones
+        for bad in ({'action': 'restart', 'unit': 'app'}, {'action': 'logs', 'unit': 'app'},
+                    {'action': 'banner'}, {'action': 'banner', 'on': 'yes'}, {'action': 'reboot'},
+                    {'action': 'reload', 'unit': 'x'}):
+            status = send('tab-1', bad)[0]
+            if bad == {'action': 'reload', 'unit': 'x'}:
+                self.assertEqual(status, 200)          # extra fields are dropped, not forwarded
+                self.assertEqual(self.raw(tab, 'POST', '/v1/poll', {'wait': 0})[1]['commands'][0].keys()
+                                 - {'id', 'expires'}, {'action'})
+            else:
+                self.assertEqual(status, 400, bad)
+        # a PC refuses every tablet action
+        for cmd in ({'action': 'reload'}, {'action': 'generic'}, {'action': 'restart_app'},
+                    {'action': 'banner', 'on': True}):
+            self.assertEqual(send('venue', cmd)[0], 400, cmd)
+
+    def test_check_command_is_strict_per_kind(self):
+        self.assertEqual(proto.check_command({'action': 'banner', 'on': True}, 'tablet'),
+                         {'action': 'banner', 'on': True})
+        with self.assertRaises(proto.ProtoError):
+            proto.check_command({'action': 'reload'})
+        with self.assertRaises(proto.ProtoError):
+            proto.check_command({'action': 'restart', 'unit': 'app'}, 'tablet')
+
+    def test_tablet_kind_only_for_device_keys(self):
+        with mock.patch('builtins.print'), mock.patch('sys.stderr'):
+            rc = spark_hub.cmd_enroll(argparse.Namespace(name='bad', role='owner', url=self.url,
+                                                         kind='tablet', state=self.state))
+        self.assertEqual(rc, 2)
 
     def test_oversize_body_refused(self):
         h = {proto.H_KEY: 'venue', 'Content-Length': str(proto.MAX_BODY + 1)}

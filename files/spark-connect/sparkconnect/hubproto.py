@@ -35,6 +35,10 @@ H_KEY, H_TIME, H_NONCE, H_SIG = 'X-SC-Key', 'X-SC-Time', 'X-SC-Nonce', 'X-SC-Sig
 # what a device may be asked to do: this list is the whole of it. The agent checks it again
 # with its own config; the hub never sends anything else and the agent refuses anything else.
 ACTIONS = ('restart', 'logs')
+# a tablet (kiosk app) is a device of kind 'tablet', fixed when its key is enrolled. Its list is
+# separate and nothing is shared: a PC refuses these, a tablet refuses the ones above.
+KINDS = ('pc', 'tablet')
+TABLET_ACTIONS = ('reload', 'generic', 'restart_app', 'banner')
 
 KEY_ID = re.compile(r'^[a-z0-9][a-z0-9-]{0,31}$')
 UNIT = re.compile(r'^[A-Za-z0-9][A-Za-z0-9@._\-]{0,127}$')
@@ -136,11 +140,21 @@ def write_private(path: str, text: str) -> None:
 
 # ─── command parameters, checked by the hub and again by the agent ────────────
 
-def check_command(cmd: Any) -> Dict[str, Any]:
-    """The command as a clean dict, or ProtoError. Only the fixed actions, only plain names."""
+def check_command(cmd: Any, kind: str = 'pc') -> Dict[str, Any]:
+    """The command as a clean dict, or ProtoError. Only the fixed actions of that kind of
+    device, only plain names."""
     if not isinstance(cmd, dict):
         raise ProtoError("a command is an object")
     action = cmd.get('action')
+    if kind == 'tablet':
+        if action not in TABLET_ACTIONS:
+            raise ProtoError(f"unknown action {action!r} for a tablet")
+        if action == 'banner':
+            on = cmd.get('on')
+            if not isinstance(on, bool):
+                raise ProtoError("banner needs on: true or false")
+            return {'action': 'banner', 'on': on}
+        return {'action': action}
     if action not in ACTIONS:
         raise ProtoError(f"unknown action {action!r}")
     unit = cmd.get('unit')

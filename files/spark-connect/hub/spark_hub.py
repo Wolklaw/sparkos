@@ -6,7 +6,7 @@ on loopback only: the Cloudflare tunnel (or a WireGuard peer) is the way in from
 port is open to the internet. Standard library only.
 
     spark_hub.py serve  [--listen 127.0.0.1:8787]       run the hub
-    spark_hub.py enroll NAME --role device|owner --url https://HUB   make a key, print its credential once
+    spark_hub.py enroll NAME --role device|owner [--kind pc|tablet] --url https://HUB   make a key, print its credential once
     spark_hub.py revoke NAME                            cut one key off, at once (no restart)
     spark_hub.py list                                   keys, who has been seen and when
 
@@ -161,10 +161,25 @@ class Hub:
                 self.commands[cid]['state'] = 'expired'
             self.cond.notify_all()
 
+    def kind_of(self, device: str) -> str:
+        rec = self.keys.get(device) or {}
+        return rec['kind'] if rec.get('kind') in proto.KINDS else 'pc'
+
+    def summary(self, device: str) -> Dict[str, Any]:
+        """The few fields of a tablet's report the device view shows (PCs have their probe)."""
+        p = self.probes.get(device, {}).get('probe')
+        if self.kind_of(device) != 'tablet' or not isinstance(p, dict):
+            return {}
+        pick = ('app_version', 'url_reachable', 'battery', 'wifi', 'mode', 'banner',
+                'device_owner', 'lock_task', 'last_error', 'last_load')
+        return {'status': {k: p.get(k) for k in pick}}
+
     def poll(self, device: str, probe: Any, results: Any, wait: float, now: float) -> list:
         """One device poll: take its probe and results, then hold for commands up to wait."""
         with self.cond:
-            if isinstance(probe, dict) and probe.get('probe') == 1:
+            if isinstance(probe, dict) and probe.get('probe') == 1 \
+                    and probe.get('kind', 'pc') == self.kind_of(device):
+                # a probe that claims another kind than the key was enrolled for is dropped
                 self.probes[device] = {'probe': probe, 'received': now}
             for r in results if isinstance(results, list) else []:
                 c = self.commands.get(r.get('id')) if isinstance(r, dict) else None
@@ -321,8 +336,9 @@ class Handler(BaseHTTPRequestHandler):
         if role == 'owner':
             if (self.command, path) == ('GET', '/v1/devices'):
                 now = time.time()
-                devices = [{'id': k, 'online': now - hub.probes.get(k, {}).get('received', 0)
-                            < proto.STALE_S, 'last_seen': hub.seen.get(k)}
+                devices = [{'id': k, 'kind': hub.kind_of(k), 'online': now - hub.probes.get(k, {}).get('received', 0)
+                            < proto.STALE_S, 'last_seen': hub.seen.get(k),
+                            **hub.summary(k)}
                            for k, v in sorted(hub.keys.all().items())
                            if v.get('role') == 'device' and not v.get('revoked')]
                 return reply(200, {'devices': devices, 'time': int(now)})
@@ -343,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
                     if data is None:
                         return
                     try:
-                        params = proto.check_command(data)
+                        params = proto.check_command(data, hub.kind_of(device))
                     except proto.ProtoError as exc:
                         return reply(400, {'error': str(exc)})
                     online = time.time() - hub.probes.get(device, {}).get('received', 0)
@@ -352,7 +368,7 @@ class Handler(BaseHTTPRequestHandler):
                     cid = hub.add_command(device, params, time.time())
                     if cid is None:
                         return reply(429, {'error': 'too many waiting commands'})
-                    log(f"command {cid} for {device}: {params['action']} {params['unit']} "
+                    log(f"command {cid} for {device}: {params['action']} {params.get('unit', '')} "
                         f"(by {key_id})")
                     return reply(200, {'id': cid})
             if len(parts) == 3 and parts[:2] == ['v1', 'commands'] and self.command == 'GET':
@@ -394,8 +410,13 @@ def cmd_enroll(args) -> int:
               file=sys.stderr)
         return 1
     key = proto.new_key()
+    if args.kind == 'tablet' and args.role != 'device':
+        print("--kind tablet is for device keys", file=sys.stderr)
+        return 2
     data['keys'][name] = {'role': args.role, 'key': key, 'created': int(time.time()),
                           'revoked': None}
+    if args.role == 'device':
+        data['keys'][name]['kind'] = args.kind
     save_file(args.state, data)
     print(proto.make_credential(url, name, key))
     print(f"enrolled {args.role} '{name}'. The line above is its credential and is shown once.",
@@ -421,7 +442,8 @@ def cmd_revoke(args) -> int:
 def cmd_list(args) -> int:
     for name, rec in sorted(load_file(args.state)['keys'].items()):
         state = 'REVOKED' if rec.get('revoked') else 'ok'
-        print(f"{name:<24} {rec['role']:<7} {state}  created {time.strftime('%Y-%m-%d', time.localtime(rec['created']))}")
+        kind = rec.get('kind', 'pc') if rec['role'] == 'device' else '-'
+        print(f"{name:<24} {rec['role']:<7} {kind:<6} {state}  created {time.strftime('%Y-%m-%d', time.localtime(rec['created']))}")
     return 0
 
 
@@ -447,6 +469,8 @@ def main(argv=None) -> int:
     e = sub.add_parser('enroll')
     e.add_argument('name')
     e.add_argument('--role', choices=proto.ROLES, required=True)
+    e.add_argument('--kind', choices=proto.KINDS, default='pc',
+                   help="what the device is: pc (the agent) or tablet (the kiosk app)")
     e.add_argument('--url')
     e.set_defaults(fn=cmd_enroll)
     r = sub.add_parser('revoke')

@@ -43,9 +43,12 @@ A credential is one line: `sc1.` plus base64url of `{"url": "https://HUB", "id":
 The URL must be `https://` (`http://127.0.0.1` and `http://localhost` are accepted for tests).
 Ids match `^[a-z0-9][a-z0-9-]{0,31}$`.
 
-- `spark-hub enroll NAME --role device|owner --url https://HUB` makes the key, stores it in the
+- `spark-hub enroll NAME --role device|owner [--kind pc|tablet] --url https://HUB` makes the key, stores it in the
   hub's `keys.json` (mode 0600) and prints the credential once. The name of an existing or revoked
   key is never reused.
+- A device key has a **kind**, `pc` (default; the agent) or `tablet` (the kiosk app), fixed at
+  enrollment and kept in `keys.json`. The hub decides what a device may be sent from this, never from
+  what the device says about itself.
 - The device runs `spark-agent enroll 'sc1....'`; the app runs `spark-connect --hub-key 'sc1....'`.
   Both store it in a file readable by their user only.
 - `spark-hub revoke NAME` marks the key revoked. The hub re-reads `keys.json` when it changes, so no
@@ -108,7 +111,11 @@ All responses are JSON. `error` is a short lowercase string.
 ### `POST /v1/poll` (device)
 
 Body: `{"probe": {...}, "results": [...], "wait": 25}`. All optional. `wait` is capped at 25.
-`probe` is the same JSON object the SSH transport's probe returns (`"probe": 1`, hostname, units,
+A tablet's probe is `{"probe": 1, "kind": "tablet", "time", "app_version", "url_reachable",
+"battery": {"percent", "charging"}, "wifi": {"connected", "rssi_dbm"}, "mode": "generic"|"head",
+"banner", "device_owner", "lock_task", "last_error", "last_load"}`. The hub keeps a probe only when
+its `kind` (absent means `pc`) matches the kind the key was enrolled with.
+For a `pc`, `probe` is the same JSON object the SSH transport's probe returns (`"probe": 1`, hostname, units,
 disk, and so on; about 10 KB). The hub keeps the latest one only.
 `results` answer earlier commands: `{"id", "ok", "message", "lines", "cursor"}`. A result is taken
 only from the device the command was sent to.
@@ -119,8 +126,10 @@ command arrives or `wait` passes; then `commands` is empty.
 
 ### `GET /v1/devices` (owner)
 
-`{"devices": [{"id", "online", "last_seen"}], "time": N}`. `online` means a probe arrived within 75 s.
-Revoked devices are not listed.
+`{"devices": [{"id", "kind", "online", "last_seen", "status"?}], "time": N}`. `online` means a probe
+arrived within 75 s. Revoked devices are not listed. For a tablet, `status` holds the fields of its
+latest report that the device view shows (`app_version`, `url_reachable`, `battery`, `wifi`, `mode`,
+`banner`, `device_owner`, `lock_task`, `last_error`, `last_load`).
 
 ### `GET /v1/devices/<id>/probe` (owner)
 
@@ -142,7 +151,10 @@ journal cursor (string) or null.
 
 ## Actions
 
-The whole list. Anything else is refused by the hub (`400 unknown action`) and again by the agent.
+The whole list, per kind of device. Anything else is refused by the hub (`400 unknown action`) and
+again by the device. A `pc` never accepts a tablet action and a `tablet` never accepts a PC one.
+
+PC (the agent):
 
 | Action | Fields | Does |
 |---|---|---|
@@ -150,12 +162,23 @@ The whole list. Anything else is refused by the hub (`400 unknown action`) and a
 | `logs` | `unit`, `lines` 1 to 300, optional `cursor` | the last lines of that unit's journal; with a cursor, only what came after it, so a client can follow by asking again |
 
 `unit` matches `^[A-Za-z0-9][A-Za-z0-9@._\-]{0,127}$` (no `.service` needed); `cursor` matches
-`^[A-Za-z0-9=;:_\-.]{1,300}$`. There is no reboot, no shell and no file access. The app confirms
+`^[A-Za-z0-9=;:_\-.]{1,300}$`. There is no reboot, no shell and no file access.
+
+Tablet (the kiosk app); extra fields are dropped:
+
+| Action | Fields | Does |
+|---|---|---|
+| `reload` | none | reload the page |
+| `generic` | none | go back to the generic account |
+| `restart_app` | none | restart the app |
+| `banner` | `on`: true or false | show or hide the "being viewed" banner |
+
+The app confirms
 every action before sending it, as the SSH transport does.
 
 ## How the tablet app should use it
 
-A tablet is a device: it enrolls its own `device` key, polls with its own probe-shaped report (the
+A tablet is a device: it enrolls its own `device` key with `--kind tablet` (the GD tablet kiosk app in `gd-tablet/` already does this), polls with its own probe-shaped report (the
 fields it has; `probe: 1` and `hostname` are the minimum the app needs), and answers the actions it
 supports, refusing the rest with `ok: false`. It must keep its clock within 120 s (the response to a
 poll carries `time`, so it can warn when it is off), keep the key in the platform's private storage,
