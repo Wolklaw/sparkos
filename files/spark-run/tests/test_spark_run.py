@@ -372,6 +372,54 @@ class EntryTests(Temp):
             self.assertNotIn('error', (out.stdout + out.stderr).lower())
 
 
+class UrlHandlerTests(Temp):
+    REG = ('[Software' + BS * 2 + 'Classes' + BS * 2 + 'tpcitcgapp] 1\n#time=1\n'
+           '@="URL:TCGL Protocol"\n"URL Protocol"=""\n\n'
+           '[Software' + BS * 2 + 'Classes' + BS * 2 + 'tpcitcgapp' + BS * 2 + 'shell' + BS * 2 +
+           'open' + BS * 2 + 'command] 1\n@="\\"C:' + BS * 2 + 'g.exe\\" \\"%1\\""\n\n'
+           '[Software' + BS * 2 + 'Classes' + BS * 2 + 'http] 1\n"URL Protocol"=""\n\n'
+           '[Software' + BS * 2 + 'Classes' + BS * 2 + 'http' + BS * 2 + 'shell' + BS * 2 +
+           'open' + BS * 2 + 'command] 1\n@="winebrowser.exe"\n\n'
+           '[Software' + BS * 2 + 'Classes' + BS * 2 + 'half] 1\n"URL Protocol"=""\n')
+
+    def make(self):
+        prefix = os.path.join(self.tmp, 'data', 'spark-run', 'prefixes', 'g')
+        os.makedirs(prefix)
+        with open(os.path.join(prefix, 'user.reg'), 'w') as f:
+            f.write(self.REG)
+        return apps.App(slug='g', name='Game', program=win('C:', 'g.exe'))
+
+    def test_finds_only_programs_own_schemes(self):
+        app = self.make()
+        self.assertEqual(apps.url_schemes(app.prefix), ['tpcitcgapp'])
+
+    def test_handler_entry_written_and_removed(self):
+        app = self.make()
+        paths = apps.sync_url_handlers(app)
+        self.assertEqual(len(paths), 1)
+        text = open(paths[0]).read()
+        self.assertIn('MimeType=x-scheme-handler/tpcitcgapp;', text)
+        self.assertIn('--open g %u', text)
+        self.assertIn('NoDisplay=true', text)
+        os.unlink(os.path.join(app.prefix, 'user.reg'))
+        self.assertEqual(apps.sync_url_handlers(app), [])
+        self.assertFalse(os.path.exists(paths[0]))
+
+
+    def test_native_handler_is_kept(self):
+        from unittest import mock
+        app = self.make()
+        calls = []
+        def run(argv, **kw):
+            calls.append(argv)
+            out = 'steam.desktop\n' if argv[:3] == ['xdg-mime', 'query', 'default'] else ''
+            return subprocess.CompletedProcess(argv, 0, stdout=out, stderr='')
+        with mock.patch.object(apps.shutil, 'which', return_value='/usr/bin/xdg-mime'), \
+                mock.patch.object(apps.subprocess, 'run', side_effect=run), \
+                mock.patch.object(apps, 'refresh_menu'):
+            apps.sync_url_handlers(app)
+        self.assertFalse([c for c in calls if c[:2] == ['xdg-mime', 'default']])
+
 # ─── The whole flow, on the fake Wine ────────────────────────
 
 @unittest.skipUnless(POSIX, "the fake Wine is a shell script")
