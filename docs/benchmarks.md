@@ -8,7 +8,8 @@ Same PC, same game, same in-game settings, booted into one system and then the o
 - Windows 11 and SparkOS on the same machine (dual boot)
 - SparkOS for Spider-Man 2 and the Bazzite-base runs: image 45.20261117.1, kernel 7.3.4, Mesa 26.2.7, Plasma session
 - SparkOS for Clair Obscur: image 45.20261128.0, kernel 7.3.6, Mesa 26.2.7, Spark session
-- Steam (Flatpak) with Proton Experimental 11.0 on both SparkOS images
+- SparkOS for the Spider-Man 2 runs with VRR: image 45.20261130.0, kernel 7.3.6, Mesa 26.2.7, Spark session
+- Steam (Flatpak) with Proton Experimental 11.0 on all three SparkOS images
 
 ## Results
 
@@ -31,6 +32,21 @@ Extra SparkOS runs on the same evening, to see what HDR costs:
 
 - HDR off on the desktop and in the game: 92.6 (63.0), 93.3 (63.7), 92.4 (61.4), so 92.8 on average. HDR on or off makes no measurable difference.
 - Four earlier runs (desktop HDR on, game HDR off) averaged 91.6. Their lows aren't counted: the game was alt-tabbed during those runs.
+
+**Again on 30 Nov 2026, with VRR.** Four more SparkOS runs of the same route, on the Spark session with VRR on (the compositor log shows adaptive sync on for the whole time the game was fullscreen). HDR was off: the game ran without gamescope, so it couldn't turn HDR on. Game version 2.810.
+
+| | Windows 11 | SparkOS, VRR on | Difference |
+|---|---|---|---|
+| Average FPS | 78.6 | **93.3** | **+19%** |
+| 1% lows | 48.4 | **60.0** | **+24%** |
+| Runs | 3 (21 Nov 2026) | 4 (30 Nov 2026) | |
+
+Per run, average FPS (1% low): 92.4 (55.6), 91.8 (61.3), 97.8 (61.6), 91.0 (61.6).
+
+- The first run, started about a minute and a half after the game launched, has two hitches (50 ms at 10 seconds, 37 ms at 41 seconds), which pull its 1% low down. The other three have no frame over 22 ms.
+- The third run went faster between 50 and 70 seconds (112 to 116 FPS, where the other three were at 86 to 93). Without it the average is 91.7.
+
+So VRR and the move from Plasma to the Spark session changed nothing measurable in the frame rate: these runs land where the 22 Nov ones did.
 
 ### Clair Obscur: Expedition 33
 
@@ -76,6 +92,6 @@ A fourth Windows run isn't counted: the walk took 6 seconds longer, so the recor
 ## Limits
 
 - One PC, an all-AMD one. Results on NVIDIA or Intel graphics, or other games, may differ.
-- Two or three runs per setup. Run-to-run spread was about 2 FPS on SparkOS.
+- Two to four runs per setup. Run-to-run spread was about 2 FPS on SparkOS, apart from one 30 Nov Spider-Man 2 run that came out 6 FPS above the others.
 - The Windows GPU driver version wasn't noted.
-- **VRR was on for Windows only.** Windows ran with FreeSync, while the SparkOS runs above were made before SparkOS turned on VRR (adaptive sync) for fullscreen games; that came on 2026-11-30 ([#184](https://github.com/Wolklaw/sparkos/pull/184)). The frame-time numbers come from the game's side and barely depend on VRR, but what you see does: without VRR, a frame that misses the monitor's 180 Hz beat waits for the next one. The owner noticed Clair Obscur was smoother on SparkOS the evening VRR came on. The Clair Obscur runs can't be repeated as they were (that save is past the story boss), so they weren't re-recorded.
+- **VRR was on for Windows only, except in the 30 Nov Spider-Man 2 runs.** Windows ran with FreeSync, while the other SparkOS runs above were made before SparkOS turned on VRR (adaptive sync) for fullscreen games; that came on 2026-11-30 ([#184](https://github.com/Wolklaw/sparkos/pull/184)). The frame-time numbers come from the game's side and barely depend on VRR, but what you see does: without VRR, a frame that misses the monitor's 180 Hz beat waits for the next one. The owner noticed Clair Obscur was smoother on SparkOS the evening VRR came on. The Spider-Man 2 runs were made again with VRR on 30 Nov 2026 (above) and gave the same numbers. The Clair Obscur runs can't be repeated as they were (that save is past the story boss), so they weren't re-recorded.

@@ -6,10 +6,10 @@ Status: early. It is the daily system on one real PC (AMD, since 21 Nov 2026), a
 
 On that PC, against Windows 11 with the same settings:
 
-- **Marvel's Spider-Man 2 runs 18% faster on SparkOS**: 92.4 vs 78.6 FPS on average, with 1% lows of 62.6 vs 48.4 (HDR on, Plasma session).
+- **Marvel's Spider-Man 2 runs 18% faster on SparkOS**: 92.4 vs 78.6 FPS on average, with 1% lows of 62.6 vs 48.4 (HDR on, Plasma session). Run again on 30 Nov 2026 on the Spark session with VRR on: 93.3 FPS on average, 1% lows of 60.0.
 - **Clair Obscur: Expedition 33 runs at the same frame rate but much smoother**: in a boss fight, 78.0 vs 76.4 FPS on average, 1% lows of 57.6 vs 43.5, and a worst frame of 21 ms vs 55 ms (Spark session).
 
-Windows had FreeSync on for these runs; SparkOS turned variable refresh on for fullscreen games only on 30 Nov 2026, after them. The method, every run and the limits are in [docs/benchmarks.md](docs/benchmarks.md).
+Windows had FreeSync on for these runs; SparkOS turned variable refresh on for fullscreen games only on 30 Nov 2026, so only the second set of Spider-Man 2 runs had it. The method, every run and the limits are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## The desktop
 
@@ -34,7 +34,7 @@ Not Spark yet:
 - Saved passwords go in Spark Secrets, a Secret Service made for SparkOS, so apps that use libsecret keep working. It keeps them encrypted in `~/.local/share/spark-secrets/` and your login password unlocks it at sign-in (if it cannot, it asks once). `spark-secrets --import-gnome-keyring` copies a GNOME Keyring file in; passwords saved in KWallet do not move over. SSH keys are held by openssh's `ssh-agent`.
 - Third-party apps that ask for an icon SparkOS has not drawn get Breeze Dark's. Spark's own apps and the shell use only SparkOS icons, and the cursors are SparkOS's own. Breeze Dark is image files only; no KDE software is installed.
 
-Not tried on real hardware yet: VRR, tearing and direct scanout are written but not tried on a GPU, and the Nvidia image hasn't been tried on a real Nvidia PC. Night light is not planned.
+VRR has been seen working on the real PC (Elden Ring, Clair Obscur, Spider-Man 2). Clair Obscur asked to show frames without waiting for the screen's refresh (tearing control, for lower input lag) and the compositor allowed it. Direct scanout hasn't shown up in a game yet. The Nvidia image hasn't been tried on a real Nvidia PC. Night light is not planned.
 
 ## What's in it
 
