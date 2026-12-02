@@ -1,0 +1,49 @@
+From efa0119f75135ff4f9e9719f38fa66207a9df69d Mon Sep 17 00:00:00 2001
+From: Wolklaw <noreply@wolklaw.dev>
+Date: Tue, 1 Dec 2026 19:37:39 -0500
+Subject: [PATCH] crypt32: Use hExclusiveRoot when CERT_CHAIN_ENGINE_CONFIG has
+ it but not dwExclusiveFlags.
+
+The Windows 7 layout of CERT_CHAIN_ENGINE_CONFIG (with hExclusiveRoot and
+hExclusiveTrustedPeople but without dwExclusiveFlags) is accepted again since
+the previous commit, but CRYPT_CreateChainEngine() only looked at
+hExclusiveRoot when cbSize covered the whole structure. An exclusive root
+passed with that layout was ignored, while Windows uses it, and so did Wine
+before dwExclusiveFlags was added to the structure.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ dlls/crypt32/chain.c | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/crypt32/chain.c b/dlls/crypt32/chain.c
+index f3c97c3..caf3877 100644
+--- a/dlls/crypt32/chain.c
++++ b/dlls/crypt32/chain.c
+@@ -120,7 +120,7 @@ HCERTCHAINENGINE CRYPT_CreateChainEngine(HCERTSTORE root, DWORD system_store, co
+     if (root) {
+         root = CertDuplicateStore(root);
+     } else {
+-        if(config->cbSize >= sizeof(CERT_CHAIN_ENGINE_CONFIG) && config->hExclusiveRoot)
++        if(config->cbSize >= offsetof(CERT_CHAIN_ENGINE_CONFIG, dwExclusiveFlags) && config->hExclusiveRoot)
+             root = CertDuplicateStore(config->hExclusiveRoot);
+         else if (config->hRestrictedRoot)
+             root = CertDuplicateStore(config->hRestrictedRoot);
+@@ -260,10 +260,13 @@ BOOL WINAPI CertCreateCertificateChainEngine(PCERT_CHAIN_ENGINE_CONFIG pConfig,
+         return FALSE;
+     }
+ 
+-    if (pConfig->cbSize == sizeof(CERT_CHAIN_ENGINE_CONFIG))
++    if (pConfig->cbSize >= sizeof(CERT_CHAIN_ENGINE_CONFIG_NO_EXCLUSIVE_FLAGS))
+     {
+         TRACE("hExclusiveRoot %p\n", pConfig->hExclusiveRoot);
+         TRACE("hExclusiveTrustedPeople %p\n", pConfig->hExclusiveTrustedPeople);
++    }
++    if (pConfig->cbSize == sizeof(CERT_CHAIN_ENGINE_CONFIG))
++    {
+         TRACE("dwExclusiveFlags %lx\n", pConfig->dwExclusiveFlags);
+         if (pConfig->dwExclusiveFlags)
+             FIXME("dwExclusiveFlags %lx not supported\n", pConfig->dwExclusiveFlags);
+-- 
+2.56.1
+

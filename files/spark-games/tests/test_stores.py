@@ -6,12 +6,14 @@ network, no accounts. The real legendary, gogdl and nile were never run in these
 """
 
 import hashlib
+import importlib
 import io
 import json
 import logging
 import os
 import shutil
 import stat
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -26,13 +28,13 @@ sys.path.insert(0, APP_DIR)
 os.environ['SPARK_LANG'] = 'en'
 
 from sparkgames import (clients, fixtures, jobs, launch, launchers, library, minecraft,  # noqa: E402
-                        registry, stores, strings)
+                        proton, registry, stores, strings)
 from sparkgames.core import Game, data_dir  # noqa: E402
 
 TOKEN = 'fake-secret-token-123'
 ENV_NAMES = ('XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME',
              'SPARK_GAMES_LEGENDARY', 'SPARK_GAMES_GOGDL', 'SPARK_GAMES_NILE',
-             'FAKE_CLIENT_LOG', 'FAKE_FAIL', 'FAKE_SLOW')
+             'FAKE_CLIENT_LOG', 'FAKE_FAIL', 'FAKE_SLOW', 'SPARK_GAMES_PROTON', 'UMU_FOLDERS_PATH')
 
 
 def fake_which(*present):
@@ -65,6 +67,8 @@ class StoreCase(unittest.TestCase):
         os.environ['FAKE_CLIENT_LOG'] = self.calls
         os.environ.pop('FAKE_FAIL', None)
         os.environ.pop('FAKE_SLOW', None)
+        os.environ['SPARK_GAMES_PROTON'] = 'off'       # ProtonTests turn it back on
+        os.environ.pop('UMU_FOLDERS_PATH', None)
         self.home = fixtures.materialize(os.path.join(self.tmp, 'home'))
         self.handler = ListHandler()
         logging.getLogger('spark-games').addHandler(self.handler)
@@ -677,6 +681,291 @@ class RunnerDownloadTests(StoreCase):
             if name == 'legendary':
                 runner = clients.RUNNERS['legendary']
             self.assertRegex(runner.sha256 if name != 'legendary' else 'a' * 64, r'^[0-9a-f]{64}$')
+
+
+class ProtonTests(StoreCase):
+    """Spark Proton made from a fake UMU-Proton and a fake fix archive, with test pins."""
+
+    Response = RunnerDownloadTests.Response
+    STOCK = {'x86_64': b'MZ stock 64' + b'\0' * 100, 'i386': b'MZ stock 32' + b'\0' * 90}
+    FIXED = {'x86_64': b'MZ fixed 64' + b'\1' * 100, 'i386': b'MZ fixed 32' + b'\1' * 90}
+
+    def setUp(self):
+        super().setUp()
+        os.environ.pop('SPARK_GAMES_PROTON', None)
+        self.fix_data = self.fix_archive()
+        self.base_data = self.base_archive()
+        sha = lambda b: hashlib.sha256(b).hexdigest()     # noqa: E731
+        base = proton.Base('UMU-Proton-9.9-1', 'https://example.invalid/umu.tar.gz',
+                           hashlib.sha512(self.base_data).hexdigest(), len(self.base_data),
+                           {a: (sha(d), len(d)) for a, d in self.STOCK.items()})
+        fix = proton.Fix('spark-proton-crypt32-9.9-1-1', 'https://example.invalid/fix.tar.xz',
+                         sha(self.fix_data), len(self.fix_data),
+                         {a: sha(d) for a, d in self.FIXED.items()})
+        for name, value in (('BASE', base), ('FIX', fix)):
+            patch = mock.patch.object(proton, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.fetched = []
+
+    def serve(self, url, *a, **k):
+        url = getattr(url, 'full_url', url)
+        self.fetched.append(url)
+        return self.Response(self.fix_data if url.endswith('fix.tar.xz') else self.base_data)
+
+    def write_umu(self, root, name='UMU-Proton-9.9-1-x86_64', version='1795031687 UMU-Proton-9.9-1'):
+        top = os.path.join(root, name)
+        for arch, data in self.STOCK.items():
+            dll = os.path.join(top, 'files', 'lib', 'wine', f'{arch}-windows', 'crypt32.dll')
+            os.makedirs(os.path.dirname(dll), exist_ok=True)
+            with open(dll, 'wb') as f:
+                f.write(data)
+            os.chmod(dll, 0o555)
+        with open(os.path.join(top, 'proton'), 'w') as f:
+            f.write('#!/usr/bin/env python3\n')
+        os.chmod(os.path.join(top, 'proton'), 0o755)
+        with open(os.path.join(top, 'version'), 'w') as f:
+            f.write(version + '\n')
+        os.makedirs(os.path.join(top, 'files', 'bin'))
+        with open(os.path.join(top, 'files', 'bin', 'wine'), 'w') as f:
+            f.write('wine')
+        os.symlink('wine', os.path.join(top, 'files', 'bin', 'msidb'))
+        os.symlink('lib', os.path.join(top, 'files', 'lib64'))
+        return top
+
+    def local_umu(self, **kw):
+        # umu-run's folder: $XDG_DATA_HOME/Steam/compatibilitytools.d, not Spark Games' own
+        return self.write_umu(os.path.join(os.environ['XDG_DATA_HOME'], 'Steam',
+                                           'compatibilitytools.d'), **kw)
+
+    def base_archive(self):
+        stage = os.path.join(self.tmp, 'base-src')
+        top = self.write_umu(stage)
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode='w:gz') as tar:
+            tar.add(top, arcname=os.path.basename(top))
+        shutil.rmtree(stage)
+        return out.getvalue()
+
+    def fix_archive(self, extra=None, fixed=None):
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode='w:xz') as tar:
+            for arch, data in (fixed or self.FIXED).items():
+                info = tarfile.TarInfo(f'spark-proton-crypt32-9.9-1-1/{arch}-windows/crypt32.dll')
+                info.size, info.mode = len(data), 0o644
+                tar.addfile(info, io.BytesIO(data))
+            for info in extra or ():
+                tar.addfile(info, io.BytesIO(b'x' * info.size))
+        return out.getvalue()
+
+    def read(self, *parts):
+        with open(os.path.join(*parts), 'rb') as f:
+            return f.read()
+
+    def dll(self, top, arch):
+        return os.path.join(top, 'files', 'lib', 'wine', f'{arch}-windows', 'crypt32.dll')
+
+    def test_made_from_the_local_umu_proton_with_hard_links(self):
+        base = self.local_umu()
+        self.assertIsNone(proton.find())
+        with mock.patch('urllib.request.urlopen', self.serve):
+            path = proton.ensure()
+        self.assertEqual(self.fetched, ['https://example.invalid/fix.tar.xz'])
+        self.assertEqual(path, os.path.join(clients.runners_dir(), 'spark-proton-9.9-1-1'))
+        self.assertEqual(proton.find(), path)
+        for arch in proton.ARCHES:
+            self.assertEqual(self.read(self.dll(path, arch)), self.FIXED[arch])
+            self.assertEqual(self.read(self.dll(base, arch)), self.STOCK[arch])  # untouched
+        self.assertEqual(os.stat(os.path.join(path, 'proton')).st_ino,
+                         os.stat(os.path.join(base, 'proton')).st_ino)
+        self.assertNotEqual(os.stat(self.dll(path, 'i386')).st_ino,
+                            os.stat(self.dll(base, 'i386')).st_ino)
+        self.assertEqual(os.readlink(os.path.join(path, 'files', 'bin', 'msidb')), 'wine')
+        self.assertEqual(os.readlink(os.path.join(path, 'files', 'lib64')), 'lib')
+        self.assertTrue(os.access(os.path.join(path, 'proton'), os.X_OK))
+        left = [n for n in os.listdir(clients.runners_dir()) if n.startswith('.spark-proton.')
+                and not n.endswith('.lock')]
+        self.assertEqual(left, [])
+        with mock.patch('urllib.request.urlopen', self.serve):     # ready: nothing fetched
+            self.assertEqual(proton.ensure(), path)
+        self.assertEqual(len(self.fetched), 1)
+
+    def test_other_umu_proton_is_not_used(self):
+        self.local_umu(version='1795031687 UMU-Proton-9.9-2')
+        with mock.patch('urllib.request.urlopen', self.serve):
+            with self.assertRaises(clients.ClientError) as ctx:
+                proton.ensure()
+        self.assertEqual(ctx.exception.kind, 'missing')
+        self.assertEqual(self.fetched, [])
+
+    def test_changed_umu_dll_is_not_used(self):
+        base = self.local_umu()
+        os.chmod(self.dll(base, 'x86_64'), 0o644)
+        with open(self.dll(base, 'x86_64'), 'ab') as f:
+            f.write(b'!')
+        self.assertIsNone(proton.local_base())
+
+    def test_umu_folders_path_is_honoured(self):
+        os.environ['UMU_FOLDERS_PATH'] = os.path.join(self.tmp, 'umu-folders')
+        base = self.write_umu(os.path.join(self.tmp, 'umu-folders', 'Steam', 'compatibilitytools.d'),
+                              name='UMU-Proton-9.9-1')
+        self.assertEqual(proton.local_base(), base)
+
+    def test_no_local_umu_proton_downloads_nothing_at_launch(self):
+        def boom(*a, **k):
+            raise AssertionError('no download expected')
+        with mock.patch('urllib.request.urlopen', boom):
+            self.assertIsNone(proton.for_launch())
+        self.assertTrue(any('Spark Proton not used' in line for line in self.handler.lines))
+
+    def test_release_archive_is_downloaded_for_the_installer(self):
+        seen = []
+        with mock.patch('urllib.request.urlopen', self.serve):
+            path = proton.ensure(lambda done, total: seen.append((done, total)),
+                                 download_base=True)
+        self.assertEqual(self.fetched, ['https://example.invalid/fix.tar.xz',
+                                        'https://example.invalid/umu.tar.gz'])
+        self.assertEqual(seen[-1], (len(self.base_data), len(self.base_data)))
+        self.assertEqual(self.read(self.dll(path, 'x86_64')), self.FIXED['x86_64'])
+        self.assertEqual(os.readlink(os.path.join(path, 'files', 'bin', 'msidb')), 'wine')
+
+    def test_wrong_release_archive_is_refused(self):
+        self.base_data = self.base_data[:-1] + bytes([self.base_data[-1] ^ 1])
+        with mock.patch('urllib.request.urlopen', self.serve):
+            with self.assertRaises(clients.ClientError) as ctx:
+                proton.ensure(download_base=True)
+        self.assertEqual(ctx.exception.kind, 'mismatch')
+        self.assertEqual([n for n in os.listdir(clients.runners_dir())
+                          if not n.endswith('.lock')], [])
+
+    def test_wrong_fix_archive_is_refused_and_nothing_left(self):
+        self.local_umu()
+        self.fix_data = self.fix_data + b'x'
+        with mock.patch('urllib.request.urlopen', self.serve):
+            with self.assertRaises(clients.ClientError) as ctx:
+                proton.ensure()
+        self.assertEqual(ctx.exception.kind, 'mismatch')
+        self.assertIsNone(proton.find())
+        self.assertEqual([n for n in os.listdir(clients.runners_dir())
+                          if not n.endswith('.lock')], [])
+
+    def test_fix_archive_with_wrong_dll_is_refused(self):
+        self.local_umu()
+        good = self.fix_data
+        self.fix_data = self.fix_archive(fixed={'x86_64': self.FIXED['x86_64'],
+                                                'i386': self.STOCK['i386']})
+        fix = proton.Fix(proton.FIX.name, proton.FIX.url, hashlib.sha256(self.fix_data).hexdigest(),
+                         len(self.fix_data), proton.FIX.dlls)
+        with mock.patch.object(proton, 'FIX', fix), \
+                mock.patch('urllib.request.urlopen', self.serve):
+            with self.assertRaises(clients.ClientError) as ctx:
+                proton.ensure()
+        self.assertEqual(ctx.exception.kind, 'mismatch')
+        self.assertNotEqual(good, self.fix_data)
+
+    def test_archive_escaping_its_folder_is_refused(self):
+        self.local_umu()
+        evil = tarfile.TarInfo('../../escaped')
+        evil.size = 3
+        self.fix_data = self.fix_archive(extra=[evil])
+        fix = proton.Fix(proton.FIX.name, proton.FIX.url, hashlib.sha256(self.fix_data).hexdigest(),
+                         len(self.fix_data), proton.FIX.dlls)
+        with mock.patch.object(proton, 'FIX', fix), \
+                mock.patch('urllib.request.urlopen', self.serve):
+            with self.assertRaises(clients.ClientError) as ctx:
+                proton.ensure()
+        self.assertEqual(ctx.exception.kind, 'mismatch')
+        self.assertFalse(os.path.exists(os.path.join(clients.runners_dir(), '..', 'escaped')))
+
+    def test_broken_tree_is_made_again_and_old_ones_removed(self):
+        self.local_umu()
+        old = os.path.join(clients.runners_dir(), 'spark-proton-9.9-0-1')
+        os.makedirs(old)
+        with mock.patch('urllib.request.urlopen', self.serve):
+            path = proton.ensure()
+        self.assertFalse(os.path.exists(old))
+        os.chmod(self.dll(path, 'i386'), 0o644)
+        with open(self.dll(path, 'i386'), 'ab') as f:
+            f.write(b'!')
+        self.assertIsNone(proton.find())
+        with mock.patch('urllib.request.urlopen', self.serve):
+            self.assertEqual(proton.ensure(), path)
+        self.assertEqual(self.read(self.dll(path, 'i386')), self.FIXED['i386'])
+
+    def test_override(self):
+        os.environ['SPARK_GAMES_PROTON'] = self.tmp
+        self.assertEqual(proton.find(), self.tmp)
+        os.environ['SPARK_GAMES_PROTON'] = 'off'
+        self.local_umu()
+        self.assertIsNone(proton.for_launch())
+
+    def battlenet(self):
+        prefix = launchers.prefix_dir('battlenet')
+        exe = os.path.join(prefix, *launchers.LAUNCHERS['battlenet']['exes'][0].split('/'))
+        os.makedirs(os.path.dirname(exe), exist_ok=True)
+        open(exe, 'w').close()
+        return [g for g in launchers.scan(self.home, []) if g.source == 'battlenet'][0]
+
+    def test_battlenet_starts_on_spark_proton(self):
+        self.local_umu()
+        game = self.battlenet()
+        with mock.patch('urllib.request.urlopen', self.serve):
+            plan = launch.plan(game, {}, fake_which('umu-run'))
+        self.assertEqual(plan.env['PROTONPATH'], proton.find())
+        self.assertEqual(plan.env['GAMEID'], 'umu-battlenet')
+        plan = launch.plan(game, {'ge_proton': True}, fake_which('umu-run'))
+        self.assertEqual(plan.env['PROTONPATH'], 'GE-Proton')
+
+    def test_battlenet_falls_back_to_plain_umu_proton(self):
+        game = self.battlenet()
+        plan = launch.plan(game, {}, fake_which('umu-run'))
+        self.assertNotIn('PROTONPATH', plan.env)
+        self.assertEqual(plan.argv, ['/usr/bin/umu-run', game.launch['exe']])
+
+    def test_other_launchers_stay_on_umu_proton(self):
+        self.local_umu()
+        exe = os.path.join(launchers.prefix_dir('ea'),
+                           *launchers.LAUNCHERS['ea']['exes'][0].split('/'))
+        os.makedirs(os.path.dirname(exe), exist_ok=True)
+        open(exe, 'w').close()
+        game = [g for g in launchers.scan(self.home, []) if g.source == 'ea'][0]
+        with mock.patch('urllib.request.urlopen', self.serve):
+            plan = launch.plan(game, {}, fake_which('umu-run'))
+        self.assertNotIn('PROTONPATH', plan.env)
+        self.assertEqual(self.fetched, [])
+
+    def test_real_pins_look_right(self):
+        patch_free = importlib.reload(proton)
+        try:
+            self.assertRegex(patch_free.BASE.sha512, r'^[0-9a-f]{128}$')
+            self.assertRegex(patch_free.FIX.sha256, r'^[0-9a-f]{64}$')
+            for arch in patch_free.ARCHES:
+                self.assertRegex(patch_free.FIX.dlls[arch], r'^[0-9a-f]{64}$')
+                self.assertRegex(patch_free.BASE.dlls[arch][0], r'^[0-9a-f]{64}$')
+            self.assertTrue(patch_free.FIX.url.startswith('https://github.com/Wolklaw/sparkos/'))
+            self.assertIn(patch_free.FIX.name, patch_free.FIX.url)
+            self.assertTrue(patch_free.tree().endswith('spark-proton-11.0-2e-1'))
+            with open(os.path.join(APP_DIR, '..', '..', 'THIRD-PARTY.md'), encoding='utf-8') as f:
+                text = f.read()
+            for pin in (patch_free.BASE.sha512, patch_free.BASE.url,
+                        patch_free.FIX.sha256, patch_free.FIX.url):
+                self.assertIn(pin, text)
+        finally:
+            importlib.reload(proton)
+
+    def test_build_script_makes_the_pinned_archive(self):
+        """build.sh's name and UMU-Proton version are the ones proton.py pins."""
+        script = os.path.join(APP_DIR, 'spark-proton', 'build.sh')
+        name = subprocess.run(['bash', script, '--name'], capture_output=True, text=True,
+                              check=True).stdout.strip()
+        patch_free = importlib.reload(proton)
+        try:
+            self.assertEqual(name, patch_free.FIX.name)
+            with open(script, encoding='utf-8') as f:
+                self.assertIn(f'UMU_VERSION={patch_free.BASE.name.split("-", 2)[2]}\n',
+                              f.read())
+        finally:
+            importlib.reload(proton)
 
 
 class PinTests(unittest.TestCase):

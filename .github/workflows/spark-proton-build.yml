@@ -1,0 +1,263 @@
+name: spark-proton-build
+# The two crypt32.dll files of Spark Proton (UMU-Proton with Wine 11.6's certificate-chain fix,
+# used by Spark Games for Battle.net), built here from Valve's Wine source
+# (files/spark-games/spark-proton/build.sh) in Valve's pinned Steam Runtime 4 SDK container.
+#
+# build:      the build, twice, in parallel.
+# reference:  the same build without the patches.
+# compare:    both builds must be byte for byte the same; when the build's name is the one
+#             sparkgames/proton.py pins, its SHA-256 and DLLs must be the pinned ones. The
+#             reference DLLs must match UMU-Proton's own (downloaded and checked against the
+#             pinned SHA-512) in every byte but the build id and PE checksum (pe-compare.py), so
+#             the patches are the only difference.
+# publish:    (pushes and manual runs) creates the release (tag = build.sh --tag) if it doesn't
+#             exist yet; if it does, checks this build gives exactly the published archive and
+#             changes nothing. It never replaces a published file: proton.py pins its SHA-256.
+# umu-check:  (weekly and manual runs) opens an issue when UMU-Proton has a newer release than
+#             the pinned one, or when the pinned archive can't be downloaded any more.
+on:
+  push:
+    paths:
+      - "files/spark-games/spark-proton/**"
+      - "files/spark-games/sparkgames/proton.py"
+      - ".github/workflows/spark-proton-build.yml"
+  pull_request:
+    paths:
+      - "files/spark-games/spark-proton/**"
+      - "files/spark-games/sparkgames/proton.py"
+      - ".github/workflows/spark-proton-build.yml"
+  schedule:
+    - cron: "30 09 * * 3" # Wednesdays 09:30 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: spark-proton-build-${{ github.ref }}-${{ github.event_name == 'schedule' }}
+  cancel-in-progress: false
+
+env:
+  SCRIPT: files/spark-games/spark-proton/build.sh
+
+jobs:
+  build:
+    if: github.event_name != 'schedule'
+    strategy:
+      fail-fast: true
+      matrix:
+        run: [a, b, reference]
+    runs-on: ubuntu-24.04
+    # build.sh --image; the build step checks they agree
+    container: registry.gitlab.steamos.cloud/proton/steamrt4/sdk/x86_64:4.0.20260331.220802-0
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build crypt32.dll from Valve's Wine source
+        env:
+          CONTAINER_IMAGE: registry.gitlab.steamos.cloud/proton/steamrt4/sdk/x86_64:4.0.20260331.220802-0
+        # in a container the default shell is sh, which has no PIPESTATUS; no pipefail, so a
+        # failed build still reaches the summary below
+        shell: bash --noprofile --norc -e {0}
+        run: |
+          [ "$(bash "$SCRIPT" --image)" = "$CONTAINER_IMAGE" ] || {
+            echo "::error title=Container differs::build.sh wants $(bash "$SCRIPT" --image), the workflow runs $CONTAINER_IMAGE"; exit 1; }
+          flag=; [ "${{ matrix.run }}" = reference ] && flag=--unpatched
+          bash "$SCRIPT" $flag "$PWD/out" 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" != 0 ]; then
+            { echo "### Build ${{ matrix.run }} failed, last lines"; echo '```'; tail -80 build.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            text=$(tail -40 build.log | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"} {print}')
+            echo "::error title=Spark Proton build ${{ matrix.run }}::$text"
+            exit "$status"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: spark-proton-${{ matrix.run }}
+          path: out/
+          compression-level: 0
+          retention-days: 14
+
+  compare:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: spark-proton-a, path: a }
+      - uses: actions/download-artifact@v8
+        with: { name: spark-proton-b, path: b }
+      - uses: actions/download-artifact@v8
+        with: { name: spark-proton-reference, path: ref }
+      - name: Read the pins in proton.py
+        run: |
+          python3 -I - >> "$GITHUB_ENV" <<'EOF'
+          import sys
+          sys.path.insert(0, 'files/spark-games')
+          from sparkgames import proton
+          print(f'FIX_NAME={proton.FIX.name}')
+          print(f'FIX_SHA256={proton.FIX.sha256}')
+          print(f'FIX_SIZE={proton.FIX.size}')
+          for arch in proton.ARCHES:
+              print(f'FIX_DLL_{arch}={proton.FIX.dlls[arch]}')
+              print(f'BASE_DLL_{arch}={proton.BASE.dlls[arch][0]}')
+          print(f'BASE_NAME={proton.BASE.name}')
+          print(f'BASE_URL={proton.BASE.url}')
+          print(f'BASE_SHA512={proton.BASE.sha512}')
+          EOF
+      - name: The two builds must be identical
+        run: |
+          name=$(bash "$SCRIPT" --name)
+          cat a/sha256sums.txt b/sha256sums.txt
+          { echo "### $name.tar.xz"; echo '```'; cat a/build-info.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if cmp -s "a/$name.tar.xz" "b/$name.tar.xz"; then
+            echo "Two independent builds are byte for byte the same: reproducible." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "The two builds differ. Files that differ:" | tee -a "$GITHUB_STEP_SUMMARY"
+          for r in a b; do mkdir "x$r" && tar -xJf "$r/$name.tar.xz" -C "x$r" && \
+            (cd "x$r" && find . -type f -exec sha256sum {} + | sort -k2) > "$r.sums"; done
+          diff a.sums b.sums | grep '^[<>]' | awk '{print $1, $3}' | sort -k2 | tee diff.txt
+          { echo '```'; cat diff.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=Spark Proton build not reproducible::$(head -4 diff.txt | tr '\n' ' ')"
+          exit 1
+      - name: The archive must be the pinned one
+        run: |
+          name=$(bash "$SCRIPT" --name)
+          sha=$(sha256sum "a/$name.tar.xz" | cut -d' ' -f1)
+          bytes=$(stat -c %s "a/$name.tar.xz")
+          mkdir x && tar -xJf "a/$name.tar.xz" -C x
+          dll_x86_64=$(sha256sum "x/$name/x86_64-windows/crypt32.dll" | cut -d' ' -f1)
+          dll_i386=$(sha256sum "x/$name/i386-windows/crypt32.dll" | cut -d' ' -f1)
+          if [ "$name" != "$FIX_NAME" ]; then
+            msg="$name is not pinned yet (proton.py has $FIX_NAME). Once published, pin: sha256 $sha, $bytes bytes, x86_64 crypt32.dll $dll_x86_64, i386 $dll_i386"
+            echo "::notice title=New Spark Proton build::$msg"; echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          bad=0
+          check() { if [ "$2" = "$3" ]; then echo "ok: $1"; else echo "::error title=Differs from the pin::$1: pinned $3, built $2"; bad=1; fi; }
+          check "archive sha256" "$sha" "$FIX_SHA256"
+          check "archive size" "$bytes" "$FIX_SIZE"
+          check "x86_64 crypt32.dll" "$dll_x86_64" "$FIX_DLL_x86_64"
+          check "i386 crypt32.dll" "$dll_i386" "$FIX_DLL_i386"
+          [ "$bad" = 0 ] && echo "The build is exactly the archive proton.py pins." | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $bad
+      - name: Without the patches, the build must give UMU-Proton's own DLLs
+        run: |
+          name=$(bash "$SCRIPT" --name)-unpatched
+          curl -fsSL --retry 3 -o umu.tar.gz "$BASE_URL"
+          echo "$BASE_SHA512  umu.tar.gz" | sha512sum -c -
+          mkdir umu ref-x
+          tar -xzf umu.tar.gz -C umu --wildcards '*/files/lib/wine/x86_64-windows/crypt32.dll' \
+            '*/files/lib/wine/i386-windows/crypt32.dll'
+          tar -xJf "ref/$name.tar.xz" -C ref-x
+          bad=0
+          for arch in x86_64 i386; do
+            theirs=$(find umu -path "*/files/lib/wine/$arch-windows/crypt32.dll")
+            pinned_var="BASE_DLL_$arch"
+            if [ "$(sha256sum "$theirs" | cut -d' ' -f1)" != "${!pinned_var}" ]; then
+              echo "::error title=UMU-Proton DLL differs from the pin::$arch crypt32.dll in $BASE_NAME is not the one proton.py pins"; bad=1
+            fi
+            if out=$(python3 -I files/spark-games/spark-proton/pe-compare.py "ref-x/$name/$arch-windows/crypt32.dll" "$theirs"); then
+              echo "$arch: $out" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::error title=Reference build differs from $BASE_NAME::$arch: $out"; bad=1
+            fi
+          done
+          exit $bad
+
+  publish:
+    needs: compare
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: spark-proton-a, path: out }
+      - name: Publish the release, or check this build against it
+        run: |
+          name=$(bash "$SCRIPT" --name)
+          tag=$(bash "$SCRIPT" --tag)
+          sha=$(cut -d' ' -f1 out/sha256sums.txt)
+          bytes=$(stat -c %s "out/$name.tar.xz")
+          umu=$(sed -n 's/^UMU_VERSION=//p' "$SCRIPT")
+          commit=$(sed -n 's/^WINE_COMMIT=//p' "$SCRIPT")
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            mkdir published
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern "$name.tar.xz" --dir published
+            published=$(sha256sum "published/$name.tar.xz" | cut -d' ' -f1)
+            echo "published: $published"; echo "this build: $sha"
+            if [ "$published" = "$sha" ]; then
+              echo "Release $tag exists; this build reproduces its archive exactly." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "::error title=Different from the published archive::release $tag has $published, this build made $sha. Published files are never replaced; raise BUILD in build.sh for a new build."
+            exit 1
+          fi
+          cat > notes.md <<EOF
+          The two \`crypt32.dll\` files (64 and 32-bit) of Spark Proton: [UMU-Proton $umu](https://github.com/Open-Wine-Components/umu-proton/releases/tag/UMU-Proton-$umu) with Wine 11.6's certificate-chain fix, so Warcraft III: Reforged gets past "Please check your VPN". [Spark Games](https://github.com/$GITHUB_REPOSITORY/tree/main/files/spark-games) uses it for Battle.net.
+
+          Built from Valve's Wine at [$commit](https://github.com/ValveSoftware/wine/commit/$commit), the commit UMU-Proton $umu was built from, with WineHQ's four patches from Wine 11.6 and one of ours (in the archive's \`patches/\` folder), by [build.sh](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/files/spark-games/spark-proton/build.sh) in Valve's Steam Runtime 4 SDK container, in [this run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID): twice with byte-identical results, and once without the patches, which gives UMU-Proton's own DLLs back. LGPL-2.1-or-later, like Wine.
+
+          | File | Bytes | SHA-256 |
+          |---|---|---|
+          | \`$name.tar.xz\` | $bytes | \`$sha\` |
+
+          Spark Games downloads it once, checks it against the SHA-256 in \`sparkgames/proton.py\`, and deletes it unused if it doesn't match.
+          EOF
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Spark Proton crypt32 for UMU-Proton $umu (build ${tag##*-})" --notes-file notes.md \
+            "out/$name.tar.xz" out/sha256sums.txt out/build-info.txt
+          echo "Published release $tag: $name.tar.xz, $bytes bytes, sha256 $sha" | tee -a "$GITHUB_STEP_SUMMARY"
+          # --latest=false has not always been honoured: the installer must stay the latest release
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$tag" ]; then
+            echo "::error title=Spark Proton release marked latest::$tag became the repository's latest release; mark the installer release latest again (gh release edit installer --latest)"
+            exit 1
+          fi
+
+  umu-check:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Newer UMU-Proton, or the pinned archive gone
+        run: |
+          set -euo pipefail
+          read -r base fix_url < <(python3 -I - <<'EOF'
+          import sys
+          sys.path.insert(0, 'files/spark-games')
+          from sparkgames import proton
+          print(proton.BASE.name, proton.FIX.url)
+          EOF
+          )
+          latest=$(gh release view --repo Open-Wine-Components/umu-proton --json tagName -q .tagName)
+          echo "pinned: $base, newest UMU-Proton: $latest" | tee -a "$GITHUB_STEP_SUMMARY"
+          problems=()
+          if [ "$latest" != "$base" ]; then
+            problems+=("UMU-Proton has a newer release, $latest (Spark Proton is built for $base). Battle.net stays on $base until there's a new build. First check whether $latest's Wine already has the fix (dlls/crypt32/chain.c accepts the 88-byte CERT_CHAIN_ENGINE_CONFIG); if it does, Spark Proton can go. If not: follow the steps at the top of files/spark-games/spark-proton/build.sh, let this workflow build and publish it, then pin it in sparkgames/proton.py.")
+          fi
+          if ! curl -fsIL --retry 3 -o /dev/null "$fix_url"; then
+            problems+=("The pinned archive $fix_url can't be downloaded; Battle.net falls back to plain UMU-Proton for anyone who doesn't have it yet.")
+          fi
+          [ ${#problems[@]} = 0 ] && { echo "Nothing to do." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; }
+          title="Spark Proton needs attention"
+          body=$(printf -- '- %s\n' "${problems[@]}"; echo; echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID")
+          printf '%s\n' "$body" >> "$GITHUB_STEP_SUMMARY"
+          n=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
+          if [ -n "$n" ]; then
+            # one comment per new finding, not one a week
+            if ! gh issue view "$n" --repo "$GITHUB_REPOSITORY" --json body,comments \
+                   -q '[.body, .comments[].body] | join("\n")' | grep -qF -- "${problems[0]:0:80}"; then
+              gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "$body"
+            fi
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi

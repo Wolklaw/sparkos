@@ -96,7 +96,7 @@ Everything else, Steam included, installs from Spark Store, or by double-clickin
 
 | App | Version | What it does | |
 |---|---|---|---|
-| **Spark Games** | 0.3.6 | One library for every game. Sign in to Epic, GOG and Amazon here, add Battle.net, EA, Ubisoft and Rockstar, and see Steam, Lutris, itch and more. It has controller and big-screen modes. | [source](files/spark-games) |
+| **Spark Games** | 0.3.7 | One library for every game. Sign in to Epic, GOG and Amazon here, add Battle.net, EA, Ubisoft and Rockstar, and see Steam, Lutris, itch and more. It has controller and big-screen modes. | [source](files/spark-games) |
 | **Spark Controller** | 1.2.1 | Fan curves, RGB lighting on every part, game controllers with a live button tester, and firmware updates. | [source](files/spark-controller) |
 | **Spark Run** | 1.0.1 | Runs Windows programs on Wine, or installs them as apps with their own menu entry. Links a program registers (such as a game's sign-in) open in that program. Wine downloads the first time you use it. | [source](files/spark-run) |
 | **Spark Link** | 1.1.1 | Your phone over the local network: links, files, notifications, battery, find my phone, the last screenshot, and an optional shared clipboard. Pairs with Soot for Android. | [source](files/spark-link) |

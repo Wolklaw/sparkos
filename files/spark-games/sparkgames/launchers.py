@@ -17,6 +17,10 @@ Its worlds and settings stay in ~/.minecraft, as with any copy of the launcher.
 
 umu-protonfixes has no entry for these launchers, so they run with a placeholder GAMEID
 (umu-<launcher>), which means no launcher-specific fixes.
+
+Battle.net runs on Spark Proton (proton.py): UMU-Proton with a crypt32 fix that Warcraft III:
+Reforged needs to sign in. Its installer still runs on plain UMU-Proton, and the launcher falls
+back to plain UMU-Proton if Spark Proton can't be made. The GE-Proton option wins over both.
 """
 
 import hashlib
@@ -31,7 +35,8 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, List, Optional
 
-from . import ADDED_LAUNCHERS, APP_SLUG, VERSION, lutris, registry
+from . import ADDED_LAUNCHERS, APP_SLUG, VERSION, lutris, proton, registry
+from .clients import ClientError
 from .core import Game, data_dir, log, private_dir
 from .core import which as real_which
 
@@ -86,6 +91,7 @@ LAUNCHERS: Dict[str, Dict[str, Any]] = {
         'lutris': ()},
 }
 assert tuple(LAUNCHERS) == ADDED_LAUNCHERS
+PROTON_FIX = ('battlenet',)         # launchers that run on Spark Proton (proton.py)
 
 
 class InstallerError(Exception):
@@ -283,7 +289,22 @@ def perform(helper: Any, spec: Dict[str, Any]) -> str:
         return helper.finish('failed', 'err_job_start', str(exc))
     if helper.cancelled:
         return helper.finish('cancelled')
+    if slug in PROTON_FIX:
+        _prepare_proton(helper)
     return _found(helper, slug, prefix, installer)
+
+
+def _prepare_proton(helper: Any) -> None:
+    """Make Spark Proton now, while there is a progress bar; downloads UMU-Proton's release if
+    the user's own isn't the one the fix is for. Never fails the install."""
+    helper.save(percent=0.0, message='fetching_proton')
+
+    def got(done: int, total: int) -> None:
+        helper.save(False, percent=100.0 * done / max(total, 1), message='fetching_proton')
+    try:
+        proton.ensure(got, lambda: helper.cancelled, download_base=True)
+    except (ClientError, OSError) as exc:
+        log.warning("Spark Proton not made (%s); Battle.net will use plain UMU-Proton", exc)
 
 
 def _found(helper: Any, slug: str, prefix: str, installer: str) -> str:
@@ -343,6 +364,10 @@ def plan(game: Game, options: Dict[str, Any], which: Callable[[str], Optional[st
     slug = info.get('store') or game.source
     prefix = info.get('prefix') or game.install_dir
     env = umu_env(slug, prefix, options)
+    if slug in PROTON_FIX and 'PROTONPATH' not in env:
+        runner = proton.for_launch()
+        if runner:
+            env['PROTONPATH'] = runner
     if slug in LAUNCHERS and not native(slug) and prefix:
         own_frames(prefix)
     gamemode = ['gamemoderun'] if options.get('gamemode') and which('gamemoderun') else []

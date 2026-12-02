@@ -82,4 +82,22 @@ Spark Games' "Add a launcher" downloads the Battle.net, EA app, Ubisoft Connect,
 installers from their companies' own sites when you ask, and runs them in their own Wine
 folder. Those are the companies' programs under their own terms; nothing of them is bundled.
 
+Battle.net starts on Spark Proton: Open Wine Components' UMU-Proton (Valve's Proton for use
+outside Steam, the one `umu-run` downloads) with its two `crypt32.dll` files replaced, so
+Warcraft III: Reforged gets past "Please check your VPN". Spark Games makes it in
+`~/.local/share/spark-games/runners/` from your own UMU-Proton (hard links, nothing copied), or
+from UMU-Proton's release archive if yours isn't that version, and checks everything before
+using it:
+
+| Part | Version | Download | Checksum |
+|---|---|---|---|
+| UMU-Proton (BSD-3-Clause for Proton's own scripts; Wine is LGPL-2.1-or-later; the other parts under their own licenses, listed in its `LICENSE` and `PATENTS` files) | 11.0-2e | https://github.com/Open-Wine-Components/umu-proton/releases/download/UMU-Proton-11.0-2e/UMU-Proton-11.0-2e-x86_64.tar.gz | SHA-512 8409c4e85dac9f7c10cbb6b6c3e7544ca9db1ed31c5eedf5c15af1599149595c89d34de18c7e1d09a1882ff6ad3e3ffb9a1d4c02c1ce2128a49d271fb023c424 |
+| crypt32.dll, 64 and 32-bit (LGPL-2.1-or-later) | 11.0-2e build 1 | https://github.com/Wolklaw/sparkos/releases/download/spark-proton-crypt32-11.0-2e-1/spark-proton-crypt32-11.0-2e-1.tar.xz | SHA-256 78e0a1fd99cad995d4ae50f0e796240fb2d551e0ba80a71d159e6e27be399453 |
+
+The two DLLs are built by this repository's CI
+([files/spark-games/spark-proton/build.sh](files/spark-games/spark-proton/build.sh)) from
+Valve's Wine (https://github.com/ValveSoftware/wine) at the commit UMU-Proton 11.0-2e was built
+from, with four patches from WineHQ's Wine 11.6 and one of ours; the archive includes the
+patches, and the source is Valve's repository at that commit.
+
 Soot and FreeSuite are separate Wolklaw projects with their own terms.

@@ -1,0 +1,29 @@
+From 3f98c6b0c92ccc3ce87363af628f42fa5532ce0e Mon Sep 17 00:00:00 2001
+From: Hans Leidekker <hans@codeweavers.com>
+Date: Mon, 16 Mar 2026 13:26:35 +0100
+Subject: [PATCH 1/5] include: Update definition of CERT_CHAIN_ENGINE_CONFIG.
+
+And fix spelling of hExclusiveTrustedPeople.
+
+Wine-Bug: https://bugs.winehq.org/show_bug.cgi?id=59531
+---
+ include/wincrypt.h | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/include/wincrypt.h b/include/wincrypt.h
+index e3a7ad0..9c42586 100644
+--- a/include/wincrypt.h
++++ b/include/wincrypt.h
+@@ -3497,7 +3497,8 @@ typedef struct _CERT_CHAIN_ENGINE_CONFIG
+     DWORD       MaximumCachedCertificates;
+     DWORD       CycleDetectionModulus;
+     HCERTSTORE  hExclusiveRoot;
+-    HCERTSTORE  hExclusiveRootTrustedPeople;
++    HCERTSTORE  hExclusiveTrustedPeople;
++    DWORD       dwExclusiveFlags;
+ } CERT_CHAIN_ENGINE_CONFIG, *PCERT_CHAIN_ENGINE_CONFIG;
+ 
+ /* message-related definitions */
+-- 
+2.56.1
+
