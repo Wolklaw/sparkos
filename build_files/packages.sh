@@ -294,8 +294,12 @@ fi
 # and output checks. The compositor itself is compiled in the Containerfile's compositor-build stage.
 # freerdp-libs is spark-rdp's FreeRDP shadow server (Spark Connect's Take control, started by
 # spark-share); the freerdp client is what Spark Connect shows a shared screen with.
-dnf_install wlroots xdg-desktop-portal-wlr grim wlr-randr freerdp-libs freerdp
+# The portal is Fedora's package rebuilt with SparkOS's crash fix (Containerfile stage
+# portal-build, build_files/portal-wlr.sh).
+dnf_install wlroots /tmp/portal-rpms/xdg-desktop-portal-wlr-[0-9]*.spark1.*.rpm grim wlr-randr \
+  freerdp-libs freerdp
 rpm -q wlroots xdg-desktop-portal-wlr freerdp-libs freerdp
+rpm -q xdg-desktop-portal-wlr | grep -q '\.spark1\.'
 test -e /usr/lib64/libfreerdp-shadow3.so.3
 test -e /usr/lib64/libwlroots-0.20.so
 

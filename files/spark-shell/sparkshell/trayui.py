@@ -98,15 +98,17 @@ def _menu_button(label: str, enabled=True, check=None, has_sub=False, icon=''):
     return button
 
 
-def build_menu(menu, root, popover):
-    """The popover's content for a dbusmenu layout: a Gtk.Stack of pages."""
+def build_menu(menu, root):
+    """The popover's content for a dbusmenu layout: a Gtk.Stack of pages. The buttons find
+    the stack and the popover from themselves: a handler that holds a widget around it is a
+    reference cycle Python never frees, and a menu is built on every open."""
     stack = Gtk.Stack()
 
     def page(node, name, back):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         if back:
             b = _menu_button('‹ ' + tr('back'))
-            b.connect('clicked', lambda *_: stack.set_visible_child_name(back))
+            b.connect('clicked', lambda b: b.get_ancestor(Gtk.Stack).set_visible_child_name(back))
             box.append(b)
             box.append(Gtk.Separator())
         shown = 0
@@ -123,12 +125,13 @@ def build_menu(menu, root, popover):
                 button = _menu_button(child.label, child.enabled, has_sub=True,
                                       icon=child.icon_name)
                 stack.add_named(page(child, sub_name, name), sub_name)
-                button.connect('clicked', lambda *_a, n=sub_name: stack.set_visible_child_name(n))
+                button.connect('clicked', lambda b, n=sub_name: (
+                    b.get_ancestor(Gtk.Stack).set_visible_child_name(n)))
             else:
                 button = _menu_button(child.label, child.enabled, child.toggle,
                                       icon=child.icon_name)
-                button.connect('clicked', lambda *_a, i=child.id: (
-                    menu.event(i), popover.popdown()))
+                button.connect('clicked', lambda b, i=child.id: (
+                    menu.event(i), b.get_ancestor(Gtk.Popover).popdown()))
             box.append(button)
         return box
 
@@ -149,7 +152,7 @@ def show_menu(parent: Gtk.Widget, menu):
         popover.set_parent(parent)
         popover.set_autohide(True)
         popover.set_has_arrow(False)
-        popover.set_child(build_menu(menu, root, popover))
+        popover.set_child(build_menu(menu, root))
         popover.connect('closed', lambda p: GLib.idle_add(p.unparent))
         popover.popup()
 
@@ -182,7 +185,7 @@ class TrayView(Gtk.Box):
         # left release (the button's internal gesture claims it), so only middle/right go there.
         button.connect('clicked', lambda b, i=item: self._primary(i, b))
         click = Gtk.GestureClick(button=0)
-        click.connect('released', self._clicked, item, button)
+        click.connect('released', self._clicked, item)
         button.add_controller(click)
         button.set_focusable(True)
         scroll = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL)
@@ -248,7 +251,8 @@ class TrayView(Gtk.Box):
         else:
             item.activate(*screen_point(button))
 
-    def _clicked(self, gesture, n_press, x, y, item, button):
+    def _clicked(self, gesture, n_press, x, y, item):
+        button = gesture.get_widget()
         which = gesture.get_current_button()
         if which == 2:
             item.secondary_activate(*screen_point(button))
