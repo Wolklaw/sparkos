@@ -20,6 +20,10 @@ if [ -d /opt ] || [ -h /opt ]; then
 fi
 ln -fs "$optfix_dir" /opt
 
-# Directories some package scripts expect under /var (roothome, alternatives...). They're
-# emptied again at the end (post-build.sh); the running system makes its own /var.
-mkdir -p /var/roothome /var/opt /var/lib/alternatives /var/usrlocal
+# Directories some package scripts expect under /var. They're emptied again at the end
+# (post-build.sh); the running system makes its own /var.
+# Not /var/lib/alternatives: on this base, alternatives keeps its records in
+# /etc/alternatives-admindir and only switches to /var/lib/alternatives when that exists. An
+# empty one there hid every record from package scripts, and bind-utils' upgrade trigger
+# failed on it (2026-12-02).
+mkdir -p /var/roothome /var/opt /var/usrlocal
