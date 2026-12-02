@@ -92,6 +92,10 @@ LAUNCHERS: Dict[str, Dict[str, Any]] = {
 }
 assert tuple(LAUNCHERS) == ADDED_LAUNCHERS
 PROTON_FIX = ('battlenet',)         # launchers that run on Spark Proton (proton.py)
+# Proton starts xalia (gamepad navigation for launcher windows) beside every program. Its rules
+# cover the EA app and none of the other launchers, yet it polls their windows all the same:
+# about 1000 wakeups a second and 110 MB beside an idle Battle.net, with no use.
+XALIA_RULES = ('ea',)
 
 
 class InstallerError(Exception):
@@ -368,6 +372,8 @@ def plan(game: Game, options: Dict[str, Any], which: Callable[[str], Optional[st
         runner = proton.for_launch()
         if runner:
             env['PROTONPATH'] = runner
+    if slug in LAUNCHERS and slug not in XALIA_RULES:
+        env['PROTON_USE_XALIA'] = '0'
     if slug in LAUNCHERS and not native(slug) and prefix:
         own_frames(prefix)
     gamemode = ['gamemoderun'] if options.get('gamemode') and which('gamemoderun') else []
