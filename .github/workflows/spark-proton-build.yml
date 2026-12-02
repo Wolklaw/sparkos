@@ -53,6 +53,9 @@ jobs:
       - name: Build crypt32.dll from Valve's Wine source
         env:
           CONTAINER_IMAGE: registry.gitlab.steamos.cloud/proton/steamrt4/sdk/x86_64:4.0.20260331.220802-0
+        # in a container the default shell is sh, which has no PIPESTATUS; no pipefail, so a
+        # failed build still reaches the summary below
+        shell: bash --noprofile --norc -e {0}
         run: |
           [ "$(bash "$SCRIPT" --image)" = "$CONTAINER_IMAGE" ] || {
             echo "::error title=Container differs::build.sh wants $(bash "$SCRIPT" --image), the workflow runs $CONTAINER_IMAGE"; exit 1; }
