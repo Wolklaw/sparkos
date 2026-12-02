@@ -148,6 +148,7 @@ EN = {
                         "dialog.",
     'rec.stopped': "the recording stopped: {detail}",
     'rec.empty': "no video was written",
+    'rec.no_frames': "no picture came from the screen, so nothing was recorded",
     'ocr.missing': "Tesseract is not installed. On Fedora: sudo dnf install tesseract "
                    "tesseract-langpack-fra",
     'ocr.slow': "Tesseract took longer than {secs}s",
@@ -314,6 +315,7 @@ FR = {
                         "dans la fenêtre.",
     'rec.stopped': "l'enregistrement s'est arrêté : {detail}",
     'rec.empty': "aucune vidéo n'a été écrite",
+    'rec.no_frames': "aucune image n'est venue de l'écran, rien n'a été enregistré",
     'ocr.missing': "Tesseract n'est pas installé. Sur Fedora : sudo dnf install tesseract "
                    "tesseract-langpack-fra",
     'ocr.slow': "Tesseract a pris plus de {secs} s",

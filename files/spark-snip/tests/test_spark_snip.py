@@ -203,6 +203,67 @@ class RecorderPidTests(unittest.TestCase):
         self.assertIsNone(recorder.running_recorder(self.pidfile, self.proc))
 
 
+class RecordingFailureTests(unittest.TestCase):
+    """A recording that gets no picture says so, in words, and leaves no empty file behind;
+    a driver warning on GStreamer's stderr is never shown as the reason."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.rec = recorder.Recording(Monitor('DP-1', 0, 0, 2560, 1440), (0, 0, 640, 480),
+                                      os.path.join(self.tmp, 'clip'), False, False, None)
+        self.rec.path = os.path.join(self.tmp, 'clip.mp4')
+        open(self.rec.path, 'wb').close()
+        self.rec._stderr = ['0:00:00.1 WARN va gstvadisplay_priv.c:196:__get_config_attrib: '
+                            'Driver does not support attribute VAConfigAttribEncQuantization']
+        self.rec.encoder = recorder.Encoder('x264enc', (), 'I420', None, 'mp4mux', 'mp4', 'x264')
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _sleeper(self):
+        return subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+
+    def test_no_frame_after_the_start_stops_early(self):
+        self.rec.process = self._sleeper()
+        self.rec.state = 'recording'
+        self.rec.launched_at = time.monotonic()
+        self.assertEqual(self.rec.poll(), 'recording')        # too soon to tell
+        self.rec.launched_at -= recorder.NO_FRAMES_AFTER + 1
+        self.assertEqual(self.rec.poll(), 'failed')
+        self.assertIsNotNone(self.rec.process.poll())
+        self.assertEqual(self.rec.error, t('rec.no_frames'))
+        self.assertFalse(os.path.exists(self.rec.path))
+
+    def test_frames_coming_in_keep_recording(self):
+        with open(self.rec.path, 'wb') as f:
+            f.write(b'x' * 100)
+        self.rec.process = self._sleeper()
+        self.rec.state = 'recording'
+        self.rec.launched_at = time.monotonic() - recorder.NO_FRAMES_AFTER - 1
+        try:
+            self.assertEqual(self.rec.poll(), 'recording')
+        finally:
+            self.rec.process.kill()
+            self.rec.process.wait()
+
+    def test_stop_with_an_empty_file(self):
+        self.rec.process = subprocess.Popen([sys.executable, '-c', 'pass'])
+        self.rec.process.wait()
+        self.rec.state = 'recording'
+        finished = []
+        self.rec.stop(lambda: finished.append(True))
+        deadline = time.monotonic() + 10
+        while not finished and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(self.rec.state, 'failed')
+        self.assertEqual(self.rec.error, t('rec.no_frames'))
+        self.assertFalse(os.path.exists(self.rec.path))
+
+    def test_reason_is_the_error_not_a_warning(self):
+        self.rec._stderr.insert(0, '0:00:00.2 ERROR pipewiresrc stream error: no more buffers')
+        self.assertIn('ERROR pipewiresrc', self.rec._reason())
+
+
 class CaptureLogicTests(unittest.TestCase):
     """Reading the screen in the Spark session: capture order and desktop entry."""
 
