@@ -245,18 +245,25 @@ try:
     # 8c. a fullscreen window opened over a fullscreen game shows on top (Spark Snip's overlay
     # over WoW): the game came back above it once the new window went fullscreen too
     if "DISPLAY" in cenv:
-        def fs_window(title, colour):
+        def fs_window(title, colour, redraw=False):
+            # the compositor only tries tearing on a frame, so a game window that draws once
+            # can finish before it is the focused fullscreen window and never get tried. A real
+            # game draws all the time: redraw=True flips between two near-identical shades
+            # every 16 ms to do the same
+            tick = ("def tick(n=[0]):\n"
+                    f"    n[0] ^= 1; r.configure(bg=({colour!r}, '#fe0000')[n[0]]); r.after(16, tick)\n"
+                    "tick()\n") if redraw else ""
             return start(["python3", "-c",
                 "import tkinter\n"
                 f"r = tkinter.Tk(); r.title({title!r}); r.configure(bg={colour!r})\n"
                 "r.geometry('2560x1440+0+0'); r.attributes('-fullscreen', True)\n"
-                "r.attributes('-topmost', True); r.mainloop()\n"])
+                "r.attributes('-topmost', True)\n" + tick + "r.mainloop()\n"])
         # an X11 game cannot ask for tearing, so the config line is what turns it on: the
         # compositor must try it for the focused fullscreen window (headless refusing is fine)
         with open(os.path.join(cfg, "compositor.conf"), "a") as f:
             f.write("gaming tearing=always scanout=on\n")
         comp.send_signal(signal.SIGHUP)
-        game = fs_window("fs-game", "#ff0000")
+        game = fs_window("fs-game", "#ff0000", redraw=True)
         check(wait_log(r"mapped x11 window .*title=fs-game", 40), "fullscreen game window mapped")
         check(wait_log(r"output HEADLESS-1: tearing (on|refused by the driver)", 15),
               "gaming tearing=always: tearing is tried for the fullscreen window")
