@@ -1,7 +1,8 @@
 #!/bin/bash
 # Boots the Spark shell on a headless Spark compositor (no real screen) and runs session_check.py
-# against it. Needs spark-compositor, spark-wl-windows, PyGObject with Gtk 4 and
-# gtk4-layer-shell: run it in the SparkOS image. Never on a desktop.
+# against it (test_leaks.py first, on the same compositor). Needs spark-compositor,
+# spark-wl-windows, PyGObject with Gtk 4 and gtk4-layer-shell: run it in the SparkOS image.
+# Never on a desktop.
 #
 #   tests/headless.sh [outputs] [screenshot-dir]
 set -u
@@ -31,10 +32,14 @@ coproc COMP { spark-compositor -d 2>"$work/compositor.log"; }
 comp=\$COMP_PID
 read -r -t 20 line <&"\${COMP[0]}" || line=
 export WAYLAND_DISPLAY=\${line#WAYLAND_DISPLAY=}
+echo "--- widgets the shell drops are freed"
+python3 "$src/tests/test_leaks.py" -v
+leaks=\$?
 python3 "$src/spark_shell.py" > "$work/shell.log" 2>&1 &
 shell=\$!
 python3 "$src/tests/session_check.py" --outputs "$outputs" --wayland-display "\$WAYLAND_DISPLAY" ${shot:+--screenshot "$shot"}
 rc=\$?
+[ \$rc -eq 0 ] && rc=\$leaks
 kill \$shell \$comp 2>/dev/null
 wait 2>/dev/null
 echo "--- compositor log"

@@ -1,0 +1,14 @@
+diff --git a/src/screencast/screencast.c b/src/screencast/screencast.c
+index 567bcac..49ed88e 100644
+--- a/src/screencast/screencast.c
++++ b/src/screencast/screencast.c
+@@ -93,6 +93,9 @@ void xdpw_screencast_instance_destroy(struct xdpw_screencast_instance *cast) {
+ 			xdpw_destroy_timer(timer);
+ 		}
+ 	}
++	// The loop above freed the process retry timer too; stream_disconnect in
++	// xdpw_pwr_stream_destroy calls the state_changed handler, which would free it again.
++	cast->process_retry = NULL;
+ 	struct xdpw_session *sess, *stmp;
+ 	wl_list_for_each_safe(sess, stmp, &cast->ctx->state->xdpw_sessions, link) {
+ 		if (sess->screencast_data.screencast_instance == cast) {

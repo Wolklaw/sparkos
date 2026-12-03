@@ -1315,6 +1315,20 @@ static bool unmanaged_has(struct server *s, struct wlr_surface *surf) {
 	return x && x->override_redirect;
 }
 
+/* An X11 popup that opens by itself may take the keyboard only from its own program. A
+ * Battle.net toast that opened over Cyberpunk took it: Wine saw the game lose focus, let go of
+ * the mouse, and the pointer wandered onto the other screen while the game still turned. */
+static bool popup_may_take_keyboard(struct server *s, struct wlr_xwayland_surface *xw) {
+	struct view *f = s->focused_view;
+	if (!f || !f->mapped) return !s->focused_layer;
+	if (!f->is_x11 || !f->xw) return false;
+	for (struct wlr_xwayland_surface *p = xw->parent; p; p = p->parent)
+		if (p == f->xw) return true;
+	if (xw->pid && f->xw->pid) return xw->pid == f->xw->pid;
+	/* no _NET_WM_PID: same X connection (Xwayland's default resource mask is 21 bits) */
+	return (xw->window_id >> 21) == (f->xw->window_id >> 21);
+}
+
 static void fullscreen_restack(struct server *s);
 
 static void focus_view(struct view *v, struct wlr_surface *prefer) {
@@ -2194,8 +2208,10 @@ static void view_map(struct wl_listener *l, void *data) {
 	if (v->unmanaged) {
 		wlr_scene_node_set_position(&v->tree->node, v->xw->x, v->xw->y);
 		wlr_scene_node_reparent(&v->tree->node, s->layers[L_TOP]);
-		if (wlr_xwayland_surface_override_redirect_wants_focus(v->xw) && !s->locked)
-			wlr_seat_keyboard_notify_enter(s->seat, surf, NULL, 0, NULL);
+		if (wlr_xwayland_surface_override_redirect_wants_focus(v->xw) && !s->locked) {
+			if (popup_may_take_keyboard(s, v->xw)) wlr_seat_keyboard_notify_enter(s->seat, surf, NULL, 0, NULL);
+			else wlr_log(WLR_INFO, "x11 popup from another program kept off the keyboard (pid %d)", (int)v->xw->pid);
+		}
 		refocus_soon(s);
 		return;
 	}

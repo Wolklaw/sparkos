@@ -25,6 +25,7 @@ PORTAL_TIMEOUT = 180            # the user may take a while in the share dialog
 FPS = 30
 EARLY_EXIT = 2.5                # an encoder that dies this fast is treated as unusable
 STOP_TIMEOUT = 15
+NO_FRAMES_AFTER = 8             # an empty file this long after the start means no picture comes
 FINISH_TIMEOUT = 600            # rewriting a long recording into a normal MP4 (a copy, no encode)
 # While recording, MP4s are written in one-second fragments: if GStreamer is killed (a stop that
 # hangs, a crash), every fragment already written still plays. A plain MP4 keeps its index at
@@ -520,9 +521,23 @@ class Recording:
                 self._fail(t('rec.other_screen', screen=self.monitor.name))
                 return self.state
             self._launch()
-        elif state == 'recording' and self.process.poll() is not None:
+        elif state == 'recording' and self.process.poll() is None:
+            if time.monotonic() - self.launched_at > NO_FRAMES_AFTER and self._written() == 0:
+                # the stream is open but the screen never sent a frame: say so now instead of
+                # recording nothing until the user presses stop
+                log.warning("no frame from the screen after %ss; stopping. Last output:\n%s",
+                            NO_FRAMES_AFTER, '\n'.join(self._stderr) or '(none)')
+                with self._lock:
+                    if self.state != 'recording':
+                        return self.state
+                    self.state = 'stopping'
+                self.process.kill()
+                self.process.wait()
+                self._remove_partial()
+                self._fail(t('rec.no_frames'))
+        elif state == 'recording':
             early = time.monotonic() - self.launched_at < EARLY_EXIT
-            detail = self._stderr[-1] if self._stderr else f"exit {self.process.returncode}"
+            detail = self._reason() or f"exit {self.process.returncode}"
             log.warning("gst-launch with %s exited: %s", self.encoder.element, detail)
             self._remove_partial()
             if early and self.encoders:
@@ -568,14 +583,33 @@ class Recording:
             ok = has_video(self.path)
             if ok and self.path.endswith('.mp4'):
                 finish_mp4(self.path, self.audio, self.with_audio)
+            if not ok:
+                log.warning("no video in %s. Last output:\n%s", self.path,
+                            '\n'.join(self._stderr) or '(none)')
+                error = t('rec.no_frames') if self._written() == 0 else t('rec.empty')
+                self._remove_partial()
             with self._lock:
                 self.state = 'done' if ok else 'failed'
                 if not ok:
-                    self.error = self._stderr[-1] if self._stderr else t('rec.empty')
+                    self.error = error
             self._cleanup()
             done()
 
         threading.Thread(target=finish, daemon=True).start()
+
+    def _written(self) -> int:
+        try:
+            return os.path.getsize(self.path) if self.path else 0
+        except OSError:
+            return 0
+
+    def _reason(self) -> str:
+        """The line of GStreamer's output that says why it stopped: its last error, not
+        the last warning (drivers print harmless warnings all the time)."""
+        for line in reversed(self._stderr):
+            if 'ERROR' in line:
+                return line
+        return self._stderr[-1] if self._stderr else ''
 
     def _remove_partial(self):
         try:

@@ -250,7 +250,8 @@ class Bell:
                     row.append(body)
                 row.set_cursor_from_name('pointer')
                 click = Gtk.GestureClick()
-                click.connect('released', lambda *_, n=n: self._clicked(n, pop))
+                click.connect('released', lambda c, *_, n=n: self._clicked(
+                    n, c.get_widget().get_ancestor(Gtk.Popover)))
                 row.add_controller(click)
                 lst.append(row)
             scroll = Gtk.ScrolledWindow(propagate_natural_height=True, max_content_height=420)
@@ -258,7 +259,8 @@ class Bell:
             box.append(scroll)
             clear = Gtk.Button(label=tr('clear'))
             clear.add_css_class('spark-btn')
-            clear.connect('clicked', lambda *_: (self.server.clear_history(), pop.popdown()))
+            clear.connect('clicked', lambda b: (self.server.clear_history(),
+                                               b.get_ancestor(Gtk.Popover).popdown()))
             box.append(clear)
         pop.set_child(box)
         pop.connect('closed', lambda p: GLib.idle_add(p.unparent))

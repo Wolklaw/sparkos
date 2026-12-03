@@ -27,15 +27,20 @@ def _popover(parent, child):
 
 
 def _item(label, callback, pop=None, danger=False):
+    """A menu row. With `pop` the click also closes the menu."""
     button = Gtk.Button()
     button.add_css_class('spark-item')
     text = Gtk.Label(label=label, xalign=0)
     text.add_css_class('spark-text')
     button.set_child(text)
 
-    def clicked(*_):
-        if pop is not None:
-            pop.popdown()
+    close = pop is not None
+
+    def clicked(b):
+        # The popover is found from the button, not kept here: a handler that holds a widget
+        # around it is a reference cycle Python never frees (see dnd.attach_target).
+        if close and (menu := b.get_ancestor(Gtk.Popover)) is not None:
+            menu.popdown()
         callback()
     button.connect('clicked', clicked)
     return button
@@ -190,7 +195,7 @@ class TaskList(Gtk.Box):
                                 (wins[0]['title'] if wins else key))
         button.connect('clicked', lambda *_: self._primary(info, wins))
         right = Gtk.GestureClick(button=3)
-        right.connect('released', lambda *_: self._menu(button, info, key, wins))
+        right.connect('released', lambda g, *_: self._menu(g.get_widget(), info, key, wins))
         button.add_controller(right)
         middle = Gtk.GestureClick(button=2)
         middle.connect('released', lambda *_: info and apps.launch(info, self.get_display()))

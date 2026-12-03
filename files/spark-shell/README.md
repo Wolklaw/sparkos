@@ -51,6 +51,7 @@ The image also needs `gtk4-layer-shell` (in `build_files/packages.sh`). Without 
 
 - `tests/test_units.py`: config, tray menu parsing, the notification model, the window list, the OSD parsers, key cleaning (`tray_order`, `connect_widget`), the drag reorder functions (`ordering.py`), the compositor line parser and a fake ctl socket, and the Spark Connect JSON parser and summary text. No display.
 - `tests/test_logic.py`: the launcher search (`launcher_logic.py`) against the cases in `tests/vectors.json`. No display.
+- `tests/test_leaks.py`: the widgets the shell throws away (taskbar buttons, which are rebuilt on every window change, and the taskbar, clock and tray menus) are freed. A signal handler that holds its own widget is a reference cycle Python never collects. Needs a Wayland display: `headless.sh` runs it first.
 - `tests/headless.sh 3 DIR`: boots the session on a headless Spark compositor with three outputs, inside the SparkOS image, and runs `tests/session_check.py` against it (panels, wallpapers, a fake tray item, notifications, a real window in the task list, the launcher). CI runs it in `.github/workflows/spark-shell.yml`.
 
 ## Not covered by any test

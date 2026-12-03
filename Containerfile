@@ -47,6 +47,14 @@ RUN --mount=type=bind,source=files/spark-compositor,target=/src \
     make -C /build/spark-wl-windows && install -Dm755 /build/spark-wl-windows/spark-wl-windows /spark-wl-windows && \
     make -C /build/spark-rdp && install -Dm755 /build/spark-rdp/spark-rdp /spark-rdp
 
+# 0a2. xdg-desktop-portal-wlr, the compositor's screen-share portal: Fedora's source package with
+#      SparkOS's fix for its crash when a screen share closes (build_files/portal-wlr.sh). Step 4
+#      installs the package it makes instead of Fedora's.
+FROM ${BASE_IMAGE} AS portal-build
+RUN --mount=type=bind,source=build_files,target=/tmp/build_files \
+    --mount=type=cache,dst=/var/cache/libdnf5,id=dnf-cache-sparkos,sharing=locked \
+    /tmp/build_files/portal-wlr.sh
+
 # 0b. The out-of-tree kernel modules Fedora's kernel doesn't have (zenergy, ryzen_smu,
 #     v4l2loopback, xone, the racing wheel drivers, vhba, and Nvidia's when GPU=nvidia), compiled here against kernel-devel of
 #     the exact kernel in the base, from pinned, checksummed sources (build_files/kmods.sh).
@@ -103,6 +111,7 @@ COPY --from=compositor-build /spark-rdp /usr/libexec/spark-rdp
 #    decode, so H.264/H.265 play. Then the SparkOS list (Claude Code's
 #    sandbox, kdialog, FUSE 2 for AppImages, Inter, the libraries Androidbox needs).
 RUN --mount=type=bind,source=build_files,target=/tmp/build_files \
+    --mount=type=bind,from=portal-build,source=/rpms,target=/tmp/portal-rpms \
     --mount=type=cache,dst=/var/cache/libdnf5,id=dnf-cache-sparkos,sharing=locked \
     --mount=type=cache,dst=/var/cache/rpm-ostree,id=rpm-ostree-cache-sparkos,sharing=locked \
     /tmp/build_files/packages.sh

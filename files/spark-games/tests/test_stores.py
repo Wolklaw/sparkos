@@ -1139,10 +1139,17 @@ class LauncherTests(StoreCase):
         self.assertEqual(plan.argv, ['/usr/bin/umu-run', exe])
         self.assertEqual(plan.env['GAMEID'], 'umu-ubisoft')
         self.assertEqual(plan.env['PROTONPATH'], 'GE-Proton')
+        self.assertEqual(plan.env['PROTON_USE_XALIA'], '0')    # xalia has no rules for it
         self.assertEqual(games[0].launcher, 'spark')
         launchers.remove('ubisoft')
         self.assertFalse(os.path.exists(launchers.prefix_dir('ubisoft')))
         self.assertEqual(launchers.scan(self.home, []), [])
+
+    def test_ea_app_keeps_xalia(self):
+        self.fake_install('ea')
+        games = launchers.scan(self.home, [])
+        plan = launch.plan(games[0], {}, fake_which('umu-run'))
+        self.assertNotIn('PROTON_USE_XALIA', plan.env)       # gamepad navigation works there
 
     def make_tarball(self, members):
         """A .tar.gz with members [(name, data or None for a folder, mode)]."""

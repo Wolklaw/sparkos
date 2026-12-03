@@ -41,36 +41,43 @@ def attach_source(widget, kind, name, on_begin=None, on_end=None):
 
 def attach_target(widget, kind, on_drop, mark=True):
     """Accept `kind` drops on `widget`. on_drop(name, after) returns True when it took the drop;
-    with `mark` the widget shows a line on the side the item would land."""
+    with `mark` the widget shows a line on the side the item would land.
+
+    The handlers reach the widget through the controller they get, never through a variable
+    from here: a handler on a widget's own controller that holds the widget is a reference
+    cycle Python never frees, and the taskbar makes new buttons on every window change."""
     target = Gtk.DropTarget.new(GObject.TYPE_STRING, MOVE)
 
-    def clear():
-        widget.remove_css_class('drop-before')
-        widget.remove_css_class('drop-after')
+    def clear(t):
+        w = t.get_widget()
+        if w is not None:
+            w.remove_css_class('drop-before')
+            w.remove_css_class('drop-after')
 
-    def wanted():
-        value = target.get_value()
+    def wanted(t):
+        value = t.get_value()
         return value is None or split_payload(value)[0] == kind     # unknown until dropped
 
-    def motion(_t, x, _y):
-        if not wanted():
-            clear()
+    def motion(t, x, _y):
+        if not wanted(t):
+            clear(t)
             return Gdk.DragAction(0)
         if mark:
-            after = is_after(x, widget.get_width())
-            widget.add_css_class('drop-after' if after else 'drop-before')
-            widget.remove_css_class('drop-before' if after else 'drop-after')
+            w = t.get_widget()
+            after = is_after(x, w.get_width())
+            w.add_css_class('drop-after' if after else 'drop-before')
+            w.remove_css_class('drop-before' if after else 'drop-after')
         return MOVE
 
-    def drop(_t, value, x, _y):
-        clear()
+    def drop(t, value, x, _y):
+        clear(t)
         got, name = split_payload(value)
         if got != kind:
             return False
-        return bool(on_drop(name, is_after(x, widget.get_width())))
+        return bool(on_drop(name, is_after(x, t.get_widget().get_width())))
 
     target.connect('motion', motion)
-    target.connect('leave', lambda *_: clear())
+    target.connect('leave', clear)
     target.connect('drop', drop)
     widget.add_controller(target)
     return target
