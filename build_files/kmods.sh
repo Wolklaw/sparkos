@@ -47,9 +47,9 @@ SOURCES=(
   "zenergy|https://github.com/BoukeHaarsma23/zenergy/archive/2a40d24d9253298b3b7a7098e07895e72fef291c.tar.gz|eee4771ffb209169cb7f2696162d6d163eac140f93ba9c8eb3911521f1e64c9d|GPL-2.0"
   "ryzen_smu|https://github.com/amkillam/ryzen_smu/archive/d2983668300dd2a598e5a7dc40e71ce0678cc270.tar.gz|a8652895271b69ee5ba9c414fff62f82681a8b2c48a7b185f3fd966006ec22c5|GPL-2.0"
   "xone|https://github.com/OpenGamingCollective/xonedo/archive/982cbcb019ae4d2bee5ae69385223409ee555c88.tar.gz|09a17f363050d0c2aa57bf7e874dff755f720944eab6d3de2965c912accb15bc|GPL-2.0"
-  "hid-fanatecff|https://github.com/gotzl/hid-fanatecff/archive/136cb2d65ae3db0f1ad75d4f6d6a688d8688699c.tar.gz|9440b6e24b369b43493c5dab3fff1f3a6a77b8b1e3d68172d73142a65aa94dc7|GPL-2.0"
+  "hid-fanatecff|https://github.com/gotzl/hid-fanatecff/archive/60e2053feb7c529e5774176beae0fd4daa400828.tar.gz|aa657a8d0c31cb9c44bca110057dfaf5cb949ddaf842a61915f9d59a5a148fb9|GPL-2.0"
   "new-lg4ff|https://github.com/berarma/new-lg4ff/archive/2092db19f7b40854e0427a1b2e39eda9f8d0c3cd.tar.gz|5f772ed2b1c967a9d62f8da14f56b75d40c8a51dc804b977780a9048851cce46|GPL-2.0"
-  "hid-tmff2|https://github.com/Kimplul/hid-tmff2/archive/7a1274d25b2304deed326c5a43bf3617fedcb990.tar.gz|21623cd05e20b7ccd061ffb286659fecf3be84e4eaa9b25606a2f5b2e300b04e|GPL-2.0"
+  "hid-tmff2|https://github.com/Kimplul/hid-tmff2/archive/de19c2c3a18e9d1d3dc4e89eae13d8413e3353d2.tar.gz|1b035d9b3e02f78d28027d108b977181330c5439a323b14ac028e718d7b14cff|GPL-2.0"
   "hid-tminit|https://github.com/Kimplul/hid-tminit/archive/8c4547288a6c182ed4ff131e36f710f11a76c4a9.tar.gz|c57b196c85c2a9baa0960b30274a8632b4095ff05f1395253a8bc6840bad59b6|GPL-2.0"
   "vhba|https://downloads.sourceforge.net/cdemu/vhba-module-20260313.tar.xz|293003bf5d9dc2b386db0d05f595c5548355a535d6dfc06fd379fd98bb190174|GPL-2.0-or-later"
 )
