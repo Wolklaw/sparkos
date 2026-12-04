@@ -22,7 +22,7 @@ from .notify import restart_pc
 from .settings import (EVERY_HOURS, NOTIFY, REMIND_HOURS, STAGE, SystemSettings, UserPrefs,
                        as_args, load_prefs, load_system, save_prefs, write_system)
 from .status import Deployment, Host, read_host
-from .text import EN, t
+from .text import EN, explain, t
 from .engine import SPARK, engine
 from .updater import (direct_state_path, load_state, rollback as do_rollback, system_run,
                       update_flatpak, user_state_path)
@@ -319,7 +319,8 @@ class App:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.say(t('msg.failed', why=str(exc_value) or exc_type.__name__), error=True)
+        self.say(t('msg.failed', why=explain(str(exc_value) or exc_type.__name__)),
+                 error=True)
 
     # — building —
     def _build(self):
@@ -709,7 +710,7 @@ class App:
                     parts.append(f"{label}: {t('apps.not_yet')}")
                 elif result.get('ok') is False:
                     parts.append(f"{label}: " + t('apps.failed', when=core.when(result.get('at')),
-                                                  why=result.get('error', '?')))
+                                                  why=explain(result.get('error'))))
                 elif result.get('updated'):
                     parts.append(f"{label}: " + t('apps.updated', n=len(result['updated']),
                                                   when=core.when(result.get('at')),
@@ -723,7 +724,7 @@ class App:
         if snap.held and state.get('result') != 'available':
             lines.append(t('check.held', version=snap.held))
         if state.get('result') == 'failed' and state.get('error'):
-            lines.append(t('check.failed', why=state['error']))
+            lines.append(t('check.failed', why=explain(state['error'])))
         elif state.get('last_check'):
             lines.append(t('check.last', when=core.when(state['last_check'])))
         else:
@@ -786,7 +787,7 @@ class App:
     def reload(self, then: Optional[Callable[[], None]] = None):
         def done(result):
             if isinstance(result, Exception):
-                self.say(t('msg.failed', why=result), error=True)
+                self.say(t('msg.failed', why=explain(result)), error=True)
                 return
             first = self.snap is None
             self.snap = result
@@ -896,14 +897,14 @@ class App:
     def _direct_done(self, result):
         self.busy = None
         if isinstance(result, Exception):
-            self.say(t('msg.failed', why=result), error=True)
+            self.say(t('msg.failed', why=explain(result)), error=True)
             return
         self.reload(lambda: self.report_check(self.snap.state))
 
     def report_check(self, st: Dict[str, Any]):
         res = st.get('result')
         if res == 'failed':
-            self.say(t('msg.failed', why=st.get('error', '?')), error=True)
+            self.say(t('msg.failed', why=explain(st.get('error'))), error=True)
         elif res == 'staged':
             self.say(t('msg.staged', version=st.get('staged_version', '')), good=True)
             self.glitch.now(self.title, self.next_panel, strong=True)
