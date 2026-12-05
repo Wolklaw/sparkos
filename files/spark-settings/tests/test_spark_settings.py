@@ -30,6 +30,8 @@ os.environ.update({
     'SPARK_SETTINGS_OS_RELEASE': os.path.join(FIX, 'os-release'),
     'SPARK_SETTINGS_AUTOSTART_DIRS': os.path.join(_tmp, 'autostart'),
     'SPARK_SETTINGS_TEST_PAGE': os.path.join(FIX, 'os-release'),
+    # never the PC's own keyboard layout; KeyboardLayout points it at a file of its own
+    'SPARK_SYSTEM_KEYBOARD_CONF': os.path.join(_tmp, 'no-00-keyboard.conf'),
     # no test may reach the real system or session bus (logind, timedated ...);
     # test_dbus.py swaps in private fake buses for its own classes
     'DBUS_SYSTEM_BUS_ADDRESS': 'unix:path=/nonexistent/system',
@@ -446,6 +448,44 @@ class TaskbarOptions(unittest.TestCase):
         from sparksettings import inputdev
         self.assertTrue(inputdev._compositor_write())
         self.assertNotIn('workspaces', open(self._conf).read())
+
+
+class KeyboardLayout(unittest.TestCase):
+    """With nothing saved, the page shows the system layout the compositor uses, not US."""
+
+    def setUp(self):
+        from sparksettings import inputdev
+        self.inputdev = inputdev
+        path = core.spark_file('input')
+        if os.path.exists(path):
+            os.remove(path)
+        self._conf = os.path.join(_tmp, '00-keyboard.conf')
+        os.environ['SPARK_SYSTEM_KEYBOARD_CONF'] = self._conf
+
+    def tearDown(self):
+        os.environ['SPARK_SYSTEM_KEYBOARD_CONF'] = os.path.join(_tmp, 'no-00-keyboard.conf')
+        for path in (self._conf, core.spark_file('input')):
+            if os.path.exists(path):
+                os.remove(path)
+
+    def test_no_system_file_is_us(self):
+        kb = self.inputdev.keyboard_get()
+        self.assertEqual((kb['layouts'], kb['variants']), (['us'], ['']))
+
+    def test_system_layout_shows_when_nothing_saved(self):
+        with open(self._conf, 'w') as f:
+            f.write('Section "InputClass"\n        Identifier "system-keyboard"\n'
+                    '        Option "XkbLayout" "ca"\n        Option "XkbModel" "pc105"\n'
+                    '        Option "XkbVariant" "fr"\nEndSection\n')
+        kb = self.inputdev.keyboard_get()
+        self.assertEqual((kb['layouts'], kb['variants']), (['ca'], ['fr']))
+
+    def test_saved_layout_wins(self):
+        with open(self._conf, 'w') as f:
+            f.write('Option "XkbLayout" "ca"\nOption "XkbVariant" "fr"\n')
+        core.spark_save('input', keyboard={'layouts': 'de', 'variants': '', 'delay': 600, 'rate': 25})
+        kb = self.inputdev.keyboard_get()
+        self.assertEqual((kb['layouts'], kb['variants']), (['de'], ['']))
 
 
 class French(unittest.TestCase):

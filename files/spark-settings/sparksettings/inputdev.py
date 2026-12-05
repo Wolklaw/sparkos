@@ -219,8 +219,29 @@ def layouts_available() -> List[Tuple[str, str]]:
     return sorted(found)
 
 
+def system_keyboard() -> Tuple[str, str]:
+    """The layout and variant picked at install or with localectl (systemd-localed's 00-keyboard.conf).
+    The compositor uses it when Settings has saved none, so this page shows the same."""
+    path = os.environ.get('SPARK_SYSTEM_KEYBOARD_CONF') or '/etc/X11/xorg.conf.d/00-keyboard.conf'
+    found = {}
+    try:
+        with open(path, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                m = re.match(r'\s*Option\s+"(XkbLayout|XkbVariant)"\s+"([^"]*)"', line)
+                if m:
+                    found[m.group(1)] = m.group(2)
+    except OSError:
+        pass
+    return found.get('XkbLayout', ''), found.get('XkbVariant', '')
+
+
 def keyboard_get() -> Dict[str, Any]:
-    saved = core.spark_load('input').get('keyboard', {})     # the compositor's default is US
+    saved = core.spark_load('input').get('keyboard', {})
+    if not saved.get('layouts'):
+        # nothing saved here: the compositor follows the system layout, then xkb's US
+        sys_layout, sys_variant = system_keyboard()
+        if sys_layout:
+            saved = dict(saved, layouts=sys_layout, variants=sys_variant)
     layouts = (saved.get('layouts') or 'us').split(',')
     variants = (saved.get('variants') or '').split(',')
     variants += [''] * (len(layouts) - len(variants))
