@@ -119,6 +119,7 @@ COMMANDS=(
   "status;;List the installed versions (deployments) and their numbers"
   "update;;Download and stage the next SparkOS now, then update your Flatpak apps"
   "rollback;;Start the previous version at the next restart"
+  "channel;[status|stable|testing];Show or pick the update channel (stable is the default)"
   "pin;[NUMBER];Keep a version installed so updates never remove it"
   "unpin;NUMBER;Let updates remove a pinned version again"
   "boot-default;NUMBER;Pick which installed version starts by default"
@@ -237,6 +238,38 @@ cmd_rollback() {
   have spark-update || die "Spark Update isn't installed."
   confirm "Start the previous SparkOS version at the next restart?"
   run spark-update --rollback
+}
+
+# ---- channel ----
+HELP[channel]="  status    which channel this PC follows (the default)
+  stable    follow stable: an image moves there after about 3 days on testing with its checks passed
+  testing   follow testing: every build as soon as it is published (same as the old 'latest')
+The switch keeps the same image (sparkos or sparkos-nvidia) and keeps checking signatures
+(bootc switch --enforce-container-sigpolicy). It downloads the other channel's image; the next
+restart starts it. Apps (Spark Store, live app updates) follow the same channel unless Spark Update's
+settings say otherwise."
+cmd_channel() {
+  local action=${1:-status} ref tag
+  ref=$(booted_image_ref)
+  tag=${ref##*:}
+  case "$action" in
+    status)
+      [ -n "$ref" ] || die "can't tell which image this PC follows (rpm-ostree status)."
+      case "$tag" in
+        stable) say "Channel: stable ($ref)" ;;
+        testing|latest) say "Channel: testing ($ref)" ;;
+        *) say "Channel: none (this PC follows $ref, not a SparkOS channel)" ;;
+      esac
+      ;;
+    stable|testing)
+      require_ostree
+      [ "$DRY_RUN" = 1 ] || have spark-update || die "Spark Update isn't installed."
+      confirm "Follow the $action channel? This downloads its image; the next restart starts it."
+      run_root /usr/libexec/spark-update-helper channel "$action"
+      say "Restart to finish. Switch again any time with: spark channel stable|testing"
+      ;;
+    *) die "unknown action '$action'. See: spark help channel" ;;
+  esac
 }
 
 # ---- pin / unpin / boot-default ----

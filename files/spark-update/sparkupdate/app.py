@@ -21,7 +21,7 @@ from .core import Env, load_json, log, reduced_motion, run, save_json
 from .notify import restart_pc
 from .settings import (EVERY_HOURS, NOTIFY, REMIND_HOURS, STAGE, SystemSettings, UserPrefs,
                        as_args, load_prefs, load_system, save_prefs, write_system)
-from .status import Deployment, Host, read_host
+from .status import Deployment, Host, channel_of, read_host
 from .text import EN, explain, t
 from .engine import SPARK, engine
 from .updater import (direct_state_path, load_state, rollback as do_rollback, system_run,
@@ -1003,7 +1003,8 @@ class App:
         px = self.px
         snap = self.snap
         conf = snap.conf if snap else load_system(self.env)[0]
-        self.edit = SystemSettings(conf.automatic, conf.mode, conf.every_hours, conf.flatpak)
+        self.edit = SystemSettings(conf.automatic, conf.mode, conf.every_hours, conf.flatpak,
+                                   conf.apps_channel)
         self.edit_prefs = UserPrefs(self.prefs.notify, self.prefs.remind_hours, self.prefs.glitch)
         can_system = (self.env.fake or os.path.isfile(HELPER))
 
@@ -1036,6 +1037,21 @@ class App:
         w['flatpak'] = Toggle(sysp, t('set.flatpak'), self.edit.flatpak,
                               setter(self.edit, 'flatpak'), self.font(8))
         w['flatpak'].pack(anchor="w", pady=(px(2), px(6)))
+        booted = self.snap.host.booted if self.snap else None
+        self.channel_now = channel_of(booted.image) if booted is not None else ''
+        self.channel_edit = self.channel_now or 'testing'
+        self.channel_can = bool(can_system and booted is not None and not self.env.fake
+                                and os.path.isfile(HELPER))
+        line = tk.Frame(sysp, bg=T["panel"])
+        line.pack(anchor="w", pady=(0, px(2)))
+        self.label(line, t('set.channel').upper(), 7).pack(side="left", padx=(0, px(10)))
+        w['channel'] = Segmented(line, [(t('set.channel.stable'), 'stable'),
+                                        (t('set.channel.testing'), 'testing')],
+                                 self.channel_edit, self.set_channel, self.font(8))
+        w['channel'].pack(side="left")
+        self.label(sysp, t('set.channel_note') if self.channel_now
+                   else t('set.channel_none'), 7, T["muted"], bold=False,
+                   wraplength=px(700)).pack(anchor="w", pady=(0, px(6)))
         self.label(sysp, t('set.admin_note') if can_system else t('set.no_helper'), 7,
                    T["dim"] if can_system else T["gold"], bold=False,
                    wraplength=px(540)).pack(anchor="w")
@@ -1064,12 +1080,42 @@ class App:
                    'ghost').pack(side="left", padx=(px(8), 0))
         self.can_system = can_system
 
+    def set_channel(self, value):
+        self.channel_edit = value
+
+    def _switch_channel(self):
+        """After the settings are saved: follow the other channel, if you picked it."""
+        want = self.channel_edit
+        if not self.channel_can or want == self.channel_now:
+            return
+        self.busy = 'channel'
+        self.render()
+
+        def go():
+            code, out, err = run(['pkexec', HELPER, 'channel', want], timeout=3 * 3600)
+            return code, (err or out).strip()
+
+        def done(result):
+            self.busy = None
+            if isinstance(result, Exception) or result[0] != 0:
+                why = result if isinstance(result, Exception) else \
+                    result[1] or ("cancelled" if result[0] in (126, 127) else f"exit {result[0]}")
+                self.say(t('msg.channel_failed', why=why), error=True)
+                self.render()
+                return
+            self.say(t('msg.channel_switched', channel=t(f'set.channel.{want}')), good=True)
+            self.glitch.now(self.title)
+            self.reload()
+
+        self.work(go, done)
+
     def on_save(self):
         self.prefs = self.edit_prefs
         save_prefs(self.prefs)
         conf = self.snap.conf if self.snap else load_system(self.env)[0]
         if not self.can_system or as_args(conf) == as_args(self.edit):
             self.say(t('msg.saved'), good=True)
+            self._switch_channel()
             return
         wanted = self.edit
 
@@ -1089,6 +1135,7 @@ class App:
             self.say(t('msg.saved'), good=True)
             self.glitch.now(self.title)
             self.reload()
+            self._switch_channel()
 
         self.work(go, done)
 

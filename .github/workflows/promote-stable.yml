@@ -1,0 +1,245 @@
+name: promote-stable
+# Moves SparkOS's stable channel (docs/app-updates.md, docs/building.md). Every build lands on
+# :testing (and :latest, the same image under its old name). Stable moves only here:
+#
+#   image  the newest image that has been on testing for MIN_DAYS days, whose build and boot
+#          test passed, when no open issue is labelled "regression" and no open issue is
+#          labelled "hold-stable". Both images (sparkos and sparkos-nvidia) move to the same
+#          commit; the signature is verified before a tag moves.
+#   apps   the signed app index "apps-index-stable" gets each app's version once its release is
+#          MIN_DAYS old, and is signed again at least weekly so it never expires.
+#
+# Runs daily after the image build and boot test, and by hand:
+#   action=promote  digest=sha256:...  promotes that image now (it must be on testing and have
+#                                      passed its checks; it skips the age and regression rules)
+#   action=hold                        opens the hold issue: nothing moves until it is closed
+#   action=release-hold                closes it
+#   action=check                       (default) runs the rule once, same as the schedule
+on:
+  schedule:
+    - cron: "40 11 * * *" # after the daily build (about 06:00 UTC) and its boot test
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "check, promote, hold or release-hold"
+        default: check
+        type: choice
+        options: [check, promote, hold, release-hold]
+      digest:
+        description: "For promote: the sparkos image digest (sha256:...)"
+        default: ""
+        type: string
+
+# One run at a time: two runs would both pick the same serial
+concurrency:
+  group: promote-stable
+  cancel-in-progress: false
+
+env:
+  MIN_DAYS: "3"
+  REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write     # the apps-index-stable release
+      packages: write     # the stable tags
+      issues: write       # the labels and the hold issue
+      actions: read       # the build and boot test results
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Hold or release the hold
+        if: github.event_name == 'workflow_dispatch' && (inputs.action == 'hold' || inputs.action == 'release-hold')
+        env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          gh label create hold-stable --repo "$REPO" --color B60205 \
+            --description "Stable does not move while an open issue has this label" --force
+          open=$(gh issue list --repo "$REPO" --label hold-stable --state open --json number --jq '.[].number')
+          if [ "$ACTION" = hold ]; then
+            if [ -n "$open" ]; then echo "already on hold (#$open)"; exit 0; fi
+            gh issue create --repo "$REPO" --label hold-stable \
+              --title "Stable is on hold" \
+              --body "Opened by the promote-stable workflow (action=hold). Stable does not move while this issue is open. Close it, or run the workflow with action=release-hold, to let it move again."
+          else
+            for n in $open; do gh issue close "$n" --repo "$REPO" --comment "Hold released."; done
+          fi
+          exit 0
+
+      - name: Install cosign
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.action == 'hold' || inputs.action == 'release-hold')) }}
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          install-dir: /usr/local/bin
+          use-sudo: true
+
+      - name: Look at the facts
+        id: facts
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.action == 'hold' || inputs.action == 'release-hold')) }}
+        run: |
+          mkdir -p work
+          echo "${{ github.token }}" | skopeo login ghcr.io -u "${{ github.actor }}" --password-stdin
+          gh label create regression --repo "$REPO" --color D93F0B \
+            --description "A regression in a build: stable does not move while one is open" --force
+          gh label create hold-stable --repo "$REPO" --color B60205 \
+            --description "Stable does not move while an open issue has this label" --force
+          blockers=$(gh issue list --repo "$REPO" --label regression --state open --json number --jq 'length')
+          holds=$(gh issue list --repo "$REPO" --label hold-stable --state open --json number --jq 'length')
+          echo "blockers=$blockers" >> "$GITHUB_OUTPUT"
+          echo "holds=$holds" >> "$GITHUB_OUTPUT"
+          echo "open regression issues: $blockers, holds: $holds"
+          python3 files/spark-apps/ci/gather.py --repo "$REPO" --image ghcr.io/wolklaw/sparkos --out work
+          python3 files/spark-apps/ci/promote.py candidates --builds work/builds.json \
+            --boots work/boots.json --images work/images.json > work/candidates.json
+          # what stable is now (it may not exist yet)
+          if skopeo inspect --no-tags "docker://ghcr.io/wolklaw/sparkos:stable" > work/stable.json 2>/dev/null; then
+            python3 - <<'EOF' > work/stable-created.txt
+          import json, sys
+          sys.path.insert(0, 'files/spark-apps/ci')
+          import gather
+          print(gather.epoch(json.load(open('work/stable.json'))['Created']))
+          EOF
+            echo "stable: $(cat work/stable-created.txt)"
+          else
+            echo "no stable tag yet"
+            : > work/stable-created.txt
+          fi
+
+      - name: Choose the image
+        id: pick
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.action == 'hold' || inputs.action == 'release-hold')) }}
+        env:
+          BLOCKERS: ${{ steps.facts.outputs.blockers }}
+          HOLDS: ${{ steps.facts.outputs.holds }}
+          ACTION: ${{ inputs.action }}
+          FORCE: ${{ inputs.digest }}
+        run: |
+          args=(--candidates work/candidates.json --min-days "$MIN_DAYS" --blockers "$BLOCKERS")
+          [ "$HOLDS" != 0 ] && args+=(--held)
+          [ -s work/stable-created.txt ] && args+=(--stable-created "$(cat work/stable-created.txt)")
+          if [ "$ACTION" = promote ]; then
+            test -n "$FORCE" || { echo "::error::action=promote needs a digest"; exit 1; }
+            args+=(--force "$FORCE")
+          fi
+          python3 files/spark-apps/ci/promote.py image "${args[@]}" | tee work/pick.json
+          digest=$(python3 -c 'import json; print(json.load(open("work/pick.json"))["digest"] or "")')
+          tag=$(python3 -c 'import json; print(json.load(open("work/pick.json"))["tag"])')
+          reason=$(python3 -c 'import json; print(json.load(open("work/pick.json"))["reason"])')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "### Image: ${digest:-no change}" >> "$GITHUB_STEP_SUMMARY"
+          echo "$reason" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ACTION" = promote ] && [ -z "$digest" ]; then echo "::error::$reason"; exit 1; fi
+
+      - name: Move stable
+        if: steps.pick.outputs.digest != ''
+        env:
+          DIGEST: ${{ steps.pick.outputs.digest }}
+          TAG: ${{ steps.pick.outputs.tag }}
+        run: |
+          creds="${{ github.actor }}:${{ github.token }}"
+          # The commit tag of the main image names the commit: the Nvidia image has the same one.
+          for image in sparkos sparkos-nvidia; do
+            repo="ghcr.io/wolklaw/$image"
+            if [ "$image" = sparkos ]; then
+              want="$DIGEST"
+            else
+              want=$(skopeo inspect --no-tags --creds "$creds" --format '{{.Digest}}' "docker://$repo:$TAG" 2>/dev/null || true)
+              if [ -z "$want" ]; then
+                echo "::warning::$repo:$TAG doesn't exist, so $image stable stays where it is"
+                continue
+              fi
+            fi
+            # The same check a PC makes, before the tag moves
+            cosign verify --key=cosign.pub "$repo@$want" > /dev/null
+            for i in 1 2 3; do
+              skopeo copy --all --preserve-digests --src-creds "$creds" --dest-creds "$creds" \
+                "docker://$repo@$want" "docker://$repo:stable" && break
+              echo "copy failed, retry $i"; sleep $((i*15))
+            done
+            GOT=$(skopeo inspect --no-tags --creds "$creds" --format '{{.Digest}}' "docker://$repo:stable")
+            [ "$GOT" = "$want" ] || { echo "$repo:stable is $GOT, expected $want"; exit 1; }
+            cosign verify --key=cosign.pub "$repo:stable" > /dev/null
+            echo "$repo:stable -> $want"
+            echo "- \`$repo:stable\` is now \`$want\`, signature verified" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Plan the stable app index
+        id: apps
+        if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.action == 'hold' || inputs.action == 'release-hold')) }}
+        env:
+          BLOCKERS: ${{ steps.facts.outputs.blockers }}
+          HOLDS: ${{ steps.facts.outputs.holds }}
+        run: |
+          mkdir -p work/apps
+          gh release download apps-index --repo "$REPO" --pattern index.json --dir work/apps --clobber \
+            || { echo "no testing index yet"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; }
+          mv work/apps/index.json work/apps/testing.json
+          python3 files/spark-apps/ci/appindex.py verify --index work/apps/testing.json --key cosign.pub
+          stable=none
+          if gh release download apps-index-stable --repo "$REPO" --pattern index.json --dir work/apps --clobber 2>/dev/null; then
+            mv work/apps/index.json work/apps/stable.json
+            python3 files/spark-apps/ci/appindex.py verify --index work/apps/stable.json --key cosign.pub
+            stable=work/apps/stable.json
+          fi
+          # the age of each release testing lists
+          python3 - <<'EOF'
+          import json, subprocess, sys
+          sys.path.insert(0, 'files/spark-apps/ci')
+          import gather, time
+          payload = json.loads(json.load(open('work/apps/testing.json'))['payload'])
+          ages = {}
+          for slug, e in payload['apps'].items():
+              tag = f"app-{slug}-{e['version']}"
+              r = subprocess.run(['gh', 'release', 'view', tag, '--repo', '${{ github.repository }}',
+                                  '--json', 'createdAt', '--jq', '.createdAt'],
+                                 capture_output=True, text=True)
+              if r.returncode == 0 and r.stdout.strip():
+                  ages[f"{slug}-{e['version']}"] = int(time.time()) - gather.epoch(r.stdout)
+          json.dump(ages, open('work/apps/ages.json', 'w'))
+          print(ages)
+          EOF
+          freeze=()
+          if [ "$BLOCKERS" != 0 ] || [ "$HOLDS" != 0 ]; then freeze=(--freeze); fi
+          python3 files/spark-apps/ci/promote.py apps --testing work/apps/testing.json \
+            --stable "$stable" --ages work/apps/ages.json --min-days "$MIN_DAYS" \
+            --out work/apps/payload.json "${freeze[@]}" | tee work/apps/plan.json
+          changed=$(python3 -c 'import json; print(json.load(open("work/apps/plan.json"))["changed"])')
+          if [ "$changed" = True ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; else echo "go=no" >> "$GITHUB_OUTPUT"; fi
+          echo "### Apps: $(python3 -c 'import json; print(json.load(open("work/apps/plan.json"))["reason"])')" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sign the stable index
+        if: steps.apps.outputs.go == 'yes'
+        env:
+          COSIGN_PRIVATE_KEY: ${{ secrets.SIGNING_SECRET }}
+        run: |
+          test -n "$COSIGN_PRIVATE_KEY" || { echo "::error::SIGNING_SECRET isn't available to this run, so nothing was published"; exit 1; }
+          # The same key and signing mode app-updates.yml uses for the testing index
+          COSIGN_PASSWORD="" COSIGN_YES=true cosign sign-blob \
+            --key=env://COSIGN_PRIVATE_KEY \
+            --new-bundle-format=false \
+            --use-signing-config=false \
+            --tlog-upload=false \
+            --output-signature work/apps/payload.sig \
+            work/apps/payload.json
+          test -s work/apps/payload.sig
+          python3 files/spark-apps/ci/appindex.py envelope --payload work/apps/payload.json \
+            --signature work/apps/payload.sig --out work/apps/new-index.json
+          python3 files/spark-apps/ci/appindex.py verify --index work/apps/new-index.json --key cosign.pub
+
+      - name: Publish the stable index
+        if: steps.apps.outputs.go == 'yes'
+        run: |
+          if ! gh release view apps-index-stable --repo "$REPO" >/dev/null 2>&1; then
+            gh release create apps-index-stable --repo "$REPO" --target "$GITHUB_SHA" --latest=false \
+              --title "App update index (stable)" \
+              --notes "The signed index Spark Update reads on the stable channel. One file, index.json, replaced by the promote-stable workflow."
+          fi
+          mkdir -p work/upload
+          cp work/apps/new-index.json work/upload/index.json
+          gh release upload apps-index-stable work/upload/index.json --repo "$REPO" --clobber
+          python3 files/spark-apps/ci/appindex.py verify --index work/upload/index.json --key cosign.pub | tee -a "$GITHUB_STEP_SUMMARY"

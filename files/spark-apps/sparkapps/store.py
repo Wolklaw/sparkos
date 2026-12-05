@@ -17,8 +17,8 @@ import tempfile
 import time
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
-from . import MAX_BUNDLE_BYTES, MAX_INDEX_BYTES, INDEX_URL
-from . import archive, fetch as fetch_mod, index as index_mod
+from . import MAX_BUNDLE_BYTES, MAX_INDEX_BYTES
+from . import archive, channel as channel_mod, fetch as fetch_mod, index as index_mod
 from .choose import entry_name, read_json
 from .paths import Paths, valid_slug, version_key
 
@@ -30,8 +30,18 @@ class StoreError(Exception):
 
 
 def new_state() -> Dict[str, Any]:
-    return {'schema': SCHEMA, 'serial': 0, 'issued': 0, 'expires': 0, 'last_check': 0,
-            'last_result': '', 'last_error': '', 'apps': {}}
+    return {'schema': SCHEMA, 'serial': 0, 'serials': {}, 'channel': '', 'issued': 0,
+            'expires': 0, 'last_check': 0, 'last_result': '', 'last_error': '', 'apps': {}}
+
+
+def last_serial(state: Dict[str, Any], channel: str) -> int:
+    """The highest index serial seen on this channel. Each channel's index counts on its own, so
+    switching channel is not mistaken for a rollback; within a channel the serial never drops.
+    A state written before channels existed has one serial: that was the testing index's."""
+    serials = state.get('serials')
+    if isinstance(serials, dict) and channel in serials:
+        return int(serials[channel])
+    return int(state.get('serial', 0)) if channel == 'testing' else 0
 
 
 def load_state(paths: Paths) -> Dict[str, Any]:
@@ -255,7 +265,8 @@ def note_failure(app: Dict[str, Any], version: str, now: float, sha256: str = ''
                    'last': int(now)}
 
 
-def run_update(paths: Paths, *, index_url: str = INDEX_URL, allow_http: bool = False,
+def run_update(paths: Paths, *, channel: str = channel_mod.DEFAULT,
+               index_url: Optional[str] = None, allow_http: bool = False,
                now: Optional[float] = None, openssl: str = index_mod.OPENSSL,
                fetcher: Callable[..., bytes] = fetch_mod.fetch,
                compile_pyc: bool = True, log: Callable[[str], None] = lambda _m: None
@@ -264,14 +275,19 @@ def run_update(paths: Paths, *, index_url: str = INDEX_URL, allow_http: bool = F
     of the run itself (ok, offline, refused) is in state.json's last_result."""
     now = time.time() if now is None else now
     results: Dict[str, str] = {}
+    if channel not in channel_mod.CHANNELS:
+        channel = channel_mod.DEFAULT
+    if index_url is None:
+        index_url = channel_mod.index_url(channel)
     with locked(paths):
         state = load_state(paths)
         state['last_check'] = int(now)
+        state['channel'] = channel
         for slug in reconcile(paths, state):
             log(f"{slug}: the image caught up with the live copy; removed it")
         try:
             data = fetcher(index_url, MAX_INDEX_BYTES, allow_http=allow_http)
-            index = index_mod.load(data, paths.key, now=now, last_serial=int(state['serial']),
+            index = index_mod.load(data, paths.key, now=now, last_serial=last_serial(state, channel),
                                    openssl=openssl)
         except fetch_mod.FetchError as exc:
             state['last_result'] = 'offline' if exc.offline else 'failed'
@@ -286,6 +302,9 @@ def run_update(paths: Paths, *, index_url: str = INDEX_URL, allow_http: bool = F
             return results
         state['serial'], state['issued'], state['expires'] = \
             index.serial, int(index.issued), int(index.expires)
+        if not isinstance(state.get('serials'), dict):
+            state['serials'] = {}
+        state['serials'][channel] = index.serial
         failures = 0
         records = builtin_records(paths)
         for slug in sorted(index.apps):
@@ -377,6 +396,20 @@ def use_previous(paths: Paths, slug: str) -> None:
     with locked(paths):
         app = app_state(load_state(paths), slug)
         prune(paths, slug, [v for v in (app.get('active'),) if v])
+
+
+def configured_channel(paths: Paths, booted_ref: Optional[str] = None) -> str:
+    """The channel to read: update.conf's apps_channel when stable or testing, else the one
+    of the booted image's tag (stable image -> stable, anything else -> testing)."""
+    try:
+        with open(paths.conf, encoding='utf-8', errors='replace') as f:
+            setting = channel_mod.conf_value(f.read())
+    except OSError:
+        setting = ''
+    if setting in channel_mod.CHANNELS:
+        return setting
+    ref = channel_mod.booted_ref() if booted_ref is None else booted_ref
+    return channel_mod.channel_of_ref(ref)
 
 
 def automatic_enabled(paths: Paths) -> bool:

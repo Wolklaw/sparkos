@@ -11,6 +11,8 @@ from . import CONF_PATH
 from .core import Env, config_dir, load_json, save_json
 
 STAGE, NOTIFY = 'stage', 'notify'
+AUTO = 'auto'                          # apps_channel: follow the booted image's channel
+APP_CHANNELS = (AUTO, 'stable', 'testing')
 EVERY_HOURS = (3, 6, 12, 24)
 REMIND_HOURS = (24, 72, 168)          # Later reminds once a day at most
 
@@ -21,6 +23,7 @@ class SystemSettings:
     mode: str = STAGE           # stage: download and stage; notify: only check and tell
     every_hours: int = 6
     flatpak: bool = True        # update Flatpak apps too
+    apps_channel: str = AUTO    # which app index Spark Apps reads: auto = the image's channel
 
     def problems(self) -> List[str]:
         out = []
@@ -28,11 +31,13 @@ class SystemSettings:
             out.append(f"mode must be {STAGE} or {NOTIFY}")
         if self.every_hours not in EVERY_HOURS:
             out.append("check_every_hours must be one of " + ', '.join(map(str, EVERY_HOURS)))
+        if self.apps_channel not in APP_CHANNELS:
+            out.append("apps_channel must be one of " + ', '.join(APP_CHANNELS))
         return out
 
 
 KEYS = {'automatic': 'automatic', 'mode': 'mode', 'check_every_hours': 'every_hours',
-        'flatpak': 'flatpak'}
+        'flatpak': 'flatpak', 'apps_channel': 'apps_channel'}
 TRUE, FALSE = ('yes', 'true', 'on', '1'), ('no', 'false', 'off', '0')
 
 
@@ -68,6 +73,11 @@ def parse_conf(text: str) -> Tuple[SystemSettings, List[str]]:
                 s.mode = value
             else:
                 warnings.append(f"line {n}: mode must be {STAGE} or {NOTIFY}")
+        elif attr == 'apps_channel':
+            if value in APP_CHANNELS:
+                s.apps_channel = value
+            else:
+                warnings.append(f"line {n}: apps_channel must be one of " + ', '.join(APP_CHANNELS))
         elif attr == 'every_hours':
             if value.isdigit() and int(value) in EVERY_HOURS:
                 s.every_hours = int(value)
@@ -88,12 +98,15 @@ def format_conf(s: SystemSettings) -> str:
         "#                    restart; notify: only check and tell you, download nothing\n"
         "# check_every_hours  3, 6, 12 or 24\n"
         "# flatpak            yes: update Flatpak apps too (system and yours)\n"
+        "# apps_channel       auto: Spark apps follow the channel of this image (stable image,\n"
+        "#                    stable apps; anything else, testing); or stable / testing\n"
         "#\n"
         "# Spark Update never restarts the PC on its own.\n"
         f"automatic = {yn[s.automatic]}\n"
         f"mode = {s.mode}\n"
         f"check_every_hours = {s.every_hours}\n"
-        f"flatpak = {yn[s.flatpak]}\n")
+        f"flatpak = {yn[s.flatpak]}\n"
+        f"apps_channel = {s.apps_channel}\n")
 
 
 def load_system(env: Env) -> Tuple[SystemSettings, List[str]]:
@@ -106,7 +119,7 @@ def load_system(env: Env) -> Tuple[SystemSettings, List[str]]:
 def parse_assignments(args: List[str]) -> Tuple[Optional[SystemSettings], List[str]]:
     """'automatic=no' 'check_every_hours=12' ... (the helper's arguments) on top of the
     defaults. Anything unknown or out of range is an error: the helper writes nothing."""
-    allowed = re.compile(r'^(automatic|mode|check_every_hours|flatpak)=[a-z0-9]+$')
+    allowed = re.compile(r'^(automatic|mode|check_every_hours|flatpak|apps_channel)=[a-z0-9]+$')
     bad = [a for a in args if not allowed.match(a)]
     if bad:
         return None, [f"not a setting: {a}" for a in bad]
@@ -128,7 +141,8 @@ def write_system(env: Env, s: SystemSettings) -> None:
 def as_args(s: SystemSettings) -> List[str]:
     yn = {True: 'yes', False: 'no'}
     return [f"automatic={yn[s.automatic]}", f"mode={s.mode}",
-            f"check_every_hours={s.every_hours}", f"flatpak={yn[s.flatpak]}"]
+            f"check_every_hours={s.every_hours}", f"flatpak={yn[s.flatpak]}",
+            f"apps_channel={s.apps_channel}"]
 
 
 # ─── The user's own preferences ───────────────────────────────

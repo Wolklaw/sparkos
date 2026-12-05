@@ -7,11 +7,14 @@ name: build
 # base-atomic (the Containerfile's BASE_IMAGE), pulled fresh on every build.
 #
 # Tags (the same ones BlueBuild used, so nothing that reads them changes):
-#   main (push, the daily schedule, or Run workflow): <commit>-45, YYYYMMDD-45, YYYYMMDD, 45, latest
+#   main (push, the daily schedule, or Run workflow): <commit>-45, YYYYMMDD-45, YYYYMMDD, 45, testing, latest
+#     testing is the channel of every new build; latest is the same digest under its old name, so a
+#     PC that follows latest needs no change. stable is never moved here: promote-stable.yml moves
+#     it to a testing image that has aged, passed its build and boot test, and has no open regression issue.
 #   another branch (Run workflow on it; a push alone doesn't build): br-<branch>-45 (never latest), for testing with boot-test's image_tag
 #   pull request: built and checked, not pushed (a PR from Dependabot or a fork has no signing key)
 # The commit tag is pushed first, signed and verified; only then do the other tags, latest
-# included, move to it. A PC never sees a latest whose signature isn't there yet.
+# included, move to it. A PC never sees a testing or latest whose signature isn't there yet.
 on:
   schedule:
     - cron: "00 06 * * *" # 06:00 UTC every day, so Fedora's updates land within a day
@@ -229,7 +232,7 @@ jobs:
           DAY=$(date -u +%Y%m%d)
           if [ "$GITHUB_REF" = "refs/heads/main" ]; then
             FIRST="${GITHUB_SHA::7}-$FEDORA"
-            MORE="$DAY-$FEDORA $DAY $FEDORA latest"
+            MORE="$DAY-$FEDORA $DAY $FEDORA testing latest"
           else
             BRANCH=$(echo "$GITHUB_REF_NAME" | tr -c 'a-zA-Z0-9_.\n-' '-')
             FIRST="br-$BRANCH-$FEDORA"
@@ -310,6 +313,7 @@ jobs:
             [ "$GOT" = "$DIGEST" ] || { echo "$tag is $GOT, expected $DIGEST"; exit 1; }
             echo "$tag -> $DIGEST"
           done
+          cosign verify --key=cosign.pub "$IMAGE_REPO:testing" > /dev/null && echo "testing verifies"
           cosign verify --key=cosign.pub "$IMAGE_REPO:latest" > /dev/null && echo "latest verifies"
 
       - name: Summary

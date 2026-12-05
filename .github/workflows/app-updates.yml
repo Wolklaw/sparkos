@@ -3,6 +3,7 @@ name: app-updates
 # is newer than the one in the current signed index, build its bundle, publish it as a GitHub
 # Release asset (tag app-<app>-<version>), then publish a new signed index (release tag
 # apps-index, asset index.json, serial = the last one + 1).
+# (the stable index, apps-index-stable, is promoted from it by promote-stable.yml)
 #
 #   push to main  releases what changed. Needs the SIGNING_SECRET secret (the same cosign key
 #                 that signs the image; its public half is cosign.pub). Without it the run
