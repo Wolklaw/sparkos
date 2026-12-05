@@ -41,6 +41,21 @@ TEXT = {
     'greet.other': ('Other user...', 'Autre utilisateur...'),
     'greet.name': ('User name', "Nom d'utilisateur"),
     'greet.power_failed': ('{what} did not work.', "{what} n'a pas fonctionné."),
+    # greeter: the session did not start
+    'greet.nostart.title': ("SPARK DIDN'T START", "SPARK N'A PAS DÉMARRÉ"),
+    'greet.nostart.body': ('Your session closed {count} times in a row right after it started.',
+                           'Votre session s\'est fermée {count} fois de suite juste après son démarrage.'),
+    'greet.nostart.retry': ('TRY AGAIN', 'RÉESSAYER'),
+    'greet.nostart.previous': ('START THE PREVIOUS VERSION', 'DÉMARRER LA VERSION PRÉCÉDENTE'),
+    'greet.nostart.previous_note': ('Restarts once into the version before the last update. '
+                                    'The next restart after that goes back to the current one.',
+                                    'Redémarre une fois dans la version d\'avant la dernière mise à jour. '
+                                    'Le redémarrage suivant revient à la version actuelle.'),
+    'greet.nostart.log': ('SHOW THE LOG', 'AFFICHER LE JOURNAL'),
+    'greet.nostart.hide_log': ('HIDE THE LOG', 'MASQUER LE JOURNAL'),
+    'greet.nostart.no_log': ('No log was kept.', "Aucun journal n'a été conservé."),
+    'greet.nostart.previous_failed': ('The previous version could not be started: {why}',
+                                      "La version précédente n'a pas pu démarrer : {why}"),
     # portal backend (spark-portal)
     'portal.allow': ('ALLOW', 'AUTORISER'),
     'portal.deny': ('DENY', 'REFUSER'),

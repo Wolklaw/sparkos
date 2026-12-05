@@ -6,5 +6,5 @@
 vt = 1
 
 [default_session]
-command = "agreety --cmd /usr/bin/spark-wl-session"
+command = "/usr/libexec/spark-text-signin"
 user = "greetd"

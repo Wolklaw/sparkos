@@ -6,12 +6,15 @@
 #   spark-greeter-ctl status         what signs you in, and whether everything it needs is there
 #   spark-greeter-ctl enable         the Spark sign-in screen (the default)
 #   spark-greeter-ctl disable        greetd's text sign-in (agreety), which starts the Spark session
-#   spark-greeter-ctl auto-rollback  disable, and start greetd again now (fallback unit)
+#   spark-greeter-ctl auto-rollback  disable, remember which version failed, and start greetd again now
+#                                    (fallback unit)
+#   spark-greeter-ctl heal           greetd's ExecStartPre: after an update (a different version than
+#                                    the one that failed), go back to the Spark sign-in screen
 #
 # enable and disable start or stop nothing: the change takes effect at the next restart.
 #
 # For tests: SPARK_GREETER_ROOT=DIR works on a copy of the tree, SPARK_GREETER_SYSTEMCTL=CMD
-# replaces systemctl.
+# replaces systemctl, SPARK_GREETER_CMDLINE=FILE replaces /proc/cmdline.
 set -euo pipefail
 
 ROOT=${SPARK_GREETER_ROOT:-}
@@ -20,6 +23,10 @@ CONFIG=$ROOT/etc/greetd/config.toml
 OURS=$ROOT/usr/share/spark-session/greetd-config.toml
 TEXT=$ROOT/usr/share/spark-session/greetd-text.toml
 DM_LINK=$ROOT/etc/systemd/system/display-manager.service
+# Written by auto-rollback: the running version's id, so a boot of another version (an update that
+# may fix it) tries the Spark sign-in screen again, and greenboot knows this boot is a bad one.
+FLAG=$ROOT/etc/greetd/spark-fallback
+CMDLINE=${SPARK_GREETER_CMDLINE:-/proc/cmdline}
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'spark-greeter-ctl: %s\n' "$*" >&2; exit 1; }
@@ -30,6 +37,11 @@ need_root() {
 
 current_dm() {
   if [ -L "$DM_LINK" ]; then basename "$(readlink "$DM_LINK")"; fi
+}
+
+# default/<checksum>/<n> from the ostree= kernel argument ("" when there is none)
+deployment() {
+  sed -n 's|.*ostree=[^ ]*/boot\.[0-9.]*/\([^ ]*\).*|\1|p' "$CMDLINE" 2>/dev/null | head -n 1 || true
 }
 
 same() { [ -f "$1" ] && [ -f "$2" ] && [ "$(< "$1")" = "$(< "$2")" ]; }
@@ -68,6 +80,7 @@ use() {   # use FILE: make FILE greetd's config and greetd the display manager
 
 cmd_enable() {
   need_root
+  rm -f "$FLAG"
   local f
   for f in /usr/bin/greetd /usr/bin/spark-greeter /usr/libexec/spark-greeter-session; do
     [ -x "$ROOT$f" ] || die "$f is missing, so the Spark sign-in screen cannot start. Nothing was changed."
@@ -84,6 +97,7 @@ cmd_disable() {
   need_root
   [ -f "$TEXT" ] || die "$TEXT is missing. Nothing was changed."
   use "$TEXT"
+  rm -f "$FLAG"           # chosen by hand, not a failure
   say "The text sign-in is on from the next restart. Nothing was stopped."
 }
 
@@ -92,8 +106,26 @@ cmd_auto_rollback() {
   [ "$(mode)" = spark ] || { say "The Spark sign-in screen is not the one in use; nothing to do."; return 0; }
   say "The Spark sign-in screen failed repeatedly; switching to the text sign-in."
   cmd_disable
+  deployment > "$FLAG"
+  chmod 0644 "$FLAG"
   $SYSTEMCTL reset-failed greetd.service || true
   $SYSTEMCTL start --no-block greetd.service || true
+}
+
+cmd_heal() {
+  need_root
+  [ -f "$FLAG" ] || return 0
+  local failed now
+  failed=$(< "$FLAG")
+  now=$(deployment)
+  # Same version as the one that failed (or unknown): keep the text sign-in.
+  if [ -z "$failed" ] || [ -z "$now" ] || [ "$failed" = "$now" ]; then return 0; fi
+  if [ "$(mode)" = text ]; then
+    [ -x "$ROOT/usr/libexec/spark-greeter-session" ] && [ -f "$OURS" ] || return 0
+    install -m 0644 "$OURS" "$CONFIG"
+    say "A different version is running; trying the Spark sign-in screen again."
+  fi
+  rm -f "$FLAG"
 }
 
 case "${1:-status}" in
@@ -101,5 +133,6 @@ case "${1:-status}" in
   enable) cmd_enable ;;
   disable) cmd_disable ;;
   auto-rollback) cmd_auto_rollback ;;
+  heal) cmd_heal ;;
   *) die "unknown command: $1 (status, enable, disable)" ;;
 esac

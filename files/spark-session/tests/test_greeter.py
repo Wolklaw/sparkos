@@ -250,14 +250,16 @@ class WindowTests(unittest.TestCase):
         self.server.stop()
         os.environ.pop('SPARK_LANG', None)
 
-    def open(self, language='en', power_ok=True):
+    def open(self, language='en', power_ok=True, failed_starts=(), previous=None):
         os.environ['SPARK_LANG'] = language
         style.install()
         self.window = build_window(
             client_factory=lambda: greetd.Client(self.server.path), users=self.users,
             sessions=self.sessions, memory=self.memory,
             power=lambda action: self.powered.append(action) or power_ok,
-            fullscreen=False, on_done=lambda: self.finished.append(True))
+            fullscreen=False, on_done=lambda: self.finished.append(True),
+            failed_starts=list(failed_starts),
+            **({'previous': previous} if previous else {}))
         pump(0.1)
         return self.window
 
@@ -326,6 +328,53 @@ class WindowTests(unittest.TestCase):
         win = self.open('en', power_ok=False)
         win.power_buttons['poweroff'].emit('clicked')
         self.assertIn('did not work', win.status.get_label())
+
+    def test_a_normal_start_has_no_did_not_start_panel(self):
+        win = self.open()
+        self.assertIsNone(win.nostart)
+        self.assertTrue(win.panel.get_visible())
+
+    def test_after_failed_starts_the_panel_offers_the_way_back(self):
+        win = self.open(failed_starts=[(1000, 2)])
+        text = '\n'.join(texts(win))
+        for word in ("SPARK DIDN'T START", '2 times', 'TRY AGAIN', 'START THE PREVIOUS VERSION',
+                     'SHOW THE LOG'):
+            self.assertIn(word, text)
+        self.assertFalse(win.panel.get_visible())
+
+    def test_the_did_not_start_panel_in_french(self):
+        text = '\n'.join(texts(self.open('fr', failed_starts=[(1000, 2)])))
+        for word in ("SPARK N'A PAS DÉMARRÉ", 'RÉESSAYER', 'DÉMARRER LA VERSION PRÉCÉDENTE'):
+            self.assertIn(word, text)
+
+    def test_try_again_shows_the_sign_in(self):
+        win = self.open(failed_starts=[(1000, 2)])
+        win.retry_button.emit('clicked')
+        self.assertTrue(win.panel.get_visible())
+        self.assertFalse(win.nostart.get_visible())
+
+    def test_the_log_button_shows_and_hides_the_log(self):
+        win = self.open(failed_starts=[(1000, 2)])
+        self.assertFalse(win.log_scroll.get_visible())
+        win.log_button.emit('clicked')
+        self.assertTrue(win.log_scroll.get_visible())
+        self.assertEqual(win.log_button.get_label(), 'HIDE THE LOG')
+        win.log_button.emit('clicked')
+        self.assertFalse(win.log_scroll.get_visible())
+
+    def test_start_the_previous_version_asks_once(self):
+        asked = []
+        win = self.open(failed_starts=[(1000, 2)], previous=lambda: asked.append(1) or (True, ''))
+        win.previous_button.emit('clicked')
+        self.assertEqual(asked, [1])
+        self.assertFalse(win.previous_button.get_sensitive())
+
+    def test_when_the_previous_version_cannot_start_it_says_why(self):
+        win = self.open(failed_starts=[(1000, 2)],
+                        previous=lambda: (False, 'there is no previous version'))
+        win.previous_button.emit('clicked')
+        self.assertIn('there is no previous version', win.nostart_status.get_label())
+        self.assertTrue(win.previous_button.get_sensitive())
 
     def test_no_greetd_says_so(self):
         win = self.open()

@@ -1,0 +1,8 @@
+[Unit]
+Description=Start the previous version of the system once
+# Started by the sign-in screen ("Start the previous version"). polkit lets the greetd account
+# start this unit and nothing else. It takes no arguments.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/spark-boot-previous reboot

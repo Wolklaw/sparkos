@@ -27,6 +27,7 @@ restarts) ask "Continue?" first.
 | `spark status` | The installed versions (deployments), numbered for `pin`/`boot-default` | `rpm-ostree status` |
 | `spark update` | Spark Update's "Check now" (download and stage, never restarts), then your own Flatpak apps | `update` |
 | `spark rollback` | The previous version starts at the next restart (`spark-update --rollback`) | Bazzite's rollback helper |
+| `spark previous` / `spark previous status` | Restart into the previous version for one boot only; the default does not change, so the next restart is back on the current one (`/usr/libexec/spark-boot-previous`, `grub2-reboot`). `status` names the version without restarting. `rollback` is the permanent one | (new) |
 | `spark channel [status\|stable\|testing]` | Show or pick the update channel. `stable` (the default for new installs) gets an image after about 3 days on testing with its checks passed; `testing` gets every build. It runs `bootc switch --enforce-container-sigpolicy` within the same image (`sparkos` or `sparkos-nvidia`), so signatures stay checked; the next restart starts it. Needs admin rights. Spark Update's settings page does the same | (new) |
 | `spark pin [N]` / `spark unpin N` | Keep a version so updates never remove it (`ostree admin pin`) | (new) |
 | `spark boot-default N` | Make version N the one that starts (`ostree admin set-default`) | (new) |
@@ -129,7 +130,7 @@ with `--dry-run`; `info`, `kargs`, `watchdog`, `sysrq`, `ssh` and `service` stat
 `audio-channels on/off` for real (PipeWire's `pw-config` reads the file); `stop-proton` against
 real processes named `wineserver` and `pressure-vessel`; `report` for real (the redaction has unit tests in `.github/scripts/spark-report`, and the file was checked on a real system for leaked addresses and names); `brew` for real as a
 normal user (Homebrew installed and `brew --version` ran); the Windows boot entry read from a real
-`efibootmgr` listing. Not tried on a booted SparkOS: `update`, `rollback`, `pin`, `boot-default`,
+`efibootmgr` listing. Not tried on a booted SparkOS: `update`, `rollback`, `previous`, `pin`, `boot-default`,
 `kargs add/remove`, `initramfs`, `grub-menu`, `verify`'s rebase, `bios`, `windows`, `clean`'s
 rpm-ostree step, `box` (rootless containers don't run inside a container).
 

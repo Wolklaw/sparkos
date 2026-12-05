@@ -53,7 +53,7 @@ python3 -m compileall -q "$PREFIX"
 while IFS= read -r file; do
   target=$ROOT/${file#./}
   case "$file" in
-    ./usr/bin/*|./usr/libexec/*) mode=0755 ;;
+    ./usr/bin/*|./usr/libexec/*|./usr/lib/greenboot/check/*/*) mode=0755 ;;
     *) mode=0644 ;;
   esac
   install -D -m "$mode" "$here/system/${file#./}" "$target"

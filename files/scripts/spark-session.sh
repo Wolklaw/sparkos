@@ -14,6 +14,14 @@ test -x /usr/bin/spark-polkit
 test -x /usr/bin/spark-greeter
 test -x /usr/libexec/spark-greeter-session
 test -x /usr/libexec/spark-greeter-ctl
+test -x /usr/libexec/spark-session-guard
+test -x /usr/libexec/spark-boot-previous
+test -x /usr/libexec/spark-text-signin
+# greenboot runs only executable checks; this one makes a bad sign-in screen roll the update back
+test -x /usr/lib/greenboot/check/required.d/20_spark_signin.sh
+test -f /usr/lib/systemd/system/spark-boot-previous.service
+grep -q 'spark-boot-previous.service' /usr/share/polkit-1/rules.d/50-spark-greeter.rules
+grep -q 'spark-text-signin' /usr/share/spark-session/greetd-text.toml
 test -x /usr/libexec/spark-shadow-entry
 test -f /usr/share/spark-session/greetd-config.toml
 test -f /usr/lib/systemd/system/greetd.service.d/10-spark-greeter.conf

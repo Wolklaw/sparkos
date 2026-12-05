@@ -1,6 +1,10 @@
 // The Spark sign-in screen has sleep, restart and shut down buttons. They run as the greetd
 // account, which has no session of its own, so polkit would ask for a password nobody can
 // type. Allow exactly those three actions for that account and nothing else.
+//
+// "Start the previous version" (shown when Spark did not start) is the one more thing it may
+// do: start spark-boot-previous.service, which takes no arguments, sets the next boot to the
+// previous version and restarts. Not stop, restart, enable or any other unit.
 polkit.addRule(function(action, subject) {
     if (subject.user !== "greetd") {
         return polkit.Result.NOT_HANDLED;
@@ -14,6 +18,11 @@ polkit.addRule(function(action, subject) {
         "org.freedesktop.login1.suspend-multiple-sessions"
     ];
     if (allowed.indexOf(action.id) >= 0) {
+        return polkit.Result.YES;
+    }
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") === "spark-boot-previous.service" &&
+        action.lookup("verb") === "start") {
         return polkit.Result.YES;
     }
     return polkit.Result.NOT_HANDLED;

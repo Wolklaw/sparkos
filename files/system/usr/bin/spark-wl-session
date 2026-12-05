@@ -55,4 +55,27 @@ elif [ -t 1 ]; then
   exec >/dev/null 2>&1 </dev/null
 fi
 echo "spark-wl session start $(date -Is)"
-exec "$comp" -s "$startup"
+
+# The way back if Spark does not start: the compositor runs as a child, and when it ends the
+# guard is told how and after how long. Two sessions in a row that crash right after starting
+# make the sign-in screen offer "Start the previous version" (sparksession/guard.py).
+# The guard is a help: without it this is the same as exec'ing the compositor.
+guard=${SPARK_SESSION_GUARD:-/usr/libexec/spark-session-guard}
+if [ ! -x "$guard" ]; then exec "$comp" -s "$startup"; fi
+started=$(date +%s)
+"$comp" -s "$startup" &
+pid=$!
+# greetd ends a session with SIGHUP or SIGTERM: pass it on; the guard counts that as a logout.
+trap 'kill -TERM "$pid" 2>/dev/null' TERM HUP INT
+# After 15 s alive, say so (greenboot's health check reads this marker).
+( sleep "${SPARK_SESSION_UP_AFTER:-15}" && kill -0 "$pid" 2>/dev/null && "$guard" up ) >/dev/null 2>&1 &
+upmark=$!
+status=0
+wait "$pid" || status=$?
+# A signal sent to this script interrupts the first wait; wait again for the real exit status.
+while kill -0 "$pid" 2>/dev/null; do wait "$pid" || status=$?; done
+kill "$upmark" 2>/dev/null
+secs=$(( $(date +%s) - started ))
+echo "spark-wl session end status=$status after ${secs}s $(date -Is)"
+"$guard" end "$status" "$secs" "${log:-/nonexistent}" 2>/dev/null || true
+exit "$status"

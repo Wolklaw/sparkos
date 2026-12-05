@@ -1,0 +1,33 @@
+#!/bin/sh
+# greetd's text sign-in (see /usr/share/spark-session/greetd-text.toml). Runs as the greetd
+# account. Says how to get back to the previous version, then hands over to agreety, which signs
+# you in and starts the Spark session.
+#
+# The Spark sign-in screen has a button for this. This text screen has no buttons, so the way is
+# a command on another console, where a normal text login works.
+
+/usr/libexec/spark-session-guard mark text-up 2>/dev/null || true
+
+lang=${SPARK_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}}
+{
+  echo
+  case $lang in
+    fr*)
+      if [ -e /etc/greetd/spark-fallback ]; then
+        echo "L'écran de connexion de Spark n'a pas démarré. Voici la connexion en texte."
+      fi
+      echo "Si Spark ne démarre pas après la connexion : appuyez sur Ctrl+Alt+F3, ouvrez une session"
+      echo "et lancez « spark previous » pour démarrer la version précédente (une seule fois)."
+      ;;
+    *)
+      if [ -e /etc/greetd/spark-fallback ]; then
+        echo "The Spark sign-in screen did not start. This is the text sign-in."
+      fi
+      echo "If Spark does not start after you sign in: press Ctrl+Alt+F3, sign in there,"
+      echo "and run \"spark previous\" to start the previous version (once)."
+      ;;
+  esac
+  echo
+} >&2
+
+exec /usr/bin/agreety --cmd /usr/bin/spark-wl-session "$@"
