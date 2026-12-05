@@ -28,9 +28,17 @@ with open(os.path.join(cfg, "compositor.conf"), "w") as f:
             f"bind Super+y exec touch {work}/y-ran\n"
             "bind Super+y none\n")
 
+# the layout localectl writes; compositor.conf above names none, so this one applies
+syskb = os.path.join(work, "00-keyboard.conf")
+with open(syskb, "w") as f:
+    f.write('Section "InputClass"\n        Identifier "system-keyboard"\n        MatchIsKeyboard "on"\n'
+            '        Option "XkbLayout" "ca"\n        Option "XkbModel" "pc105"\n'
+            '        Option "XkbVariant" "fr"\nEndSection\n')
+
 env = dict(os.environ, XDG_RUNTIME_DIR=rt, SPARK_HEADLESS_OUTPUTS="3", WLR_RENDERER="pixman",
-           SPARK_COMPOSITOR_CONFIG_DIR=cfg, HOME=work, WLR_LIBINPUT_NO_DEVICES="1")
-for k in ("WAYLAND_DISPLAY", "DISPLAY"):
+           SPARK_COMPOSITOR_CONFIG_DIR=cfg, HOME=work, WLR_LIBINPUT_NO_DEVICES="1",
+           SPARK_SYSTEM_KEYBOARD_CONF=syskb)
+for k in ("WAYLAND_DISPLAY", "DISPLAY", "XKB_DEFAULT_LAYOUT", "XKB_DEFAULT_VARIANT"):
     env.pop(k, None)
 
 procs = []
@@ -70,6 +78,8 @@ try:
     if xd.startswith("DISPLAY="):
         cenv["DISPLAY"] = xd.split("=", 1)[1]
     check(wait_log(r"output HEADLESS-3: "), "three outputs came up")
+    check(f"keyboard layout 'ca' variant 'fr' from {syskb}" in log(),
+          "with no layout in compositor.conf, the system layout (localectl) applies")
 
     # 1. outputs: mode, scale, transform, position as configured
     log_txt = log()
