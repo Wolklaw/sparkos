@@ -64,13 +64,43 @@ Both copy a file to `/etc/greetd/config.toml` ([greetd-config.toml](system/usr/s
 or [greetd-text.toml](system/usr/share/spark-session/greetd-text.toml)) and make sure greetd is the
 display manager. They never start or stop anything, so the running session is untouched.
 
-### If the screen does not come up
+### If Spark does not start
 
-1. Automatic: `greetd.service` has `OnFailure=spark-greeter-fallback.service`, which runs
-   `spark-greeter-ctl auto-rollback`: the text sign-in, and greetd started again. Four failed
-   starts in a minute trigger it.
-2. Ctrl+Alt+F3, sign in on the text console, run `spark greeter disable`, restart.
-3. Boot the previous image from the boot menu (`rpm-ostree` keeps it).
+Plasma is gone, so there is no second desktop. Instead the way back is the previous version of the
+system, which the image keeps next to the running one.
+
+1. **Greenboot check.** [20_spark_signin.sh](system/usr/lib/greenboot/check/required.d/20_spark_signin.sh)
+   runs `spark-session-guard health 90`. The boot is good when the Spark sign-in screen wrote
+   `/run/spark-session/greeter-up`, a session has been up 15 s (`spark-session-up` in the user's
+   runtime folder), or the text sign-in was chosen by hand (`text-up`). It is bad when the sign-in
+   fell back to the text screen on this version, or nothing came up in 90 s. greetd does not wait
+   for the check, so it never delays the sign-in screen; only `boot-complete.target` waits. After
+   3 bad trial boots greenboot rolls back to the previous version. (Greenboot only does this on a
+   boot after an update, with its boot counter. A boot that was already good is never rolled back.)
+2. **Failed starts.** `spark-wl-session` runs the compositor as a child and tells
+   `spark-session-guard end STATUS SECONDS LOG` how it ended. A session that ends in under 60 s
+   with a status other than 0, 129, 130 or 143 is a failed start; anything else clears the
+   count. The count is per user and per version, in `/var/lib/spark-session-guard` (one file per
+   user, written by that user; a file counts only if its owner is the uid in its name).
+3. **The panel.** After 2 failed starts in a row the sign-in screen shows "Spark didn't start"
+   with "Try again", "Start the previous version" and "Show the log" (the end of the session
+   log). "Try again" shows the normal sign-in; the count clears on the next good session.
+4. **Start the previous version.** The `greetd` account starts `spark-boot-previous.service`, the
+   only unit [50-spark-greeter.rules](system/usr/share/polkit-1/rules.d/50-spark-greeter.rules)
+   lets it start. The unit runs `/usr/libexec/spark-boot-previous reboot` as root with no
+   arguments from the caller: it reads `/boot/loader/entries`, picks the entry after the running
+   one, sets it for the next boot only (`grub2-reboot`, or `bootctl set-oneshot`), and restarts.
+   The default does not change. The same helper is `spark previous` on the command line.
+5. **Text sign-in.** If the Spark sign-in screen itself cannot start, `OnFailure` runs
+   `spark-greeter-ctl auto-rollback` (four failed starts in a minute): the text sign-in, started
+   by `spark-text-signin`, which first prints how to start the previous version (Ctrl+Alt+F3,
+   sign in, `spark previous`). The fallback is remembered with the version it happened on in
+   `/etc/greetd/spark-fallback`; on a different version, `spark-greeter-ctl heal` (greetd's
+   `ExecStartPre`) puts the Spark sign-in screen back, so one bad update does not leave the PC on
+   the text screen for good. A text screen you chose with `spark greeter disable` is left alone.
+
+By hand: Ctrl+Alt+F3, sign in on the text console, run `spark previous` (one boot) or
+`spark greeter disable` (text sign-in, restart), or pick the previous image in the boot menu.
 
 ## Tests
 
@@ -85,6 +115,7 @@ manager.
 | `test_portal_logic.py`, `test_portal_bus.py` | a private session bus (`dbus-run-session`), no display |
 | `test_greetd_real.py` | real greetd, `SPARK_ALLOW_REAL_GREETD=1` |
 | `test_greeter_ctl.py` | a fake root and a fake systemctl |
+| `test_guard.py`, `test_boot_previous.py` | nothing: temp folders, fake boot entries, fake compositor and guard scripts |
 | `tests/lock/run_lock_test.sh` | headless Spark compositor, `--cap-add SYS_NICE`, `SPARK_ALLOW_LOCK_TEST=1` |
 
 CI: [.github/workflows/spark-session.yml](../../.github/workflows/spark-session.yml).

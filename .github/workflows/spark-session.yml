@@ -18,6 +18,7 @@ on:
       - "files/scripts/spark-session.sh"
       - "files/system/usr/share/xdg-desktop-portal/**"
       - "files/system/usr/bin/spark"
+      - "files/system/usr/bin/spark-wl-session"
       - "build_files/packages.sh"
       - "files/system/usr/libexec/spark-foreground-booster"
       - "files/system/usr/lib/systemd/user/spark-foreground-booster.service"
@@ -32,6 +33,7 @@ on:
       - "files/scripts/spark-session.sh"
       - "files/system/usr/share/xdg-desktop-portal/**"
       - "files/system/usr/bin/spark"
+      - "files/system/usr/bin/spark-wl-session"
       - "build_files/packages.sh"
       - "files/system/usr/libexec/spark-foreground-booster"
       - "files/system/usr/lib/systemd/user/spark-foreground-booster.service"
@@ -120,6 +122,9 @@ jobs:
 
       - name: "spark greeter helper (enable, disable, rollback) in a fake root"
         run: cd files/spark-session && python3 -m unittest -v tests.test_greeter_ctl
+
+      - name: "The way back: failed-start counting, health check, spark-wl-session hook, previous-version helper"
+        run: cd files/spark-session && python3 -m unittest -v tests.test_guard tests.test_boot_previous
 
       - name: Tests in French
         run: |

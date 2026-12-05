@@ -12,7 +12,7 @@ import sys
 import threading
 import time
 
-from . import greetd
+from . import greetd, guard
 from .greeter_data import Memory, list_sessions, list_users
 from .strings import t
 
@@ -26,6 +26,21 @@ def run_power(action):
         return subprocess.run(['systemctl', action], timeout=20, capture_output=True).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
+
+
+def run_previous():
+    """Ask systemd to start spark-boot-previous.service: the one thing polkit lets the greetd
+    account start besides power actions. The unit sets the next boot to the previous version
+    and restarts. Returns (True, '') or (False, why)."""
+    try:
+        done = subprocess.run(['systemctl', 'start', '--no-block', 'spark-boot-previous.service'],
+                              timeout=20, capture_output=True, text=True)
+    except (OSError, subprocess.SubprocessError) as err:
+        return False, str(err)
+    if done.returncode != 0:
+        lines = (done.stderr or done.stdout or '').strip().splitlines()
+        return False, lines[-1] if lines else 'systemctl failed'
+    return True, ''
 
 
 class LoginWorker:
@@ -86,7 +101,7 @@ class LoginWorker:
 
 
 def build_window(client_factory=None, users=None, sessions=None, memory=None, power=run_power,
-                 fullscreen=True, on_done=None):
+                 fullscreen=True, on_done=None, failed_starts=None, previous=run_previous):
     """The window. Imported lazily so the module's logic loads without GTK."""
     import gi
     gi.require_version('Gtk', '4.0')
@@ -98,6 +113,8 @@ def build_window(client_factory=None, users=None, sessions=None, memory=None, po
     users = list_users() if users is None else users
     sessions = list_sessions() if sessions is None else sessions
     memory = memory or Memory()
+    # [(uid, count)] of users whose session failed to start repeatedly on this version
+    failed_starts = guard.tripped() if failed_starts is None else failed_starts
 
     class Window(Gtk.Window):
         def __init__(self):
@@ -194,6 +211,7 @@ def build_window(client_factory=None, users=None, sessions=None, memory=None, po
             power_row.set_halign(Gtk.Align.END)
             power_row.set_valign(Gtk.Align.END)
 
+            self._build_nostart(column, failed_starts)
             self._remembered()
             self._tick()
             GLib.timeout_add_seconds(20, self._tick)
@@ -202,6 +220,70 @@ def build_window(client_factory=None, users=None, sessions=None, memory=None, po
             self.present()
             self._focus()
             GLib.idle_add(lambda: style.glitch(self.heading) or False)
+
+        # --- "Spark didn't start" ---
+        def _build_nostart(self, column, tripped):
+            self.nostart = None
+            if not tripped:
+                return
+            uid, count = tripped[0]
+            box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+            box.add_css_class('panel')
+            box.set_size_request(380, -1)
+            heading = Gtk.Label(label=t('greet.nostart.title'), xalign=0)
+            heading.add_css_class('heading')
+            box.append(heading)
+            body = Gtk.Label(label=t('greet.nostart.body', count=count), xalign=0, wrap=True)
+            box.append(body)
+            self.nostart_status = Gtk.Label(label='', xalign=0, wrap=True)
+            self.nostart_status.add_css_class('status')
+            box.append(self.nostart_status)
+
+            self.log_text = guard.read_log(uid) or t('greet.nostart.no_log')
+            self.log_view = Gtk.Label(label=self.log_text, xalign=0, wrap=True, selectable=True)
+            self.log_view.add_css_class('micro')
+            self.log_scroll = Gtk.ScrolledWindow(min_content_height=140, max_content_height=220,
+                                                 propagate_natural_height=True)
+            self.log_scroll.set_child(self.log_view)
+            self.log_scroll.set_visible(False)
+            box.append(self.log_scroll)
+
+            note = Gtk.Label(label=t('greet.nostart.previous_note'), xalign=0, wrap=True)
+            note.add_css_class('micro')
+            box.append(note)
+
+            row = Gtk.Box(spacing=8, halign=Gtk.Align.END)
+            self.log_button = Gtk.Button(label=t('greet.nostart.log'))
+            self.log_button.connect('clicked', self._toggle_log)
+            self.previous_button = Gtk.Button(label=t('greet.nostart.previous'))
+            self.previous_button.connect('clicked', self._start_previous)
+            self.retry_button = Gtk.Button(label=t('greet.nostart.retry'))
+            self.retry_button.add_css_class('primary')
+            self.retry_button.connect('clicked', self._try_again)
+            for button in (self.log_button, self.previous_button, self.retry_button):
+                row.append(button)
+            box.append(row)
+            column.append(box)
+            self.nostart = box
+            self.panel.set_visible(False)
+
+        def _toggle_log(self, *_):
+            show = not self.log_scroll.get_visible()
+            self.log_scroll.set_visible(show)
+            self.log_button.set_label(t('greet.nostart.hide_log' if show else 'greet.nostart.log'))
+
+        def _try_again(self, *_):
+            self.nostart.set_visible(False)
+            self.panel.set_visible(True)
+            self._focus()
+
+        def _start_previous(self, *_):
+            self.previous_button.set_sensitive(False)
+            ok, why = previous()
+            if not ok:
+                self.previous_button.set_sensitive(True)
+                self.nostart_status.set_label(t('greet.nostart.previous_failed', why=why))
+                self.nostart_status.add_css_class('warn')
 
         # --- what the screen starts with ---
         def _remembered(self):
@@ -367,6 +449,7 @@ def main(argv=None) -> int:
     window = build_window(fullscreen='SPARK_GREETER_WINDOWED' not in os.environ,
                           on_done=lambda: GLib.timeout_add(300, loop.quit))
     window.connect('close-request', lambda *_: loop.quit())
+    guard.mark(guard.GREETER_UP)        # the boot's health check waits for this
     loop.run()
     return 0
 

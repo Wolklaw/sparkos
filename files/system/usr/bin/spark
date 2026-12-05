@@ -119,6 +119,7 @@ COMMANDS=(
   "status;;List the installed versions (deployments) and their numbers"
   "update;;Download and stage the next SparkOS now, then update your Flatpak apps"
   "rollback;;Start the previous version at the next restart"
+  "previous;;Restart into the previous version once (the default does not change)"
   "pin;[NUMBER];Keep a version installed so updates never remove it"
   "unpin;NUMBER;Let updates remove a pinned version again"
   "boot-default;NUMBER;Pick which installed version starts by default"
@@ -237,6 +238,25 @@ cmd_rollback() {
   have spark-update || die "Spark Update isn't installed."
   confirm "Start the previous SparkOS version at the next restart?"
   run spark-update --rollback
+}
+
+# ---- previous ----
+HELP[previous]="Restarts now into the version before this one, for this one boot only. The default
+version does not change: the restart after that starts the current version again. Use it when
+the Spark session will not start; the sign-in screen has a button for the same thing. Unlike
+'spark rollback', nothing is made permanent. 'spark previous status' only shows which version it
+would start."
+cmd_previous() {
+  require_ostree
+  local helper=/usr/libexec/spark-boot-previous
+  [ -x "$helper" ] || die "this version of SparkOS has no previous-version helper."
+  case "${1:-}" in
+    status) as_root "$helper" status ;;
+    "")
+      confirm "Restart now into the previous SparkOS version, for this boot only?"
+      run_root "$helper" reboot ;;
+    *) die "previous takes no argument, or status" ;;
+  esac
 }
 
 # ---- pin / unpin / boot-default ----

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Starts the previous version of the system for the next boot only, then restarts. Run as root by
+# spark-boot-previous.service (the sign-in screen may start that unit, nothing else) and by
+# `spark previous`. It takes no entry name: it finds the previous one itself.
+export PYTHONPATH=/usr/lib/spark-session${PYTHONPATH:+:$PYTHONPATH}
+exec /usr/bin/python3 -s -m sparksession.bootprev "$@"

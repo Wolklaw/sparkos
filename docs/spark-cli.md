@@ -27,6 +27,7 @@ restarts) ask "Continue?" first.
 | `spark status` | The installed versions (deployments), numbered for `pin`/`boot-default` | `rpm-ostree status` |
 | `spark update` | Spark Update's "Check now" (download and stage, never restarts), then your own Flatpak apps | `update` |
 | `spark rollback` | The previous version starts at the next restart (`spark-update --rollback`) | Bazzite's rollback helper |
+| `spark previous` / `spark previous status` | Restart into the previous version for one boot only; the default does not change, so the next restart is back on the current one (`/usr/libexec/spark-boot-previous`, `grub2-reboot`). `status` names the version without restarting. `rollback` is the permanent one | (new) |
 | `spark pin [N]` / `spark unpin N` | Keep a version so updates never remove it (`ostree admin pin`) | (new) |
 | `spark boot-default N` | Make version N the one that starts (`ostree admin set-default`) | (new) |
 | `spark clean` | Unused container images, unused Flatpak runtimes, rpm-ostree's cache, Homebrew's old downloads | `clean-system` |
@@ -128,7 +129,7 @@ with `--dry-run`; `info`, `kargs`, `watchdog`, `sysrq`, `ssh` and `service` stat
 `audio-channels on/off` for real (PipeWire's `pw-config` reads the file); `stop-proton` against
 real processes named `wineserver` and `pressure-vessel`; `report` for real; `brew` for real as a
 normal user (Homebrew installed and `brew --version` ran); the Windows boot entry read from a real
-`efibootmgr` listing. Not tried on a booted SparkOS: `update`, `rollback`, `pin`, `boot-default`,
+`efibootmgr` listing. Not tried on a booted SparkOS: `update`, `rollback`, `previous`, `pin`, `boot-default`,
 `kargs add/remove`, `initramfs`, `grub-menu`, `verify`'s rebase, `bios`, `windows`, `clean`'s
 rpm-ostree step, `box` (rootless containers don't run inside a container).
 
