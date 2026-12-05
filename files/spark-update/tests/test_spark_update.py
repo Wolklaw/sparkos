@@ -304,6 +304,22 @@ class CheckOutputTests(unittest.TestCase):
                          (None, ''))
 
 
+    def test_network_errors_in_plain_words(self):
+        from sparkupdate.text import explain, t
+        dns = ('error: Preparing import: Fetching manifest: failed to invoke method OpenImage: '
+               'fetching manifest latest in ghcr.io/wolklaw/sparkos: pinging container '
+               'registry ghcr.io: Get "https://ghcr.io/v2/": dial tcp: lookup ghcr.io: '
+               'Temporary failure in name resolution')
+        self.assertEqual(explain(dns), t('why.offline'))
+        self.assertEqual(explain("error: While pulling app/x: Could not resolve hostname"),
+                         t('why.offline'))
+        self.assertEqual(explain('error: Upgrading: dial tcp 1.2.3.4:443: i/o timeout'),
+                         t('why.server'))
+        self.assertEqual(explain('error: No space left on device.'),
+                         'error: No space left on device')
+        self.assertEqual(explain(''), '?')
+        self.assertEqual(t('check.failed', why=explain(dns)).count('..'), 0)
+
 # ─── What's inside a version ─────────────────────────────────
 
 class ReleaseTests(unittest.TestCase):

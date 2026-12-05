@@ -71,7 +71,7 @@ EN = {
 
     'apps.updated': "{n} updated {when}: {names}",
     'apps.none': "Up to date (checked {when}).",
-    'apps.failed': "Couldn't update {when}: {why}",
+    'apps.failed': "Couldn't update {when}: {why}.",
     'apps.off': "Flatpak updates are off.",
     'apps.not_yet': "Not updated by Spark Update yet.",
     'apps.yours': "Yours",
@@ -84,7 +84,7 @@ EN = {
     'check.notify_only': "Notify only: it checks and tells you, and downloads nothing until "
                          "you click.",
     'check.postponed': "Waiting for a later hour: {why}.",
-    'check.failed': "The last check failed: {why}",
+    'check.failed': "The last check failed: {why}.",
     'check.held': "Holding back SparkOS {version} because you rolled back from it. Click "
                   "Check now to install it anyway.",
     'check.direct': "Background checks come with the SparkOS image; this copy checks only "
@@ -142,7 +142,7 @@ EN = {
     'msg.up_to_date': "SparkOS is up to date.",
     'msg.staged': "SparkOS {version} is ready. It starts the next time you restart.",
     'msg.available': "SparkOS {version} is available.",
-    'msg.failed': "The check failed: {why}",
+    'msg.failed': "The check failed: {why}.",
     'msg.rolled_back': "The next restart starts SparkOS {version}. Nothing was deleted.",
     'msg.unrolled': "Roll back cancelled: the next restart starts the version running now.",
     'msg.rollback_failed': "Couldn't roll back: {why}",
@@ -209,6 +209,8 @@ EN = {
     'err.no_flatpak': "flatpak isn't available",
     'err.no_status': "can't read the system status: {why}",
     'err.no_previous': "there is no previous version on this PC",
+    'why.offline': "no network connection. Check that this PC is online",
+    'why.server': "couldn't reach the update server; it may be down for a while",
 
     # parts of the system in "What's in this version" (release.py ids)
     'platform.base': "Base system",
@@ -286,7 +288,7 @@ FR = {
 
     'apps.updated': "{n} mises à jour {when} : {names}",
     'apps.none': "À jour (vérifié {when}).",
-    'apps.failed': "Mise à jour impossible {when} : {why}",
+    'apps.failed': "Mise à jour impossible {when} : {why}.",
     'apps.off': "Les mises à jour Flatpak sont désactivées.",
     'apps.not_yet': "Pas encore mises à jour par Spark Update.",
     'apps.yours': "Les vôtres",
@@ -300,7 +302,7 @@ FR = {
     'check.notify_only': "Avertir seulement : il vérifie et vous avertit, et ne télécharge "
                          "rien tant que vous ne cliquez pas.",
     'check.postponed': "En attente d'une heure plus tard : {why}.",
-    'check.failed': "La dernière vérification a échoué : {why}",
+    'check.failed': "La dernière vérification a échoué : {why}.",
     'check.held': "SparkOS {version} est mise de côté parce que vous en êtes revenu en "
                   "arrière. Cliquez sur Vérifier pour l'installer quand même.",
     'check.direct': "Les vérifications en arrière-plan viennent avec l'image SparkOS; cette "
@@ -363,7 +365,7 @@ FR = {
     'msg.up_to_date': "SparkOS est à jour.",
     'msg.staged': "SparkOS {version} est prêt. Il démarre au prochain redémarrage.",
     'msg.available': "SparkOS {version} est disponible.",
-    'msg.failed': "La vérification a échoué : {why}",
+    'msg.failed': "La vérification a échoué : {why}.",
     'msg.rolled_back': "Le prochain redémarrage lance SparkOS {version}. Rien n'a été supprimé.",
     'msg.unrolled': "Retour en arrière annulé : le prochain redémarrage lance la version "
                     "actuelle.",
@@ -432,6 +434,9 @@ FR = {
     'err.no_flatpak': "flatpak n'est pas disponible",
     'err.no_status': "impossible de lire l'état du système : {why}",
     'err.no_previous': "il n'y a pas de version précédente sur ce PC",
+    'why.offline': "pas de connexion réseau. Vérifiez que ce PC est en ligne",
+    'why.server': "impossible de joindre le serveur de mises à jour ; il est peut-être en "
+                  "panne pour un moment",
 
     # parts of the system in "What's in this version" (release.py ids)
     'platform.base': "Système de base",
@@ -448,3 +453,25 @@ _T = TABLES[LANG]
 def t(key: str, **kw) -> str:
     text = _T.get(key) or EN.get(key) or key
     return text.format(**kw) if kw else text
+
+
+# What rpm-ostree, bootc, skopeo and flatpak print when the network is the problem. The raw
+# line stays in the log; the window says it in plain words.
+_OFFLINE = ('temporary failure in name resolution', 'no such host', 'could not resolve host',
+            "couldn't resolve host", 'name or service not known', 'network is unreachable',
+            'no route to host', 'no address associated with hostname')
+_SERVER = ('i/o timeout', 'connection timed out', 'connection refused', 'tls handshake timeout',
+           'connection reset by peer', 'operation timed out', 'timeout was reached',
+           '502 bad gateway', '503 service unavailable', '504 gateway timeout')
+
+
+def explain(why) -> str:
+    """An error from the tools in a sentence a person can act on; anything not known is
+    shown as it came, without a trailing full stop (the sentences around it add one)."""
+    raw = str(why or '').strip()
+    low = raw.lower()
+    if any(p in low for p in _OFFLINE):
+        return t('why.offline')
+    if any(p in low for p in _SERVER):
+        return t('why.server')
+    return raw.rstrip('.').rstrip() or '?'
