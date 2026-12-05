@@ -38,6 +38,25 @@ The index is one JSON envelope: `{"format":1,"payload":"<json text>","signature"
 The payload holds `serial`, `issued`, `expires` and, per app, `version`, `system_api`, `url`,
 `sha256` and `size`.
 
+## Channels
+
+There are two indexes, both signed with the same key and checked the same way:
+
+- `apps-index` (release asset `index.json`) is the testing index. Every opted-in app release lands here.
+- `apps-index-stable` is signed by `.github/workflows/promote-stable.yml`. An app's version enters it
+  once its release is 3 days old, and not while a `regression` issue or a `hold-stable` issue is open
+  (it is still signed again so it never expires). It never lowers a version.
+
+The PC picks its index from the channel of the booted image (`:stable` gives stable; `:testing`,
+`:latest` or anything else gives testing). `apps_channel = auto|stable|testing` in
+`/etc/sparkos/update.conf` overrides it (Spark Update's settings page, or `spark-update-helper set`).
+The client keeps one serial per channel, so switching channel is not mistaken for a rollback. The
+30 day expiry and the weekly re-sign apply to both: `app-updates.yml` renews testing, and
+`promote-stable.yml` renews stable (also when nothing changed, after 7 days).
+
+Until the first apps are 3 days old, the stable index lists nothing and PCs on stable keep the
+built-in apps.
+
 ## Trust chain
 
 1. The release workflow signs the index with SparkOS's cosign key (`cosign sign-blob`, secret

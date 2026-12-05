@@ -662,6 +662,32 @@ static void load_config_file(struct server *s, const char *path) {
 	wlr_log(WLR_INFO, "read %s", path);
 }
 
+/* The layout picked at install or with localectl, which systemd-localed keeps in 00-keyboard.conf.
+ * It applies when compositor.conf names no layout and XKB_DEFAULT_LAYOUT is unset, so the sign-in
+ * screen and a first sign-in type what the keyboard says, not xkb's built-in US. */
+static void load_system_keyboard(struct kb_cfg *c) {
+	const char *path = getenv("SPARK_SYSTEM_KEYBOARD_CONF");
+	if (!path) path = "/etc/X11/xorg.conf.d/00-keyboard.conf";
+	FILE *f = fopen(path, "r");
+	if (!f) return;
+	struct kb_cfg sys = { 0 };
+	char line[512], key[64], val[128];
+	while (fgets(line, sizeof line, f)) {
+		if (sscanf(line, " Option \"%63[^\"]\" \"%127[^\"]\"", key, val) != 2) continue;
+		/* a value too long for kb_cfg is left out whole: cut short, it would name another layout */
+		char *dst = !strcmp(key, "XkbLayout") ? sys.layout : !strcmp(key, "XkbVariant") ? sys.variant
+			: !strcmp(key, "XkbOptions") ? sys.options : NULL;
+		size_t cap = dst == sys.options ? sizeof sys.options : sizeof sys.layout;
+		if (dst && strlen(val) < cap) memcpy(dst, val, strlen(val) + 1);
+	}
+	fclose(f);
+	if (!sys.layout[0]) return;
+	memcpy(c->layout, sys.layout, sizeof c->layout);
+	memcpy(c->variant, sys.variant, sizeof c->variant);
+	if (!c->options[0]) memcpy(c->options, sys.options, sizeof c->options);
+	wlr_log(WLR_INFO, "keyboard layout '%s' variant '%s' from %s", c->layout, c->variant, path);
+}
+
 static void workspaces_apply(struct server *s);
 static void load_config(struct server *s) {
 	reset_input_cfg(s);
@@ -676,6 +702,7 @@ static void load_config(struct server *s) {
 	}
 	snprintf(path, sizeof path, "%s/outputs.conf", base); load_config_file(s, path);
 	snprintf(path, sizeof path, "%s/compositor.conf", base); load_config_file(s, path);
+	if (!s->kb_cfg.layout[0] && !getenv("XKB_DEFAULT_LAYOUT")) load_system_keyboard(&s->kb_cfg);
 	workspaces_apply(s);
 }
 

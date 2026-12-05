@@ -43,6 +43,22 @@ three updates sees all three updates' notes. It also remembers the notes of the 
 opened the window on (`seen_notes` in `~/.local/state/spark-update/state.json`), so an update
 you restarted into without looking isn't skipped either.
 
+## Channels
+
+A SparkOS PC follows the image tag it was installed from. `:stable` is the Stable channel: an
+image only gets there after it has been on `:testing` for about three days, passed its boot
+test, and no issue labelled `regression` is open. `:testing` gets every build (`:latest` is
+the same image under its old name, so PCs installed before channels existed are on Testing).
+The window's settings show which one this PC follows and switch it: the choice runs
+`spark-update-helper channel stable|testing` as root, which runs
+`bootc switch --enforce-container-sigpolicy ghcr.io/wolklaw/<image>:<channel>` for the same
+image family (AMD/Intel or Nvidia). The new image downloads and stages; the next restart starts
+it. A PC on a pinned or commit-tagged image follows no channel, and the window says so. The
+terminal command is `spark channel [status|stable|testing]`.
+
+Spark apps follow the channel of the image (`apps_channel = auto`): Stable reads the
+`apps-index-stable` index, anything else reads `apps-index`. See `docs/app-updates.md`.
+
 ## Roll back
 
 Roll back makes the next restart start the previous version (`rpm-ostree rollback`, through
@@ -59,7 +75,7 @@ updates off in Settings to stay on the old one.
 
 | Where | What |
 |---|---|
-| `/etc/sparkos/update.conf` (everyone; the window writes it through pkexec) | `automatic` yes/no, `mode` stage/notify (notify: check and tell, download nothing), `check_every_hours` 3/6/12/24, `flatpak` yes/no |
+| `/etc/sparkos/update.conf` (everyone; the window writes it through pkexec) | `automatic` yes/no, `mode` stage/notify (notify: check and tell, download nothing), `check_every_hours` 3/6/12/24, `flatpak` yes/no, `apps_channel` auto/stable/testing (which app list Spark Apps reads; auto follows the image's channel) |
 | `~/.config/spark-update/settings.json` (you) | notification on/off, remind after Later: 1, 3 or 7 days |
 
 ## Files

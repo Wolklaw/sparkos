@@ -89,6 +89,26 @@ def image_name(image: str) -> str:
     return name
 
 
+CHANNELS = ('stable', 'testing')
+
+
+def image_tag(image: str) -> str:
+    """'ghcr.io/wolklaw/sparkos:stable' -> 'stable'; '' when there is no tag."""
+    name = (image or '').split('@', 1)[0]
+    last = name.rsplit('/', 1)[-1]
+    return last.split(':', 1)[1] if ':' in last else ''
+
+
+def channel_of(image: str) -> str:
+    """The channel an image reference follows: 'stable' for the stable tag, 'testing' for
+    testing and for latest (the same image under its old name). Anything else (a commit or
+    branch tag, a pinned digest) is '' : the PC isn't following a channel."""
+    tag = image_tag(image)
+    if tag == 'stable':
+        return 'stable'
+    return 'testing' if tag in ('testing', 'latest') else ''
+
+
 # ─── rpm-ostree ────────────────────────────────────────────────
 
 def _from_rpm_ostree(d: Dict[str, Any]) -> Deployment:

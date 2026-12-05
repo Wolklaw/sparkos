@@ -197,6 +197,16 @@ EN = {
     'set.admin_note': "Saving these asks for an administrator password.",
     'set.no_helper': "These come with the SparkOS image install; this copy can't change them.",
     'set.conf_warnings': "update.conf has lines it ignored: {lines}",
+    'set.channel': "Channel",
+    'set.channel.stable': "Stable",
+    'set.channel.testing': "Testing",
+    'set.channel_note': "Stable gets an update after it has been on Testing for a few days and "
+                        "passed its checks, with no known regression. Testing gets every build "
+                        "first. Switching downloads that image; the next restart starts it.",
+    'set.channel_none': "This PC isn't following a channel (it runs a pinned image), so there is "
+                        "nothing to switch here.",
+    'msg.channel_switched': "Following {channel}. Restart to start it.",
+    'msg.channel_failed': "Couldn't switch channel: {why}",
 
     'log.system': "Background checks",
     'log.user': "This account",
@@ -219,6 +229,8 @@ EN = {
     'err.no_flatpak': "flatpak isn't available",
     'err.no_status': "can't read the system status: {why}",
     'err.no_previous': "there is no previous version on this PC",
+    'err.bad_channel': "{channel} isn't a channel (stable or testing)",
+    'err.channel_image': "this PC runs {image}, which isn't a SparkOS image with channels",
     'why.offline': "no network connection. Check that this PC is online",
     'why.server': "couldn't reach the update server; it may be down for a while",
 
@@ -434,6 +446,17 @@ FR = {
     'set.no_helper': "Ces réglages viennent avec l'installation de l'image SparkOS; cette copie "
                      "ne peut pas les modifier.",
     'set.conf_warnings': "update.conf a des lignes ignorées : {lines}",
+    'set.channel': "Canal",
+    'set.channel.stable': "Stable",
+    'set.channel.testing': "Test",
+    'set.channel_note': "Stable reçoit une mise à jour après quelques jours sur Test, une fois "
+                        "ses vérifications passées et sans régression connue. Test reçoit "
+                        "chaque version en premier. Changer télécharge cette image; le "
+                        "prochain redémarrage la lance.",
+    'set.channel_none': "Ce PC ne suit aucun canal (il utilise une image fixée), il n'y a donc "
+                        "rien à changer ici.",
+    'msg.channel_switched': "Canal {channel} suivi. Redémarrez pour le lancer.",
+    'msg.channel_failed': "Impossible de changer de canal : {why}",
 
     'log.system': "Vérifications en arrière-plan",
     'log.user': "Ce compte",
@@ -456,6 +479,8 @@ FR = {
     'err.no_flatpak': "flatpak n'est pas disponible",
     'err.no_status': "impossible de lire l'état du système : {why}",
     'err.no_previous': "il n'y a pas de version précédente sur ce PC",
+    'err.bad_channel': "{channel} n'est pas un canal (stable ou testing)",
+    'err.channel_image': "ce PC utilise {image}, qui n'est pas une image SparkOS avec des canaux",
     'why.offline': "pas de connexion réseau. Vérifiez que ce PC est en ligne",
     'why.server': "impossible de joindre le serveur de mises à jour ; il est peut-être en "
                   "panne pour un moment",
