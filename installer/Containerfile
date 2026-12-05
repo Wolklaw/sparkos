@@ -2,8 +2,8 @@
 #   podman build --cap-add sys_admin --security-opt label=disable -t localhost/payload:latest installer/
 # Adapted from Bazzite's installer (github.com/ublue-os/bazzite, Apache-2.0).
 
-ARG BASE_IMAGE=${BASE_IMAGE:-ghcr.io/wolklaw/sparkos:latest}
-ARG INSTALL_IMAGE_PAYLOAD=${INSTALL_IMAGE_PAYLOAD:-ghcr.io/wolklaw/sparkos:latest}
+ARG BASE_IMAGE=${BASE_IMAGE:-ghcr.io/wolklaw/sparkos:stable}
+ARG INSTALL_IMAGE_PAYLOAD=${INSTALL_IMAGE_PAYLOAD:-ghcr.io/wolklaw/sparkos:stable}
 
 FROM $BASE_IMAGE
 ARG BASE_IMAGE

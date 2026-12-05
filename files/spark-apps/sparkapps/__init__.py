@@ -8,8 +8,14 @@ copy whose system_api matches the image's, else the built-in one. Root code neve
 
 VERSION = "1.0.0"
 
-# Where the signed index lives: one file on a fixed release (docs/app-updates.md says why)
-INDEX_URL = "https://github.com/Wolklaw/sparkos/releases/download/apps-index/index.json"
+# Where the signed indexes live: one file each on a fixed release (docs/app-updates.md says why).
+# testing is the newest apps as soon as they pass their checks; stable is what testing held for
+# a few days (.github/workflows/promote-stable.yml). The image's channel picks one (channel.py).
+INDEX_URLS = {
+    "testing": "https://github.com/Wolklaw/sparkos/releases/download/apps-index/index.json",
+    "stable": "https://github.com/Wolklaw/sparkos/releases/download/apps-index-stable/index.json",
+}
+INDEX_URL = INDEX_URLS["testing"]
 # Bundles must come from here (the signed index also pins each bundle's sha256 and size)
 URL_PREFIX = "https://github.com/Wolklaw/sparkos/releases/download/"
 

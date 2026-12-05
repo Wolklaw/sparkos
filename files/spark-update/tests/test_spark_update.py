@@ -870,6 +870,58 @@ class SystemRunTests(unittest.TestCase):
         self.assertEqual(why, t('err.no_previous'))
 
 
+class ChannelTests(unittest.TestCase):
+    def test_channel_of_an_image(self):
+        for image, channel in [('ghcr.io/wolklaw/sparkos:stable', 'stable'),
+                               ('ghcr.io/wolklaw/sparkos-nvidia:stable', 'stable'),
+                               ('ghcr.io/wolklaw/sparkos:testing', 'testing'),
+                               ('ghcr.io/wolklaw/sparkos:latest', 'testing'),
+                               ('ghcr.io/wolklaw/sparkos:abc1234-45', ''),
+                               ('ghcr.io/wolklaw/sparkos', ''), ('', '')]:
+            self.assertEqual(status.channel_of(image), channel, image)
+
+    def test_apps_channel_setting(self):
+        s, warnings = settings.parse_conf("apps_channel = Stable\n")
+        self.assertEqual((s.apps_channel, warnings), ('stable', []))
+        s, warnings = settings.parse_conf("apps_channel = beta\n")
+        self.assertEqual((s.apps_channel, len(warnings)), ('auto', 1))
+        again, _ = settings.parse_conf(settings.format_conf(
+            settings.SystemSettings(apps_channel='testing')))
+        self.assertEqual(again.apps_channel, 'testing')
+        got, errors = settings.parse_assignments(['apps_channel=stable'])
+        self.assertEqual((errors, got.apps_channel), ([], 'stable'))
+        self.assertTrue(settings.parse_assignments(['apps_channel=beta'])[1])
+
+    def test_switch_follows_the_tag_of_the_same_image(self):
+        root = make_root('rpm-ostree-none.json')
+        run = FakeRunner(root)
+        calls = []
+
+        def runner(cmd, timeout=0, quiet=False, env=None):
+            calls.append(cmd)
+            return 0, '', ''
+        self.assertEqual(updater.switch_channel(Env(root), 'stable', runner=runner), (0, ''))
+        self.assertEqual(calls, [['bootc', 'switch', '--enforce-container-sigpolicy',
+                                  'ghcr.io/wolklaw/sparkos:stable']])
+        self.assertEqual(updater.switch_channel(Env(root), 'beta', runner=runner)[0], 2)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(run.calls, [])
+
+    def test_switch_to_the_channel_you_are_on_does_nothing(self):
+        root = make_root('rpm-ostree-none.json')      # follows :latest, which is testing
+        calls = []
+        self.assertEqual(updater.switch_channel(
+            Env(root), 'testing', runner=lambda *a, **k: calls.append(a) or (0, '', '')), (0, ''))
+        self.assertEqual(calls, [])
+
+    def test_a_failed_switch_says_why(self):
+        root = make_root('rpm-ostree-none.json')
+        code, why = updater.switch_channel(
+            Env(root), 'stable', runner=lambda *a, **k: (1, '', 'error: manifest unknown\n'))
+        self.assertEqual(code, 1)
+        self.assertIn('manifest unknown', why)
+
+
 class UserRunTests(unittest.TestCase):
     """Spark Update's own engine (spark-update.timer on)."""
 

@@ -27,6 +27,7 @@ restarts) ask "Continue?" first.
 | `spark status` | The installed versions (deployments), numbered for `pin`/`boot-default` | `rpm-ostree status` |
 | `spark update` | Spark Update's "Check now" (download and stage, never restarts), then your own Flatpak apps | `update` |
 | `spark rollback` | The previous version starts at the next restart (`spark-update --rollback`) | Bazzite's rollback helper |
+| `spark channel [status\|stable\|testing]` | Show or pick the update channel. `stable` (the default for new installs) gets an image after about 3 days on testing with its checks passed; `testing` gets every build. It runs `bootc switch --enforce-container-sigpolicy` within the same image (`sparkos` or `sparkos-nvidia`), so signatures stay checked; the next restart starts it. Needs admin rights. Spark Update's settings page does the same | (new) |
 | `spark pin [N]` / `spark unpin N` | Keep a version so updates never remove it (`ostree admin pin`) | (new) |
 | `spark boot-default N` | Make version N the one that starts (`ostree admin set-default`) | (new) |
 | `spark clean` | Unused container images, unused Flatpak runtimes, rpm-ostree's cache, Homebrew's old downloads | `clean-system` |

@@ -29,7 +29,9 @@ concurrency:
 
 env:
   # The Monday build is the main image's; the Nvidia one is built by hand (Run workflow, image)
-  IMAGE: ghcr.io/wolklaw/${{ inputs.image || 'sparkos' }}:latest
+  # New installs follow the stable channel (promote-stable.yml moves it). The step "Pick the
+  # channel" falls back to latest, loudly, while stable has never been promoted.
+  IMAGE: ghcr.io/wolklaw/${{ inputs.image || 'sparkos' }}:stable
   ISO_NAME: ${{ inputs.image == 'sparkos-nvidia' && 'SparkOS-Nvidia-installer.iso' || 'SparkOS-installer.iso' }}
   RELEASE: ${{ inputs.image == 'sparkos-nvidia' && 'installer-nvidia' || 'installer' }}
   NVIDIA: ${{ inputs.image == 'sparkos-nvidia' }}
@@ -67,6 +69,16 @@ jobs:
           : > installer/flatpaks
           echo "$(grep -c . installer/flatpaks || true) Flatpaks in the installer"
           cat installer/flatpaks
+
+      - name: Pick the channel
+        run: |
+          # The payload, and the image the installed PC switches to, is the stable tag. Until the
+          # first promotion there is none: build from latest then, and say so.
+          if ! skopeo inspect --no-tags --format '{{.Digest}}' "docker://$IMAGE" > /dev/null 2>&1; then
+            FALLBACK="${IMAGE%:stable}:latest"
+            echo "::warning title=No stable image yet::$IMAGE does not exist (nothing has been promoted); building from $FALLBACK, so PCs installed from this ISO follow latest. Run promote-stable first."
+            echo "IMAGE=$FALLBACK" >> "$GITHUB_ENV"
+          fi
 
       - name: Build the installer image
         run: |

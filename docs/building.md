@@ -50,9 +50,40 @@ get the same tags, each in its own repository (`sparkos` and `sparkos-nvidia`):
 
 | Build | Tags |
 |---|---|
-| main (a push, the daily 06:00 UTC build, or Run workflow) | `<commit>-45`, `YYYYMMDD-45`, `YYYYMMDD`, `45`, `latest` |
+| main (a push, the daily 06:00 UTC build, or Run workflow) | `<commit>-45`, `YYYYMMDD-45`, `YYYYMMDD`, `45`, `testing`, `latest` (an alias of `testing`, kept so existing installs keep updating) |
+| `promote-stable.yml` (not the build) | `stable`, copied from an image already on testing |
 | another branch (Run workflow on it; a push to a branch doesn't build) | `br-<branch>-45` only, for testing with the boot test's `image_tag` |
 | a pull request (only if it touches the Containerfile, build_files, files/ outside a Spark app's folder, or an app's install.sh or spark-app.json) | built and checked, not pushed (Dependabot's and forks' PRs get no signing key) |
+
+### Channels
+
+`testing` moves with every build. `stable` is moved only by `.github/workflows/promote-stable.yml`
+(daily at 11:40 UTC, or Run workflow). It picks the newest image that
+
+- has been published for at least 3 days (`MIN_DAYS` in the workflow),
+- has a passing build and a passing boot test (looked up by commit with `gh run list`),
+- is newer than what stable already points at (it never goes back),
+- and only when no open issue is labelled `regression` and nobody put a hold.
+
+It checks the image signature with cosign, copies it with `skopeo copy --all --preserve-digests`
+(so the digest is the same), checks the digest, and checks the signature again on `:stable`.
+`sparkos-nvidia` moves to the same commit's tag; it is skipped with a warning if that tag is missing.
+The same run promotes the app index (see [app-updates.md](app-updates.md)).
+
+Run workflow inputs: `check` (the daily rule), `promote` plus a `digest` (an image on testing, skips
+the age and regression rules but not the build and boot results), `hold` (opens an issue labelled
+`hold-stable`; nothing moves while it is open), `release-hold` (closes it). Open an issue labelled
+`regression` for a bad build and stable freezes until it is closed.
+
+New installs (the ISO built by `installer-iso.yml`, and the installer's defaults) follow `stable`.
+Until the first promotion exists, `installer-iso.yml` falls back to `:latest`.
+
+First promotion, after this is merged and a build and its boot test have passed:
+
+    gh workflow run promote-stable.yml -f action=promote -f digest=sha256:<digest of a testing image>
+    gh workflow run installer-iso.yml
+
+After that the daily run keeps stable moving by itself.
 
 ## Signing
 

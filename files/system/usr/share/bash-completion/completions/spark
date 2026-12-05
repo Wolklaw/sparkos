@@ -2,7 +2,7 @@
 _spark() {
   local cur cmd i
   cur=${COMP_WORDS[COMP_CWORD]}
-  local commands="help info status update rollback pin unpin boot-default clean verify overrides
+  local commands="help info status update rollback channel pin unpin boot-default clean verify overrides
     kargs initramfs grub-menu bios windows watchdog sysrq secureboot service ssh greeter stop-proton audio-restart
     audio-channels brew box virt logs report"
 
@@ -36,6 +36,7 @@ _spark() {
     greeter) [ "$n" = 1 ] && words="status enable disable" ;;
     virt) [ "$n" = 1 ] && words="status setup undo" ;;
     secureboot) [ "$n" = 1 ] && words="status enroll" ;;
+    channel) [ "$n" = 1 ] && words="status stable testing" ;;
     logs) [ "$n" = 1 ] && words="this last errors" ;;
     pin|unpin|boot-default)
       [ "$n" = 1 ] && words=$(rpm-ostree status --json 2>/dev/null | jq -r '.deployments | keys[]' 2>/dev/null) ;;

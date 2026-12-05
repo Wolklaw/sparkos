@@ -55,7 +55,9 @@ def main(argv):
         if verb == 'timer' and not store.automatic_enabled(paths):
             log("automatic updates are off in /etc/sparkos/update.conf; nothing to do")
             return 0
-        results = store.run_update(paths, log=log)
+        channel = store.configured_channel(paths)
+        log(f"channel: {channel}")
+        results = store.run_update(paths, channel=channel, log=log)
         state = store.load_state(paths)
         log(f"result: {state['last_result']}"
             + (f" ({state['last_error']})" if state['last_error'] else '')
