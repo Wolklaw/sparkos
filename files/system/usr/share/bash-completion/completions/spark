@@ -56,7 +56,14 @@ _spark() {
           words=$(podman ps -a --filter label=com.github.containers.toolbox=true --format '{{.Names}}' 2>/dev/null)
         fi
       fi ;;
-    report) [ "$n" = 1 ] && { mapfile -t COMPREPLY < <(compgen -d -- "$cur"); return; } ;;
+    report)
+      if [ "${COMP_WORDS[COMP_CWORD - 1]}" = "--app" ]; then
+        words=$(for d in /usr/lib/spark-*/spark-app.json; do d=${d%/spark-app.json}; echo "${d##*/}"; done 2>/dev/null)
+      elif [[ $cur == -* ]]; then
+        words="--app"
+      else
+        mapfile -t COMPREPLY < <(compgen -d -- "$cur"); return
+      fi ;;
   esac
   mapfile -t COMPREPLY < <(compgen -W "$words" -- "$cur")
 }

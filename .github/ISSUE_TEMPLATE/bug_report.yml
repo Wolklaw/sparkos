@@ -1,0 +1,42 @@
+name: Bug report
+description: Something on SparkOS doesn't work, or broke.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The quickest way: run `spark report` in a terminal (or press **Report a problem** in Spark Monitor's Logs tab or in Spark Update). It writes one text file in your home folder with your user name, addresses and serial numbers taken out. Nothing is sent. Read the file, then attach it below.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, and what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Your SparkOS version
+      description: The first line of `spark report`'s summary, or the output of `spark info`.
+      placeholder: "SparkOS 45.x (sparkos, image abc123def456), kernel ..., GPU ..."
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Short summary from the report
+      description: Filled in for you if you came from `spark report`.
+  - type: textarea
+    id: report
+    attributes:
+      label: The report file
+      description: Drag sparkos-report-....txt into this box. Read it first and black out anything you don't want public. Issues on GitHub are public.
+    validations:
+      required: true

@@ -110,3 +110,4 @@ own, or free space on a drive. 200 GB or more leaves room for games.
 - **A bad update:** at startup, pick the previous version in SparkOS's boot menu. Updates never
   remove the version you had.
 - **Windows asks for a BitLocker key:** type the recovery key from step 2 of "Before".
+- **Something else broke:** run `spark report` in a terminal, or press **Report a problem** in Spark Monitor's Logs tab. It writes one text file in your home folder with your user name, addresses and serial numbers taken out. Nothing is sent. Read the file, then open a [new issue](https://github.com/Wolklaw/sparkos/issues/new?template=bug_report.yml) and attach it.

@@ -14,9 +14,10 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import tkinter as tk
 import tkinter.font as tkfont
+from tkinter import messagebox
 
 from . import APP_CLASS, APP_NAME, APP_SLUG, HELPER, SYSTEM_LOG, VERSION
-from . import core, liveapps, release
+from . import core, liveapps, release, report_problem
 from .core import Env, load_json, log, reduced_motion, run, save_json
 from .notify import restart_pc
 from .settings import (EVERY_HOURS, NOTIFY, REMIND_HOURS, STAGE, SystemSettings, UserPrefs,
@@ -360,7 +361,10 @@ class App:
         self.body.pack(fill="both", expand=True, padx=px(14), pady=(px(10), 0))
         self.message = tk.Label(foot, text="", bg=bg, fg=T["muted"], font=self.font(8, False),
                                 anchor="w", justify="left")
-        self.message.pack(fill="x")
+        self.message.pack(side="left", fill="x", expand=True)
+        # shown only when something failed (see say)
+        self.report_button = WolkButton(foot, t('btn.report'), self.on_report, self.font(8),
+                                        'ghost')
         self.foot = foot
         self.fit_width(self.message)
         root.bind('<Expose>', self._exposed, add='+')
@@ -751,9 +755,36 @@ class App:
     def say(self, text: str, error: bool = False, good: bool = False):
         self.message.config(text=text, fg=T["pink"] if error else T["accent"] if good
                             else T["muted"])
+        if error and report_problem.available():
+            self.report_button.pack(side="right", padx=(px(8), 0))
+        else:
+            self.report_button.pack_forget()
         if error:
             self.glitch.now(self.title, self.changes_panel if 'main' in self.views else
                             self.title, strong=True)
+
+    def on_report(self):
+        """Write the redacted report, open it, and ask before opening GitHub. Sends nothing."""
+        self.report_button.set_enabled(False)
+        self.say(t('msg.report_working'))
+
+        def make():
+            return report_problem.make_report(APP_SLUG)
+
+        def done(result):
+            self.report_button.set_enabled(True)
+            if isinstance(result, Exception):
+                self.say(t('msg.report_failed'), error=True)
+                return
+            report_problem.open_with_desktop(result['file'])
+            where = report_problem.short_path(result['file'])
+            self.say(t('msg.report_saved', file=where))
+            if messagebox.askyesno(t('btn.report'), t('msg.report_ask', file=where),
+                                   parent=self.root):
+                if not report_problem.open_with_desktop(result.get('url', '')):
+                    messagebox.showinfo(t('btn.report'), t('msg.report_no_browser', file=where),
+                                        parent=self.root)
+        self.work(make, done)
 
     # — threads —
     def work(self, fn: Callable[[], Any], done: Callable[[Any], None]):

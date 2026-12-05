@@ -75,3 +75,4 @@ updates what it needs.
   Roll back. Nothing is deleted.
 - **An app won't open:** run it from Spark Terminal (Ctrl+Alt+T; its command is its name, like `spark-media`) to see
   the error.
+- **Something else broke:** run `spark report` in a terminal, or press **Report a problem** in Spark Monitor's Logs tab. It writes one text file in your home folder with your user name, addresses and serial numbers taken out. Nothing is sent. Read the file, then open a [new issue](https://github.com/Wolklaw/sparkos/issues/new?template=bug_report.yml) and attach it.

@@ -143,6 +143,15 @@ EN = {
     'msg.staged': "SparkOS {version} is ready. It starts the next time you restart.",
     'msg.available': "SparkOS {version} is available.",
     'msg.failed': "The check failed: {why}.",
+    'btn.report': "Report a problem",
+    'msg.report_working': "Writing the report...",
+    'msg.report_failed': "The report couldn't be written. In a terminal, run: spark report",
+    'msg.report_saved': "Report saved as {file}. Nothing was sent.",
+    'msg.report_ask': "The report is saved as {file} and open now. Read it first. It has your "
+                      "user name, addresses and serial numbers taken out, and nothing was sent.\n\n"
+                      "Open GitHub's new-issue page in your browser? Attach the file there yourself.",
+    'msg.report_no_browser': "No browser could be opened. Report it on GitHub (Wolklaw/sparkos, "
+                             "Issues) and attach {file}.",
     'msg.rolled_back': "The next restart starts SparkOS {version}. Nothing was deleted.",
     'msg.unrolled': "Roll back cancelled: the next restart starts the version running now.",
     'msg.rollback_failed': "Couldn't roll back: {why}",
@@ -366,6 +375,17 @@ FR = {
     'msg.staged': "SparkOS {version} est prêt. Il démarre au prochain redémarrage.",
     'msg.available': "SparkOS {version} est disponible.",
     'msg.failed': "La vérification a échoué : {why}.",
+    'btn.report': "Signaler un problème",
+    'msg.report_working': "Écriture du rapport...",
+    'msg.report_failed': "Le rapport n'a pas pu être écrit. Dans un terminal, lancez : spark report",
+    'msg.report_saved': "Rapport enregistré sous {file}. Rien n'a été envoyé.",
+    'msg.report_ask': "Le rapport est enregistré sous {file} et ouvert. Lisez-le d'abord. Votre "
+                      "nom d'utilisateur, vos adresses et vos numéros de série en sont retirés, "
+                      "et rien n'a été envoyé.\n\n"
+                      "Ouvrir la page de nouveau ticket de GitHub dans votre navigateur ? "
+                      "Joignez-y le fichier vous-même.",
+    'msg.report_no_browser': "Aucun navigateur n'a pu s'ouvrir. Signalez-le sur GitHub "
+                             "(Wolklaw/sparkos, Issues) et joignez {file}.",
     'msg.rolled_back': "Le prochain redémarrage lance SparkOS {version}. Rien n'a été supprimé.",
     'msg.unrolled': "Retour en arrière annulé : le prochain redémarrage lance la version "
                     "actuelle.",
