@@ -119,7 +119,27 @@ problem, comments on that issue while the problem lasts, and closes it once it's
 | [package-checkup.yml](../.github/workflows/package-checkup.yml) | Mondays | the published image is over 2 days old, or packages are half-upgraded: starts a build and opens an issue |
 | [pin-check.yml](../.github/workflows/pin-check.yml) | Wednesdays | moves the kernel-module pins in `build_files/kmods.sh` to their projects' newest commits ([tools/pin-check.sh](../tools/pin-check.sh)), opens a pull request on `bot/kmod-pins` and builds that branch. A pin from another branch is reported, not moved |
 | [fedora-next.yml](../.github/workflows/fedora-next.yml) | Saturdays | trial build on the next Fedora (base-atomic:46 once Fedora branches it, rawhide before), nothing pushed; a failure opens an issue |
+| [engine-watch.yml](../.github/workflows/engine-watch.yml) | daily | checks the engines inside Soot (Firefox) and FreeSuite (Electron, so Chromium) against upstream; one issue per app while it is behind |
 | [boot-test.yml](../.github/workflows/boot-test.yml) | after each build of main, full on Sundays | see Testing |
+
+### When engine-watch fires
+
+The daily rebuild brings Fedora's fixes. It does not bring fixes to the two engines that come
+with the owner's own apps, so engine-watch compares them with upstream every day
+([rules and tests](../.github/scripts/engine-watch/engine_watch.py)).
+
+- **Soot (Firefox).** Soot's installer downloads the newest Firefox when the image is built, so the
+  image's build date says which Firefox it holds. The issue opens when the published image is older
+  than Mozilla's newest release by 2 days or more. Fix: find out why the daily build did not run or
+  did not take the new Firefox, and run it. If Soot's `linux/install.sh` ever pins an engine
+  version, bump it in a new Soot release.
+- **FreeSuite (Electron).** The Electron version is read from the `version` file in the latest
+  FreeSuite release. The issue opens when that Electron major is out of Electron's support
+  (the three newest stable majors are supported), or a newer release of the same major carries a
+  newer Chromium. Fix: build a FreeSuite release on the newer Electron and publish it. The next
+  image build installs it.
+
+Both issues close themselves on the first run after the app catches up.
 
 `tools/pin-check.sh` also runs locally: it reports without changing anything, and `--write`
 rewrites the pins.

@@ -29,6 +29,8 @@ on:
       - ".github/workflows/build-watch.yml"
       - ".github/workflows/pin-check.yml"
       - ".github/workflows/fedora-next.yml"
+      - ".github/workflows/engine-watch.yml"
+      - ".github/scripts/engine-watch/**"
       - ".github/workflows/spark-*.yml"
       - "installer/**"
   pull_request:
