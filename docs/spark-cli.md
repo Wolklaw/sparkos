@@ -57,7 +57,7 @@ restarts) ask "Continue?" first.
 | `spark virt [status\|setup\|undo]` | KVM virtual machines: `setup` turns on libvirt's sockets (the packages are in the image, off), joins you to the `libvirt` group (also from `/usr/lib/group` when `/etc/group` lacks it) and starts the default NAT network; `undo` reverses it and keeps your machines and disks. The window is Spark Boxes ([files/spark-boxes](../files/spark-boxes)), in the image | `setup-virtualization` |
 | **Problems** | | |
 | `spark logs [this\|last\|errors]` | The system log of this boot or the one before | `logs-this-boot`, `logs-last-boot` |
-| `spark report [FOLDER]` | One `.tar.gz` with `spark info`, deployments, devices, Vulkan, failed services, crashes, Flatpak apps and both boots' logs. **Nothing is uploaded.** | `get-logs`, `device-info` (those upload to a pastebin) |
+| `spark report [--app NAME] [FOLDER]` | One plain-text report for a bug report: image version and digest, the previous version, kernel, GPU, CPU, memory, Spark app versions, failed services, crashes, this boot's and the last boot's errors, the newest Spark session logs, and with `--app` that app's own log. Your user name, host name, home folder, e-mail addresses, IP and MAC addresses, serial numbers, disk and machine IDs, Wi-Fi names and passwords are taken out. Written to FOLDER (your home folder if not given), readable by you only, and shown to you first. **Nothing is sent.** At the end it offers to open GitHub's new-issue page with a short summary filled in; you attach the file yourself. Logs can hold things no rule knows about, so read it first. | `get-logs`, `device-info` (those upload to a pastebin) |
 
 Once it's set up, `/etc/profile.d/brew.sh` puts Homebrew at the end of `PATH` (SparkOS's own, from
 [files/homebrew](../files/homebrew)). `sparkos-dev-setup --brew` now points to
@@ -127,7 +127,7 @@ In containers of `ghcr.io/wolklaw/sparkos-fedora:latest`, the Fedora test image 
 `bash -n` and ShellCheck 0.11 clean; every command's help; every command that changes something,
 with `--dry-run`; `info`, `kargs`, `watchdog`, `sysrq`, `ssh` and `service` status for real;
 `audio-channels on/off` for real (PipeWire's `pw-config` reads the file); `stop-proton` against
-real processes named `wineserver` and `pressure-vessel`; `report` for real; `brew` for real as a
+real processes named `wineserver` and `pressure-vessel`; `report` for real (the redaction has unit tests in `.github/scripts/spark-report`, and the file was checked on a real system for leaked addresses and names); `brew` for real as a
 normal user (Homebrew installed and `brew --version` ran); the Windows boot entry read from a real
 `efibootmgr` listing. Not tried on a booted SparkOS: `update`, `rollback`, `pin`, `boot-default`,
 `kargs add/remove`, `initramfs`, `grub-menu`, `verify`'s rebase, `bios`, `windows`, `clean`'s

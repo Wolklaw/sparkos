@@ -150,7 +150,7 @@ COMMANDS=(
   "virt;[status|setup|undo];Set up KVM virtual machines (libvirt) for Spark Boxes, or turn them off"
   "Problems;"
   "logs;[this|last|errors];Show the system log of this boot or the one before"
-  "report;[FOLDER];Gather logs and system details into one file for a bug report"
+  "report;[--app NAME] [FOLDER];Gather a redacted report into one file for a bug report (nothing is sent)"
 )
 
 declare -A HELP
@@ -1007,38 +1007,54 @@ cmd_logs() {
     *) die "logs takes this, last or errors" ;;
   esac
 }
-HELP[report]="Writes sparkos-report-DATE.tar.gz in FOLDER (your home folder if not given): what 'spark info'
-shows, the installed versions, kernel arguments, PCI and USB devices, Vulkan's summary, failed
-services, crashes, Flatpak apps, and the system log of this boot and the one before. Nothing is
-uploaded. Read it before you share it: logs can contain your user name, device names and
-network names."
+HELP[report]="Gathers one plain-text report for a bug report: the image (version, digest, the previous
+version), kernel, GPU, CPU and memory, the Spark apps' versions, failed services, this boot's and
+the last boot's errors, and the end of the newest Spark session logs. With --app NAME (spark
+report --app monitor) it adds that app's own log. Your user name, host name, home folder,
+e-mail addresses, IP and MAC addresses, serial numbers, disk and machine IDs, Wi-Fi names and
+passwords are taken out. The report is one file, sparkos-report-DATE.txt, in FOLDER (your home
+folder if not given), readable by you only. It is shown to you first. NOTHING is sent: at the
+end it offers to open GitHub's new-issue page for SparkOS in your browser, pre-filled with a
+short summary only. You attach the file yourself. Still read the file: logs can hold things no
+rule knows about."
 cmd_report() {
-  local folder=${1:-$HOME} stamp work out
+  local folder=$HOME app='' helper=${SPARK_REPORT_HELPER:-/usr/libexec/spark-report} out json file url
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --app) [ -n "${2:-}" ] || die "report: --app needs an app name (spark report --app monitor)"; app=$2; shift 2 ;;
+      -*) die "report takes --app NAME and a FOLDER. See: spark help report" ;;
+      *) folder=$1; shift ;;
+    esac
+  done
   [ -d "$folder" ] || die "no folder $folder"
-  stamp=$(date +%Y%m%d-%H%M%S)
-  out="$folder/sparkos-report-$stamp.tar.gz"
-  if [ "$DRY_RUN" = 1 ]; then say "would write $out"; return 0; fi
-  work=$(mktemp -d)
-  # shellcheck disable=SC2064
-  trap "rm -rf '$work'" EXIT
-  local dir="$work/sparkos-report-$stamp"
-  mkdir -p "$dir"
-  say "Gathering into $out ..."
-  collect() { local file=$1; shift; { say "\$ $(quote "$@")"; "$@" 2>&1 || true; } > "$dir/$file"; }
-  cmd_info > "$dir/info.txt" 2>&1 || true
-  [ -e /run/ostree-booted ] && collect deployments.txt rpm-ostree status -v
-  collect cmdline.txt cat /proc/cmdline
-  have lspci && collect pci.txt lspci -nnk
-  have lsusb && collect usb.txt lsusb
-  have vulkaninfo && collect vulkan.txt vulkaninfo --summary
-  collect failed-services.txt systemctl --failed --no-pager
-  have coredumpctl && collect crashes.txt coredumpctl list --no-pager --since=-7d
-  have flatpak && collect flatpak.txt flatpak list --columns=application,version,branch,installation
-  collect journal-this-boot.txt journalctl --no-hostname --no-pager -b 0
-  collect journal-last-boot.txt journalctl --no-hostname --no-pager -b -1
-  tar -czf "$out" -C "$work" "sparkos-report-$stamp"
-  say "Wrote $out ($(du -h "$out" | cut -f1)). Nothing was uploaded."
-  say "Read it before sharing: logs can contain your user name, device names and network names."
+  [ -z "$app" ] || [[ ${app,,} =~ ^[a-z0-9][a-z0-9\ _-]*$ ]] || die "not an app name: $app"
+  out="$folder/sparkos-report-$(date +%Y%m%d-%H%M%S).txt"
+  if [ "$DRY_RUN" = 1 ]; then
+    say "would write $out (only you can read it)${app:+, with the log of $app}"
+    say "would show it, then ask before opening GitHub's new-issue page (nothing is sent)"
+    return 0
+  fi
+  [ -x "$helper" ] || die "$helper is missing (this isn't a complete SparkOS install)."
+  json=$("$helper" ${app:+--app "$app"} --out "$out") || die "the report failed (see above)."
+  file=$(jq -r '.file' <<<"$json"); url=$(jq -r '.url' <<<"$json")
+  say "Report written to $file (only you can read it). Nothing was sent."
+  say "Here it is. Read it first, and black out anything you don't want to share."
+  say ""
+  if [ -t 1 ]; then ${PAGER:-less -FRX} "$file" || true; else cat "$file"; fi
+  say ""
+  say "In short:"
+  jq -r '.summary' <<<"$json" | sed 's/^/  /'
+  say ""
+  say "To report it: open a new issue on GitHub, drag $file into the box, and send."
+  say "The page opens with the short summary above already filled in:"
+  say "$url"
+  if [ -t 0 ] && [ "$ASSUME_YES" != 1 ] && have xdg-open; then
+    local answer
+    read -r -p "Open that page in your browser now? [y/N] " answer
+    case "$answer" in
+      [Yy]|[Yy][Ee][Ss]) xdg-open "$url" >/dev/null 2>&1 || warn "couldn't open a browser. Copy the link above." ;;
+    esac
+  fi
 }
 
 # ── help ──

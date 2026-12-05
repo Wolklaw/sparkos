@@ -1,0 +1,42 @@
+name: spark-report
+# Tests `spark report`: the redaction, the summary and the issue link (pure Python, no display).
+on:
+  push:
+    branches: [main]
+    paths:
+      - "files/system/usr/libexec/spark-report"
+      - "files/system/usr/bin/spark"
+      - ".github/scripts/spark-report/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/workflows/spark-report.yml"
+  pull_request:
+    paths:
+      - "files/system/usr/libexec/spark-report"
+      - "files/system/usr/bin/spark"
+      - ".github/scripts/spark-report/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/workflows/spark-report.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Unit tests
+        run: python3 -m unittest discover -s .github/scripts/spark-report -v
+
+      - name: The issue form is valid and has the fields the link fills in
+        run: |
+          python3 - <<'PY'
+          import yaml
+          form = yaml.safe_load(open('.github/ISSUE_TEMPLATE/bug_report.yml'))
+          ids = {b.get('id') for b in form['body']}
+          assert {'version', 'summary'} <= ids, ids
+          PY
