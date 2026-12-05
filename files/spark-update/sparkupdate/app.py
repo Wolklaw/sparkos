@@ -14,7 +14,6 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import tkinter as tk
 import tkinter.font as tkfont
-from tkinter import messagebox
 
 from . import APP_CLASS, APP_NAME, APP_SLUG, HELPER, SYSTEM_LOG, VERSION
 from . import core, liveapps, release, report_problem
@@ -779,11 +778,16 @@ class App:
             report_problem.open_with_desktop(result['file'])
             where = report_problem.short_path(result['file'])
             self.say(t('msg.report_saved', file=where))
-            if messagebox.askyesno(t('btn.report'), t('msg.report_ask', file=where),
-                                   parent=self.root):
-                if not report_problem.open_with_desktop(result.get('url', '')):
-                    messagebox.showinfo(t('btn.report'), t('msg.report_no_browser', file=where),
-                                        parent=self.root)
+            url = result.get('url', '')
+
+            def answered(key):
+                if key != 'open':
+                    return
+                if not report_problem.open_with_desktop(url):
+                    self.say(t('msg.report_no_browser', file=where), error=True)
+            self.ask(t('btn.report'), t('msg.report_ask', file=where),
+                     [('cancel', t('btn.cancel'), 'ghost'),
+                      ('open', t('btn.report_open'), 'primary')], answered)
         self.work(make, done)
 
     # — threads —
