@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}:latest"
-          created=$(skopeo inspect --no-tags --format '{{.Created}}' "docker://$image")
+          created=$(skopeo inspect --no-tags "docker://$image" | jq -r .Created)
           echo "$image was built $created"
           out=$(mktemp -d)
           python3 -I .github/scripts/engine-watch/engine_watch.py soot --image-created "$created" --out "$out" | tee -a "$GITHUB_STEP_SUMMARY"
