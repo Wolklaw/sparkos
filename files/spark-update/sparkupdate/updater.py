@@ -16,12 +16,12 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from . import STATE_PATH
+from . import IMAGES, STATE_PATH
 from . import guard
 from .core import Env, load_json, log, run, save_json, state_dir, which
 from .text import EN, t
 from .settings import NOTIFY, STAGE, SystemSettings, load_prefs, load_system
-from .status import Host, read_host
+from .status import CHANNELS, Host, channel_of, image_name, read_host
 
 Runner = Callable[..., Tuple[int, str, str]]
 CHECK, STAGE_NOW = 'check', 'stage'
@@ -401,6 +401,32 @@ def rollback(env: Env, runner: Runner = run) -> Tuple[int, str]:
     else:
         state['held'] = {'digests': digests, 'version': host.booted.version}
     save_state(env, state)
+    return 0, ''
+
+
+# ─── Switching channel (the helper runs this as root) ─────────
+
+def switch_channel(env: Env, channel: str, runner: Runner = run) -> Tuple[int, str]:
+    """Follow the stable or testing tag of the image family this PC is on, with the same
+    signature check as every update (bootc switch --enforce-container-sigpolicy). The new
+    image downloads and stages; the next restart starts it. Nothing else changes."""
+    if channel not in CHANNELS:
+        return 2, t('err.bad_channel', channel=channel)
+    host = read_host(env, prefer_bootc=True)
+    booted = host.booted
+    if booted is None:
+        return 1, t('err.no_status', why=host.error)
+    name = image_name(booted.image)
+    if name not in IMAGES or not booted.transport.endswith('docker://'):
+        return 1, t('err.channel_image', image=booted.image or '?')
+    target = f"{name}:{channel}"
+    if channel_of(booted.image) == channel and not host.staged:
+        return 0, ''
+    code, out, err = runner(['bootc', 'switch', '--enforce-container-sigpolicy', target],
+                            timeout=3 * 3600)
+    if code != 0:
+        return code, _first_error(out, err, code)
+    log.info("switched to %s", target)
     return 0, ''
 
 

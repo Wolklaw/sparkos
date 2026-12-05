@@ -136,6 +136,15 @@ EN = {
     'logs.col_what': "What happened",
     'logs.copy_entry': "Copy entry",
     'logs.only_app': "Only this app",
+    'logs.report': "Report a problem",
+    'logs.report_working': "Writing the report...",
+    'logs.report_failed': "The report couldn't be written. In a terminal, run: spark report",
+    'logs.report_ask': "The report is saved as {file} and open now. Read it first. It has your "
+                       "user name, addresses and serial numbers taken out, and nothing was sent.\n\n"
+                       "Open GitHub's new-issue page in your browser? Attach the file there yourself.",
+    'logs.report_no_browser': "No browser could be opened. Report it on GitHub (Wolklaw/sparkos, "
+                              "Issues) and attach {file}.",
+    'logs.report_saved': "Report saved as {file}. Nothing was sent.",
     'logs.pick': "Choose a row to see the whole entry.",
     'logs.no_journalctl': "journalctl isn't on this PC, so there is no journal to read.",
     'logs.empty': "Nothing at this level in this boot.",
@@ -412,6 +421,17 @@ FR = {
     'logs.col_what': "Ce qui s'est passé",
     'logs.copy_entry': "Copier l'entrée",
     'logs.only_app': "Cette appli seulement",
+    'logs.report': "Signaler un problème",
+    'logs.report_working': "Écriture du rapport...",
+    'logs.report_failed': "Le rapport n'a pas pu être écrit. Dans un terminal, lancez : spark report",
+    'logs.report_ask': "Le rapport est enregistré sous {file} et ouvert. Lisez-le d'abord. Votre "
+                       "nom d'utilisateur, vos adresses et vos numéros de série en sont retirés, "
+                       "et rien n'a été envoyé.\n\n"
+                       "Ouvrir la page de nouveau ticket de GitHub dans votre navigateur ? "
+                       "Joignez-y le fichier vous-même.",
+    'logs.report_no_browser': "Aucun navigateur n'a pu s'ouvrir. Signalez-le sur GitHub "
+                              "(Wolklaw/sparkos, Issues) et joignez {file}.",
+    'logs.report_saved': "Rapport enregistré sous {file}. Rien n'a été envoyé.",
     'logs.pick': "Choisissez une ligne pour voir l'entrée complète.",
     'logs.no_journalctl': "journalctl n'est pas sur ce PC, il n'y a donc aucun journal à lire.",
     'logs.empty': "Rien à ce niveau pour ce démarrage.",

@@ -58,6 +58,7 @@ __pycache__/
 /files/spark-link/sparklink/shared_widgets.py
 /files/spark-media/sparkmedia/shared_widgets.py
 /files/spark-monitor/sparkmonitor/shared_widgets.py
+/files/spark-monitor/sparkmonitor/report_problem.py
 /files/spark-run/sparkrun/shared_widgets.py
 /files/spark-scan/sparkscan/shared_widgets.py
 /files/spark-settings/sparksettings/shared_widgets.py
@@ -66,4 +67,5 @@ __pycache__/
 /files/spark-torrent/sparktorrent/shared_widgets.py
 /files/spark-store/sparkstore/shared_widgets.py
 /files/spark-update/sparkupdate/shared_widgets.py
+/files/spark-update/sparkupdate/report_problem.py
 /files/spark-welcome/sparkwelcome/shared_widgets.py

@@ -143,6 +143,16 @@ EN = {
     'msg.staged': "SparkOS {version} is ready. It starts the next time you restart.",
     'msg.available': "SparkOS {version} is available.",
     'msg.failed': "The check failed: {why}.",
+    'btn.report': "Report a problem",
+    'btn.report_open': "Open GitHub",
+    'msg.report_working': "Writing the report...",
+    'msg.report_failed': "The report couldn't be written. In a terminal, run: spark report",
+    'msg.report_saved': "Report saved as {file}. Nothing was sent.",
+    'msg.report_ask': "The report is saved as {file} and open now. Read it first. It has your "
+                      "user name, addresses and serial numbers taken out, and nothing was sent.\n\n"
+                      "Open GitHub's new-issue page in your browser? Attach the file there yourself.",
+    'msg.report_no_browser': "No browser could be opened. Report it on GitHub (Wolklaw/sparkos, "
+                             "Issues) and attach {file}.",
     'msg.rolled_back': "The next restart starts SparkOS {version}. Nothing was deleted.",
     'msg.unrolled': "Roll back cancelled: the next restart starts the version running now.",
     'msg.rollback_failed': "Couldn't roll back: {why}",
@@ -187,6 +197,16 @@ EN = {
     'set.admin_note': "Saving these asks for an administrator password.",
     'set.no_helper': "These come with the SparkOS image install; this copy can't change them.",
     'set.conf_warnings': "update.conf has lines it ignored: {lines}",
+    'set.channel': "Channel",
+    'set.channel.stable': "Stable",
+    'set.channel.testing': "Testing",
+    'set.channel_note': "Stable gets an update after it has been on Testing for a few days and "
+                        "passed its checks, with no known regression. Testing gets every build "
+                        "first. Switching downloads that image; the next restart starts it.",
+    'set.channel_none': "This PC isn't following a channel (it runs a pinned image), so there is "
+                        "nothing to switch here.",
+    'msg.channel_switched': "Following {channel}. Restart to start it.",
+    'msg.channel_failed': "Couldn't switch channel: {why}",
 
     'log.system': "Background checks",
     'log.user': "This account",
@@ -209,6 +229,8 @@ EN = {
     'err.no_flatpak': "flatpak isn't available",
     'err.no_status': "can't read the system status: {why}",
     'err.no_previous': "there is no previous version on this PC",
+    'err.bad_channel': "{channel} isn't a channel (stable or testing)",
+    'err.channel_image': "this PC runs {image}, which isn't a SparkOS image with channels",
     'why.offline': "no network connection. Check that this PC is online",
     'why.server': "couldn't reach the update server; it may be down for a while",
 
@@ -366,6 +388,18 @@ FR = {
     'msg.staged': "SparkOS {version} est prêt. Il démarre au prochain redémarrage.",
     'msg.available': "SparkOS {version} est disponible.",
     'msg.failed': "La vérification a échoué : {why}.",
+    'btn.report': "Signaler un problème",
+    'btn.report_open': "Ouvrir GitHub",
+    'msg.report_working': "Écriture du rapport...",
+    'msg.report_failed': "Le rapport n'a pas pu être écrit. Dans un terminal, lancez : spark report",
+    'msg.report_saved': "Rapport enregistré sous {file}. Rien n'a été envoyé.",
+    'msg.report_ask': "Le rapport est enregistré sous {file} et ouvert. Lisez-le d'abord. Votre "
+                      "nom d'utilisateur, vos adresses et vos numéros de série en sont retirés, "
+                      "et rien n'a été envoyé.\n\n"
+                      "Ouvrir la page de nouveau ticket de GitHub dans votre navigateur ? "
+                      "Joignez-y le fichier vous-même.",
+    'msg.report_no_browser': "Aucun navigateur n'a pu s'ouvrir. Signalez-le sur GitHub "
+                             "(Wolklaw/sparkos, Issues) et joignez {file}.",
     'msg.rolled_back': "Le prochain redémarrage lance SparkOS {version}. Rien n'a été supprimé.",
     'msg.unrolled': "Retour en arrière annulé : le prochain redémarrage lance la version "
                     "actuelle.",
@@ -412,6 +446,17 @@ FR = {
     'set.no_helper': "Ces réglages viennent avec l'installation de l'image SparkOS; cette copie "
                      "ne peut pas les modifier.",
     'set.conf_warnings': "update.conf a des lignes ignorées : {lines}",
+    'set.channel': "Canal",
+    'set.channel.stable': "Stable",
+    'set.channel.testing': "Test",
+    'set.channel_note': "Stable reçoit une mise à jour après quelques jours sur Test, une fois "
+                        "ses vérifications passées et sans régression connue. Test reçoit "
+                        "chaque version en premier. Changer télécharge cette image; le "
+                        "prochain redémarrage la lance.",
+    'set.channel_none': "Ce PC ne suit aucun canal (il utilise une image fixée), il n'y a donc "
+                        "rien à changer ici.",
+    'msg.channel_switched': "Canal {channel} suivi. Redémarrez pour le lancer.",
+    'msg.channel_failed': "Impossible de changer de canal : {why}",
 
     'log.system': "Vérifications en arrière-plan",
     'log.user': "Ce compte",
@@ -434,6 +479,8 @@ FR = {
     'err.no_flatpak': "flatpak n'est pas disponible",
     'err.no_status': "impossible de lire l'état du système : {why}",
     'err.no_previous': "il n'y a pas de version précédente sur ce PC",
+    'err.bad_channel': "{channel} n'est pas un canal (stable ou testing)",
+    'err.channel_image': "ce PC utilise {image}, qui n'est pas une image SparkOS avec des canaux",
     'why.offline': "pas de connexion réseau. Vérifiez que ce PC est en ligne",
     'why.server': "impossible de joindre le serveur de mises à jour ; il est peut-être en "
                   "panne pour un moment",

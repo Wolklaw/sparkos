@@ -1,0 +1,513 @@
+#!/usr/bin/python3
+"""spark-report: gathers one plain-text problem report, with the personal parts taken out.
+
+Run by `spark report` and by the Report a problem buttons in the Spark apps. It reads logs and
+system details, redacts them, writes ONE file (mode 600) and prints JSON about it. It never
+uploads anything and never opens anything: the caller shows the file first, then offers the
+GitHub "new issue" link (build_issue_url) that holds only the short summary.
+
+  spark-report [--app NAME] [--out FILE] [--summary-only]
+
+Prints {"file", "summary", "version_line", "title", "url"} as JSON on stdout. Progress and
+warnings go to stderr. Tests: .github/scripts/spark-report/.
+"""
+
+import glob
+import ipaddress
+import json
+import os
+import pwd
+import re
+import socket
+import subprocess
+import sys
+import time
+import urllib.parse
+
+REPO = "Wolklaw/sparkos"
+TEMPLATE = "bug_report.yml"
+URL_LIMIT = 1800          # GitHub and browsers cope with ~8 KB; proxies and shells don't
+JOURNAL_LINES = 200       # error-priority lines kept per boot
+JOURNAL_CHARS = 24000
+LOG_LINES = 200
+LOG_CHARS = 20000
+LINE_CHARS = 500
+SESSION_LOGS = 2
+APP_RE = re.compile(r"^spark-[a-z0-9]+(-[a-z0-9]+)*$")
+
+# ── Redaction ──
+
+_MAC = re.compile(r"(?<![0-9A-Fa-f:-])[0-9A-Fa-f]{2}([:-])[0-9A-Fa-f]{2}(?:\1[0-9A-Fa-f]{2}){4,6}(?![0-9A-Fa-f:-])")
+_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
+_IPV4 = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w]|\.\d)")
+_IPV6 = re.compile(r"(?<![\w:.])[0-9A-Fa-f:]{2,39}(?:%[\w.-]+)?(?![\w:])")
+_UUID = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b")
+_MACHINE_ID = re.compile(r"\b[0-9a-f]{32}\b")
+_HOME = re.compile(r"(?:/var)?/home/[^/\s:\"'()\[\]]+")
+_SERIAL = re.compile(
+    r"(?i)\b((?:ID_)?(?:serial(?:[ _-]?(?:number|no\.?|num))?|SerialNumber)(?:_SHORT)?|S/N)(\s*[=:]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;]+)")
+_BY_ID = re.compile(r"(/dev/disk/by-(?:id|path)/)\S+")
+_UDEV_ID = re.compile(r"\b(usb|ata|nvme|scsi|wwn)-([A-Za-z0-9._:+-]{8,})")
+_SECRET = re.compile(
+    r"(?i)\b(pass(?:word|wd|phrase)|token|secret|api[_-]?key|authorization|psk)(\s*[=:]\s*)((?:(?:bearer|basic)\s+)?\"[^\"]*\"|(?:(?:bearer|basic)\s+)?'[^']*'|(?:(?:bearer|basic)\s+)?[^\s,;]+)"
+    r"|\b(bearer)(\s+)([A-Za-z0-9._~+/=-]{8,})")
+_SSID_KEY = re.compile(r"(?i)\b(ssid)(\s*[=:]\s*|\s+)(\"[^\"]*\"|'[^']*'|[0-9A-Fa-f]{2,}|[^\s,;]+)")
+_WIFI_LINE = re.compile(r"(?i)wi-?fi|wlan|wpa|802\.11|\biwd\b|nl80211|NetworkManager|wireless")
+_QUOTED = re.compile(r"'[^'\n]{1,64}'|\"[^\"\n]{1,64}\"")
+
+
+def _literal(value: str):
+    """A word boundary pattern for a known name, or None when it is too short to be safe."""
+    value = (value or "").strip()
+    if len(value) < 3:
+        return None
+    return re.compile(r"(?<![\w.-])" + re.escape(value) + r"(?![\w-])")
+
+
+class Redactor:
+    """Takes the personal parts out of text. Known names (user, host, Wi-Fi networks) are
+    replaced as exact words; patterns catch the rest. Safe to run twice."""
+
+    def __init__(self, user="", fullname="", hosts=(), ssids=()):
+        self.words = []                      # (pattern, replacement), longest first
+        names = [(user, "USER"), (fullname, "USER")]
+        names += [(h, "HOST") for h in hosts]
+        names += [(s, "SSID") for s in ssids]
+        for value, tag in sorted(names, key=lambda x: -len(x[0] or "")):
+            if (value or "").strip().lower() in ("localhost", "root", "sparkos", "fedora"):
+                continue
+            pat = _literal(value)
+            if pat is not None:
+                self.words.append((pat, tag))
+
+    def text(self, text: str) -> str:
+        return "\n".join(self.line(line) for line in text.split("\n"))
+
+    def line(self, line: str) -> str:
+        if _WIFI_LINE.search(line):
+            line = _QUOTED.sub("'SSID'", line)
+        line = _SSID_KEY.sub(lambda m: m.group(1) + m.group(2) + "SSID", line)
+        line = _HOME.sub("~", line)
+        line = _EMAIL.sub("EMAIL", line)
+        line = _SERIAL.sub(lambda m: m.group(1) + m.group(2) + "SERIAL", line)
+        line = _BY_ID.sub(lambda m: m.group(1) + "ID", line)
+        line = _UDEV_ID.sub(lambda m: m.group(1) + "-ID", line)
+        line = _SECRET.sub(lambda m: (m.group(1) or m.group(4)) + (m.group(2) or m.group(5)) + "REDACTED", line)
+        for pat, tag in self.words:
+            line = pat.sub(tag, line)
+        line = _MAC.sub("MAC", line)
+        line = _UUID.sub("UUID", line)
+        line = _MACHINE_ID.sub("ID", line)
+        line = _IPV4.sub(_ipv4, line)
+        line = _IPV6.sub(_ipv6, line)
+        return line
+
+
+def _ipv4(m) -> str:
+    text = m.group(0)
+    try:
+        ip = ipaddress.IPv4Address(text)
+    except ValueError:                       # 999.1.1.1, a version or a build number
+        return text
+    if ip.is_loopback or ip.is_unspecified:
+        return text
+    return "IPv4"
+
+
+def _ipv6(m) -> str:
+    text = m.group(0)
+    if ":" not in text or (text.count(":") < 7 and "::" not in text):
+        return text                          # 12:34:56, a time
+    try:
+        ip = ipaddress.IPv6Address(text.split("%")[0])
+    except ValueError:
+        return text
+    if ip.is_loopback or ip.is_unspecified:
+        return text
+    return "IPv6"
+
+
+# ── Running things, reading files ──
+
+def run(cmd, timeout=20) -> str:
+    """Output of a command (stdout and stderr), or '' when it is missing, fails or hangs."""
+    try:
+        done = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+                              timeout=timeout, stdin=subprocess.DEVNULL)
+        return (done.stdout or "") + (done.stderr if done.returncode else "")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def cap_lines(text: str, lines: int, chars: int) -> str:
+    """The last `lines` lines, each cut at LINE_CHARS, within `chars` characters in all
+    (the newest end is kept)."""
+    out = [(l if len(l) <= LINE_CHARS else l[:LINE_CHARS] + " [cut]") for l in text.splitlines()]
+    dropped = max(0, len(out) - lines)
+    out = out[-lines:]
+    while out and sum(len(l) + 1 for l in out) > chars:
+        out.pop(0)
+        dropped += 1
+    head = [f"[{dropped} older lines left out]"] if dropped else []
+    return "\n".join(head + out)
+
+
+def read_tail(path: str, lines: int, chars: int) -> str:
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - chars * 4))
+            data = f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+    return cap_lines(data, lines, chars)
+
+
+def state_home() -> str:
+    return os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+
+
+def app_slug(name: str) -> str:
+    """'Spark Monitor', 'monitor' and 'spark-monitor' all give 'spark-monitor'. Raises
+    ValueError for anything that isn't a plain app name (it becomes part of a path)."""
+    slug = re.sub(r"[\s_]+", "-", (name or "").strip().lower())
+    if not slug.startswith("spark-"):
+        slug = "spark-" + slug
+    if not APP_RE.fullmatch(slug) or len(slug) > 40:
+        raise ValueError(f"not an app name: {name!r}")
+    return slug
+
+
+# ── The parts of the report ──
+
+def deployments(status_json: str) -> list:
+    """The deployments from `rpm-ostree status --json`, booted first, then the others (a
+    staged one, then the previous). Each is a small dict of what a report needs."""
+    try:
+        raw = json.loads(status_json)["deployments"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    out = []
+    for d in raw:
+        out.append({
+            "booted": bool(d.get("booted")), "staged": bool(d.get("staged")),
+            "version": d.get("version") or "?",
+            "ref": d.get("container-image-reference") or d.get("origin") or "",
+            "digest": d.get("container-image-reference-digest") or "",
+            "when": d.get("timestamp") or 0,
+        })
+    out.sort(key=lambda d: (not d["booted"], not d["staged"]))
+    return out
+
+
+def image_family(ref: str) -> str:
+    """'sparkos' or 'sparkos-nvidia' from an image reference, or '' for anything else."""
+    name = ref.rsplit("/", 1)[-1]
+    name = re.split(r"[:@]", name)[0]
+    return name if name.startswith("sparkos") else ""
+
+
+def short_digest(digest: str) -> str:
+    return digest.replace("sha256:", "")[:12]
+
+
+def _deployment_line(d: dict) -> str:
+    when = time.strftime("%Y-%m-%d", time.gmtime(d["when"])) if d["when"] else "?"
+    return f"{d['version']}  built {when}  digest {short_digest(d['digest']) or '?'}  {d['ref']}"
+
+
+def image_section(status_json: str) -> list:
+    deps = deployments(status_json)
+    if not deps:
+        return ["No image information (this is not a booted SparkOS system)."]
+    lines = []
+    for d in deps:
+        if d["booted"]:
+            label = "Running now"
+        elif d["staged"]:
+            label = "Waiting for restart"
+        else:
+            label = "Previous"
+        lines.append(f"{label + ':':<20}{_deployment_line(d)}")
+    booted = next((d for d in deps if d["booted"]), deps[0])
+    lines.append(f"{'Image family:':<20}{image_family(booted['ref']) or 'not a SparkOS image'}")
+    return lines
+
+
+def cpu_model(cpuinfo: str) -> str:
+    for line in cpuinfo.splitlines():
+        if line.lower().startswith("model name"):
+            return line.split(":", 1)[1].strip()
+    return "unknown"
+
+
+def memory(meminfo: str) -> str:
+    for line in meminfo.splitlines():
+        if line.startswith("MemTotal:"):
+            try:
+                return f"{int(line.split()[1]) / 1048576:.1f} GiB"
+            except (ValueError, IndexError):
+                break
+    return "unknown"
+
+
+def gpus(lspci_out: str) -> list:
+    """GPU names from `lspci -mm`: the vendor and device of each display controller."""
+    out = []
+    for line in lspci_out.splitlines():
+        if not re.search(r'"(VGA compatible controller|3D controller|Display controller)"', line):
+            continue
+        fields = re.findall(r'"([^"]*)"', line)
+        if len(fields) >= 3:
+            out.append(f"{fields[1]} {fields[2]}")
+    return out
+
+
+def app_versions(root="/") -> list:
+    """(slug, built-in version, live version or '') for each Spark app. The live copy is the
+    one /var/lib/spark-apps/state.json says is active."""
+    def p(path):
+        return os.path.join(root, path.lstrip("/"))
+    live = {}
+    try:
+        with open(p("/var/lib/spark-apps/state.json"), encoding="utf-8") as f:
+            for slug, st in (json.load(f).get("apps") or {}).items():
+                if isinstance(st, dict) and st.get("use") == "live" and st.get("active"):
+                    live[slug] = str(st["active"])
+    except (OSError, ValueError, AttributeError):
+        pass
+    rows = []
+    for manifest in sorted(glob.glob(p("/usr/lib/spark-*/spark-app.json"))):
+        slug = os.path.basename(os.path.dirname(manifest))
+        try:
+            with open(manifest, encoding="utf-8") as f:
+                built = str(json.load(f).get("version") or "?")
+        except (OSError, ValueError, AttributeError):
+            built = "?"
+        rows.append((slug, built, live.get(slug, "")))
+    return rows
+
+
+def os_field(os_release: str, key: str) -> str:
+    m = re.search(rf'^{key}=(.*)$', os_release, re.M)
+    return m.group(1).strip().strip('"') if m else ""
+
+
+def failed_units(out: str) -> list:
+    """Unit names from `systemctl --failed --no-legend --plain`."""
+    names = []
+    for line in out.splitlines():
+        line = line.lstrip("●* ").strip()
+        if line:
+            names.append(line.split()[0])
+    return names
+
+
+def wifi_names() -> list:
+    """Saved and visible Wi-Fi names, only so they can be taken out of the logs. They are
+    never written to the report."""
+    names = set()
+    for cmd in (["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"],
+                ["nmcli", "-t", "-f", "SSID", "device", "wifi", "list"]):
+        for line in run(cmd, 8).splitlines():
+            line = line.replace("\\:", "\x00")
+            parts = line.split(":")
+            if len(parts) == 2 and not parts[1].endswith("wireless"):
+                continue
+            names.add(parts[0].replace("\x00", ":").strip())
+    return sorted(n for n in names if n)
+
+
+def make_redactor() -> Redactor:
+    uid = os.getuid()
+    try:
+        entry = pwd.getpwuid(uid)
+        user, full = entry.pw_name, entry.pw_gecos.split(",")[0]
+    except KeyError:
+        user = full = ""
+    user = os.environ.get("USER") or user
+    hosts = {socket.gethostname(), socket.gethostname().split(".")[0]}
+    try:
+        with open("/etc/hostname", encoding="utf-8") as f:
+            hosts.add(f.read().strip())
+    except OSError:
+        pass
+    return Redactor(user, full, sorted(hosts, key=len, reverse=True), wifi_names())
+
+
+# ── The report ──
+
+def build_report(red: Redactor, app: str = "", root="/", runner=run, now=None) -> dict:
+    """Returns {"text", "summary", "version_line", "title"}. `runner` runs commands (tests
+    give a fake). Everything in "text" is redacted already."""
+    def p(path):
+        return os.path.join(root, path.lstrip("/"))
+
+    def read(path):
+        try:
+            with open(p(path), encoding="utf-8", errors="replace") as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    status = runner(["rpm-ostree", "status", "--json"]) if os.path.exists(p("/run/ostree-booted")) else ""
+    deps = deployments(status)
+    booted = next((d for d in deps if d["booted"]), None)
+    osr = read("/etc/os-release")
+    kernel = runner(["uname", "-r"]).strip() or "unknown"
+    cpu = cpu_model(read("/proc/cpuinfo"))
+    gpu_list = gpus(runner(["lspci", "-mm"]))
+    ram = memory(read("/proc/meminfo"))
+    family = image_family(booted["ref"]) if booted else ""
+    failed = failed_units(runner(["systemctl", "--failed", "--no-legend", "--plain", "--no-pager"]))
+    failed_user = failed_units(runner(["systemctl", "--user", "--failed", "--no-legend", "--plain", "--no-pager"]))
+
+    name = os_field(osr, "PRETTY_NAME") or "SparkOS"
+    version = booted["version"] if booted else (os_field(osr, "VERSION") or "unknown")
+    version_line = f"{name} {version}"
+    if family:
+        version_line += f" ({family}, image {short_digest(booted['digest']) or '?'})"
+    version_line += f", kernel {kernel}"
+    if gpu_list:
+        version_line += f", GPU {gpu_list[0]}"
+
+    slug = app_slug(app) if app else ""
+    versions = app_versions(root)
+    app_line = ""
+    if slug:
+        row = next((r for r in versions if r[0] == slug), None)
+        if row:
+            live = f", live {row[2]}" if row[2] else ""
+            app_line = f"{slug} {row[1]}{live}"
+        else:
+            app_line = f"{slug} (version unknown)"
+
+    summary = [version_line]
+    if app_line:
+        summary.append("App: " + app_line)
+    if failed or failed_user:
+        shown = (failed + [u + " (user)" for u in failed_user])
+        more = f" and {len(shown) - 3} more" if len(shown) > 3 else ""
+        summary.append("Failed units: " + ", ".join(shown[:3]) + more)
+    else:
+        summary.append("Failed units: none")
+
+    when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(now))
+    out = [
+        "SparkOS problem report",
+        f"Made {when}. Nothing was sent anywhere: this file stays on your PC until you attach it.",
+        "Personal details are taken out: user name, host name, home folders, e-mail addresses,",
+        "IP and MAC addresses, serial numbers, disk and machine IDs, Wi-Fi names, passwords.",
+        "Read it before you share it. Anything you spot that should be gone: black it out.",
+        "",
+        "== System ==",
+        *image_section(status),
+        f"{'Version line:':<20}{version_line}",
+        f"{'Kernel:':<20}{kernel}",
+        f"{'Kernel arguments:':<20}{read('/proc/cmdline').strip() or 'unknown'}",
+        f"{'CPU:':<20}{cpu}",
+        f"{'GPU:':<20}{'; '.join(gpu_list) or 'unknown'}",
+        f"{'Memory:':<20}{ram}",
+        f"{'Session:':<20}{os.environ.get('XDG_SESSION_TYPE', '?')} {os.environ.get('XDG_CURRENT_DESKTOP', '')}".rstrip(),
+        "",
+        "== Spark apps (built-in version, and the live one when a newer one runs) ==",
+    ]
+    out += [f"{s:<24}{b}" + (f"  (live {l})" if l else "") for s, b, l in versions] or ["(none found)"]
+    out += ["", "== Failed units =="]
+    out += (failed + [u + "  (your session)" for u in failed_user]) or ["none"]
+
+    crashes = runner(["coredumpctl", "list", "--no-pager", "--no-legend", "--since=-7d"])
+    out += ["", "== Crashes in the last 7 days =="]
+    out += cap_lines(crashes, 40, 6000).splitlines() if crashes.strip() else ["none (or coredumpctl is missing)"]
+
+    for title, boot in (("this boot", "0"), ("the previous boot", "-1")):
+        raw = runner(["journalctl", "-b", boot, "-p", "err", "--no-pager", "--no-hostname",
+                      "-o", "short-iso", "-n", str(JOURNAL_LINES * 2)])
+        body = cap_lines(raw, JOURNAL_LINES, JOURNAL_CHARS) if raw.strip() else "(nothing logged, or no journal for it)"
+        out += ["", f"== Errors in {title} (last {JOURNAL_LINES} at most) ==", body]
+
+    logs = sorted(glob.glob(os.path.join(state_home(), "spark-wl", "logs", "session-*.log")),
+                  key=os.path.getmtime, reverse=True)[:SESSION_LOGS]
+    for path in logs:
+        out += ["", f"== Spark session log {os.path.basename(path)} (end of it) ==",
+                read_tail(path, LOG_LINES, LOG_CHARS) or "(empty)"]
+    if not logs:
+        out += ["", "== Spark session log ==", "(none found)"]
+
+    if slug:
+        path = os.path.join(state_home(), slug, slug + ".log")
+        out += ["", f"== {slug} log (end of it) ==",
+                read_tail(path, LOG_LINES, LOG_CHARS) or f"(no log at ~/.local/state/{slug}/{slug}.log)"]
+
+    title = "[Bug] " + (slug if slug else "SparkOS") + ": "
+    return {"text": red.text("\n".join(out)) + "\n", "summary": red.text("\n".join(summary)),
+            "version_line": red.text(version_line), "title": title}
+
+
+# ── The GitHub link ──
+
+def build_issue_url(title: str, version_line: str, summary: str, repo: str = REPO,
+                    limit: int = URL_LIMIT) -> str:
+    """A "new issue" link for the bug report form, pre-filled with the short summary only
+    (title, and the form's `version` and `what` boxes). Over `limit` characters, the summary is
+    cut, then dropped, so the link always works. The report file is never part of it."""
+    def make(ver: str, what: str, ttl: str) -> str:
+        query = {"template": TEMPLATE, "title": ttl, "version": ver}
+        if what:
+            query["summary"] = what
+        return f"https://github.com/{repo}/issues/new?" + urllib.parse.urlencode(query, quote_via=urllib.parse.quote)
+
+    what = summary
+    url = make(version_line, what, title)
+    while len(url) > limit and len(what) > 80:
+        what = what[: int(len(what) * 0.7)].rsplit("\n", 1)[0]
+        url = make(version_line, what, title)
+    if len(url) > limit:
+        url = make(version_line, "", title)
+    if len(url) > limit:
+        url = make(version_line[:200], "", title[:80])
+    return url
+
+
+def write_private(path: str, text: str) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path, 0o600)
+
+
+def main(argv) -> int:
+    app, out, summary_only = "", "", False
+    args = list(argv)
+    while args:
+        a = args.pop(0)
+        if a == "--app" and args:
+            app = args.pop(0)
+        elif a == "--out" and args:
+            out = args.pop(0)
+        elif a == "--summary-only":
+            summary_only = True
+        else:
+            print(f"spark-report: unknown argument {a!r}", file=sys.stderr)
+            return 2
+    try:
+        if app:
+            app_slug(app)
+    except ValueError as err:
+        print(f"spark-report: {err}", file=sys.stderr)
+        return 2
+    print("Gathering the report...", file=sys.stderr)
+    rep = build_report(make_redactor(), app, now=time.time())
+    if not out:
+        out = os.path.join(os.path.expanduser("~"), "sparkos-report-" + time.strftime("%Y%m%d-%H%M%S") + ".txt")
+    if not summary_only:
+        write_private(out, rep["text"])
+    print(json.dumps({"file": "" if summary_only else out, "summary": rep["summary"],
+                      "version_line": rep["version_line"], "title": rep["title"],
+                      "url": build_issue_url(rep["title"], rep["version_line"], rep["summary"])}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

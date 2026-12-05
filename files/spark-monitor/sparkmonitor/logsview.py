@@ -14,7 +14,7 @@ from typing import Callable, Deque, Dict, List, Optional, Tuple
 import tkinter as tk
 from tkinter import ttk
 
-from . import journal
+from . import dialogs, journal, report_problem
 from .core import log
 from .host import Host, Stream
 from .journal import CAP, Crash, Entry
@@ -187,6 +187,9 @@ class LogsView(tk.Frame):
         self.only_button = WolkButton(buttons, t('logs.only_app'), self.only_this_app,
                                       app.font(9))
         self.only_button.pack(fill="x", pady=(px(6), 0))
+        self.report_button = WolkButton(buttons, t('logs.report'), self.report_a_problem,
+                                        app.font(9))
+        self.report_button.pack(fill="x", pady=(px(6), 0))
         self.summary = tk.Label(buttons, text="", bg=T["bg"], fg=T["muted"], font=app.font(7),
                                 anchor="e", justify="right")
         self.summary.pack(fill="x", pady=(px(8), 0))
@@ -423,6 +426,36 @@ class LogsView(tk.Frame):
             self.app_field.set(journal.source_name(e))
             self.app_field._fire()
 
+    def report_a_problem(self) -> None:
+        """Write the redacted report on a thread, open it, then ask before opening GitHub."""
+        if 'report' in self._busy:
+            return
+        self.report_button.set_enabled(False)
+        self.app.set_status(t('logs.report_working'))
+        self._async('report', lambda: self._make_report())
+
+    def _make_report(self):
+        try:
+            return report_problem.make_report()
+        except RuntimeError as exc:
+            log.warning("report: %s", exc)
+            return None
+
+    def _report_done(self, data) -> None:
+        self.report_button.set_enabled(True)
+        if not data:
+            dialogs.showerror(t('logs.report'), t('logs.report_failed'), parent=self.app.root)
+            return
+        report_problem.open_with_desktop(data['file'])
+        where = report_problem.short_path(data['file'])
+        if dialogs.askyesno(t('logs.report'), t('logs.report_ask', file=where),
+                            parent=self.app.root):
+            if not report_problem.open_with_desktop(data.get('url', '')):
+                dialogs.showinfo(t('logs.report'), t('logs.report_no_browser', file=where),
+                                 parent=self.app.root)
+        else:
+            self.app.set_status(t('logs.report_saved', file=where))
+
     def copy(self, text: str) -> None:
         self.clipboard_clear()
         self.clipboard_append(text)
@@ -490,7 +523,9 @@ class LogsView(tk.Frame):
             except queue.Empty:
                 return
             self._busy.discard(name)
-            if name == 'crashes':
+            if name == 'report':
+                self._report_done(result)
+            elif name == 'crashes':
                 self.got_crashes(result)
             elif name == 'failed':
                 self.failed = result or []
