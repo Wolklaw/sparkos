@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import tempfile
@@ -186,6 +188,15 @@ class AppRule(unittest.TestCase):
                                            '--min-days', '3', '--out', out, '--now', str(NOW)]), 0)
             with open(out) as f:
                 self.assertEqual(json.load(f)['apps']['spark-calc']['version'], '1.2.0')
+            builds = write('builds.json', [run('a' * 40, True, 100)])
+            boots = write('boots.json', [run('a' * 40, True, 150)])
+            images = write('images.json', {'aaaaaaa': {'tag': 'aaaaaaa-45', 'digest': D1,
+                                                       'created': 120}})
+            with contextlib.redirect_stdout(io.StringIO()) as printed:
+                self.assertEqual(promote.main(['candidates', '--builds', builds, '--boots', boots,
+                                               '--images', images]), 0)
+            self.assertEqual([c['digest'] for c in json.loads(printed.getvalue())
+                              if c['build_ok'] and c['boot_ok']], [D1])
             cands = write('c.json', [cand(D1, 5)])
             self.assertEqual(promote.main(['image', '--candidates', cands, '--min-days', '3',
                                            '--now', str(NOW)]), 0)

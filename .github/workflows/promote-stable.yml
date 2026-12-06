@@ -118,6 +118,14 @@ jobs:
           ACTION: ${{ inputs.action }}
           FORCE: ${{ inputs.digest }}
         run: |
+          # The first stable image is chosen by hand (docs/building.md). This also keeps the daily
+          # run still when the registry didn't answer, so "never goes back" can't be skipped.
+          if [ "$ACTION" != promote ] && [ ! -s work/stable-created.txt ]; then
+            reason="no stable image found: the first one is promoted by hand (docs/building.md)"
+            echo "$reason"
+            printf '### Image: no change\n%s\n' "$reason" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           args=(--candidates work/candidates.json --min-days "$MIN_DAYS" --blockers "$BLOCKERS")
           [ "$HOLDS" != 0 ] && args+=(--held)
           [ -s work/stable-created.txt ] && args+=(--stable-created "$(cat work/stable-created.txt)")
