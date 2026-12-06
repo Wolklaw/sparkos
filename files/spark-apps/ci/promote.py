@@ -161,15 +161,17 @@ def main(argv):
     a.add_argument('--freeze', action='store_true')
     a.add_argument('--now', type=int, default=None)
     args = parser.parse_args(argv)
-    now = int(time.time()) if args.now is None else args.now
 
-    if args.cmd == 'candidates':
+    if args.cmd == 'candidates':        # the one command without a clock (no --now)
         data = []
         for path in (args.builds, args.boots, args.images):
             with open(path, encoding='utf-8') as f:
                 data.append(json.load(f))
         print(json.dumps(make_candidates(*data), indent=1))
-    elif args.cmd == 'image':
+        return 0
+
+    now = int(time.time()) if args.now is None else args.now
+    if args.cmd == 'image':
         with open(args.candidates, encoding='utf-8') as f:
             candidates = json.load(f)
         digest, reason = select_image(
