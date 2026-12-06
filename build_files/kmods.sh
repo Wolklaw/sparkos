@@ -69,20 +69,54 @@ fetch() { # url sha256 dest
   echo "$2  $3" | sha256sum -c - || { echo "kmods.sh: checksum mismatch for $1" >&2; exit 1; }
 }
 
+# kernel-devel from Koji, Fedora's build server, for when no repository has the base's kernel:
+# "updates" only keeps the newest one, the base image can be a day behind it, and updates-archive,
+# which should fill the gap, can be weeks behind (2026-12-06: 7.3.6 was in neither and the build
+# failed). kernel-devel-matched too: akmods wants it, for the same kernel. dnf doesn't check the
+# signature of a package given as a file, so it's checked here against Fedora's key from the base;
+# an unsigned package is refused.
+fetch_kernel_devel() { # kernel-version folder
+  local kver=$1 dest=$2 nvr ver rel arch db key id pkg url ok=
+  nvr=${kver%.*} arch=${kver##*.}
+  ver=${nvr%-*} rel=${nvr##*-}
+  mkdir -p "$dest"
+  db=$(mktemp -d)
+  key=$(rpm -ql fedora-gpg-keys | grep "/RPM-GPG-KEY-fedora-$(rpm -E %fedora)-primary\$")
+  rpmkeys --dbpath "$db" --import "$key"
+  # Koji keeps signed copies in a folder named after the last 8 digits of the key's fingerprint
+  for id in $(rpmkeys --dbpath "$db" --list | grep -oE '^[0-9a-f]{40}' | grep -oE '.{8}$'); do
+    echo "kmods.sh: kernel-devel-$kver is in no repository; trying Koji's copy signed with $id"
+    url=https://kojipkgs.fedoraproject.org/packages/kernel/$ver/$rel/data/signed/$id/$arch
+    ok=1
+    for pkg in kernel-devel kernel-devel-matched; do
+      curl -fsSL --retry 5 --retry-delay 5 -o "$dest/$pkg-$kver.rpm" "$url/$pkg-$kver.rpm" || ok=
+    done
+    [ -z "$ok" ] || break
+  done
+  [ -n "$ok" ] || { echo "kmods.sh: Koji has no signed kernel-devel-$kver" >&2; exit 1; }
+  rpmkeys --dbpath "$db" --define '_pkgverify_level signature' -K "$dest"/*.rpm ||
+    { echo "kmods.sh: Koji's kernel-devel is not signed with Fedora's key" >&2; exit 1; }
+  rm -rf "$db"
+}
+
 build() {
   local kver kdir out=/kmods src=/var/tmp/kmods-src
   kver=$(image_kernel)
   kdir=/usr/src/kernels/$kver
   echo "kmods.sh: building for $kver"
 
-  # kernel-devel of exactly this kernel (updates-archive keeps it after newer kernels come out),
-  # and RPM Fusion free for v4l2loopback's akmod.
+  # kernel-devel of exactly this kernel, and RPM Fusion free for v4l2loopback's akmod.
   local fedora
   fedora=$(rpm -E %fedora)
   dnf -y install \
     "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${fedora}.noarch.rpm"
+  local devel=("kernel-devel-$kver")
+  if [ -z "$(dnf -q repoquery "${devel[0]}")" ]; then
+    fetch_kernel_devel "$kver" /var/tmp/kernel-devel
+    devel=(/var/tmp/kernel-devel/*.rpm)
+  fi
   dnf -y --setopt=install_weak_deps=False install \
-    "kernel-devel-$kver" gcc make elfutils-libelf-devel xz bsdtar akmods binutils cpio
+    "${devel[@]}" gcc make elfutils-libelf-devel xz bsdtar akmods binutils cpio
   # Without its scripts: they'd start a build for the running kernel, as root, which akmods
   # refuses. The build is started below for the image's kernel instead.
   dnf -y --setopt=install_weak_deps=False --setopt=tsflags=noscripts install akmod-v4l2loopback
