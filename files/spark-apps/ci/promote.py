@@ -43,19 +43,18 @@ def make_candidates(builds, boots, images):
     """The images that could move to stable, from facts the workflow collected.
 
     builds: the build workflow's runs on main, [{sha, conclusion, created}] (created in epoch
-    seconds); boots: the boot-test workflow's runs, same shape; images: {sha7: {tag, digest,
-    created}} for the commit tags found in the registry (created = when that image was built).
-    An image's build passed when the newest build run of its commit succeeded, and its boot test
-    when a run started after that build succeeded. A commit that was built again (the daily
-    schedule) is judged by the newest build, which is the image the tag points at now."""
+    seconds); boots: the boot tests that passed, [{digests}], the images each one booted; images:
+    {sha7: {tag, digest, created}} for the commit tags found in the registry (created = when that
+    image was built). An image's build passed when the newest build run of its commit succeeded,
+    and its boot test when one passed on exactly this digest. A commit that was built again (the
+    daily schedule) has a new digest, so it needs a boot test of its own."""
+    tested = {digest for t in boots for digest in t['digests']}
     out = []
     for sha7, image in images.items():
         mine = [b for b in builds if b['sha'].startswith(sha7)]
         newest = max(mine, key=lambda b: b['created'], default=None)
         build_ok = newest is not None and newest['conclusion'] == 'success'
-        boot_ok = build_ok and any(
-            t['sha'].startswith(sha7) and t['conclusion'] == 'success'
-            and t['created'] >= newest['created'] for t in boots)
+        boot_ok = build_ok and image['digest'] in tested
         out.append({'digest': image['digest'], 'tag': image['tag'], 'created': image['created'],
                     'build_ok': build_ok, 'boot_ok': boot_ok})
     return sorted(out, key=lambda c: c['created'])

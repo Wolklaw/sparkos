@@ -4,7 +4,9 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
+import gather
 import promote
 from sparkapps import index as index_mod
 
@@ -71,37 +73,74 @@ def run(sha, ok, at):
     return {'sha': sha, 'conclusion': 'success' if ok else 'failure', 'created': at}
 
 
+def tested(*digests):
+    return {'id': 1, 'created': 0, 'digests': list(digests)}
+
+
 class Candidates(unittest.TestCase):
     def images(self):
         return {'aaaaaaa': {'tag': 'aaaaaaa-45', 'digest': D1, 'created': 100},
                 'bbbbbbb': {'tag': 'bbbbbbb-45', 'digest': D2, 'created': 200}}
 
-    def test_pass_needs_build_and_a_later_boot_test(self):
+    def test_pass_needs_build_and_a_boot_test_of_that_image(self):
         builds = [run('a' * 40, True, 100), run('b' * 40, True, 200)]
-        boots = [run('a' * 40, True, 150), run('b' * 40, False, 250)]
+        boots = [tested(D1)]
         got = {c['tag']: c for c in promote.make_candidates(builds, boots, self.images())}
         self.assertTrue(got['aaaaaaa-45']['build_ok'] and got['aaaaaaa-45']['boot_ok'])
         self.assertTrue(got['bbbbbbb-45']['build_ok'])
         self.assertFalse(got['bbbbbbb-45']['boot_ok'])
 
     def test_boot_test_of_an_older_build_does_not_count(self):
-        # the commit was built again at 300 (daily schedule); only a boot test after that counts
+        # the commit was built again at 300 (daily schedule): its tag is D3 now, D1 was tested
         builds = [run('a' * 40, True, 100), run('a' * 40, True, 300)]
-        boots = [run('a' * 40, True, 150)]
-        got = promote.make_candidates(builds, boots, {'aaaaaaa': self.images()['aaaaaaa']})
-        self.assertFalse(got[0]['boot_ok'])
+        images = {'aaaaaaa': {'tag': 'aaaaaaa-45', 'digest': D3, 'created': 300}}
+        self.assertFalse(promote.make_candidates(builds, [tested(D1)], images)[0]['boot_ok'])
+        self.assertTrue(promote.make_candidates(builds, [tested(D1), tested(D3)],
+                                                images)[0]['boot_ok'])
+
+    def test_boot_test_of_another_image_does_not_count(self):
+        # a's test started when b was already main's newest commit, so GitHub files it under b
+        builds = [run('a' * 40, True, 100), run('b' * 40, True, 200)]
+        boots = [dict(tested(D1), sha='b' * 40, conclusion='success', created=250)]
+        got = {c['tag']: c for c in promote.make_candidates(builds, boots, self.images())}
+        self.assertTrue(got['aaaaaaa-45']['boot_ok'])
+        self.assertFalse(got['bbbbbbb-45']['boot_ok'])
+
+    def test_run_without_a_record_passes_nothing(self):
+        got = promote.make_candidates([run('a' * 40, True, 100)], [tested()], self.images())
+        self.assertFalse(any(c['boot_ok'] for c in got))
 
     def test_failed_or_missing_build(self):
-        got = promote.make_candidates([run('a' * 40, False, 100)], [run('a' * 40, True, 150)],
+        got = promote.make_candidates([run('a' * 40, False, 100)], [tested(D1)],
                                       self.images())
         self.assertFalse(any(c['build_ok'] or c['boot_ok'] for c in got))
 
     def test_feeds_the_selection(self):
         builds = [run('a' * 40, True, NOW - 9 * DAY)]
-        boots = [run('a' * 40, True, NOW - 9 * DAY + 600)]
+        boots = [tested(D1)]
         images = {'aaaaaaa': {'tag': 'aaaaaaa-45', 'digest': D1, 'created': NOW - 9 * DAY}}
         cands = promote.make_candidates(builds, boots, images)
         self.assertEqual(pick(cands)[0], D1)
+
+
+class BootTests(unittest.TestCase):
+    def test_digests_come_from_the_artifacts_of_passed_runs(self):
+        at = '2026-12-06T20:08:40Z'
+        listed = [{'databaseId': 11, 'conclusion': 'success', 'createdAt': at},
+                  {'databaseId': 12, 'conclusion': 'failure', 'createdAt': at},
+                  {'databaseId': 13, 'conclusion': 'success', 'createdAt': at},
+                  {'databaseId': 14, 'conclusion': '', 'createdAt': at}]
+        artifacts = {11: ['boot-test-results', 'boot-tested-' + '1' * 64],
+                     13: ['boot-test-results', 'boot-tested-123', 'x-boot-tested-' + '3' * 64]}
+
+        def fake(cmd):
+            if cmd[:3] == ['gh', 'run', 'list']:
+                return json.dumps(listed)
+            # a run that didn't pass isn't in artifacts, so asking about one fails here
+            return '\n'.join(artifacts[int(cmd[2].split('/runs/')[1].split('/')[0])]) + '\n'
+        with mock.patch.object(gather, 'run', fake):
+            got = gather.boot_tests('o/r', 9)
+        self.assertEqual([(t['id'], t['digests']) for t in got], [(11, [D1]), (13, [])])
 
 
 def entry(slug, version):
@@ -189,7 +228,7 @@ class AppRule(unittest.TestCase):
             with open(out) as f:
                 self.assertEqual(json.load(f)['apps']['spark-calc']['version'], '1.2.0')
             builds = write('builds.json', [run('a' * 40, True, 100)])
-            boots = write('boots.json', [run('a' * 40, True, 150)])
+            boots = write('boots.json', [tested(D1)])
             images = write('images.json', {'aaaaaaa': {'tag': 'aaaaaaa-45', 'digest': D1,
                                                        'created': 120}})
             with contextlib.redirect_stdout(io.StringIO()) as printed:
