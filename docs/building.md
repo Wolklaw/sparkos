@@ -61,7 +61,9 @@ get the same tags, each in its own repository (`sparkos` and `sparkos-nvidia`):
 (daily at 11:40 UTC, or Run workflow). It picks the newest image that
 
 - has been published for at least 3 days (`MIN_DAYS` in the workflow),
-- has a passing build and a passing boot test (looked up by commit with `gh run list`),
+- has a passing build (looked up by commit) and a passing boot test of exactly that image. The boot
+  test uploads an artifact named `boot-tested-<digest>` when every check passed, and only that counts:
+  GitHub files a boot test under main's newest commit, which isn't always the image it booted,
 - is newer than what stable already points at (it never goes back),
 - and only when no open issue is labelled `regression` and nobody put a hold.
 
@@ -76,14 +78,10 @@ the age and regression rules but not the build and boot results), `hold` (opens 
 `regression` for a bad build and stable freezes until it is closed.
 
 New installs (the ISO built by `installer-iso.yml`, and the installer's defaults) follow `stable`.
-Until the first promotion exists, `installer-iso.yml` falls back to `:latest`.
-
-First promotion, after this is merged and a build and its boot test have passed:
+The first image was promoted by hand on 2026-12-06 and the daily run moves stable from there. To
+promote one by hand again:
 
     gh workflow run promote-stable.yml -f action=promote -f digest=sha256:<digest of a testing image>
-    gh workflow run installer-iso.yml
-
-After that the daily run keeps stable moving by itself.
 
 ## Signing
 

@@ -155,6 +155,9 @@ jobs:
           echo "${{ github.token }}" | sudo podman login ghcr.io -u "${{ github.actor }}" --password-stdin
           for i in 1 2 3 4 5; do sudo podman pull -q "$IMAGE" && break; echo "pull failed, retry $i"; sleep $((i*30)); done
           sudo podman image inspect "$IMAGE" --format '{{.Digest}} {{.Created}}'
+          DIGEST=$(sudo podman image inspect "$IMAGE" --format '{{.Digest}}')
+          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $IMAGE ($DIGEST)"; exit 1; }
+          echo "TESTED=${DIGEST#sha256:}" >> "$GITHUB_ENV"
           # Update test: the disk is installed from UPDATE_FROM, then updated to IMAGE
           INSTALL=$IMAGE
           if [ -n "$UPDATE_FROM" ]; then
@@ -1122,3 +1125,20 @@ jobs:
             /mnt/boot-test/*.txt
             /mnt/boot-test/serial.log
           if-no-files-found: warn
+
+      # What promote-stable.yml reads (files/spark-apps/ci/gather.py): an artifact whose name is the
+      # digest of the image that passed. The run's own commit can't say which image it was: after a
+      # build or on Sundays, GitHub records main's newest commit, and latest may be another build.
+      # Only after every check passed, and not for the update tests, which install another image.
+      - name: Write down the image that passed
+        if: ${{ success() && env.UPDATE_FROM == '' && env.SPARK_UPDATE_TEST != 'true' }}
+        run: echo "$REPO@sha256:$TESTED" | tee "$RUNNER_TEMP/boot-tested"
+
+      - name: Record the image that passed
+        if: ${{ success() && env.UPDATE_FROM == '' && env.SPARK_UPDATE_TEST != 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: boot-tested-${{ env.TESTED }}
+          path: ${{ runner.temp }}/boot-tested
+          overwrite: true
+          if-no-files-found: error

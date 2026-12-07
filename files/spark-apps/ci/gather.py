@@ -18,6 +18,7 @@ import subprocess
 import sys
 
 TAG_RE = re.compile(r'^([0-9a-f]{7})-\d+$')
+TESTED_RE = re.compile(r'^boot-tested-([0-9a-f]{64})$')     # an artifact boot-test.yml uploads
 
 
 def run(cmd):
@@ -37,6 +38,25 @@ def runs(repo, workflow, limit):
                           'headSha,conclusion,createdAt,status']))
     return [{'sha': r['headSha'], 'conclusion': r['conclusion'] or 'pending',
              'created': epoch(r['createdAt'])} for r in out if r['status'] == 'completed']
+
+
+def boot_tests(repo, limit):
+    """The boot test's successful runs on main, with the digests of the images they passed:
+    [{id, created, digests}]. The digests come from the names of each run's artifacts, not from
+    the run's commit: for a run started by a build or by the schedule, GitHub reports main's
+    newest commit, which can be a different one from the commit whose image was booted."""
+    out = json.loads(run(['gh', 'run', 'list', '--repo', repo, '--workflow', 'boot-test.yml',
+                          '--branch', 'main', '--limit', str(limit), '--json',
+                          'databaseId,conclusion,createdAt']))
+    tests = []
+    for r in out:
+        if r['conclusion'] != 'success':
+            continue
+        names = run(['gh', 'api', f"repos/{repo}/actions/runs/{r['databaseId']}/artifacts?per_page=100",
+                     '--jq', '.artifacts[].name']).split()
+        tests.append({'id': r['databaseId'], 'created': epoch(r['createdAt']),
+                      'digests': ['sha256:' + m.group(1) for m in map(TESTED_RE.match, names) if m]})
+    return tests
 
 
 def images(repo_image, shas):
@@ -62,13 +82,13 @@ def main(argv):
     p.add_argument('--limit', type=int, default=60)
     args = p.parse_args(argv)
     builds = runs(args.repo, 'build.yml', args.limit)
-    boots = runs(args.repo, 'boot-test.yml', args.limit * 2)
+    boots = boot_tests(args.repo, args.limit * 2)
     found = images(args.image, [b['sha'] for b in builds])
     os.makedirs(args.out, exist_ok=True)
     for name, data in (('builds', builds), ('boots', boots), ('images', found)):
         with open(os.path.join(args.out, name + '.json'), 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=1)
-    print(f"{len(builds)} build run(s), {len(boots)} boot test run(s), {len(found)} image(s)")
+    print(f"{len(builds)} build run(s), {len(boots)} passed boot test(s), {len(found)} image(s)")
     return 0
 
 
