@@ -78,7 +78,8 @@ class Serial:
         self.buf = ""
         self.log = open(logpath, "ab")
         self.lock = threading.Lock()
-        threading.Thread(target=self._read, daemon=True).start()
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
 
     def _read(self):
         while True:
@@ -96,6 +97,10 @@ class Serial:
     def text(self):
         with self.lock:
             return self.buf
+
+    def drain(self, timeout=10):
+        """Once QEMU has exited, wait until everything it wrote has been read."""
+        self.reader.join(timeout)
 
     def send(self, s):
         self.s.sendall(s.encode())
@@ -363,6 +368,12 @@ def install(a):
             vm.shot(f"install-{vm.minutes().replace(' ', '')}")
             last = time.time()
         time.sleep(5)
+    # run-in-live.sh powers the VM off 3 s after it prints the result, so the VM can be gone
+    # before the loop looks again: the result is then in what it wrote last
+    if not m:
+        if not vm.alive():
+            vm.ser.drain()
+        m = re.search(r"KSTEST-RESULT rc=(\d+)", vm.ser.text())
     vm.shot("install-end")
     stages = re.findall(r"KSTEST-STAGE [^\r\n]*", vm.ser.text())
     log("stages: " + " | ".join(stages))
