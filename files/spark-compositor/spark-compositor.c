@@ -3589,11 +3589,30 @@ static void kb_key(struct wl_listener *l, void *data) {
 	wlr_seat_set_keyboard(s->seat, k->wlr);
 	wlr_seat_keyboard_notify_key(s->seat, e->time_msec, e->keycode, e->state);
 }
+
+static void update_caps(struct server *s) {
+	uint32_t caps = WL_SEAT_CAPABILITY_POINTER;
+	if (!wl_list_empty(&s->keyboards)) caps |= WL_SEAT_CAPABILITY_KEYBOARD;
+	wlr_seat_set_capabilities(s->seat, caps);
+}
+
 static void kb_destroy(struct wl_listener *l, void *d) {
 	struct keyboard *k = wl_container_of(l, k, destroy);
-	switcher_close(k->server, true);     /* its Alt can't come up any more */
+	struct server *s = k->server;
+	switcher_close(s, true);             /* its Alt can't come up any more */
 	UNLISTEN(&k->modifiers); UNLISTEN(&k->key); UNLISTEN(&k->destroy);
-	wl_list_remove(&k->link); free(k);
+	wl_list_remove(&k->link);
+	/* hand the seat another keyboard, or new wl_keyboards get no keymap until a key is pressed.
+	 * Our listener runs before wlr_seat's (it re-adds its own on every set_keyboard), and
+	 * set_keyboard drops that one, so the seat's handler can't reset this to NULL afterwards */
+	struct wlr_keyboard *cur = wlr_seat_get_keyboard(s->seat);
+	if (!cur || cur == k->wlr) {
+		struct keyboard *o, *pick = NULL;
+		wl_list_for_each(o, &s->keyboards, link) if (!pick || (pick->is_virtual && !o->is_virtual)) pick = o;
+		wlr_seat_set_keyboard(s->seat, pick ? pick->wlr : NULL);
+	}
+	free(k);
+	update_caps(s);
 }
 
 static void keyboard_apply_cfg(struct server *s, struct wlr_keyboard *kb) {
@@ -3686,12 +3705,6 @@ static void apply_input_cfg(struct server *s) {
 	wl_list_for_each(k, &s->keyboards, link) if (!k->is_virtual) keyboard_apply_cfg(s, k->wlr);
 	struct pointer_dev *p;
 	wl_list_for_each(p, &s->pointers, link) pointer_apply_cfg(s, p->dev);
-}
-
-static void update_caps(struct server *s) {
-	uint32_t caps = WL_SEAT_CAPABILITY_POINTER;
-	if (!wl_list_empty(&s->keyboards)) caps |= WL_SEAT_CAPABILITY_KEYBOARD;
-	wlr_seat_set_capabilities(s->seat, caps);
 }
 
 static void new_input(struct wl_listener *l, void *data) {
