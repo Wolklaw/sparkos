@@ -5,7 +5,7 @@ name: pin-check
 # of that branch, so the PR shows whether the new code still compiles against Fedora's kernel.
 # Nothing merges by itself. A pull request opened with the workflow's token doesn't start the
 # pull_request build, hence the workflow_dispatch; if the repository doesn't let Actions open
-# pull requests, the report goes into an issue instead.
+# pull requests, the report goes into an issue instead, closed once there is nothing left to move.
 on:
   schedule:
     - cron: "00 09 * * 3" # Wednesdays 09:00 UTC
@@ -67,7 +67,9 @@ jobs:
 
           Before merging: the build started for this branch has to pass (it compiles and signs every
           module against Fedora's current kernel), and the module's changes are worth a read, since
-          they run in the kernel. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          they run in the kernel. A build that stops at \"applying <module>-....patch\" means the
+          project changed the code that SparkOS patches: if it has the fix now, delete that file
+          from build_files/patches. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           n=$(gh pr list --repo "${{ github.repository }}" --head "$branch" --state open --json number -q '.[0].number')
           if [ -n "$n" ]; then
             gh pr edit "$n" --repo "${{ github.repository }}" --body "$body"
@@ -82,3 +84,14 @@ jobs:
             else gh issue create --repo "${{ github.repository }}" --title "$title" --body "$body"; fi
           fi
           gh workflow run build.yml --repo "${{ github.repository }}" --ref "$branch"
+
+      - name: Close the issue
+        if: steps.check.outputs.changed == 'no'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          title="Kernel module pins have newer commits"
+          n=$(gh issue list --repo "$repo" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
+          [ -z "$n" ] || gh issue close "$n" --repo "$repo" --comment "No newer commits to move the pins to: ${{ github.server_url }}/$repo/actions/runs/${{ github.run_id }}"

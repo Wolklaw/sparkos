@@ -3,7 +3,8 @@ name: fedora-next
 # branched it, rawhide before that. Nothing is pushed or signed, and the kernel modules stay
 # unsigned (no key). It is there to show, months before the switch, what breaks on the next
 # release (a repository's key, a package renamed or dropped, a kernel module that no longer
-# compiles). A failure opens an issue (or comments on the open one); a pass closes it.
+# compiles). A failure opens an issue (or comments on the open one); a pass closes it. Started by
+# hand on another branch, it only reports on the run's page.
 on:
   schedule:
     - cron: "00 10 * * 6" # Saturdays 10:00 UTC
@@ -65,7 +66,9 @@ jobs:
           repo="${{ github.repository }}"
           run="${{ github.server_url }}/$repo/actions/runs/${{ github.run_id }}"
           title="SparkOS doesn't build on the next Fedora yet"
-          n=$(gh issue list --repo "$repo" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
+          report=yes n=
+          [ "$GITHUB_REF" = refs/heads/main ] || report=no
+          [ "$report" = no ] || n=$(gh issue list --repo "$repo" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
           if [ "$RESULT" = success ]; then
             echo "Builds on $BASE." >> "$GITHUB_STEP_SUMMARY"
             [ -z "$n" ] || gh issue close "$n" --repo "$repo" --comment "Builds on $BASE now: $run"
@@ -80,5 +83,6 @@ jobs:
           \`\`\`
           Run: $run"
           { echo "Fails on $BASE."; echo '```'; echo "$tail"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$report" = no ]; then exit 0; fi
           if [ -n "$n" ]; then gh issue comment "$n" --repo "$repo" --body "$body"
           else gh issue create --repo "$repo" --title "$title" --body "$body"; fi

@@ -86,9 +86,7 @@ dnf_install steam-devices openrgb-udev-rules solaar-udev ntsync-autoload
 # leaves out the patented codecs; RPM Fusion free has the full one, and Mesa's video decode
 # for AMD/Intel GPUs with H.264/H.265 turned on. H.264 for browsers also comes from Cisco's
 # OpenH264 (Fedora's fedora-cisco-openh264 repository; the base ships an empty stand-in).
-fedora=$(rpm -E %fedora)
-dnf_install \
-  "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${fedora}.noarch.rpm"
+"$(dirname "$0")/rpmfusion.sh" free
 dnf -y makecache
 if rpm -q ffmpeg-free >/dev/null 2>&1; then
   dnf -y swap ffmpeg-free ffmpeg --allowerasing
@@ -134,9 +132,8 @@ dnf_install \
 #   RAR (which Spark Archive hands to unrar) wouldn't open. RARLAB's unrar 7, as on Bazzite,
 #   comes from RPM Fusion nonfree. That repository is used for this one package and isn't
 #   left on the system; the daily image build keeps unrar current.
-dnf_install "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${fedora}.noarch.rpm"
-dnf -y upgrade --setopt=rpmfusion-nonfree.includepkgs=unrar \
-  --setopt=rpmfusion-nonfree-updates.includepkgs=unrar unrar
+"$(dirname "$0")/rpmfusion.sh" nonfree
+dnf -y upgrade --setopt='rpmfusion-nonfree*.includepkgs=unrar' unrar
 dnf -y remove rpmfusion-nonfree-release
 [ "$(rpm -q --qf '%{VENDOR}' unrar)" = "RPM Fusion" ] \
   || { echo "unrar isn't RPM Fusion's: $(rpm -q unrar)"; exit 1; }
@@ -214,15 +211,25 @@ dnf_install vkBasalt python3-pyinotify
 # - dmemcg-booster: Valve's VRAM protection for games (fedora-tuning.sh turns it on)
 # The Terra repository is used for these packages only (includepkgs) and isn't left on the
 # system, so Terra's Mesa and other builds never replace Fedora's. Its signing key is checked
-# against Terra's fingerprint.
-terra_url="https://repos.fyralabs.com/terra${fedora}"
-terra_fpr=C2AC02124AF114F086592E3C8DDE7D14C1C23D8C   # "Terra 45 <security@fyralabs.com>"
+# against Terra's fingerprint for that Fedora (each release has its own key; they are also in
+# github.com/terrapkg/packages, anda/terra/gpg-keys). Rawhide, for the weekly trial build
+# (fedora-next.yml), has its own repository and key, like RPM Fusion's (rpmfusion.sh).
+terra_rel=$(rpm -E %fedora)
+[ "$(. /etc/os-release && echo "${REDHAT_BUGZILLA_PRODUCT_VERSION:-}")" != rawhide ] || terra_rel=rawhide
+declare -A terra_fprs=(
+  [45]=C2AC02124AF114F086592E3C8DDE7D14C1C23D8C        # "Terra 45 <security@fyralabs.com>"
+  [rawhide]=6AB2516D559868D141F8E0600E2C394268F437CA   # "Terra Rawhide Distribution <security@fyralabs.com>"
+)
+terra_fpr=${terra_fprs[$terra_rel]:-}
+[ -n "$terra_fpr" ] \
+  || { echo "No Terra key fingerprint for Fedora $terra_rel: add it to terra_fprs"; exit 1; }
+terra_url="https://repos.fyralabs.com/terra${terra_rel}"
 GNUPGHOME=$(mktemp -d)
 export GNUPGHOME
 curl -fsSL --retry 3 -o /tmp/terra.asc "${terra_url}/key.asc"
 terra_key=$(gpg --show-keys --with-colons /tmp/terra.asc)
 [[ $terra_key == *"fpr:::::::::${terra_fpr}:"* ]] \
-  || { echo "Terra's key isn't ${terra_fpr} (new Fedora release? update terra_fpr)"; exit 1; }
+  || { echo "Terra's key for Fedora $terra_rel isn't ${terra_fpr}"; exit 1; }
 dnf_install \
   --repofrompath="terra,${terra_url}" --setopt=terra.gpgcheck=1 \
   --setopt=terra.gpgkey=file:///tmp/terra.asc \

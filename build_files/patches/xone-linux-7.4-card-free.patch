@@ -1,0 +1,47 @@
+xone: build on Linux 7.4, which removed snd_card_free_on_error()
+
+Backport of upstream xone commit 4ec0b748f0fc (dlundqvist/xone#236, "headset: drop
+snd_card_free_on_error() removed in Linux 7.4"). The headset frees its sound card itself when
+setting it up fails, which is what the removed helper did. Same behaviour on older kernels.
+
+xonedo had not pulled it in at 36a2a87 (v0.5.8-ogc1, 2026-12-08). When it does, this patch stops applying and
+the build fails: then remove this file.
+
+--- a/driver/headset.c
++++ b/driver/headset.c
+@@ -308,7 +308,7 @@
+ 
+ 	err = snd_pcm_new(card, GIP_HS_NAME, 0, 1, 1, &pcm);
+ 	if (err)
+-		return err;
++		goto err_free_card;
+ 
+ 	strscpy(pcm->name, GIP_HS_NAME, sizeof(pcm->name));
+ 	pcm->private_data = headset;
+@@ -317,7 +317,16 @@
+ 	snd_pcm_set_ops(pcm, SNDRV_PCM_STREAM_CAPTURE, &gip_headset_pcm_ops);
+ 	snd_pcm_set_managed_buffer_all(pcm, SNDRV_DMA_TYPE_VMALLOC, NULL, 0, 0);
+ 
+-	return snd_card_register(card);
++	err = snd_card_register(card);
++	if (err)
++		goto err_free_card;
++
++	return 0;
++
++err_free_card:
++	/* The card is devres-managed, but the client stays bound on failure. */
++	snd_card_free(card);
++	return err;
+ }
+ 
+ static void gip_headset_config(struct work_struct *work)
+@@ -401,7 +410,7 @@
+ 		return;
+ 
+ 	dev_dbg(&client->dev, "%s: init pcm device.\n", __func__);
+-	err = snd_card_free_on_error(&client->dev, gip_headset_init_pcm(headset));
++	err = gip_headset_init_pcm(headset);
+ 	if (err) {
+ 		dev_err(&client->dev, "%s: init PCM failed: %d\n",
+ 			__func__, err);
