@@ -22,12 +22,9 @@ mode=${1:?build or install}
 dir=${2:?folder}
 kver=${3:?kernel version}
 
-fedora=$(rpm -E %fedora)
-NONFREE="https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${fedora}.noarch.rpm"
-
 build() {
   local out=$dir rpms ko lic
-  dnf -y install "$NONFREE"
+  "$(dirname "$0")/rpmfusion.sh" nonfree
   # Without its scripts, like akmod-v4l2loopback in kmods.sh: they'd start a build for the
   # running kernel. kmodtool, pahole and the driver's kernel source come with it.
   dnf -y --setopt=install_weak_deps=False --setopt=tsflags=noscripts install akmod-nvidia
@@ -63,7 +60,7 @@ install_nvidia() {
   local in=$dir evr
   evr=$(cat "$in/NVIDIA_EVR")
   # Same version as the modules, from RPM Fusion nonfree, which is removed again afterwards
-  dnf -y install "$NONFREE"
+  "$(dirname "$0")/rpmfusion.sh" nonfree
   dnf -y --setopt=install_weak_deps=False install \
     "$in"/rpms/kmod-nvidia-"$kver"-*.rpm \
     "xorg-x11-drv-nvidia-$evr" \

@@ -1,0 +1,39 @@
+hid-fanatecff: fix a use-after-free when the wheel is unplugged
+
+Since report 255 is sent from a workqueue, ftec_remove() destroys that workqueue before it removes
+the client HID device. A program that has the client's hidraw node open (a game through Proton)
+can write report 255 in between, and ftec_client_ll_raw_request() then queues work on a freed
+workqueue, in the kernel. Remove the client device first, which closes its hidraw node to writes,
+and destroy the workqueue after. The probe error path already has that order.
+
+Not fixed upstream at 60e2053 (2026-12-08). When it is, this patch stops applying and the build
+fails: then remove this file.
+
+--- a/hid-ftec.c
++++ b/hid-ftec.c
+@@ -1166,6 +1166,13 @@
+ 		ftecff_remove(hdev);
+ 	}
+ 
++	if (drv_data->client.hdev) {
++		hid_destroy_device(drv_data->client.hdev);
++		drv_data->client.hdev = NULL;
++	}
++
++	/* Only now: until the client device is gone, a program with its hidraw
++	 * node open can still queue report 255 on this workqueue. */
+ 	if (drv_data->ff_wq)
+ 		destroy_workqueue(drv_data->ff_wq);
+ 	if (drv_data->ff_stat_queued || drv_data->ff_stat_sync_fallback ||
+@@ -1176,11 +1183,6 @@
+ 			 drv_data->ff_stat_sync_fallback,
+ 			 drv_data->ff_stat_coalesced);
+ 
+-	if (drv_data->client.hdev) {
+-		hid_destroy_device(drv_data->client.hdev);
+-		drv_data->client.hdev = NULL;
+-	}
+-
+ 	if (drv_data->quirks & FTEC_PEDALS) {
+ 		device_remove_file(&hdev->dev, &dev_attr_load);
+ 	}

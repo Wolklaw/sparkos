@@ -7,8 +7,9 @@ name: package-checkup
 # - the image is more than 2 days old: the daily builds are failing.
 # - half-upgraded packages: some packages of a set (one source package) were updated and others
 #   left behind, as libzstd 1.6.0 with the zstd 1.5.7 command on 2026-11-27 (dracut failed).
-# Either one starts a build and opens an issue (or comments on the open one). The report, with the
-# kernel updates and the count of other waiting updates, is on the run's summary page.
+# Either one starts a build and opens an issue (or comments on the open one); a clean check closes
+# it. The report, with the kernel updates and the count of other waiting updates, is on the run's
+# summary page.
 on:
   schedule:
     - cron: "00 08 * * 1" # Mondays 08:00 UTC, after the 06:00 daily build
@@ -38,17 +39,20 @@ jobs:
           # Every pending update, and the source package each was built from. A source package that
           # has some of its packages installed at the new version and others still pending is a half
           # upgrade: libzstd 1.6.0 with the zstd 1.5.7 command on 2026-11-27, which broke dracut.
+          # Not the kernel's source package: the kernel is the base image's on purpose, while
+          # kernel-tools and python3-perf, from the same source, are installed at their newest
+          # (2026-12-07). They work with any kernel, and a build couldn't change it.
           podman run --rm "$img" bash -c '
             rpm -qa --qf "%{SOURCERPM}\n" | sort -u > /tmp/installed
             dnf -q makecache >/dev/null
             dnf -q repoquery --upgrades --latest-limit=1 \
               --qf "%{sourcerpm} %{name}-%{evr}.%{arch}\n" > /tmp/pending
-            awk "NR==FNR { have[\$1] = 1; next } have[\$1] { print \"split \" \$0; next } { print }" \
+            awk "NR==FNR { have[\$1] = 1; next } \$1 ~ /^kernel-[0-9]/ { print \"kernel \" \$0; next }
+              have[\$1] { print \"split \" \$0; next } { print }" \
               /tmp/installed /tmp/pending' > pending.txt
           grep -E '^split ' pending.txt | cut -d' ' -f2- > split.txt || true
-          grep -vE '^split ' pending.txt > rest.txt || true
-          grep -E '^kernel-[0-9]' rest.txt > kernel.txt || true
-          grep -vE '^kernel-[0-9]' rest.txt > other.txt || true
+          grep -E '^kernel ' pending.txt | cut -d' ' -f2- > kernel.txt || true
+          grep -vE '^(split|kernel) ' pending.txt > other.txt || true
 
           zstd_ok=yes
           podman run --rm "$img" bash -c 'echo ok | zstd -q >/dev/null' || zstd_ok=no
@@ -96,3 +100,14 @@ jobs:
           else
             gh issue create --repo "${{ github.repository }}" --title "$title" --body "$body"
           fi
+
+      - name: Close the issue
+        if: steps.check.outputs.stale == 'no' && steps.check.outputs.broken == 'no'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          title="Package checkup found a problem with the published image"
+          n=$(gh issue list --repo "$repo" --state open --search "in:title \"$title\"" --json number -q '.[0].number')
+          [ -z "$n" ] || gh issue close "$n" --repo "$repo" --comment "This week's check is clean: ${{ github.server_url }}/$repo/actions/runs/${{ github.run_id }}"

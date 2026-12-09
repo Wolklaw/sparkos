@@ -24,8 +24,8 @@
 # secureboot/sparkos-kmods.der in the repo; it ships in the image and the user enrolls it with
 # "spark secureboot enroll". Without the key (pull requests, forks, local builds) the modules stay
 # unsigned and the build says so. How to make the key: build_files/make-kmod-key.sh.
-# The commits are the ones Bazzite's own builds used on 2026-11-22 (rpm -qa in
-# ghcr.io/wolklaw/sparkos:latest), so the drivers behave the same after the switch.
+# The commits started as the ones Bazzite's own builds used on 2026-11-22, so the drivers behaved
+# the same after the switch; since then they move with their projects (tools/pin-check.sh).
 set -euo pipefail
 
 mode=${1:?build or install}
@@ -46,10 +46,10 @@ image_kernel() {
 SOURCES=(
   "zenergy|https://github.com/BoukeHaarsma23/zenergy/archive/2a40d24d9253298b3b7a7098e07895e72fef291c.tar.gz|eee4771ffb209169cb7f2696162d6d163eac140f93ba9c8eb3911521f1e64c9d|GPL-2.0"
   "ryzen_smu|https://github.com/amkillam/ryzen_smu/archive/d2983668300dd2a598e5a7dc40e71ce0678cc270.tar.gz|a8652895271b69ee5ba9c414fff62f82681a8b2c48a7b185f3fd966006ec22c5|GPL-2.0"
-  "xone|https://github.com/OpenGamingCollective/xonedo/archive/982cbcb019ae4d2bee5ae69385223409ee555c88.tar.gz|09a17f363050d0c2aa57bf7e874dff755f720944eab6d3de2965c912accb15bc|GPL-2.0"
-  "hid-fanatecff|https://github.com/gotzl/hid-fanatecff/archive/136cb2d65ae3db0f1ad75d4f6d6a688d8688699c.tar.gz|9440b6e24b369b43493c5dab3fff1f3a6a77b8b1e3d68172d73142a65aa94dc7|GPL-2.0"
+  "xone|https://github.com/OpenGamingCollective/xonedo/archive/36a2a87d9d3604a8ee61f50d846cdb72d96c9f7a.tar.gz|aaaeda0c630a0a9ad66d580f833f704a347463a3fd2e2b0eebfed58b21f5f440|GPL-2.0"
+  "hid-fanatecff|https://github.com/gotzl/hid-fanatecff/archive/60e2053feb7c529e5774176beae0fd4daa400828.tar.gz|aa657a8d0c31cb9c44bca110057dfaf5cb949ddaf842a61915f9d59a5a148fb9|GPL-2.0"
   "new-lg4ff|https://github.com/berarma/new-lg4ff/archive/2092db19f7b40854e0427a1b2e39eda9f8d0c3cd.tar.gz|5f772ed2b1c967a9d62f8da14f56b75d40c8a51dc804b977780a9048851cce46|GPL-2.0"
-  "hid-tmff2|https://github.com/Kimplul/hid-tmff2/archive/7a1274d25b2304deed326c5a43bf3617fedcb990.tar.gz|21623cd05e20b7ccd061ffb286659fecf3be84e4eaa9b25606a2f5b2e300b04e|GPL-2.0"
+  "hid-tmff2|https://github.com/Kimplul/hid-tmff2/archive/de19c2c3a18e9d1d3dc4e89eae13d8413e3353d2.tar.gz|1b035d9b3e02f78d28027d108b977181330c5439a323b14ac028e718d7b14cff|GPL-2.0"
   "hid-tminit|https://github.com/Kimplul/hid-tminit/archive/8c4547288a6c182ed4ff131e36f710f11a76c4a9.tar.gz|c57b196c85c2a9baa0960b30274a8632b4095ff05f1395253a8bc6840bad59b6|GPL-2.0"
   "vhba|https://downloads.sourceforge.net/cdemu/vhba-module-20260313.tar.xz|293003bf5d9dc2b386db0d05f595c5548355a535d6dfc06fd379fd98bb190174|GPL-2.0-or-later"
 )
@@ -106,17 +106,14 @@ build() {
   echo "kmods.sh: building for $kver"
 
   # kernel-devel of exactly this kernel, and RPM Fusion free for v4l2loopback's akmod.
-  local fedora
-  fedora=$(rpm -E %fedora)
-  dnf -y install \
-    "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${fedora}.noarch.rpm"
+  "$(dirname "$0")/rpmfusion.sh" free
   local devel=("kernel-devel-$kver")
   if [ -z "$(dnf -q repoquery "${devel[0]}")" ]; then
     fetch_kernel_devel "$kver" /var/tmp/kernel-devel
     devel=(/var/tmp/kernel-devel/*.rpm)
   fi
   dnf -y --setopt=install_weak_deps=False install \
-    "${devel[@]}" gcc make elfutils-libelf-devel xz bsdtar akmods binutils cpio
+    "${devel[@]}" gcc make patch elfutils-libelf-devel xz bsdtar akmods binutils cpio
   # Without its scripts: they'd start a build for the running kernel, as root, which akmods
   # refuses. The build is started below for the image's kernel instead.
   dnf -y --setopt=install_weak_deps=False --setopt=tsflags=noscripts install akmod-v4l2loopback
@@ -137,7 +134,8 @@ build() {
   test -x "$kdir/scripts/sign-file"
   install -m 0755 "$kdir/scripts/sign-file" "$out/tools/sign-file"
 
-  local entry name url sum lic dir
+  local entry name url sum lic dir p patches
+  patches=$(cd "$(dirname "$0")/patches" && pwd)
   for entry in "${SOURCES[@]}"; do
     IFS='|' read -r name url sum lic <<<"$entry"
     fetch "$url" "$sum" "$src/$name.tar"
@@ -148,12 +146,25 @@ build() {
       [ -f "$src/$name/$f" ] && cp "$src/$name/$f" "$out/licenses/$name/"
     done
     echo "$name $url sha256:$sum $lic" >>"$out/SOURCES"
+    # SparkOS's own fixes to a module: build_files/patches/<name>-*.patch. One that no longer
+    # applies (the project fixed it, or moved the code) stops the build.
+    for p in "$patches/$name"-*.patch; do
+      [ -f "$p" ] || continue
+      echo "kmods.sh: $name: applying $(basename "$p")"
+      patch -d "$src/$name" -p1 --fuzz=0 <"$p"
+      cp "$p" "$out/licenses/$name/"
+      echo "$name: changed by $(basename "$p")" >>"$out/SOURCES"
+    done
   done
   # hid-tminit is hid-tmff2's git submodule (GitHub's archives leave it out)
   rmdir "$src/hid-tmff2/deps/hid-tminit"
   mv "$src/hid-tminit" "$src/hid-tmff2/deps/hid-tminit"
-  # xone stamps its version into the modules at install time; do the same
-  find "$src/xone" -name '*.c' -exec sed -i 's/#VERSION#/0.5.7-ogc1+git982cbcb/' {} +
+  # xone stamps its version into the modules at install time; do the same: its last release, plus
+  # the pinned commit (the pin can move past a release; tools/pin-check.sh)
+  local xcommit
+  xcommit=$(printf '%s\n' "${SOURCES[@]}" | sed -n 's#^xone|.*/archive/\([0-9a-f]\{7\}\).*#\1#p')
+  test -n "$xcommit"
+  find "$src/xone" -name '*.c' -exec sed -i "s/#VERSION#/0.5.8-ogc1+git$xcommit/" {} +
 
   # name -> folders to build in (each is a kbuild folder: Kbuild or a Makefile with obj-m)
   local -A DIRS=(
@@ -309,6 +320,11 @@ install_kmods() {
   install -m 0644 "$in/files/modprobe/xone.conf" /usr/lib/modprobe.d/xone.conf
   # vhba: /dev/vhba_ctl for the signed-in user (CDEmu runs as the user)
   echo 'KERNEL=="vhba_ctl", SUBSYSTEM=="misc", TAG+="uaccess"' >/usr/lib/udev/rules.d/69-vhba.rules
+  # Fanatec wheels: the raw USB and hidraw devices for the signed-in user (games use them through
+  # Proton). hid-fanatecff's own rule gives them to the group "games", which nobody is in. The
+  # number matters: uaccess is applied by 73-seat-late.rules, so a tag set in the driver's
+  # 99-fanatec.rules would come too late.
+  echo 'SUBSYSTEMS=="usb", ATTRS{idVendor}=="0eb7", TAG+="uaccess"' >/usr/lib/udev/rules.d/70-sparkos-fanatec.rules
   # The same modules Bazzite loads at boot. zenergy, xone and the wheel drivers load by
   # themselves when the CPU or device is there; these are loaded so they're ready without that
   # (and the wheel drivers win over the kernel's hid-logitech, which is blocked below, as on

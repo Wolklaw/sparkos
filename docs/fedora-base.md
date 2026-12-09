@@ -282,15 +282,21 @@ owner uses while the image builds ([build_files/kmods.sh](../build_files/kmods.s
 | `zenergy` | CPU power for any user (see below) | BoukeHaarsma23/zenergy `2a40d24` | GPL-2.0 |
 | `ryzen_smu` | Access to the Ryzen SMU for `ryzenadj`, `ryzen_monitor` and similar tools | amkillam/ryzen_smu `d298366` (v0.1.7) | GPL-2.0 |
 | `v4l2loopback` | Virtual camera (OBS) | RPM Fusion's `akmod-v4l2loopback` 0.15.4, built with akmods | GPL-2.0 |
-| `xone_*` | Xbox wireless dongle, and Xbox controllers over USB | OpenGamingCollective/xonedo `982cbcb` | GPL-2.0 |
-| `hid-fanatec` | Fanatec wheels and pedals | gotzl/hid-fanatecff `136cb2d` | GPL-2.0 |
+| `xone_*` | Xbox wireless dongle, and Xbox controllers over USB | OpenGamingCollective/xonedo `36a2a87` (v0.5.8-ogc1), with a fix from `build_files/patches` | GPL-2.0 |
+| `hid-fanatec` | Fanatec wheels and pedals | gotzl/hid-fanatecff `60e2053`, with a fix from `build_files/patches` | GPL-2.0 |
 | `hid-logitech-new` | Logitech wheels (G25 to G923) with full force feedback | berarma/new-lg4ff `2092db1` | GPL-2.0 |
-| `hid-tmff-new`, `hid-tminit-new`, `usb-tminit-new` | Thrustmaster wheels (T300, T248, TX, TS-XW, ...) | Kimplul/hid-tmff2 `7a1274d` with hid-tminit `8c45472` | GPL-2.0 |
+| `hid-tmff-new`, `hid-tminit-new`, `usb-tminit-new` | Thrustmaster wheels (T300, T248, TX, TS-XW, ...) | Kimplul/hid-tmff2 `de19c2c` with hid-tminit `8c45472` | GPL-2.0 |
 | `vhba` | Virtual CD/DVD drives (CDEmu) | cdemu vhba-module 20260313 | GPL-2.0-or-later |
 
-These are the commits Bazzite's current image uses, except xone: Bazzite's build names a commit
-that isn't public, so SparkOS uses xonedo's `master` at `982cbcb` (xonedo is the maintained fork;
-the original dlundqvist/xone is no longer maintained).
+They started as the commits Bazzite's image used on 2026-11-22, except xone: Bazzite's build named
+a commit that isn't public, so SparkOS uses xonedo's `master` (a fork that regularly pulls in the
+original dlundqvist/xone; both are active). Since then the pins move with their
+projects (`tools/pin-check.sh`, weekly).
+
+**Patches.** `build_files/patches/<module>-*.patch` are applied to that module's source before it
+builds, and each says why at the top: a fix not in the pinned commit yet (hid-fanatecff's unplug
+order), or one taken from upstream before the pinned fork has it (xone on Linux 7.4). A patch that
+stops applying fails the build, which is the signal to drop it.
 
 **How it's built.** A separate build stage installs `kernel-devel` for the exact kernel in the
 base image, downloads each source, checks its SHA-256 and builds it with the kernel's own build
