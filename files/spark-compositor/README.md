@@ -13,7 +13,7 @@ array (`[{"identifier","title","app_id"}]`) and exits.
 
     make                      # needs wlroots-devel (0.20), wayland-protocols-devel, wlr-protocols-devel,
                               # libxkbcommon-devel, libinput-devel, pixman-devel, libdrm-devel,
-                              # cairo-devel, pango-devel, librsvg2-devel
+                              # cairo-devel, pango-devel, librsvg2-devel, systemd-devel (sd-bus)
     ./spark-compositor -s foot
 
 Test mode: `SPARK_HEADLESS_OUTPUTS=3 ./spark-compositor` runs on virtual outputs with a software
@@ -99,7 +99,8 @@ Defaults:
   (reload this file).
 - Apps: Super+Return and Ctrl+Alt+t (terminal), Ctrl+Shift+Esc, Super+Esc and Ctrl+Esc (Spark
   Monitor), Super+e (Spark Files), Super+i (Spark Settings), Super+. (Spark Emoji), Super+v
-  (clipboard history), Super+Alt+g (save a Spark Clips clip), Calculator key (Spark Calc). The compositor binds them
+  (clipboard history), Super+Alt+g (save a Spark Clips clip), Super+Alt+s (screen reader on or off:
+  `spark access screen-reader toggle`), Calculator key (Spark Calc). The compositor binds them
   itself (`set_default_binds`); the apps' desktop entries carry no shortcut lines.
 - Title bars: the compositor draws them (title, minimize, maximize, close)
   on Wayland apps that ask for server-side decorations and on X11 windows that don't draw their
@@ -121,6 +122,44 @@ comma list or `-`, e.g. `workspace 2 4 1,2`), `tiling on|off`, `focus <pid> <app
 nothing is focused). A client that sends a line over 255 bytes is dropped.
 
 `wlr-randr` and any wlr-output-management client can change outputs at runtime; those changes are not saved.
+
+## Screen reader key monitor
+
+Orca on Wayland cannot see keys that go to other windows, so the compositor owns
+`org.freedesktop.a11y.Manager` on the session bus and implements `org.freedesktop.a11y.KeyboardMonitor`
+(object `/org/freedesktop/a11y/Manager`), the interface GNOME Shell and KWin offer and libatspi's Wayland
+device calls.
+
+- `WatchKeyboard` / `UnwatchKeyboard`: the caller gets a `KeyEvent` for every key. Keys are delivered as usual.
+- `GrabKeyboard` / `UngrabKeyboard`: the caller gets every key and the focused window gets none.
+- `SetKeyGrabs(modifiers, keystrokes)`: only those keys are swallowed and reported. A grabbed modifier
+  (Orca uses Insert and KP_Insert) and any key pressed while it is held are swallowed. A keystroke is a keysym
+  plus an exact modifier mask. A grabbed modifier pressed twice within the key repeat delay passes the second
+  press on to the window. Caps Lock or Num Lock as a grabbed modifier leaves the lock state as it was.
+- `KeyEvent(released, state, keysym, unichar, keycode)` goes only to the caller that asked for the key. The
+  keycode is the X keycode (evdev + 8), as from GNOME Shell.
+- Grabs and watches belong to the caller's bus name. When it leaves the bus (Orca quits or crashes) they go,
+  so a dead screen reader never leaves the keyboard dead. There are at most 16 callers and 4096 grabs per
+  call; past that the call fails and keys go through.
+
+Order for every key: watchers are told first, then the compositor's own keys are tried (its binds, Alt+Tab,
+Ctrl+Alt+F-keys, the lock screen), and only a key none of those took is swallowed for a grab. So a grab, even
+`GrabKeyboard`, never takes a Super bind, a Ctrl+Alt+F-key or Super+l away. Watchers also see the keys the
+compositor takes.
+
+Who may use it: any program of the same user on that user's session bus. The compositor does not check who
+the caller is (GNOME Shell checks, KWin asks). That means any such program can read every key typed, including
+a password typed at the lock screen, and can swallow keys that are not the compositor's own. Flatpak apps reach the
+session bus only through xdg-dbus-proxy, which blocks names it is not told to allow. If the session bus or the name is not available at start, the compositor says so in its log
+and runs without the monitor.
+
+Caps Lock: `files/sparkos-capslock` sends the Caps Lock press and release together and drops the real
+release. Caps Lock therefore cannot be a modifier Orca holds. Use Insert or KP_Insert (Orca's desktop
+default); a plain Caps Lock press still toggles the lock when nothing grabs it.
+
+Not done: `org.freedesktop.a11y.PointerLocator`. Orca does not need it for speech or review, and it needs the
+AT-SPI path of the window under the pointer, which the compositor does not have. Untested with a real Orca;
+CI uses a fake client (`.github/scripts/spark-compositor/fake_orca.py`).
 
 ## Protocols
 

@@ -124,6 +124,8 @@ Sizes: S under a day, M a few days, L a week or more.
 2. **Compositor keyboard monitor for Orca** (M to L). Add sd-bus to the compositor and implement the
    key-monitor interface, so Orca can see keys and grab its modifier. The compositor's own Super binds must
    keep working while Orca runs. This is what makes a screen reader usable on native Wayland.
+   Status: done in the compositor, tested in CI with a fake Orca client; not yet tried with a real Orca
+   or on hardware. See `files/spark-compositor/README.md`. PointerLocator is left out.
 3. **Text size, high contrast and reduced motion in the GTK 4 pieces** (M). One shared setting in
    `~/.config/spark/appearance.json` (`text_scale`, `high_contrast`, `animations`). The shell, greeter,
    lock screen, polkit window and portal windows read it. CSS uses a scale, not fixed `pt`. The panel glitch
@@ -227,4 +229,4 @@ Needs a real person (CI cannot show it):
 - I did not run Orca or start anything. What is said about Orca on Wayland comes from the source tree, the
   installed package files and what I know of Orca; check the keyboard-monitor interface and Orca 51's
   Wayland requirements before item 2.
-- The compositor README says wlroots 0.19 while packages.sh installs 0.20; the README is stale.
+- The compositor README now says wlroots 0.20, like packages.sh.

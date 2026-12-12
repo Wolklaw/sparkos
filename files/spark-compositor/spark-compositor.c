@@ -1,5 +1,5 @@
 /*
- * spark-compositor: SparkOS's own Wayland compositor (experimental), on wlroots 0.19.
+ * spark-compositor: SparkOS's own Wayland compositor (experimental), on wlroots 0.20.
  * Structure follows tinywl; the layer, lock and output handling follows what sway and dwl do.
  *
  * What it is: floating windows (xdg-shell and XWayland), any number of outputs with their own
@@ -16,6 +16,7 @@
 #include <errno.h>
 #include <getopt.h>
 #include <math.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -65,6 +66,7 @@
 #include <wlr/types/wlr_idle_inhibit_v1.h>
 #include <wlr/types/wlr_idle_notify_v1.h>
 #include <wlr/types/wlr_keyboard.h>
+#include <wlr/interfaces/wlr_keyboard.h>
 #include <wlr/types/wlr_color_management_v1.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
 #include <wlr/types/wlr_linux_dmabuf_v1.h>
@@ -105,6 +107,7 @@
 #include <drm_fourcc.h>
 #include <wlr/xwayland.h>
 #include <xkbcommon/xkbcommon.h>
+#include <systemd/sd-bus.h>
 
 #define LISTEN(sig, l, fn) do { (l)->notify = fn; wl_signal_add(&(sig), (l)); } while (0)
 #define UNLISTEN(l) wl_list_remove(&(l)->link)
@@ -133,6 +136,29 @@ struct out_cfg {
 	bool enabled, hdr;
 	enum vrr_mode vrr;     /* off | on (always) | auto (only under a fullscreen window) */
 	double sdr_white;      /* cd/m2 for SDR white on an HDR screen; 0 = 203 (wlroots) */
+};
+
+/* Screen-reader key monitor (org.freedesktop.a11y.KeyboardMonitor on the session bus): see
+ * "Accessibility key monitor" below and README.md */
+struct a11y_keystroke { uint32_t sym, mods; };
+#define A11Y_NAME_MAX 64
+struct a11y_client {
+	struct wl_list link;
+	char name[A11Y_NAME_MAX];             /* the caller's unique bus name */
+	bool grab_all, watch_all;
+	uint32_t *mods; size_t nmods;         /* keysyms of grabbed modifiers */
+	struct a11y_keystroke *keys; size_t nkeys;
+};
+#define A11Y_MAX_CLIENTS 16
+#define A11Y_MAX_GRABS 4096
+struct a11y {
+	sd_bus *bus;
+	sd_bus_slot *vt_slot, *noc_slot;
+	struct wl_event_source *fd_src, *timer;
+	struct wl_list clients; int nclients;
+	struct { uint32_t keycode, sym; } held[32]; int nheld;   /* swallowed presses, until their release */
+	uint32_t pass[16]; int npass;         /* second taps of a grabbed modifier: go on to the app */
+	uint32_t last_mod_sym, last_mod_ms;
 };
 
 struct server {
@@ -214,6 +240,7 @@ struct server {
 	struct wlr_session_lock_v1 *lock;
 	struct wlr_scene_tree *lock_tree;
 	struct wlr_scene_rect *lock_rect;
+	struct a11y a11y;
 	bool locked;
 	bool lock_sent;   /* locked was sent to the current lock client (wlroots aborts on a second one) */
 	struct wlr_surface *lock_focus;
@@ -314,6 +341,8 @@ struct keyboard {
 	struct wl_listener modifiers, key, destroy;
 	uint32_t handled[16]; int nhandled;
 	bool is_virtual;          /* virtual keyboards bring their own keymap */
+	bool restore_mods;        /* a screen reader swallowed the key: put the modifier state back */
+	struct wlr_keyboard_modifiers saved_mods;
 };
 
 struct pointer_dev {
@@ -445,6 +474,7 @@ static void set_default_binds(struct server *s) {
 	add_bind(s, "Super+e", A_EXEC, "spark-files", false);
 	add_bind(s, "Super+i", A_EXEC, "spark-settings", false);
 	add_bind(s, "Super+Alt+g", A_EXEC, "spark-clips --save", false);
+	add_bind(s, "Super+Alt+s", A_EXEC, "spark access screen-reader toggle", false);
 	add_bind(s, "Super+q", A_CLOSE, NULL, false);
 	add_bind(s, "Alt+F4", A_CLOSE, NULL, false);
 	add_bind(s, "Alt+Tab", A_FOCUS_NEXT, NULL, false);
@@ -3511,6 +3541,260 @@ static void switcher_key(struct server *s, xkb_keysym_t sym, uint32_t mods) {
 	}
 }
 
+/* ---- Accessibility key monitor --------------------------------------------------------------
+ * A screen reader (Orca) on Wayland cannot see keys that go to other clients, so the compositor
+ * owns org.freedesktop.a11y.Manager on the session bus and tells it about every key, the same
+ * interface GNOME Shell and KWin offer (libatspi's Wayland device talks to it):
+ *   /org/freedesktop/a11y/Manager  org.freedesktop.a11y.KeyboardMonitor
+ *   WatchKeyboard / UnwatchKeyboard  report every key, deliver it as usual
+ *   GrabKeyboard / UngrabKeyboard    report every key, deliver none to the focused window
+ *   SetKeyGrabs(au modifiers, a(uu) keystrokes)  swallow and report only those keys: a modifier
+ *     keysym (and any key pressed while it is held) or a keysym with an exact modifier mask
+ *   signal KeyEvent(b released, u state, u keysym, u unichar, q keycode), sent to the caller only
+ * Grabs and watches belong to the caller's unique name and go when the name leaves the bus.
+ * Order in kb_key: watchers are told, then the compositor's own keys (binds, Alt+Tab, VT switch,
+ * the lock screen's) are tried, and only a key they leave alone is swallowed for a grab. So a
+ * grab, even GrabKeyboard, never takes a Super bind or Ctrl+Alt+F-key away. */
+
+static void a11y_free_client(struct a11y_client *c) {
+	wl_list_remove(&c->link);
+	free(c->mods); free(c->keys); free(c);
+}
+
+static struct a11y_client *a11y_find(struct server *s, const char *name) {
+	struct a11y_client *c;
+	wl_list_for_each(c, &s->a11y.clients, link) if (!strcmp(c->name, name)) return c;
+	return NULL;
+}
+
+static struct a11y_client *a11y_ensure(struct server *s, sd_bus_message *m) {
+	const char *name = sd_bus_message_get_sender(m);
+	if (!name || strlen(name) >= A11Y_NAME_MAX) return NULL;
+	struct a11y_client *c = a11y_find(s, name);
+	if (c) return c;
+	if (s->a11y.nclients >= A11Y_MAX_CLIENTS) return NULL;
+	c = calloc(1, sizeof *c);
+	if (!c) return NULL;
+	snprintf(c->name, sizeof c->name, "%s", name);
+	wl_list_insert(&s->a11y.clients, &c->link);
+	s->a11y.nclients++;
+	return c;
+}
+
+/* tell the event loop what the bus wants next (more to write, a timeout) */
+static void a11y_bus_arm(struct server *s) {
+	struct a11y *a = &s->a11y;
+	if (!a->bus) return;
+	int ev = sd_bus_get_events(a->bus);
+	if (ev >= 0 && a->fd_src)
+		wl_event_source_fd_update(a->fd_src, WL_EVENT_READABLE | ((ev & POLLOUT) ? WL_EVENT_WRITABLE : 0));
+	uint64_t usec;
+	if (a->timer && sd_bus_get_timeout(a->bus, &usec) >= 0) {
+		if (usec == UINT64_MAX) { wl_event_source_timer_update(a->timer, 0); return; }
+		struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
+		int64_t now = (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+		int64_t ms = ((int64_t)usec - now + 999) / 1000;
+		wl_event_source_timer_update(a->timer, ms < 1 ? 1 : ms > 60000 ? 60000 : (int)ms);
+	}
+}
+
+static int a11y_bus_cb(int fd, uint32_t mask, void *data) {
+	struct server *s = data;
+	int r;
+	do { r = sd_bus_process(s->a11y.bus, NULL); } while (r > 0);
+	if (r < 0) wlr_log(WLR_ERROR, "a11y: the session bus connection failed: %s", strerror(-r));
+	a11y_bus_arm(s);
+	return 0;
+}
+static int a11y_timer_cb(void *data) { return a11y_bus_cb(-1, 0, data); }
+
+static int a11y_m_grab(sd_bus_message *m, void *data, sd_bus_error *err) {
+	struct a11y_client *c = a11y_ensure(data, m);
+	if (!c) { sd_bus_reply_method_errorf(m, SD_BUS_ERROR_LIMITS_EXCEEDED, "too many keyboard monitors"); return 1; }
+	const char *member = sd_bus_message_get_member(m);
+	if (!strcmp(member, "GrabKeyboard")) c->grab_all = true;
+	else if (!strcmp(member, "UngrabKeyboard")) c->grab_all = false;
+	else if (!strcmp(member, "WatchKeyboard")) c->watch_all = true;
+	else c->watch_all = false;
+	wlr_log(WLR_INFO, "a11y: %s from %s", member, c->name);
+	sd_bus_reply_method_return(m, NULL);
+	return 1;
+}
+
+static int a11y_m_set_grabs(sd_bus_message *m, void *data, sd_bus_error *err) {
+	struct server *s = data;
+	struct a11y_client *c = a11y_ensure(s, m);
+	if (!c) { sd_bus_reply_method_errorf(m, SD_BUS_ERROR_LIMITS_EXCEEDED, "too many keyboard monitors"); return 1; }
+	uint32_t *mods = NULL; size_t nm = 0, cm = 0;
+	struct a11y_keystroke *keys = NULL; size_t nk = 0, ck = 0;
+	uint32_t u, sym, md;
+	int r = sd_bus_message_enter_container(m, 'a', "u");
+	if (r < 0) goto fail;
+	while ((r = sd_bus_message_read(m, "u", &u)) > 0) {
+		if (nm >= A11Y_MAX_GRABS) { r = -E2BIG; goto fail; }
+		if (nm == cm) { cm = cm ? cm * 2 : 16; void *p = realloc(mods, cm * sizeof *mods); if (!p) { r = -ENOMEM; goto fail; } mods = p; }
+		mods[nm++] = u;
+	}
+	if (r < 0 || (r = sd_bus_message_exit_container(m)) < 0) goto fail;
+	if ((r = sd_bus_message_enter_container(m, 'a', "(uu)")) < 0) goto fail;
+	while ((r = sd_bus_message_read(m, "(uu)", &sym, &md)) > 0) {
+		if (nk >= A11Y_MAX_GRABS) { r = -E2BIG; goto fail; }
+		if (nk == ck) { ck = ck ? ck * 2 : 16; void *p = realloc(keys, ck * sizeof *keys); if (!p) { r = -ENOMEM; goto fail; } keys = p; }
+		keys[nk++] = (struct a11y_keystroke){ sym, md };
+	}
+	if (r < 0 || (r = sd_bus_message_exit_container(m)) < 0) goto fail;
+	free(c->mods); free(c->keys);
+	c->mods = mods; c->nmods = nm; c->keys = keys; c->nkeys = nk;
+	wlr_log(WLR_INFO, "a11y: SetKeyGrabs from %s: %zu modifiers, %zu keystrokes", c->name, nm, nk);
+	sd_bus_reply_method_return(m, NULL);
+	return 1;
+fail:
+	free(mods); free(keys);
+	sd_bus_reply_method_errorf(m, SD_BUS_ERROR_INVALID_ARGS, "bad key grabs");
+	return 1;
+}
+
+static const sd_bus_vtable a11y_vt[] = {
+	SD_BUS_VTABLE_START(0),
+	SD_BUS_METHOD("GrabKeyboard", "", "", a11y_m_grab, SD_BUS_VTABLE_UNPRIVILEGED),
+	SD_BUS_METHOD("UngrabKeyboard", "", "", a11y_m_grab, SD_BUS_VTABLE_UNPRIVILEGED),
+	SD_BUS_METHOD("WatchKeyboard", "", "", a11y_m_grab, SD_BUS_VTABLE_UNPRIVILEGED),
+	SD_BUS_METHOD("UnwatchKeyboard", "", "", a11y_m_grab, SD_BUS_VTABLE_UNPRIVILEGED),
+	SD_BUS_METHOD("SetKeyGrabs", "aua(uu)", "", a11y_m_set_grabs, SD_BUS_VTABLE_UNPRIVILEGED),
+	SD_BUS_SIGNAL("KeyEvent", "buuuq", 0),
+	SD_BUS_VTABLE_END
+};
+
+/* a caller left the bus: its grabs and watches go with it, so a crashed Orca never leaves the
+ * keyboard dead. Keys it was holding stay swallowed until released (nothing to un-press). */
+static int a11y_name_owner_changed(sd_bus_message *m, void *data, sd_bus_error *err) {
+	struct server *s = data;
+	const char *name, *old, *new_owner;
+	if (sd_bus_message_read(m, "sss", &name, &old, &new_owner) < 0) return 0;
+	if (*new_owner || !*old) return 0;
+	struct a11y_client *c = a11y_find(s, old);
+	if (!c) return 0;
+	wlr_log(WLR_INFO, "a11y: %s left the bus, its key grabs are gone", old);
+	a11y_free_client(c);
+	s->a11y.nclients--;
+	return 0;
+}
+
+static void a11y_init(struct server *s) {
+	struct a11y *a = &s->a11y;
+	int r = sd_bus_open_user(&a->bus);
+	if (r < 0) { wlr_log(WLR_INFO, "a11y: no session bus (%s), the key monitor is off", strerror(-r)); a->bus = NULL; return; }
+	r = sd_bus_add_object_vtable(a->bus, &a->vt_slot, "/org/freedesktop/a11y/Manager",
+		"org.freedesktop.a11y.KeyboardMonitor", a11y_vt, s);
+	if (r >= 0)
+		r = sd_bus_match_signal(a->bus, &a->noc_slot, "org.freedesktop.DBus", "/org/freedesktop/DBus",
+			"org.freedesktop.DBus", "NameOwnerChanged", a11y_name_owner_changed, s);
+	if (r >= 0) r = sd_bus_request_name(a->bus, "org.freedesktop.a11y.Manager", 0);
+	if (r < 0) {
+		wlr_log(WLR_INFO, "a11y: could not take org.freedesktop.a11y.Manager (%s), the key monitor is off", strerror(-r));
+		sd_bus_flush_close_unref(a->bus); a->bus = NULL;
+		return;
+	}
+	int fd = sd_bus_get_fd(a->bus);
+	a->fd_src = wl_event_loop_add_fd(s->loop, fd, WL_EVENT_READABLE, a11y_bus_cb, s);
+	a->timer = wl_event_loop_add_timer(s->loop, a11y_timer_cb, s);
+	wlr_log(WLR_INFO, "a11y: key monitor ready on org.freedesktop.a11y.Manager");
+	a11y_bus_cb(fd, 0, s);
+}
+
+static void a11y_finish(struct server *s) {
+	struct a11y *a = &s->a11y;
+	struct a11y_client *c, *t;
+	wl_list_for_each_safe(c, t, &a->clients, link) a11y_free_client(c);
+	a->nclients = 0;
+	if (a->fd_src) wl_event_source_remove(a->fd_src);
+	if (a->timer) wl_event_source_remove(a->timer);
+	a->fd_src = NULL; a->timer = NULL;
+	if (a->bus) {
+		sd_bus_slot_unref(a->vt_slot); sd_bus_slot_unref(a->noc_slot);
+		sd_bus_flush_close_unref(a->bus);
+		a->bus = NULL;
+	}
+}
+
+static bool a11y_sym_eq(uint32_t a, uint32_t b) { return a == b || xkb_keysym_to_lower(a) == xkb_keysym_to_lower(b); }
+
+static bool a11y_is_held(struct a11y *a, uint32_t sym) {
+	for (int i = 0; i < a->nheld; i++) if (a11y_sym_eq(a->held[i].sym, sym)) return true;
+	return false;
+}
+
+/* would this client's grabs swallow this key? */
+static bool a11y_grabs(struct a11y *a, struct a11y_client *c, uint32_t sym, uint32_t mods) {
+	if (c->grab_all) return true;
+	for (size_t i = 0; i < c->nmods; i++)
+		if (a11y_sym_eq(c->mods[i], sym) || a11y_is_held(a, c->mods[i])) return true;
+	for (size_t i = 0; i < c->nkeys; i++)
+		if (a11y_sym_eq(c->keys[i].sym, sym) && c->keys[i].mods == mods) return true;
+	return false;
+}
+
+static bool a11y_is_grabbed_modifier(struct a11y *a, uint32_t sym) {
+	struct a11y_client *c;
+	wl_list_for_each(c, &a->clients, link)
+		for (size_t i = 0; i < c->nmods; i++) if (a11y_sym_eq(c->mods[i], sym)) return true;
+	return false;
+}
+
+static void a11y_emit(struct server *s, struct a11y_client *c, bool released, uint32_t mods, uint32_t sym, uint32_t keycode) {
+	sd_bus_message *m = NULL;
+	if (sd_bus_message_new_signal(s->a11y.bus, &m, "/org/freedesktop/a11y/Manager",
+			"org.freedesktop.a11y.KeyboardMonitor", "KeyEvent") < 0) return;
+	if (sd_bus_message_set_destination(m, c->name) >= 0 &&
+	    sd_bus_message_append(m, "buuuq", (int)released, mods, sym, (uint32_t)xkb_keysym_to_utf32(sym), (uint16_t)keycode) >= 0)
+		sd_bus_send(s->a11y.bus, m, NULL);
+	sd_bus_message_unref(m);
+}
+
+/* Called for every key before the compositor's own handling. Reports it to the watchers and
+ * returns true when a grab says it must not reach the focused window. ATs get the X keycode
+ * (evdev + 8), as from GNOME Shell. */
+static bool a11y_key(struct server *s, struct keyboard *k, uint32_t keycode, bool released, uint32_t time_msec) {
+	struct a11y *a = &s->a11y;
+	if (!a->bus || (wl_list_empty(&a->clients) && !a->nheld && !a->npass)) return false;
+	struct xkb_state *st = k->wlr->xkb_state;
+	if (!st) return false;
+	xkb_keysym_t sym = xkb_state_key_get_one_sym(st, keycode + 8);
+	uint32_t mods = xkb_state_serialize_mods(st, XKB_STATE_MODS_EFFECTIVE) & 0xff;
+	int held_idx = -1, pass_idx = -1;
+	if (released) {
+		for (int i = 0; i < a->nheld; i++) if (a->held[i].keycode == keycode) held_idx = i;
+		for (int i = 0; i < a->npass; i++) if (a->pass[i] == keycode) pass_idx = i;
+	}
+	struct a11y_client *c;
+	wl_list_for_each(c, &a->clients, link)
+		if (c->watch_all || c->grab_all || a11y_grabs(a, c, sym, mods) ||
+		    (held_idx >= 0 && (c->nmods || c->nkeys)))
+			a11y_emit(s, c, released, mods, sym, keycode + 8);
+	a11y_bus_arm(s);
+	if (released) {
+		if (pass_idx >= 0) { a->pass[pass_idx] = a->pass[--a->npass]; return false; }
+		if (held_idx >= 0) { a->held[held_idx] = a->held[--a->nheld]; return true; }
+		return false;
+	}
+	/* a grabbed modifier pressed twice within the repeat delay: the second press is the key's
+	 * own job (Caps Lock on, say), the first alone is the AT's */
+	if (a11y_is_grabbed_modifier(a, sym)) {
+		int delay = k->wlr->repeat_info.delay > 0 ? k->wlr->repeat_info.delay : 600;
+		if (a->last_mod_sym == sym && (uint32_t)(time_msec - a->last_mod_ms) <= (uint32_t)delay) {
+			a->last_mod_sym = 0;
+			if (a->npass < 16) a->pass[a->npass++] = keycode;
+			return false;
+		}
+		a->last_mod_sym = sym; a->last_mod_ms = time_msec;
+	}
+	bool grab = false;
+	wl_list_for_each(c, &a->clients, link) if (a11y_grabs(a, c, sym, mods)) { grab = true; break; }
+	if (!grab || a->nheld >= 32) return false;      /* a full table lets the key through: never a stuck key */
+	a->held[a->nheld].keycode = keycode; a->held[a->nheld].sym = sym; a->nheld++;
+	return true;
+}
+
 static bool run_action(struct server *s, struct bind *b);
 
 static bool handle_key(struct server *s, struct keyboard *k, uint32_t keycode, enum wl_keyboard_key_state st) {
@@ -3576,6 +3860,14 @@ static bool handle_key(struct server *s, struct keyboard *k, uint32_t keycode, e
 
 static void kb_modifiers(struct wl_listener *l, void *d) {
 	struct keyboard *k = wl_container_of(l, k, modifiers);
+	if (k->restore_mods) {
+		/* a screen reader swallowed this key (Caps Lock as its modifier): the lock or modifier
+		 * change it made is undone, for the compositor and the windows alike */
+		k->restore_mods = false;
+		struct wlr_keyboard_modifiers m = k->saved_mods;
+		wlr_keyboard_notify_modifiers(k->wlr, m.depressed, m.latched, m.locked, m.group);
+		return;
+	}
 	wlr_seat_set_keyboard(k->server->seat, k->wlr);
 	wlr_seat_keyboard_notify_modifiers(k->server->seat, &k->wlr->modifiers);
 	if (k->server->sw.on && !(wlr_keyboard_get_modifiers(k->wlr) & k->server->sw.mods)) switcher_close(k->server, true);
@@ -3585,7 +3877,14 @@ static void kb_key(struct wl_listener *l, void *data) {
 	struct server *s = k->server;
 	struct wlr_keyboard_key_event *e = data;
 	notify_activity(s);
+	k->restore_mods = false;
+	bool grabbed = a11y_key(s, k, e->keycode, e->state == WL_KEYBOARD_KEY_STATE_RELEASED, e->time_msec);
 	if (handle_key(s, k, e->keycode, e->state)) return;
+	if (grabbed) {
+		k->saved_mods = k->wlr->modifiers;
+		k->restore_mods = true;
+		return;
+	}
 	wlr_seat_set_keyboard(s->seat, k->wlr);
 	wlr_seat_keyboard_notify_key(s->seat, e->time_msec, e->keycode, e->state);
 }
@@ -4244,7 +4543,7 @@ int main(int argc, char **argv) {
 	struct server *s = &S;
 	wl_list_init(&s->outputs); wl_list_init(&s->views); wl_list_init(&s->layer_surfaces);
 	wl_list_init(&s->out_cfgs); wl_list_init(&s->binds); wl_list_init(&s->keyboards);
-	wl_list_init(&s->pointers);
+	wl_list_init(&s->pointers); wl_list_init(&s->a11y.clients);
 	wl_list_init(&s->ctl_clients); s->ctl_fd = -1;
 	wl_list_init(&s->cap_toplevel_request.link);
 	set_default_binds(s);
@@ -4427,10 +4726,12 @@ int main(int argc, char **argv) {
 	if (startup) spawn(startup);
 
 	ctl_init(s);
+	a11y_init(s);
 	workspaces_apply(s);
 	wl_display_run(s->display);
 
 	ctl_finish(s);
+	a11y_finish(s);
 	if (s->idle_timer) { wl_event_source_remove(s->idle_timer); s->idle_timer = NULL; }
 	wl_display_destroy_clients(s->display);
 	/* wlroots asserts that nothing still listens to an object's signals when it is destroyed:
