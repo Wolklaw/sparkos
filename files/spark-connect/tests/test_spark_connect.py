@@ -416,9 +416,9 @@ class Confirmations(unittest.TestCase):
 
 class MachineActions(unittest.TestCase):
     def test_reboot_names_sites_and_standby(self):
-        c = actions.confirm_reboot(machine(), ['Standby laptop'])
+        c = actions.confirm_reboot(machine(), ['Standby laptop'], 15)
         for host in ('example.org', 'www.example.org', 'app.example.org', 'Standby laptop',
-                     'sudo -n systemctl reboot', 'ssh main-server'):
+                     'sudo -n systemctl reboot', 'ssh main-server', '15 min'):
             self.assertIn(host, c.detail)
         self.assertEqual(c.button, t('action.reboot'))
 
@@ -624,10 +624,19 @@ class FakeTransport:
     def __init__(self, answers):
         self.answers = answers
         self.calls = []
+        self.uptime = {}            # machine -> uptime_s to report instead of the fixture's
+        self.pause = ActionResult(DONE)
 
     def fetch(self, m):
         self.calls.append(('fetch', m.name))
-        return result_for(self.answers.get(m.name, 'desktop-in-use.json'), m)
+        r = result_for(self.answers.get(m.name, 'desktop-in-use.json'), m)
+        if r.ok and m.name in self.uptime:
+            r.data['uptime_s'] = self.uptime[m.name]
+        return r
+
+    def pause_failover(self, m, minutes):
+        self.calls.append(('pause_failover', m.name, minutes))
+        return self.pause
 
     def restart(self, m, scope, unit):
         self.calls.append(('restart', m.name, scope, unit))
@@ -929,8 +938,9 @@ class UITests(unittest.TestCase):
         app.confirm = lambda c: True
         app.ask_reboot(m)
         self.settle(app, lambda: not app.pending and 'Main server' in app.rebooting)
-        self.assertEqual([c for c in self.transport.calls if c[0] == 'reboot'],
-                         [('reboot', 'Main server')])
+        # the standby's failover is paused first, then the reboot is sent
+        self.assertEqual([c for c in self.transport.calls if c[0] in ('reboot', 'pause_failover')],
+                         [('pause_failover', 'Standby laptop', 15), ('reboot', 'Main server')])
         # it goes quiet: shown as rebooting, no "unreachable" notification
         notes = len(self.notes)
         self.transport.answers['Main server'] = 'ssh-timeout.stderr'
@@ -940,6 +950,57 @@ class UITests(unittest.TestCase):
         self.assertEqual(len(self.notes), notes)
         # the standby can't reboot: no button, and the call does nothing
         app.ask_reboot(app.machine('Standby laptop'))
+        self.assertEqual(len([c for c in self.transport.calls if c[0] == 'reboot']), 1)
+
+    def test_reboot_is_watched_until_back(self):
+        from sparkconnect import app as app_module
+        app = self.make({'Main server': 'all-fine.json', 'Standby laptop': 'standby-ok.json'})
+        self.load_all(app)
+        app.confirm = lambda c: True
+        with mock.patch.object(app_module, 'REBOOT_POLL_MS', 50):
+            app.ask_reboot(app.machine('Main server'))
+            self.settle(app, lambda: 'Main server' in app.rebooting)
+            # down for a while: it keeps checking on its own, nobody presses refresh
+            self.transport.answers['Main server'] = 'ssh-timeout.stderr'
+            fetches = lambda: sum(1 for c in self.transport.calls  # noqa: E731
+                                  if c == ('fetch', 'Main server'))
+            before = fetches()
+            self.settle(app, lambda: fetches() >= before + 3)
+            self.assertIn('Main server', app.rebooting)
+            # still answering from the old boot (the reboot hasn't happened yet): still waiting
+            self.transport.answers['Main server'] = 'all-fine.json'
+            before = fetches()
+            self.settle(app, lambda: fetches() >= before + 2)
+            self.assertIn('Main server', app.rebooting)
+            # a new boot: back, said in the status line and a notification, and it stops checking
+            self.transport.uptime['Main server'] = 5
+            self.settle(app, lambda: 'Main server' not in app.rebooting)
+            self.assertIn(t('alert.reboot_back', seconds=0)[:10], self.notes[-1][1])
+            self.assertIn('IS BACK', app.status.cget('text'))
+            self.settle(app, lambda: not app.pending)
+            before = fetches()
+            end = time.monotonic() + 0.4
+            while time.monotonic() < end:
+                app.root.update()
+                time.sleep(0.02)
+            self.assertEqual(fetches(), before)
+
+    def test_reboot_asks_when_failover_cannot_be_paused(self):
+        from sparkconnect import app as app_module
+        app = self.make({'Main server': 'all-fine.json', 'Standby laptop': 'standby-ok.json'})
+        self.load_all(app)
+        app.confirm = lambda c: True
+        self.transport.pause = ActionResult('failed', 'no answer in 25 s')
+        asked = []
+        with mock.patch.object(app_module.dialogs, 'askyesno',
+                               lambda *a, **k: asked.append(k.get('detail')) or False):
+            app.ask_reboot(app.machine('Main server'))
+            self.settle(app, lambda: asked and not app.pending)
+        self.assertIn('Standby laptop: no answer in 25 s', asked[0])
+        self.assertFalse(any(c[0] == 'reboot' for c in self.transport.calls))
+        with mock.patch.object(app_module.dialogs, 'askyesno', lambda *a, **k: True):
+            app.ask_reboot(app.machine('Main server'))
+            self.settle(app, lambda: 'Main server' in app.rebooting)
         self.assertEqual(len([c for c in self.transport.calls if c[0] == 'reboot']), 1)
 
     def test_machine_view_every_tab(self):

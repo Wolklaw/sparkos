@@ -179,6 +179,33 @@ class SshTransport:
         return ActionResult(FAILED, err.splitlines()[-1] if err else
                             f"exited with {done.returncode}")
 
+    def pause_failover(self, standby: Machine, minutes: int) -> ActionResult:
+        """Before its primary reboots: set the standby's failover maintenance flag
+        (maintenance.sh in its failover dir), so it doesn't take the sites over while the
+        primary is down. The flag expires on its own after minutes."""
+        if not standby.failover:
+            return ActionResult(REFUSED, f"{standby.name} has no failover in the config")
+        script = f"{standby.failover.dir.rstrip('/')}/maintenance.sh"
+        if script.startswith('~/'):
+            script = '"$HOME"/' + shlex.quote(script[2:])
+        else:
+            script = shlex.quote(script)
+        log.info("%s: pause failover for %d min", standby.name, minutes)
+        try:
+            done = self._run(standby, f"{script} on {int(minutes)}", timeout=SSH_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            return ActionResult(FAILED, f"no answer in {SSH_TIMEOUT_S} s")
+        except OSError as exc:
+            return ActionResult(FAILED, str(exc))
+        if done.returncode == 0:
+            return ActionResult(DONE, (done.stdout or '').strip())
+        err = (done.stderr or '').strip()
+        if done.returncode == 255:
+            _problem, message, _ = classify_ssh_failure(255, err)
+            return ActionResult(FAILED, message)
+        return ActionResult(FAILED, err.splitlines()[-1] if err else
+                            f"exited with {done.returncode}")
+
     def tail(self, machine: Machine, scope: str, unit: str, on_line: Callable[[str], None],
              lines: int = 200) -> 'Tail':
         remote = ((USER_ENV + "journalctl --user " if scope == USER else "journalctl ") +
@@ -206,6 +233,12 @@ class RoutingTransport:
 
     def reboot(self, machine: Machine) -> ActionResult:
         return self._for(machine).reboot(machine)
+
+    def pause_failover(self, standby: Machine, minutes: int) -> ActionResult:
+        if standby.transport == 'hub':
+            return ActionResult(FAILED, f"{standby.name} is reached through the hub, which "
+                                        "can't run maintenance.sh")
+        return self.ssh.pause_failover(standby, minutes)
 
     def tail(self, machine: Machine, scope: str, unit: str, on_line, lines: int = 200):
         return self._for(machine).tail(machine, scope, unit, on_line, lines)

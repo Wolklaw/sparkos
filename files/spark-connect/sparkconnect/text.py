@@ -205,9 +205,9 @@ EN = {
                            "until it is back, usually a minute or two.",
     'confirm.reboot_sites': "These sites are down until it is back: {sites}",
     'confirm.reboot_touches': "Touches: every service on {machine}.",
-    'confirm.reboot_standby': "{standby} watches {machine} and may take over while it is down. "
-                              "Once {machine} is back, use Failback on {standby} to hand the "
-                              "sites back.",
+    'confirm.reboot_standby': "{standby} watches {machine}. Its failover is paused for "
+                              "{minutes} min first, so it doesn't take the sites over during "
+                              "the reboot. The pause ends on its own.",
     'confirm.reboot_sudo': "Goes through sudo -n: if sudo asks for a password, nothing runs and "
                            "Spark Connect offers a terminal instead.",
     'result.reboot_password': "sudo on {machine} asks for a password to reboot, so nothing "
@@ -216,6 +216,13 @@ EN = {
     'result.reboot_failed_title': "Reboot failed",
     'result.reboot_failed': "Rebooting {machine} didn't work:\n{message}",
     'status.rebooting': "REBOOTING {machine}",
+    'status.pausing_failover': "Pausing failover before rebooting {machine}",
+    'status.reboot_back': "{machine} is back, {seconds} s after the reboot",
+    'alert.reboot_back': "Back after the reboot ({seconds} s)",
+    'result.pause_failed_title': "Failover not paused",
+    'result.pause_failed': "Couldn't pause failover on {standbys}. If you reboot {machine} "
+                           "now, it may take the sites over, and they stay there until you "
+                           "use Failback. Reboot anyway?",
 
     # console (servers with no desktop)
     'action.console': "See console",
@@ -506,9 +513,9 @@ FR = {
                            "jusqu'à son retour, d'habitude une minute ou deux.",
     'confirm.reboot_sites': "Ces sites sont coupés jusqu'à son retour : {sites}",
     'confirm.reboot_touches': "Touche : tous les services de {machine}.",
-    'confirm.reboot_standby': "{standby} surveille {machine} et peut prendre le relais pendant "
-                              "la coupure. Au retour de {machine}, utilisez Retour sur "
-                              "{standby} pour lui rendre les sites.",
+    'confirm.reboot_standby': "{standby} surveille {machine}. Son basculement est mis en pause "
+                              "{minutes} min d'abord, pour qu'il ne prenne pas les sites "
+                              "pendant le redémarrage. La pause finit d'elle-même.",
     'confirm.reboot_sudo': "Passe par sudo -n : si sudo demande un mot de passe, rien n'est "
                            "lancé et Spark Connect propose un terminal.",
     'result.reboot_password': "sudo sur {machine} demande un mot de passe pour redémarrer, "
@@ -517,6 +524,14 @@ FR = {
     'result.reboot_failed_title': "Le redémarrage a échoué",
     'result.reboot_failed': "Le redémarrage de {machine} n'a pas marché :\n{message}",
     'status.rebooting': "{machine} REDÉMARRE",
+    'status.pausing_failover': "Pause du basculement avant de redémarrer {machine}",
+    'status.reboot_back': "{machine} est revenu, {seconds} s après le redémarrage",
+    'alert.reboot_back': "Revenu après le redémarrage ({seconds} s)",
+    'result.pause_failed_title': "Basculement pas en pause",
+    'result.pause_failed': "Impossible de mettre le basculement en pause sur {standbys}. Si "
+                           "vous redémarrez {machine} maintenant, il peut prendre les sites, "
+                           "et ils y restent jusqu'à ce que vous utilisiez Retour. Redémarrer "
+                           "quand même ?",
 
     # console (serveurs sans bureau)
     'action.console': "Voir la console",
