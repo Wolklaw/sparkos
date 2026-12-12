@@ -97,18 +97,18 @@ class Menu(unittest.TestCase):
     def test_steps_stop_at_the_ends(self):
         s = accessmenu.TEXT_STEPS
         self.assertEqual(accessmenu.step(s, 1.0, 1), 1.25)
-        self.assertEqual(accessmenu.step(s, 1.0, -1), 0.75)
+        self.assertEqual(accessmenu.step(s, 1.25, -1), 1.0)
         self.assertEqual(accessmenu.step(s, 2.0, 1), 2.0)
-        self.assertEqual(accessmenu.step(s, 0.75, -1), 0.75)
+        self.assertEqual(accessmenu.step(s, 1.0, -1), 1.0)
         self.assertEqual(accessmenu.step(s, 1.1, 1), 1.25)
 
     def test_commands_are_spark_access(self):
         self.assertEqual(accessmenu.ARGV['text-size'](1.25),
-                         ['spark', 'access', 'text-size', '1.25'])
+                         ['spark', 'access', 'text-size', '125'])
         self.assertEqual(accessmenu.ARGV['high-contrast'](True),
                          ['spark', 'access', 'high-contrast', 'on'])
         self.assertEqual(accessmenu.ARGV['reduced-motion'](False),
-                         ['spark', 'access', 'reduced-motion', 'off'])
+                         ['spark', 'access', 'motion', 'full'])
         self.assertEqual(accessmenu.ARGV['cursor-size'](48),
                          ['spark', 'access', 'cursor-size', '48'])
 

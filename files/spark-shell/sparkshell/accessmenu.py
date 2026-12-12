@@ -16,15 +16,15 @@ from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 from . import a11y, layer  # noqa: E402
 from .strings import tr  # noqa: E402
 
-TEXT_STEPS = (0.75, 1.0, 1.25, 1.5, 1.75, 2.0)
-CURSOR_STEPS = (16, 24, 32, 48, 64, 96)
+TEXT_STEPS = (1.0, 1.25, 1.5, 1.75, 2.0)
+CURSOR_STEPS = (24, 32, 36, 48, 64, 96)
 
 # setting -> argv builder: `spark access <setting> <value>`; on/off for the switches.
 ARGV = {
     'screen-reader': lambda on: ['spark', 'access', 'screen-reader', 'on' if on else 'off'],
     'high-contrast': lambda on: ['spark', 'access', 'high-contrast', 'on' if on else 'off'],
-    'reduced-motion': lambda on: ['spark', 'access', 'reduced-motion', 'on' if on else 'off'],
-    'text-size': lambda value: ['spark', 'access', 'text-size', '%g' % value],
+    'reduced-motion': lambda on: ['spark', 'access', 'motion', 'reduced' if on else 'full'],
+    'text-size': lambda value: ['spark', 'access', 'text-size', '%d' % round(value * 100)],
     'cursor-size': lambda value: ['spark', 'access', 'cursor-size', '%d' % value],
 }
 
