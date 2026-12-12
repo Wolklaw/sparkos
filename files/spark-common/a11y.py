@@ -165,7 +165,7 @@ def name(widget, label: str, description: str = '') -> None:
         props.append(Gtk.AccessibleProperty.DESCRIPTION)
         values.append(description)
     widget.update_property(props, values)
-    widget.set_data(_NAME_KEY, label)       # GTK has no getter; the tests read the name from here
+    setattr(widget, _NAME_KEY, label)       # GTK has no getter; the tests read the name from here
 
 
 def hide(widget) -> None:
@@ -173,10 +173,10 @@ def hide(widget) -> None:
     accessibility tree."""
     from gi.repository import Gtk
     widget.update_state([Gtk.AccessibleState.HIDDEN], [True])
-    widget.set_data(_HIDDEN_KEY, True)
+    setattr(widget, _HIDDEN_KEY, True)
 
 
-_NAME_KEY, _HIDDEN_KEY = 'spark-a11y-name', 'spark-a11y-hidden'
+_NAME_KEY, _HIDDEN_KEY = '_spark_a11y_name', '_spark_a11y_hidden'
 
 
 def accessible_name(widget) -> str:
@@ -184,7 +184,7 @@ def accessible_name(widget) -> str:
     button or label, else the text of the labels inside a button. '' when there is none. Used by
     the tests that walk a window."""
     from gi.repository import Gtk
-    explicit = widget.get_data(_NAME_KEY)
+    explicit = getattr(widget, _NAME_KEY, None)
     if explicit:
         return explicit
     if isinstance(widget, Gtk.Label):
@@ -200,7 +200,7 @@ def accessible_name(widget) -> str:
             child = child.get_next_sibling()
         while stack:
             node = stack.pop(0)
-            if node.get_data(_HIDDEN_KEY):
+            if getattr(node, _HIDDEN_KEY, False):
                 continue
             if isinstance(node, Gtk.Label) and node.get_text():
                 parts.append(node.get_text())
@@ -213,7 +213,7 @@ def accessible_name(widget) -> str:
 
 
 def is_hidden(widget) -> bool:
-    return bool(widget.get_data(_HIDDEN_KEY))
+    return bool(getattr(widget, _HIDDEN_KEY, False))
 
 
 _NEEDS_NAME = ('Button', 'ToggleButton', 'CheckButton', 'MenuButton', 'Switch', 'Entry',
