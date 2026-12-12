@@ -19,9 +19,24 @@ if [ -n "$XDG_SESSION_ID" ]; then
     loginctl terminate-session "$id" 2>/dev/null
   done
 fi
+# GTK 3 apps (WebKitGTK windows, apps in a distrobox) show GTK's own Open and Save dialogs
+# unless this is set; with it they ask the file chooser portal, which is Spark Files. GTK 4
+# uses the portal without being told. Everything started from here (the shell, so every app it
+# opens) inherits it; D-Bus and systemd get it on the next line.
+export GTK_USE_PORTAL=1
+# Qt apps the same way: Open and Save go to Spark Files, and the dark colours and the accent come
+# from the Settings portal. Without it Qt uses its own light dialogs on a desktop it doesn't know.
+export QT_QPA_PLATFORMTHEME=xdgdesktopportal
+# Apps in a distrobox share this home but not /usr/share/themes, so they would fall back to GTK's
+# own look. A copy of the SparkOS GTK theme in the home folder reaches them; refreshed when the
+# image's copy changes.
+theme_home="${XDG_DATA_HOME:-$HOME/.local/share}/themes/SparkOS"
+if [ -d /usr/share/themes/SparkOS ] && ! diff -rq /usr/share/themes/SparkOS "$theme_home" >/dev/null 2>&1; then
+  rm -rf "$theme_home" && mkdir -p "${theme_home%/*}" && cp -r /usr/share/themes/SparkOS "$theme_home"
+fi
 # The polkit agent registers for $XDG_SESSION_ID. Without it, polkit guesses the session from
 # the agent's process while this session is still starting, and password prompts go nowhere.
-dbus-update-activation-environment --systemd XDG_SESSION_ID 2>/dev/null
+dbus-update-activation-environment --systemd XDG_SESSION_ID GTK_USE_PORTAL QT_QPA_PLATFORMTHEME 2>/dev/null
 # A developer copy of the runner in ~/.local/share/spark-dev/bin wins, like spark-wl-session's
 run=/usr/libexec/spark-session-run
 [ -x "$HOME/.local/share/spark-dev/bin/spark-session-run" ] && run="$HOME/.local/share/spark-dev/bin/spark-session-run"

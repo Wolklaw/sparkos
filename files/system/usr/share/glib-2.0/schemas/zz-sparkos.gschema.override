@@ -1,0 +1,12 @@
+# SparkOS defaults for GTK apps (and the Settings portal, which serves these keys to apps in
+# Flatpaks and to Qt): the SparkOS GTK theme (files/sparkos-theme/make-gtk-theme.py), dark,
+# Spark icons and cursors, Inter and Cascadia Mono. A user's own choice still wins. Compiled by
+# files/scripts/sparkos-theme.sh.
+[org.gnome.desktop.interface]
+gtk-theme='SparkOS'
+color-scheme='prefer-dark'
+icon-theme='SparkOS'
+cursor-theme='SparkOS-cursors'
+font-name='Inter 10'
+document-font-name='Inter 10'
+monospace-font-name='Cascadia Mono 10'
