@@ -13,7 +13,12 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
-from sparkshell import a11y, accessmenu, lockscreen, theme  # noqa: E402
+from sparkshell import a11y, accessmenu, theme  # noqa: E402
+
+try:                                    # needs the Gtk4SessionLock typelib, absent in the CI container
+    from sparkshell import lockscreen
+except ValueError:
+    lockscreen = None
 
 
 class Contrast(unittest.TestCase):
@@ -72,7 +77,7 @@ class Scaling(unittest.TestCase):
         self.assertEqual(a11y.scale_css('a{font-size:9pt}', 1.0), 'a{font-size:9pt}')
 
     def test_every_stylesheet_follows_the_scale(self):
-        for build in (theme.build, lockscreen.build_css):
+        for build in [theme.build] + ([lockscreen.build_css] if lockscreen else []):
             normal = build(a11y.Settings())
             big = build(a11y.Settings(2.0, False, True))
             sizes = [float(x) for x in re.findall(r'([\d.]+)pt', normal)]
