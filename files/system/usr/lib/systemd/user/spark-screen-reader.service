@@ -1,0 +1,13 @@
+# The Orca screen reader for the signed-in user. Turned on and off with
+# `spark access screen-reader on|off` (or Super+Alt+S in the Spark session); started at sign-in
+# by /etc/xdg/autostart/spark-screen-reader.desktop when it was left on.
+[Unit]
+Description=Orca screen reader
+Documentation=man:orca(1)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/orca --replace
+Restart=on-failure
+RestartSec=2

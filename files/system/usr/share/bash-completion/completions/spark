@@ -4,7 +4,7 @@ _spark() {
   cur=${COMP_WORDS[COMP_CWORD]}
   local commands="help info status update rollback previous channel pin unpin boot-default clean verify overrides
     kargs initramfs grub-menu bios windows watchdog sysrq secureboot service ssh greeter stop-proton audio-restart
-    audio-channels brew box virt logs report"
+    audio-channels brew box virt access logs report"
 
   # The command is the first word that isn't a --flag
   cmd=""
@@ -39,6 +39,18 @@ _spark() {
     previous) [ "$n" = 1 ] && words="status" ;;
     channel) [ "$n" = 1 ] && words="status stable testing" ;;
     logs) [ "$n" = 1 ] && words="this last errors" ;;
+    access)
+      if [ "$n" = 1 ]; then
+        words="status screen-reader text-size high-contrast motion cursor-size key-repeat"
+      elif [ "$n" = 2 ]; then
+        case "${COMP_WORDS[pos + 1]}" in
+          screen-reader) words="on off toggle" ;;
+          text-size) words="100 125 150 175 200" ;;
+          high-contrast) words="on off" ;;
+          motion) words="full reduced" ;;
+          cursor-size) words="24 32 48 64 96" ;;
+        esac
+      fi ;;
     pin|unpin|boot-default)
       [ "$n" = 1 ] && words=$(rpm-ostree status --json 2>/dev/null | jq -r '.deployments | keys[]' 2>/dev/null) ;;
     service)

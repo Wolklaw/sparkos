@@ -116,6 +116,11 @@ Sizes: S under a day, M a few days, L a week or more.
    compositor bind (Super+Alt+s) toggles Orca. A `spark-access` command and a GTK 4 menu in the shell set:
    screen reader, text size, high contrast, reduced motion, cursor size, key repeat. (This path does not
    depend on a Tk app.) Until item 2 is done, it says Orca works with limits on native Wayland apps.
+   *Status (2026-12-12):* packages named and checked in packages.sh and the boot test; `spark access`
+   (status, screen-reader, text-size, high-contrast, motion, cursor-size, key-repeat) with
+   `spark-screen-reader.service` and a sign-in autostart; the settings portal reports high contrast.
+   It is a subcommand of `spark`, not a separate `spark-access`. The Super+Alt+s bind and the shell
+   menu are separate branches (items 2 and 3).
 2. **Compositor keyboard monitor for Orca** (M to L). Add sd-bus to the compositor and implement the
    key-monitor interface, so Orca can see keys and grab its modifier. The compositor's own Super binds must
    keep working while Orca runs. This is what makes a screen reader usable on native Wayland.

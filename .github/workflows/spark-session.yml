@@ -4,6 +4,7 @@ name: spark-session
 # enable` is only ever run with --dry-run.
 #
 # foreground-booster: spark-foreground-booster against fake /proc, cgroups and compositor socket.
+# portal:  the Settings portal logic and `spark access` (no display, no real session).
 # polkit:  the agent against a fake authority (dbusmock) and against a real polkitd, English and French.
 # greeter: the sign-in screen against a fake greetd and a real greetd, `spark greeter` helper tests,
 #          English and French.
@@ -18,6 +19,10 @@ on:
       - "files/scripts/spark-session.sh"
       - "files/system/usr/share/xdg-desktop-portal/**"
       - "files/system/usr/bin/spark"
+      - "files/spark-settings/sparksettings/core.py"
+      - "files/spark-settings/sparksettings/inputdev.py"
+      - "files/system/usr/lib/systemd/user/spark-screen-reader.service"
+      - "files/system/etc/xdg/autostart/spark-screen-reader.desktop"
       - "files/system/usr/bin/spark-wl-session"
       - "build_files/packages.sh"
       - "files/system/usr/libexec/spark-foreground-booster"
@@ -33,6 +38,10 @@ on:
       - "files/scripts/spark-session.sh"
       - "files/system/usr/share/xdg-desktop-portal/**"
       - "files/system/usr/bin/spark"
+      - "files/spark-settings/sparksettings/core.py"
+      - "files/spark-settings/sparksettings/inputdev.py"
+      - "files/system/usr/lib/systemd/user/spark-screen-reader.service"
+      - "files/system/etc/xdg/autostart/spark-screen-reader.desktop"
       - "files/system/usr/bin/spark-wl-session"
       - "build_files/packages.sh"
       - "files/system/usr/libexec/spark-foreground-booster"
@@ -208,6 +217,12 @@ jobs:
         run: |
           cd files/spark-session
           env -u DISPLAY -u WAYLAND_DISPLAY python3 -m unittest -v tests.test_portal_logic tests.test_portal_bus
+
+      - name: "spark access: settings files, fake systemctl, in-memory GSettings"
+        run: |
+          cd files/spark-session
+          env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS GSETTINGS_BACKEND=memory \
+            python3 -m unittest -v tests.test_spark_access
 
   secrets:
     runs-on: ubuntu-24.04

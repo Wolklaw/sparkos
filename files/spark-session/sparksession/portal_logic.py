@@ -47,15 +47,25 @@ def appearance_file(environ=None) -> str:
     return os.path.join(config_home(environ), 'spark', 'appearance.json')
 
 
-def reduced_motion(environ=None) -> int:
-    """1 when the "animations" switch of Spark Settings is off (~/.config/spark/appearance.json),
-    0 otherwise."""
+def _appearance(environ=None) -> dict:
     try:
         with open(appearance_file(environ), encoding='utf-8') as f:
             data = json.load(f)
     except (OSError, ValueError):
-        return 0
-    return 1 if isinstance(data, dict) and data.get('animations', True) is False else 0
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def reduced_motion(environ=None) -> int:
+    """1 when the "animations" switch of Spark Settings is off (~/.config/spark/appearance.json),
+    0 otherwise."""
+    return 1 if _appearance(environ).get('animations', True) is False else 0
+
+
+def high_contrast(environ=None) -> int:
+    """1 when high contrast is on ("high_contrast" in appearance.json, `spark access
+    high-contrast on`), 0 otherwise."""
+    return 1 if _appearance(environ).get('high_contrast') is True else 0
 
 
 def appearance_values(environ=None) -> dict:
@@ -63,7 +73,7 @@ def appearance_values(environ=None) -> dict:
     return {
         'color-scheme': GLib.Variant('u', 1),
         'accent-color': GLib.Variant('(ddd)', accent_rgb()),
-        'contrast': GLib.Variant('u', 0),
+        'contrast': GLib.Variant('u', high_contrast(environ)),
         'reduced-motion': GLib.Variant('u', reduced_motion(environ)),
     }
 
@@ -95,12 +105,12 @@ def gsettings_value(schema_id: str, key: str, source=None):
 
 class SettingsStore:
     """Every value the Settings portal answers with. changed(namespace, key, value) is called
-    when a GSettings key or the animations switch changes."""
+    when a GSettings key, the animations switch or the high contrast switch changes."""
 
     def __init__(self, changed=None, environ=None, source=None):
         self.environ, self.source = environ, source
         self.changed = changed or (lambda ns, key, value: None)
-        self._settings, self._monitor, self._last_motion = {}, None, None
+        self._settings, self._monitor, self._last = {}, None, {}
 
     def values(self) -> dict:
         out = {APPEARANCE: appearance_values(self.environ)}
@@ -132,7 +142,7 @@ class SettingsStore:
             self._settings[schema_id] = gs
             gs.connect('changed', self._gsettings_changed, schema_id)
         path = appearance_file(self.environ)
-        self._last_motion = reduced_motion(self.environ)
+        self._last = self._file_values()
         self._monitor = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, None)
         self._monitor.connect('changed', self._file_changed)
 
@@ -143,11 +153,15 @@ class SettingsStore:
         if value is not None:
             self.changed(schema_id, key, value)
 
+    def _file_values(self) -> dict:
+        return {'reduced-motion': reduced_motion(self.environ), 'contrast': high_contrast(self.environ)}
+
     def _file_changed(self, *_args):
-        now = reduced_motion(self.environ)
-        if now != self._last_motion:
-            self._last_motion = now
-            self.changed(APPEARANCE, 'reduced-motion', GLib.Variant('u', now))
+        now = self._file_values()
+        for key, value in now.items():
+            if value != self._last.get(key):
+                self.changed(APPEARANCE, key, GLib.Variant('u', value))
+        self._last = now
 
 
 # ─── Inhibit ─────────────────────────────────────────────────

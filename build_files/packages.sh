@@ -317,6 +317,16 @@ dnf_install gtk4-layer-shell python3-gobject gtk4 ddcutil
 rpm -q gtk4-layer-shell python3-gobject
 test -e /usr/lib64/libgtk4-layer-shell.so.0
 
+# Accessibility (briefs/spark-accessibility.md): the Orca screen reader, the AT-SPI bus apps
+# describe themselves on, speech (speech-dispatcher with the espeak-ng voice) and braille
+# displays (brltty). They came with the base so far; naming them keeps a screen reader in the
+# image if the base drops one. `spark access screen-reader on` starts Orca
+# (spark-screen-reader.service, a user unit).
+dnf_install orca at-spi2-core speech-dispatcher speech-dispatcher-espeak-ng espeak-ng brltty \
+  python3-pyatspi
+rpm -q orca at-spi2-core speech-dispatcher speech-dispatcher-espeak-ng espeak-ng brltty python3-pyatspi
+test -x /usr/bin/orca
+
 # The Spark session's sign-in screen (files/spark-session): greetd, a small login daemon that
 # Spark's greeter talks to. sparkos-no-kde.sh (the last step) configures it and makes it the
 # display manager.
