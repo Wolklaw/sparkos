@@ -84,16 +84,17 @@ def confirm_update(machine: Machine, manager: str, updates: Optional[float],
 REBOOT_COMMAND = "sudo -n systemctl reboot"
 
 
-def confirm_reboot(machine: Machine, standbys: List[str]) -> Confirm:
-    """standbys: the machines whose failover watches this one; they may take over while it is
-    down, and the sites only come back to it through their failback."""
+def confirm_reboot(machine: Machine, standbys: List[str], pause_min: int = 15) -> Confirm:
+    """standbys: the machines whose failover watches this one. Spark Connect pauses their
+    failover for pause_min minutes first, so none takes the sites over during the reboot."""
     lines = [t('confirm.runs', command=f"{ssh_shown(machine)} {REBOOT_COMMAND}")]
     if machine.tunnel_hostnames:
         lines.append(t('confirm.reboot_sites', sites=', '.join(machine.tunnel_hostnames)))
     else:
         lines.append(t('confirm.reboot_touches', machine=machine.name))
     for standby in standbys:
-        lines.append(t('confirm.reboot_standby', standby=standby, machine=machine.name))
+        lines.append(t('confirm.reboot_standby', standby=standby, machine=machine.name,
+                       minutes=pause_min))
     lines.append(t('confirm.reboot_sudo'))
     return Confirm(t('confirm.reboot_title', machine=machine.name),
                    t('confirm.reboot_body', machine=machine.name),

@@ -22,12 +22,19 @@ from . import (APP_CLASS, APP_NAME, APP_SLUG, BACKGROUND_REFRESH_S, BACKOFF_MAX_
 from .core import log, reduced_motion
 from .probe import OK, REBOOT_GRACE_S, Problem, Result, problems
 from .text import t, verdict_text
-from .transport import DONE, NEEDS_PASSWORD, RoutingTransport
+from .transport import DONE, NEEDS_PASSWORD, ActionResult, RoutingTransport
 from .screen import DENIED
 from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, Mark, Strip
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLE = os.path.join(APP_DIR, 'machines.example.toml')
+REBOOT_POLL_MS = 10000          # after a reboot we sent: check it this often until it is back
+FAILOVER_PAUSE_MIN = 15         # how long a standby's failover stays paused for its primary's reboot
+
+
+def _failed(exc) -> ActionResult:
+    """A job that raised, as a failed action."""
+    return ActionResult('failed', str(exc))
 
 
 def detect_scale(root: tk.Tk) -> float:
@@ -401,6 +408,14 @@ class App:
                 result.ok and result.data.get('uptime_s') is not None
                 and result.at - result.data['uptime_s'] > sent - 30)):
             self.rebooting.pop(name)                # back up, or silent for too long
+            if result.ok:
+                took = max(0, int(result.at - sent))
+                log.info("%s: back after a reboot, %d s after it was sent", name, took)
+                self.set_status(t('status.reboot_back', machine=name, seconds=took),
+                                T["accent"], hold_ms=30000)
+                self.notifier(f"{APP_NAME}: {name}", t('alert.reboot_back', seconds=took))
+            else:
+                log.info("%s: no answer %d s after a reboot", name, int(result.at - sent))
             sent = None
         if result.ok:
             self.down_since.pop(name, None)
@@ -502,19 +517,48 @@ class App:
     def ask_reboot(self, machine: configmod.Machine):
         if 'reboot' not in machine.allow:
             return
-        if not self.confirm(actions.confirm_reboot(machine, self.standbys_for(machine))):
+        standbys = [m for m in self.config.machines
+                    if m.failover and m.failover.watches == machine.name]
+        if not self.confirm(actions.confirm_reboot(machine, [s.name for s in standbys],
+                                                   FAILOVER_PAUSE_MIN)):
             log.info("reboot of %s cancelled", machine.name)
             return
+        if not standbys:
+            self._send_reboot(machine)
+            return
+        # pause the standbys' failover first, or one takes the sites over while this is down
+        self.set_status(t('status.pausing_failover', machine=machine.name), T["gold"],
+                        hold_ms=60000)
+
+        def paused(outcomes):
+            if not isinstance(outcomes, list):
+                outcomes = [(s, _failed(outcomes)) for s in standbys]
+            failed = [(s, o) for s, o in outcomes if o.outcome != DONE]
+            if failed:
+                detail = '\n'.join(f"{s.name}: {o.message}" for s, o in failed)
+                log.info("pausing failover before rebooting %s failed: %s", machine.name, detail)
+                if not dialogs.askyesno(t('result.pause_failed_title'),
+                                        t('result.pause_failed', machine=machine.name,
+                                          standbys=', '.join(s.name for s, _o in failed)),
+                                        parent=self.root, detail=detail):
+                    self._status_idle()
+                    return
+            self._send_reboot(machine)
+
+        self.submit(('pause_failover', machine.name),
+                    lambda: [(s, self.transport.pause_failover(s, FAILOVER_PAUSE_MIN))
+                             for s in standbys], paused)
+
+    def _send_reboot(self, machine: configmod.Machine):
         self.set_status(t('status.rebooting', machine=machine.name), T["gold"], hold_ms=60000)
 
         def finished(outcome):
             if not hasattr(outcome, 'outcome'):
-                outcome = type('R', (), {'outcome': 'failed', 'message': str(outcome)})()
+                outcome = _failed(outcome)
             if outcome.outcome == DONE:
                 self.rebooting[machine.name] = time.time()
                 self.redraw()
-                for delay in (20000, 60000, 120000):
-                    self.root.after(delay, lambda: self.refresh_machine(machine.name))
+                self.root.after(REBOOT_POLL_MS, lambda: self._watch_reboot(machine.name))
             elif outcome.outcome == NEEDS_PASSWORD:
                 self._status_idle()
                 if dialogs.askyesno(t('result.needs_password_title'),
@@ -529,6 +573,15 @@ class App:
                                     message=outcome.message), parent=self.root)
 
         self.submit(('reboot', machine.name), lambda: self.transport.reboot(machine), finished)
+
+    def _watch_reboot(self, name: str):
+        """While a reboot we sent is pending, check the machine every REBOOT_POLL_MS, so it
+        shows as back as soon as it answers, not minutes later."""
+        if name not in self.rebooting:
+            return
+        if ('machine', name) not in self.pending:
+            self.refresh_machine(name)
+        self.root.after(REBOOT_POLL_MS, lambda: self._watch_reboot(name))
 
     def ask_terminal(self, machine: configmod.Machine):
         if machine.transport == 'hub':
@@ -693,6 +746,12 @@ class App:
             self.machine_view.close()
         self.pool.shutdown(wait=False, cancel_futures=True)
         self.action_pool.shutdown(wait=False, cancel_futures=True)
+        self.rebooting.clear()
+        try:
+            for pending in self.root.tk.splitlist(self.root.tk.call('after', 'info')):
+                self.root.after_cancel(pending)     # status line, reboot watch: none may fire
+        except tk.TclError:
+            pass
         try:
             self.root.destroy()
         except tk.TclError:
