@@ -145,6 +145,14 @@ grep -q 'Theme=sparkos' <(lsinitrd -f etc/plymouth/plymouthd.conf "/usr/lib/modu
 grep -q 'UseSimpledrmNoLuks=0' <(lsinitrd -f etc/plymouth/plymouthd.conf "/usr/lib/modules/$KVER/initramfs.img") \
   || { echo "initramfs plymouthd.conf still lets the splash start on simpledrm"; exit 1; }
 
+# --- the SparkOS GTK theme, made from the dark theme of the GTK 3 and GTK 4 in the image (Spark
+# colours, 3px corners), and the GTK defaults that pick it (glib-2.0/schemas/zz-sparkos.gschema.override)
+rm -rf /usr/share/themes/SparkOS
+python3 "$SRC/make-gtk-theme.py" /usr/share/themes/SparkOS
+glib-compile-schemas /usr/share/glib-2.0/schemas
+test "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface gtk-theme)" = "'SparkOS'" \
+  || { echo "the SparkOS GTK theme is not the default"; exit 1; }
+
 # --- clean up
 dnf -y remove librsvg2-tools
 rm -rf "$WORK"
@@ -154,7 +162,8 @@ for f in \
   /usr/share/color-schemes/SparkOS.colors \
   "$WALL/3840x2160.png" /usr/share/wallpapers/SparkOS/metadata.json \
   "$PLY/sparkos.plymouth" "$PLY/throbber-0001.png" "$PLY/throbber-0050.png" \
-  /usr/share/icons/hicolor/256x256/apps/sparkos.png /usr/share/pixmaps/sparkos-logo.png; do
+  /usr/share/icons/hicolor/256x256/apps/sparkos.png /usr/share/pixmaps/sparkos-logo.png \
+  /usr/share/themes/SparkOS/gtk-3.0/gtk.css /usr/share/themes/SparkOS/gtk-4.0/gtk.css; do
   test -s "$f" || { echo "missing $f"; exit 1; }
 done
 echo "SparkOS look installed (kernel $KVER)."
