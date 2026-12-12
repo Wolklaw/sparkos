@@ -976,7 +976,8 @@ class UITests(unittest.TestCase):
             self.transport.uptime['Main server'] = 5
             self.settle(app, lambda: 'Main server' not in app.rebooting)
             self.assertIn(t('alert.reboot_back', seconds=0)[:10], self.notes[-1][1])
-            self.assertIn('IS BACK', app.status.cget('text'))
+            self.assertIn(t('status.reboot_back', machine='Main server', seconds=0)[:16].upper(),
+                          app.status.cget('text'))
             self.settle(app, lambda: not app.pending)
             before = fetches()
             end = time.monotonic() + 0.4
