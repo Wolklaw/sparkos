@@ -516,6 +516,14 @@ try:
         def events(out):
             return [l for l in open(out).read().split("\n") if l and l != "ready"]
 
+        def type_keys(*args):
+            # Every wtype run adds a virtual keyboard and removes it again. With no other keyboard the
+            # seat drops its keyboard capability in between, so the sink (foot) has to ask for a new
+            # wl_keyboard each time. A key sent before it has one is lost, as no client can receive it.
+            # A real session always has its physical keyboard, so the capability never drops there.
+            # The sleep before the keys gives the sink time to bind.
+            run(["wtype", "-s", "400", *args])
+
         def settle(f, secs=5):
             end = time.time() + secs
             while time.time() < end:
@@ -524,12 +532,12 @@ try:
                 time.sleep(0.2)
             return False
 
-        run(["wtype", "q"])
+        type_keys("q")
         check(settle(lambda: "q" in sunk()), "a11y: with no screen reader, keys reach the focused window")
 
         # a watcher sees every key and the window still gets it
         o1, f1 = orca("watch")
-        run(["wtype", "w"])
+        type_keys("w")
         check(settle(lambda: any(e.startswith("press 0x77 ") for e in events(f1))), f"a11y: a watcher sees the press ({events(f1)})")
         check(settle(lambda: any(e.startswith("release 0x77 ") for e in events(f1))), "a11y: a watcher sees the release")
         check(settle(lambda: "w" in sunk()), "a11y: a watched key still reaches the focused window")
@@ -537,31 +545,31 @@ try:
 
         # a key grab swallows only that key
         o2, f2 = orca("grabkey", "0x78")
-        run(["wtype", "x", "e"])
+        type_keys("x", "e")
         check(settle(lambda: any(e.startswith("press 0x78 ") for e in events(f2))), f"a11y: a grabbed key is reported ({events(f2)})")
         check(settle(lambda: "e" in sunk()), "a11y: a key that is not grabbed still gets through")
         check("x" not in sunk(), f"a11y: a grabbed key does not reach the focused window ({sunk()!r})")
         check(not any(e.startswith("press 0x65 ") for e in events(f2)), "a11y: a grab does not report other keys")
         # a killed grabber lets keys flow again
         o2.kill(); o2.wait(10)
-        check(wait_log(r"a11y: :\S+ left the bus", 10), "a11y: a grabber that dies loses its grabs")
-        run(["wtype", "x"])
+        check(wait_log(r"a11y: :\S+ left the bus[\s\S]*a11y: :\S+ left the bus", 10), "a11y: a grabber that dies loses its grabs")
+        type_keys("x")
         check(settle(lambda: "x" in sunk()), "a11y: the grabbed key flows again once the grabber is gone")
 
         # GrabKeyboard swallows everything except the compositor's own keys
         o3, f3 = orca("grabkeyboard")
-        run(["wtype", "z"])
+        type_keys("z")
         check(settle(lambda: any(e.startswith("press 0x7a ") for e in events(f3))), "a11y: GrabKeyboard reports a key")
         time.sleep(0.5)
         check("z" not in sunk(), "a11y: GrabKeyboard keeps every key from the focused window")
         bind_ran = os.path.join(work, "bind-ran")
         if os.path.exists(bind_ran):
             os.remove(bind_ran)
-        run(["wtype", "-M", "logo", "t", "-m", "logo"])
+        type_keys("-M", "logo", "t", "-m", "logo")
         check(settle(lambda: os.path.exists(bind_ran)), "a11y: a Super bind still runs under GrabKeyboard")
         o3.kill(); o3.wait(10)
-        time.sleep(1)
-        run(["wtype", "z"])
+        wait_log(r"left the bus[\s\S]*left the bus[\s\S]*left the bus", 10)
+        type_keys("z")
         check(settle(lambda: "z" in sunk()), "a11y: keys flow again after GrabKeyboard is dropped")
         check(comp.poll() is None, "compositor survives the key monitor checks")
     else:
