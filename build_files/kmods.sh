@@ -47,7 +47,7 @@ SOURCES=(
   "zenergy|https://github.com/BoukeHaarsma23/zenergy/archive/2a40d24d9253298b3b7a7098e07895e72fef291c.tar.gz|eee4771ffb209169cb7f2696162d6d163eac140f93ba9c8eb3911521f1e64c9d|GPL-2.0"
   "ryzen_smu|https://github.com/amkillam/ryzen_smu/archive/d2983668300dd2a598e5a7dc40e71ce0678cc270.tar.gz|a8652895271b69ee5ba9c414fff62f82681a8b2c48a7b185f3fd966006ec22c5|GPL-2.0"
   "xone|https://github.com/OpenGamingCollective/xonedo/archive/36a2a87d9d3604a8ee61f50d846cdb72d96c9f7a.tar.gz|aaaeda0c630a0a9ad66d580f833f704a347463a3fd2e2b0eebfed58b21f5f440|GPL-2.0"
-  "hid-fanatecff|https://github.com/gotzl/hid-fanatecff/archive/60e2053feb7c529e5774176beae0fd4daa400828.tar.gz|aa657a8d0c31cb9c44bca110057dfaf5cb949ddaf842a61915f9d59a5a148fb9|GPL-2.0"
+  "hid-fanatecff|https://github.com/gotzl/hid-fanatecff/archive/22b21121e66f34140002a9d8651dbe0a684d3ac3.tar.gz|2581dfc0f13d9865680900b76554005a60935f24a05b1073e53b9d458a68a296|GPL-2.0"
   "new-lg4ff|https://github.com/berarma/new-lg4ff/archive/2092db19f7b40854e0427a1b2e39eda9f8d0c3cd.tar.gz|5f772ed2b1c967a9d62f8da14f56b75d40c8a51dc804b977780a9048851cce46|GPL-2.0"
   "hid-tmff2|https://github.com/Kimplul/hid-tmff2/archive/de19c2c3a18e9d1d3dc4e89eae13d8413e3353d2.tar.gz|1b035d9b3e02f78d28027d108b977181330c5439a323b14ac028e718d7b14cff|GPL-2.0"
   "hid-tminit|https://github.com/Kimplul/hid-tminit/archive/8c4547288a6c182ed4ff131e36f710f11a76c4a9.tar.gz|c57b196c85c2a9baa0960b30274a8632b4095ff05f1395253a8bc6840bad59b6|GPL-2.0"
@@ -192,7 +192,7 @@ build() {
 
   # Files the drivers need besides the module: udev rules from upstream, the dongle's
   # Wi-Fi-chip conflict, and racing wheel permissions.
-  install -D -m 0644 "$src/hid-fanatecff/fanatec.rules" "$out/files/udev/99-fanatec.rules"
+  install -D -m 0644 "$src/hid-fanatecff/71-fanatec.rules" "$out/files/udev/71-fanatec.rules"
   install -D -m 0644 "$src/xone/install/modprobe.conf" "$out/files/modprobe/xone.conf"
 
   # xone's firmware
@@ -321,9 +321,9 @@ install_kmods() {
   # vhba: /dev/vhba_ctl for the signed-in user (CDEmu runs as the user)
   echo 'KERNEL=="vhba_ctl", SUBSYSTEM=="misc", TAG+="uaccess"' >/usr/lib/udev/rules.d/69-vhba.rules
   # Fanatec wheels: the raw USB and hidraw devices for the signed-in user (games use them through
-  # Proton). hid-fanatecff's own rule gives them to the group "games", which nobody is in. The
-  # number matters: uaccess is applied by 73-seat-late.rules, so a tag set in the driver's
-  # 99-fanatec.rules would come too late.
+  # Proton). hid-fanatecff's own 71-fanatec.rules tags only the hidraw nodes (and gives them to the
+  # group "games", which nobody is in); this one covers the raw USB device too. The number
+  # matters: uaccess is applied by 73-seat-late.rules, so a tag set after it comes too late.
   echo 'SUBSYSTEMS=="usb", ATTRS{idVendor}=="0eb7", TAG+="uaccess"' >/usr/lib/udev/rules.d/70-sparkos-fanatec.rules
   # The same modules Bazzite loads at boot. zenergy, xone and the wheel drivers load by
   # themselves when the CPU or device is there; these are loaded so they're ready without that
