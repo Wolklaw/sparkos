@@ -8,7 +8,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
-from . import style  # noqa: E402
+from . import a11y, style  # noqa: E402
 from .polkit_agent import asker_name, program_of  # noqa: E402
 from .strings import t  # noqa: E402
 
@@ -69,12 +69,14 @@ class AuthWindow(Gtk.Window):
         if len(request.choices) > 1:
             box.append(_micro(t('auth.as')))
             self.dropdown = Gtk.DropDown.new_from_strings([c.label for c in request.choices])
+            a11y.name(self.dropdown, t('auth.as'))
             self.dropdown.connect('notify::selected', self._picked)
             box.append(self.dropdown)
 
         self.prompt = _micro(t('auth.password').upper())
         box.append(self.prompt)
         self.entry = Gtk.PasswordEntry()
+        a11y.name(self.entry, t('auth.password'))
         self.entry.set_show_peek_icon(False)
         self.entry.set_property('activates-default', False)
         self.entry.connect('activate', self._submit)
@@ -107,6 +109,7 @@ class AuthWindow(Gtk.Window):
         """PAM's prompt, normally "Password:". Shown as the field's label when it is not that."""
         text = (prompt or '').strip().rstrip(':').strip()
         self.prompt.set_label((text or t('auth.password')).upper())
+        a11y.name(self.entry, text or t('auth.password'))
         self.entry.set_sensitive(True)
         self.ok_button.set_sensitive(True)
         self.entry.grab_focus()

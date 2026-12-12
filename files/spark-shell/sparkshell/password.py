@@ -112,24 +112,32 @@ def run() -> int:
     gi.require_version('Gdk', '4.0')
     from gi.repository import Gdk, Gio, GLib, Gtk
 
-    from . import layer, theme
+    from . import a11y, layer, theme
     from .lockscreen import _user
     from .strings import tr
 
-    css = f"""
-window.spark-password {{ background: rgba(4,9,11,0.86); }}
-.spark-pw-card {{ background: {theme.PANEL}; border: 1px solid {theme.LINE2}; border-radius: 3px;
-  padding: 22px 26px; box-shadow: 3px 0 0 {theme.CH_A}, -3px 0 0 {theme.CH_B}; }}
-.spark-pw-card.error {{ border-color: {theme.PINK}; box-shadow: 5px 0 0 {theme.CH_A}, -5px 0 0 {theme.CH_B}; }}
-.spark-pw-title {{ font-size: 10pt; font-weight: bold; color: {theme.ACCENT}; letter-spacing: 2px; }}
-.spark-pw-user {{ font-size: 14pt; font-weight: bold; color: {theme.TEXT}; }}
-.spark-pw-card entry {{ background: {theme.PANEL2}; color: {theme.TEXT}; border: 1px solid {theme.LINE};
-  border-radius: 3px; min-height: 38px; padding: 0 12px; font-size: 11pt; caret-color: {theme.ACCENT}; }}
-.spark-pw-card entry:focus-within {{ border-color: {theme.ACCENT}; }}
-.spark-pw-msg {{ font-size: 10pt; color: {theme.MUTED}; }}
-.spark-pw-msg.error {{ color: {theme.PINK}; }}
-.spark-pw-msg.ok {{ color: {theme.ACCENT}; }}
+    def build_css(settings):
+        c = a11y.palette(settings)
+        scrim = 'rgba(0,0,0,0.94)' if settings.high_contrast else 'rgba(4,9,11,0.86)'
+        css = f"""
+window.spark-password {{ background: {scrim}; }}
+.spark-pw-card {{ background: {c['PANEL']}; border: 1px solid {c['LINE2']}; border-radius: 3px;
+  padding: 22px 26px; box-shadow: 3px 0 0 {c['CH_A']}, -3px 0 0 {c['CH_B']}; }}
+.spark-pw-card.error {{ border-color: {c['PINK']}; box-shadow: 5px 0 0 {c['CH_A']}, -5px 0 0 {c['CH_B']}; }}
+.spark-pw-title {{ font-size: 10pt; font-weight: bold; color: {c['ACCENT']}; letter-spacing: 2px; }}
+.spark-pw-user {{ font-size: 14pt; font-weight: bold; color: {c['TEXT']}; }}
+.spark-pw-card entry {{ background: {c['PANEL2']}; color: {c['TEXT']}; border: 1px solid {c['LINE2']};
+  border-radius: 3px; min-height: 38px; padding: 0 12px; font-size: 11pt; caret-color: {c['ACCENT']}; }}
+.spark-pw-card entry:focus-within {{ border-color: {c['ACCENT']}; }}
+.spark-pw-msg {{ font-size: 10pt; color: {c['MUTED']}; }}
+.spark-pw-msg.error {{ color: {c['PINK']}; }}
+.spark-pw-msg.ok {{ color: {c['ACCENT']}; }}
 """
+        if settings.high_contrast:
+            css += f"""
+.spark-pw-card, .spark-pw-card entry {{ border: 2px solid {c['TEXT']}; }}
+"""
+        return a11y.scale_css(css, settings.scale)
 
     class PasswordWindow(Gtk.Application):
         def __init__(self):
@@ -146,11 +154,7 @@ window.spark-password {{ background: rgba(4,9,11,0.86); }}
             display = Gdk.Display.get_default()
             if display is None:
                 return
-            for text in (theme.CSS, css):
-                provider = Gtk.CssProvider()
-                provider.load_from_string(text)
-                Gtk.StyleContext.add_provider_for_display(
-                    display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            self.live = a11y.Live(lambda st: theme.build(st) + build_css(st))
             win = self.win = Gtk.Window(application=self, title=tr('pw_title'))
             win.add_css_class('spark-password')
             win.set_decorated(False)

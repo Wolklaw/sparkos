@@ -28,8 +28,10 @@ __pycache__/
 /files/spark-notes/sparknotes/lang.py
 /files/spark-run/sparkrun/lang.py
 /files/spark-session/sparksession/lang.py
+/files/spark-session/sparksession/a11y.py
 /files/spark-settings/sparksettings/lang.py
 /files/spark-shell/sparkshell/lang.py
+/files/spark-shell/sparkshell/a11y.py
 /files/spark-snip/sparksnip/lang.py
 /files/spark-space/sparkspace/lang.py
 /files/spark-torrent/sparktorrent/lang.py

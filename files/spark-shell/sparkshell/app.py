@@ -12,10 +12,11 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import APP_ID, apps, config, ordering, theme  # noqa: E402
+from . import APP_ID, a11y, apps, config, ordering, theme  # noqa: E402
 from .compositor import CompositorLink  # noqa: E402
 from .connectstatus import ConnectStatus, host_connector  # noqa: E402
 from .dbusutil import DBusFail, export  # noqa: E402
+from .accessmenu import AccessMenu  # noqa: E402
 from .launcherui import Launcher  # noqa: E402
 from .lockctl import LockControl  # noqa: E402
 from .notifyd import NotificationServer  # noqa: E402
@@ -71,10 +72,8 @@ class Shell(Gtk.Application):
             return
         self.started = True
         self.hold()
-        provider = Gtk.CssProvider()
-        provider.load_from_string(theme.CSS)
-        Gtk.StyleContext.add_provider_for_display(
-            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        # text size, high contrast and reduced motion: ~/.config/spark/appearance.json
+        self.live = a11y.Live(theme.build, self._a11y_changed)
         conn = self.get_dbus_connection() or Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.conn = conn
 
@@ -90,6 +89,7 @@ class Shell(Gtk.Application):
         self.osd = Osd()
         self.controls = Controls(self.osd, conn)
         self.launcher = Launcher(self)
+        self.access = AccessMenu(self)
 
         export(conn, '/Shell', SHELL_XML, self._shell_call)
         # The compositor binds the keys itself: Super runs spark-shell --toggle, and the
@@ -117,6 +117,23 @@ class Shell(Gtk.Application):
         self.catalog_monitor = Gio.AppInfoMonitor.get()
         self.catalog_monitor.connect('changed', lambda *_: self.catalog.reload())
         log.info('spark shell %s is up', APP_ID)
+
+    def panel_height(self):
+        """The panel grows with the text size, so larger text is not cut off."""
+        from .panel import PANEL_HEIGHT
+        return a11y.scale_px(PANEL_HEIGHT, self.live.settings.scale)
+
+    def _a11y_changed(self, new, old):
+        """appearance.json changed. The CSS is already reloaded; the panel is rebuilt for a new
+        text size (its height changes) and its timers follow the animation switch."""
+        access = getattr(self, 'access', None)
+        if access is not None:
+            access.refresh()
+        if new.scale != old.scale:
+            self.rebuild()
+        elif new.animations != old.animations:
+            for p in self.panels:
+                p.set_motion(new.animations)
 
     def rebuild(self):
         """Windows for the current monitors."""
@@ -246,6 +263,10 @@ class Shell(Gtk.Application):
     def toggle_launcher(self):
         self.launcher.toggle()
 
+    def show_access(self):
+        self.launcher.hide_launcher()
+        self.access.show_menu()
+
     def _shell_call(self, interface, method, args, sender):
         if method == 'Key':
             self.controls.key(args[0])
@@ -275,7 +296,7 @@ class Shell(Gtk.Application):
         named = [('panel-%s' % p.connector, p) for p in self.panels]
         named += [('wallpaper-%d' % i, w) for i, w in enumerate(self.wallpapers)]
         named += [('notifications', self.notifications_ui.toasts), ('launcher', self.launcher),
-                  ('osd', self.osd)]
+                  ('osd', self.osd), ('access', self.access)]
         written = []
         for name, window in named:
             width, height = window.get_width(), window.get_height()

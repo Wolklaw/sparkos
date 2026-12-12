@@ -9,7 +9,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, GLib, Graphene, Gtk  # noqa: E402
 
-from . import dnd  # noqa: E402
+from . import a11y, dnd  # noqa: E402
 from .ordering import merge_order, move_key  # noqa: E402
 from .strings import tr  # noqa: E402
 
@@ -232,6 +232,8 @@ class TrayView(Gtk.Box):
         button, image = entry
         set_item_icon(image, item, self.get_display())
         button.set_tooltip_text(item.title or item.id)
+        a11y.name(button, item.title or item.id)
+        a11y.hide(image)
         button.set_visible(item.status != 'Passive')
         if item.status == 'NeedsAttention':
             button.add_css_class('attention')

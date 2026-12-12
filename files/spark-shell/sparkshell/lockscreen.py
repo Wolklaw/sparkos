@@ -23,7 +23,7 @@ gi.require_version('Gtk4SessionLock', '1.0')
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 from gi.repository import Gtk4SessionLock as SessionLock  # noqa: E402
 
-from . import theme  # noqa: E402
+from . import a11y, theme  # noqa: E402
 from .strings import tr  # noqa: E402
 
 log = logging.getLogger('spark-lock')
@@ -128,22 +128,34 @@ def set_locked_hint(locked: bool):
 
 
 # ── the screen ──
-CSS = f"""
-window.spark-lock {{ background: {theme.BG}; }}
-.spark-lock-clock {{ font-size: 84pt; font-weight: bold; color: {theme.TEXT};
-  text-shadow: 3px 0 {theme.CH_A}, -3px 0 {theme.CH_B}; }}
-.spark-lock-date {{ font-size: 14pt; color: {theme.MUTED}; letter-spacing: 2px; }}
-.spark-lock-card {{ background: {theme.PANEL}; border: 1px solid {theme.LINE2}; border-radius: 3px;
+def build_css(settings=None):
+    settings = settings or a11y.Settings()
+    c = a11y.palette(settings)
+    css = f"""
+window.spark-lock {{ background: {c['BG']}; }}
+.spark-lock-clock {{ font-size: 84pt; font-weight: bold; color: {c['TEXT']};
+  text-shadow: 3px 0 {c['CH_A']}, -3px 0 {c['CH_B']}; }}
+.spark-lock-date {{ font-size: 14pt; color: {c['MUTED']}; letter-spacing: 2px; }}
+.spark-lock-card {{ background: {c['PANEL']}; border: 1px solid {c['LINE2']}; border-radius: 3px;
   padding: 22px 26px; }}
-.spark-lock-card.error {{ border-color: {theme.PINK}; box-shadow: 5px 0 0 {theme.CH_A}, -5px 0 0 {theme.CH_B}; }}
-.spark-lock-user {{ font-size: 14pt; font-weight: bold; color: {theme.TEXT}; }}
-.spark-lock-state {{ font-size: 10pt; font-weight: bold; color: {theme.ACCENT}; letter-spacing: 2px; }}
-.spark-lock-card entry {{ background: {theme.PANEL2}; color: {theme.TEXT}; border: 1px solid {theme.LINE};
-  border-radius: 3px; min-height: 42px; padding: 0 12px; font-size: 12pt; caret-color: {theme.ACCENT}; }}
-.spark-lock-card entry:focus-within {{ border-color: {theme.ACCENT}; }}
-.spark-lock-msg {{ font-size: 11pt; color: {theme.MUTED}; }}
-.spark-lock-msg.error {{ color: {theme.PINK}; }}
+.spark-lock-card.error {{ border-color: {c['PINK']}; box-shadow: 5px 0 0 {c['CH_A']}, -5px 0 0 {c['CH_B']}; }}
+.spark-lock-user {{ font-size: 14pt; font-weight: bold; color: {c['TEXT']}; }}
+.spark-lock-state {{ font-size: 10pt; font-weight: bold; color: {c['ACCENT']}; letter-spacing: 2px; }}
+.spark-lock-card entry {{ background: {c['PANEL2']}; color: {c['TEXT']}; border: 1px solid {c['LINE2']};
+  border-radius: 3px; min-height: 42px; padding: 0 12px; font-size: 12pt; caret-color: {c['ACCENT']}; }}
+.spark-lock-card entry:focus-within {{ border-color: {c['ACCENT']}; }}
+.spark-lock-msg {{ font-size: 11pt; color: {c['MUTED']}; }}
+.spark-lock-msg.error {{ color: {c['PINK']}; }}
 """
+    if settings.high_contrast:
+        css += f"""
+.spark-lock-card, .spark-lock-card entry {{ border: 2px solid {c['TEXT']}; }}
+.spark-lock-clock {{ text-shadow: none; }}
+"""
+    return a11y.scale_css(css, settings.scale)
+
+
+CSS = build_css()
 
 
 def _user():
@@ -164,12 +176,7 @@ class LockScreen(Gtk.Application):
 
     def do_activate(self):
         self.hold()
-        display = Gdk.Display.get_default()
-        for css in (theme.CSS, CSS):
-            provider = Gtk.CssProvider()
-            provider.load_from_string(css)
-            Gtk.StyleContext.add_provider_for_display(display, provider,
-                                                      Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.live = a11y.Live(lambda st: theme.build(st) + build_css(st))
         if not SessionLock.is_supported():
             log.error('the compositor has no ext-session-lock')
             self.quit()

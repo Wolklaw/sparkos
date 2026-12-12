@@ -8,7 +8,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from . import apps, clockbridge, connectstatus, dnd, layer  # noqa: E402
+from . import a11y, apps, clockbridge, connectstatus, dnd, layer  # noqa: E402
 from .ordering import merge_order  # noqa: E402
 from .strings import tr  # noqa: E402
 from .windows import match_app  # noqa: E402
@@ -72,7 +72,9 @@ class ClockButton(Gtk.Button):
         text = time.strftime('%H:%M', local)
         if self.label.get_text() != text:
             self.label.set_text(text)
-            self.set_tooltip_text(time.strftime('%A %d %B %Y', local))
+            date = time.strftime('%A %d %B %Y', local)
+            self.set_tooltip_text(date)
+            a11y.name(self, '%s, %s' % (text, date))
         wait = int((60 - now % 60) * 1000) + 50
         self._timer = GLib.timeout_add(wait, self._tick)
         return False
@@ -177,6 +179,7 @@ class TaskList(Gtk.Box):
         else:
             image = Gtk.Image.new_from_icon_name('application-x-executable')
         image.set_pixel_size(22)
+        a11y.hide(image)
         row.append(image)
         if wins:
             button.add_css_class('running')
@@ -191,8 +194,13 @@ class TaskList(Gtk.Box):
             else:
                 row.append(Gtk.Label(label=str(len(wins))))
         button.set_child(row)
-        button.set_tooltip_text((info.get_name() if info else '') or
-                                (wins[0]['title'] if wins else key))
+        label = (info.get_name() if info else '') or (wins[0]['title'] if wins else key)
+        button.set_tooltip_text(label)
+        if len(wins) > 1:
+            label = tr('task_windows') % (label, len(wins))
+        elif wins and wins[0]['title'] and wins[0]['title'] != label:
+            label = '%s: %s' % (label, wins[0]['title'][:60])
+        a11y.name(button, label, tr('task_running') if wins else '')
         button.connect('clicked', lambda *_: self._primary(info, wins))
         right = Gtk.GestureClick(button=3)
         right.connect('released', lambda g, *_: self._menu(g.get_widget(), info, key, wins))
@@ -277,6 +285,7 @@ class WorkspaceSwitcher(Gtk.Box):
         self.tile.add_css_class('spark-ws')
         self.tile.add_css_class('spark-ws-tile')
         self.tile.connect('clicked', lambda *_: link.toggle_tiling())
+        a11y.name(self.tile, tr('ws_tile_off'))
 
     def _scroll(self, _c, _dx, dy):
         if dy:
@@ -301,6 +310,7 @@ class WorkspaceSwitcher(Gtk.Box):
                 button = Gtk.Button(label=str(n))
                 button.add_css_class('spark-ws')
                 button.set_tooltip_text(tr('ws_cell') % n)
+                a11y.name(button, tr('ws_cell') % n)
                 button.connect('clicked', lambda _b, n=n: self.link.go_to(n))
                 self.append(button)
                 self.cells.append(button)
@@ -317,6 +327,7 @@ class WorkspaceSwitcher(Gtk.Box):
         else:
             self.tile.remove_css_class('on')
         self.tile.set_tooltip_text(tr('ws_tile_on') if link.tiling else tr('ws_tile_off'))
+        a11y.name(self.tile, tr('ws_tile_on') if link.tiling else tr('ws_tile_off'))
         self.set_tooltip_text(tr('ws_tip') % (link.current, link.count))
 
 
@@ -332,6 +343,7 @@ class ConnectButton(Gtk.Button):
         row = Gtk.Box(spacing=4)
         self.dot = Gtk.Label(label='\u25cf')
         self.dot.add_css_class('spark-dot')
+        a11y.hide(self.dot)
         self.count = Gtk.Label()
         self.count.add_css_class('spark-count')
         row.append(self.dot)
@@ -362,6 +374,7 @@ class ConnectButton(Gtk.Button):
         self.count.set_text(str(n) if n else '')
         self.count.set_visible(bool(n))
         self.set_tooltip_text(connectstatus.summary_text(status))
+        a11y.name(self, '%s: %s' % (tr('connect_name'), connectstatus.summary_text(status)))
 
     def _open(self):
         connect = self.shell.connect_status
@@ -401,6 +414,7 @@ class ConnectButton(Gtk.Button):
     def _line(state, name, detail):
         row = Gtk.Box(spacing=8)
         dot = Gtk.Label(label='\u25cf')
+        a11y.hide(dot)
         dot.add_css_class('spark-dot')
         dot.add_css_class(state if state in ('ok', 'warn', 'down', 'rebooting') else 'unknown')
         row.append(dot)
@@ -445,9 +459,10 @@ class Panel(Gtk.Window):
         self.add_css_class('spark-panel')
         position = shell.config['panel_position']
         self.add_css_class('top' if position == 'top' else 'bottom')
-        self.set_default_size(monitor.get_geometry().width, PANEL_HEIGHT)
+        height = shell.panel_height() if hasattr(shell, 'panel_height') else PANEL_HEIGHT
+        self.set_default_size(monitor.get_geometry().width, height)
         layer.setup(self, 'top', ('left', 'right', position), 'spark-panel', monitor,
-                    exclusive=PANEL_HEIGHT)
+                    exclusive=height)
         self.connector = monitor.get_connector() or ''
 
         bar = Gtk.CenterBox()
@@ -461,6 +476,7 @@ class Panel(Gtk.Window):
         self.launcher = Gtk.Button(label='SPARK')
         self.launcher.add_css_class('spark-launcher-btn')
         self.launcher.set_tooltip_text(tr('launcher'))
+        a11y.name(self.launcher, tr('launcher_name'))
         self.launcher.connect('clicked', lambda *_: shell.toggle_launcher())
         left.append(self.launcher)
         self.tasks = TaskList(shell, self.connector, home=with_tray)
@@ -477,6 +493,7 @@ class Panel(Gtk.Window):
             from .trayui import TrayView
             self.tray = TrayView(shell.tray, shell.config['tray_order'], shell.set_tray_order)
             right.append(self.tray)
+        right.append(self._access_button(shell))
         right.append(shell.notifications_ui.bell())
         right.append(ClockButton())
         bar.set_end_widget(right)
@@ -484,8 +501,28 @@ class Panel(Gtk.Window):
         dnd.attach_target(bar, 'connect', lambda *_: (
             shell.set_connect_monitor(self.connector), True)[1], mark=False)
         self.workspaces.update()
-        self._glitch_timer = GLib.timeout_add_seconds(random_delay(), self._glitch)
-        self.connect('destroy', lambda *_: self._glitch_timer and GLib.source_remove(self._glitch_timer))
+        self._glitch_timer = 0
+        live = getattr(shell, 'live', None)
+        self.set_motion(live.animations if live else True)
+        self.connect('destroy', lambda *_: self.set_motion(False))
+
+    def _access_button(self, shell):
+        button = Gtk.Button(label='A')
+        button.add_css_class('spark-flat')
+        button.set_tooltip_text(tr('access_name'))
+        a11y.name(button, tr('access_name'))
+        button.connect('clicked', lambda *_: shell.access.toggle())
+        return button
+
+    def set_motion(self, on):
+        """Start or stop the launcher mark's glitch (reduced motion stops it for good)."""
+        if on and not self._glitch_timer:
+            self._glitch_timer = GLib.timeout_add_seconds(random_delay(), self._glitch)
+        elif not on:
+            if self._glitch_timer:
+                GLib.source_remove(self._glitch_timer)
+                self._glitch_timer = 0
+            self.launcher.remove_css_class('spark-glitch')
 
     def _glitch(self):
         """The launcher mark slips for a moment now and then."""

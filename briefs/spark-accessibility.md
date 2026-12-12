@@ -119,8 +119,10 @@ Sizes: S under a day, M a few days, L a week or more.
    *Status (2026-12-12):* packages named and checked in packages.sh and the boot test; `spark access`
    (status, screen-reader, text-size, high-contrast, motion, cursor-size, key-repeat) with
    `spark-screen-reader.service` and a sign-in autostart; the settings portal reports high contrast.
-   It is a subcommand of `spark`, not a separate `spark-access`. The Super+Alt+s bind and the shell
-   menu are separate branches (items 2 and 3).
+   It is a subcommand of `spark`, not a separate `spark-access`. The GTK menu is done too (shell
+   `accessmenu.py`, panel "A" button and launcher search "Accessibility"); it runs
+   `spark access <setting> <value>` and never writes config. Key repeat is not in the menu yet. The
+   Super+Alt+s bind is a separate branch (item 2).
 2. **Compositor keyboard monitor for Orca** (M to L). Add sd-bus to the compositor and implement the
    key-monitor interface, so Orca can see keys and grab its modifier. The compositor's own Super binds must
    keep working while Orca runs. This is what makes a screen reader usable on native Wayland.
@@ -131,9 +133,13 @@ Sizes: S under a day, M a few days, L a week or more.
    lock screen, polkit window and portal windows read it. CSS uses a scale, not fixed `pt`. The panel glitch
    timer and the glitch heading overlay stop when animations are off. A high-contrast palette in the house
    style: white on black, solid borders, no channel slip.
+   **Status: done for the shell, lock screen, polkit window and portal windows** (`files/spark-common/a11y.py`).
+   The greeter shares the session CSS and follows text size and contrast; its glitch is untouched.
 4. **Accessible names on the GTK 4 widgets** (S to M). Label every icon-only button and drawn widget
    (`update_property`, `Gtk.AccessibleRole`), hide the duplicate glitch layers from the tree, announce
    notifications and the volume OSD. A test walks the widget tree and fails on an unnamed button.
+   **Status: done** for the shell and session windows (`test_a11y_tree.py`, `test_polkit_window.py`). GlitchText is
+   Tk only, so on GTK the test fails on the same text twice in one container.
 5. **Sign-in screen: layout and screen reader** (M). Ship the `greeter-compositor` config the script
    expects, carry the last user's layout into it, and add a layout switcher to the greeter. Turn AT-SPI on
    in the greeter only when a flag file root owns says so (written by the accessibility menu), and keep
@@ -156,6 +162,8 @@ Sizes: S under a day, M a few days, L a week or more.
 10. **Tk apps** (L, open; see below).
 11. **Contrast audit** (S). Measure the palette and fix to 4.5:1 for body text and 3:1 for large text and
     borders.
+   **Status: done.** `a11y.audit` and `test_a11y.py` fail below 4.5:1 text, 3:1 borders (7:1 text in high contrast).
+   DIM, MUTED and the control border colour were lightened; control borders now use the stronger line.
 
 ### Tk
 
