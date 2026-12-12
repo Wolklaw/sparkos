@@ -32,6 +32,12 @@ It runs in one session on the login screen: **Spark** (`spark-wl`), on the [Spar
 
 `wallpaper_mode` is `fill`, `fit`, `stretch` or `center`; `panel_position` is `bottom` or `top`. The shell reads the file again when it changes. `tray_order` lists tray item ids, first to last; items not listed go last. `connect_widget.monitor` is a connector such as `DP-1`; empty means the first screen. Pinning, dragging and the widget's menu write their own keys and keep the others. Spark Settings (Appearance, Taskbar) edits `connect_widget` and the workspace count.
 
+## Accessibility
+
+`~/.config/spark/appearance.json` (`text_scale` 0.75 to 2.0, `high_contrast`, `animations`) is read by the panel, launcher, tray, notifications, OSD, lock screen and the other GTK windows through `a11y.py` (shared from `files/spark-common`). Every window watches the file and restyles when it changes: text sizes are scaled from the base sizes, high contrast is white on black with solid borders and no channel slip, and animations off stops the panel glitch timer and sets `gtk-enable-animations` to false. The shell never writes this file.
+
+The **A** button on the panel, or searching "Accessibility" in the launcher, opens the accessibility menu (`accessmenu.py`): screen reader, text size, high contrast, reduced motion, cursor size. Each change runs `spark access <setting> <value>` in the background (the commands are in `accessmenu.ARGV`). The screen reader works with limits in native Wayland apps until the compositor can pass keys to Orca. Icon-only buttons and drawn widgets carry accessible names, glitch copies are hidden from the tree, and notifications and the volume OSD are announced.
+
 ## How the pieces talk to the compositor
 
 `spark-wl-windows` (built with the compositor, in `files/spark-compositor`) binds wlr-foreign-toplevel and reports windows to the shell; the shell's actions (activate, minimize, close) go back through it. The compositor binds the keys: Super runs `spark-shell --toggle`, and the volume and brightness keys call `Key` on `/Shell`.
@@ -51,6 +57,8 @@ The image also needs `gtk4-layer-shell` (in `build_files/packages.sh`). Without 
 
 - `tests/test_units.py`: config, tray menu parsing, the notification model, the window list, the OSD parsers, key cleaning (`tray_order`, `connect_widget`), the drag reorder functions (`ordering.py`), the compositor line parser and a fake ctl socket, and the Spark Connect JSON parser and summary text. No display.
 - `tests/test_logic.py`: the launcher search (`launcher_logic.py`) against the cases in `tests/vectors.json`. No display.
+- `tests/test_a11y.py`: the contrast of every text and border pair (4.5:1 for text, 3:1 for borders, 7:1 for text in high contrast), reading and clamping `appearance.json`, scaling every stylesheet, the menu's commands. No display.
+- `tests/test_a11y_tree.py`: walks each window's widget tree and fails on an unnamed button, an unlabelled field or the same text twice in one container; checks the OSD and notification names and that the live reader follows the file. Needs a display (Xvfb in CI).
 - `tests/test_leaks.py`: the widgets the shell throws away (taskbar buttons, which are rebuilt on every window change, and the taskbar, clock and tray menus) are freed. A signal handler that holds its own widget is a reference cycle Python never collects. Needs a Wayland display: `headless.sh` runs it first.
 - `tests/headless.sh 3 DIR`: boots the session on a headless Spark compositor with three outputs, inside the SparkOS image, and runs `tests/session_check.py` against it (panels, wallpapers, a fake tray item, notifications, a real window in the task list, the launcher). CI runs it in `.github/workflows/spark-shell.yml`.
 

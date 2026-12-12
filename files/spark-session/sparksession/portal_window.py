@@ -83,7 +83,7 @@ def _show_window(spec, done) -> _Handle:
     import gi
     gi.require_version('Gtk', '4.0')
     from gi.repository import Gio, Gtk
-    from . import style
+    from . import a11y, style
     if not Gtk.init_check():
         done(False, {})
         return _Handle(lambda: None)
@@ -118,6 +118,7 @@ def _show_window(spec, done) -> _Handle:
         image = Gtk.Image.new_from_gicon(icon)
         image.set_pixel_size(64)
         image.set_halign(Gtk.Align.START)
+        a11y.hide(image)
         box.append(image)
     if spec.get('body'):
         body = label(spec['body'], 'message')
@@ -133,6 +134,7 @@ def _show_window(spec, done) -> _Handle:
             drop = Gtk.DropDown.new_from_strings([o[1] for o in choice['options']])
             if choice.get('initial') in ids:
                 drop.set_selected(ids.index(choice['initial']))
+            a11y.name(drop, choice['label'])
             widgets['choices'][choice['id']] = ('menu', drop, ids)
             box.append(drop)
         else:
@@ -143,6 +145,7 @@ def _show_window(spec, done) -> _Handle:
         box.append(label(t('portal.launcher.name'), 'micro'))
         entry = Gtk.Entry(text=spec['name'].get('value', ''),
                           editable=bool(spec['name'].get('editable', True)))
+        a11y.name(entry, t('portal.launcher.name'))
         entry.set_activates_default(True)
         widgets['name'] = entry
         box.append(entry)
@@ -156,11 +159,13 @@ def _show_window(spec, done) -> _Handle:
             names = [p['name'] for p in printers]
             if spec.get('default_printer') in names:
                 drop.set_selected(names.index(spec['default_printer']))
+            a11y.name(drop, t('portal.print.printer'))
             widgets['printer'] = (drop, names)
             box.append(drop)
             box.append(label(t('portal.print.copies'), 'micro'))
             spin = Gtk.SpinButton.new_with_range(1, 99, 1)
             spin.set_value(int(spec.get('copies') or 1))
+            a11y.name(spin, t('portal.print.copies'))
             widgets['copies'] = spin
             box.append(spin)
 

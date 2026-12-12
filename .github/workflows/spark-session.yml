@@ -98,7 +98,7 @@ jobs:
       - name: Window tests (Xvfb)
         run: |
           cd files/spark-session
-          GSK_RENDERER=cairo GTK_A11Y=none xvfb-run -a -s "-screen 0 1280x800x24" python3 -m unittest -v tests.test_polkit_window
+          GSK_RENDERER=cairo GTK_A11Y=none xvfb-run -a -s "-screen 0 1280x800x24" python3 -m unittest -v tests.test_polkit_window tests.test_a11y
 
       - name: Tests in French
         run: |

@@ -8,7 +8,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import layer  # noqa: E402
+from . import a11y, layer  # noqa: E402
 from .notifyd import DISMISSED, position  # noqa: E402
 from .strings import tr  # noqa: E402
 from .windows import match_app  # noqa: E402
@@ -114,6 +114,7 @@ def card(n, server, on_done):
         text.append(row)
     box.append(text)
     close = Gtk.Button(label='x')
+    a11y.name(close, tr('close_notification'))
     close.add_css_class('spark-flat')
     close.set_valign(Gtk.Align.START)
     close.connect('clicked', lambda *_: (server.close(n.id), on_done(n.id)))
@@ -169,6 +170,8 @@ class Toasts(Gtk.Window):
             self.stack.prepend(widget)
         self.cards[n.id] = widget
         self.present()
+        # a screen reader says it at once, as a banner would be (an urgent one cuts in)
+        a11y.announce(widget, a11y.spoken(n.summary, n.body, n.app), urgent=n.critical)
 
     def close_card_quietly(self, ident):
         self.close_card(ident, DISMISSED)
@@ -193,6 +196,7 @@ class Bell:
         button = Gtk.Button(label='!')
         button.add_css_class('spark-flat')
         button.set_tooltip_text(tr('notifications'))
+        a11y.name(button, tr('notifications_name'))
         button.connect('clicked', self._open)
         self.buttons.append(button)
         self.refresh()
@@ -203,10 +207,13 @@ class Bell:
         for button in self.buttons:
             if self.server.dnd:
                 button.set_label('z')
+                a11y.name(button, tr('bell_dnd'))
             elif count:
                 button.set_label('! %d' % count)
+                a11y.name(button, tr('bell_count') % count)
             else:
                 button.set_label('!')
+                a11y.name(button, tr('notifications_name'))
 
     def _open(self, button):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -216,6 +223,7 @@ class Bell:
         title.add_css_class('spark-label')
         head.append(title)
         dnd = Gtk.Switch(active=self.server.dnd, valign=Gtk.Align.CENTER)
+        a11y.name(dnd, tr('dnd'))
         dnd.connect('notify::active', lambda s, _p: (self.server.set_dnd(s.get_active()),
                                                       self.refresh()))
         label = Gtk.Label(label=tr('dnd'))

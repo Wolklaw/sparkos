@@ -13,7 +13,7 @@ if HAVE_DISPLAY:
     import gi
     gi.require_version('Gtk', '4.0')
     from gi.repository import GLib, Gtk
-    from sparksession import style
+    from sparksession import a11y, style
     from sparksession.polkit_agent import Choice
     from sparksession.polkit_window import AuthWindow
 
@@ -85,6 +85,11 @@ class WindowTests(unittest.TestCase):
         self.assertIn('/usr/bin/pkexec', text)
         self.assertIn('pkexec /usr/bin/true', text)
         self.assertIn('CANCEL', text)
+
+    def test_every_control_has_a_name_for_a_screen_reader(self):
+        for n in (1, 2):
+            self.assertEqual(a11y.problems(self.open(n)), [])
+            self.window.destroy()
 
     def test_french(self):
         text = '\n'.join(labels(self.open(language='fr')))

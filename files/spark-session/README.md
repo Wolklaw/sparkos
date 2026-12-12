@@ -111,7 +111,8 @@ manager.
 |---|---|
 | `test_polkit_fake_authority.py`, `test_polkit_flow.py` | dbusmock |
 | `test_polkit_real.py` | real polkitd (the `pkcheck` round trip skips without logind) |
-| `test_polkit_window.py`, `test_greeter.py` | Xvfb |
+| `test_polkit_window.py` (includes the accessible-name walk), `test_greeter.py` | Xvfb |
+| `test_a11y.py` (contrast, text size) | nothing |
 | `test_portal_logic.py`, `test_portal_bus.py` | a private session bus (`dbus-run-session`), no display |
 | `test_greetd_real.py` | real greetd, `SPARK_ALLOW_REAL_GREETD=1` |
 | `test_greeter_ctl.py` | a fake root and a fake systemctl |

@@ -7,7 +7,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Gdk', '4.0')
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import apps, layer  # noqa: E402
+from . import a11y, apps, layer  # noqa: E402
 from .ending import SessionEnd  # noqa: E402
 from .lang import ui_language  # noqa: E402
 from .strings import tr  # noqa: E402
@@ -47,15 +47,15 @@ class Launcher(Gtk.Window):
 
         # the menu opens from the Spark button, in the panel's corner (not centred). The window
         # stays full screen and see-through, so a click anywhere else closes it.
-        from .panel import PANEL_HEIGHT
+        panel_height = shell.panel_height()
         top = shell.config.get('panel_position') == 'top'
         outer = Gtk.Box(halign=Gtk.Align.START,
                         valign=Gtk.Align.START if top else Gtk.Align.END)
         outer.set_margin_start(6)
         if top:
-            outer.set_margin_top(PANEL_HEIGHT + 4)
+            outer.set_margin_top(panel_height + 4)
         else:
-            outer.set_margin_bottom(PANEL_HEIGHT + 4)
+            outer.set_margin_bottom(panel_height + 4)
         self.set_child(outer)
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         card.add_css_class('spark-launcher')
@@ -67,9 +67,16 @@ class Launcher(Gtk.Window):
         card.append(inner)
 
         self.entry = Gtk.SearchEntry(placeholder_text=tr('search'))
+        a11y.name(self.entry, tr('search'))
         self.entry.connect('search-changed', self._changed)
         self.entry.connect('activate', self._enter)
         inner.append(self.entry)
+
+        # "Accessibility" is found by search: it opens the menu in the shell, no app needed
+        self.access_hit = Gtk.Button(label=tr('access_name'), visible=False)
+        self.access_hit.add_css_class('spark-btn')
+        self.access_hit.connect('clicked', lambda *_: shell.show_access())
+        inner.append(self.access_hit)
 
         self.answer_label = Gtk.Label(xalign=0, visible=False)
         self.answer_label.add_css_class('spark-answer')
@@ -163,6 +170,7 @@ class Launcher(Gtk.Window):
         image = Gtk.Image.new_from_gicon(icon) if icon else Gtk.Image.new_from_icon_name(
             'application-x-executable')
         image.set_pixel_size(28)
+        a11y.hide(image)
         box.append(image)
         text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         name = Gtk.Label(label=info.get_name() or '', xalign=0)
@@ -199,6 +207,7 @@ class Launcher(Gtk.Window):
         self.answer_label.set_visible(False)
         self.hint.set_visible(False)
         self.nothing.set_visible(False)
+        self.access_hit.set_visible(False)
 
     def _changed(self, entry):
         text = entry.get_text()
@@ -214,8 +223,16 @@ class Launcher(Gtk.Window):
         self.hint.set_visible(False)
         if sum_text and logic.sum_command(sum_text):
             self._ask(sum_text)
-        self.nothing.set_visible(not hits and not sum_text)
+        self.access_hit.set_visible(self._asks_access(text))
+        self.nothing.set_visible(not hits and not sum_text and not self.access_hit.get_visible())
         self.nothing.set_text(tr('nothing') % text)
+
+    @staticmethod
+    def _asks_access(text):
+        """The search words that find the accessibility menu, in either language."""
+        word = text.strip().lower()
+        return len(word) >= 3 and any(name.startswith(word) for name in (
+            tr('access_name', 'en').lower(), tr('access_name', 'fr').lower()))
 
     def _ask(self, sum_text):
         self._sum_token += 1
@@ -242,6 +259,9 @@ class Launcher(Gtk.Window):
         proc.communicate_utf8_async(None, None, done)
 
     def _enter(self, entry):
+        if self.access_hit.get_visible() and not self.list.get_row_at_index(0):
+            self.shell.show_access()
+            return
         if self.answer:
             self.get_clipboard().set(logic.show_answer(self.answer, self.french))
             self.hint.set_text(tr('copied'))

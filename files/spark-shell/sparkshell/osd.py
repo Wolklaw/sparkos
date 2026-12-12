@@ -13,7 +13,7 @@ import gi
 gi.require_version('Gtk', '4.0')
 from gi.repository import Gio, GLib, Gtk  # noqa: E402
 
-from . import layer  # noqa: E402
+from . import a11y, layer  # noqa: E402
 from .strings import tr  # noqa: E402
 
 log = logging.getLogger('spark-shell')
@@ -104,6 +104,7 @@ class Osd(Gtk.Window):
         self.title = Gtk.Label(xalign=0)
         self.title.add_css_class('spark-label')
         self.bar = Gtk.ProgressBar()
+        a11y.hide(self.title)       # the bar carries the name; the title would say it twice
         box.append(self.title)
         box.append(self.bar)
         self.box = box
@@ -120,11 +121,14 @@ class Osd(Gtk.Window):
             text += '  ' + tr('muted')
         self.title.set_text(text)
         self.bar.set_fraction(max(0.0, min(1.0, fraction)))
+        spoken = '%s %d %%' % (text, round(max(0.0, min(1.0, fraction)) * 100))
+        a11y.name(self.bar, spoken)
         if muted:
             self.box.add_css_class('muted')
         else:
             self.box.remove_css_class('muted')
         self.present()
+        a11y.announce(self.box, spoken)
         if self._timer:
             GLib.source_remove(self._timer)
         self._timer = GLib.timeout_add(1600, self._hide)

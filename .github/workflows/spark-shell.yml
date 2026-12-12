@@ -44,11 +44,18 @@ jobs:
         run: bash files/spark-common/vendor.sh files/spark-shell
 
       - name: Install Python, GTK 4
-        run: dnf -y install --setopt=install_weak_deps=False python3 python3-gobject python3-cairo gobject-introspection cairo-gobject gtk4
+        run: dnf -y install --setopt=install_weak_deps=False python3 python3-gobject python3-cairo gobject-introspection cairo-gobject gtk4 xorg-x11-server-Xvfb xorg-x11-xauth dejavu-sans-mono-fonts
 
       - name: Unit tests
         run: |
           env -u DISPLAY -u WAYLAND_DISPLAY python3 -m unittest discover -v -s files/spark-shell/tests -p 'test_units.py'
+
+      - name: Accessibility (contrast, text size, no display)
+        run: env -u DISPLAY -u WAYLAND_DISPLAY python3 -m unittest discover -v -s files/spark-shell/tests -p 'test_a11y.py'
+
+      - name: Accessibility tree (Xvfb)
+        run: |
+          GSK_RENDERER=cairo GTK_A11Y=none xvfb-run -a -s "-screen 0 1280x800x24" python3 -m unittest discover -v -s files/spark-shell/tests -p 'test_a11y_tree.py'
 
       - name: Launcher search
         run: python3 -m unittest discover -v -s files/spark-shell/tests -p 'test_logic.py'
