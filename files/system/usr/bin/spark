@@ -752,7 +752,7 @@ HELP[access]="  status                         (default) every setting below, as
   text-size 100|125|150|175|200  text size in percent, in the Spark shell and in apps that follow it
   high-contrast on|off           white on black, solid borders, no colour effects
   motion full|reduced            reduced: no animations and no glitch effects
-  cursor-size 24|32|48|64|96     the mouse pointer's size
+  cursor-size 24|32|36|48|64|96  the mouse pointer's size
   key-repeat DELAY RATE          ms before a held key repeats (150-1000), repeats a second (5-60)
 
 The screen reader reads the Spark shell, GTK and Qt apps, Firefox and Chromium-based apps. Until
@@ -867,7 +867,7 @@ cmd_access() {
       say "Motion: $1." ;;
     cursor-size)
       v=${1:-}
-      case "$v" in 24|32|48|64|96) ;; *) die "cursor-size takes 24, 32, 48, 64 or 96" ;; esac
+      case "$v" in 24|32|36|48|64|96) ;; *) die "cursor-size takes 24, 32, 36, 48, 64 or 96" ;; esac
       access_set appearance cursor_size "$v"
       access_gsettings cursor-size "$v"
       if [ "$DRY_RUN" = 1 ]; then say "would rewrite the cursor line of ~/.config/spark/compositor/compositor.conf"

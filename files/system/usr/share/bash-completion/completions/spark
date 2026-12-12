@@ -48,7 +48,7 @@ _spark() {
           text-size) words="100 125 150 175 200" ;;
           high-contrast) words="on off" ;;
           motion) words="full reduced" ;;
-          cursor-size) words="24 32 48 64 96" ;;
+          cursor-size) words="24 32 36 48 64 96" ;;
         esac
       fi ;;
     pin|unpin|boot-default)

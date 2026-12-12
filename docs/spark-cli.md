@@ -62,7 +62,7 @@ restarts) ask "Continue?" first.
 | `spark access text-size 100\|125\|150\|175\|200` | Text size in percent: `text_scale` in `~/.config/spark/appearance.json` for the Spark shell and Spark apps, and GSettings `text-scaling-factor` for other apps (through the settings portal) | (new) |
 | `spark access high-contrast on\|off` | `high_contrast` in appearance.json; the settings portal reports `contrast` = 1 to apps | (new) |
 | `spark access motion full\|reduced` | `animations` in appearance.json (the same switch as Spark Settings' Appearance page) and GSettings `enable-animations`; the portal reports `reduced-motion` | (new) |
-| `spark access cursor-size 24\|32\|48\|64\|96` | The pointer size, written to the compositor's cursor line by Spark Settings' own code | (new) |
+| `spark access cursor-size 24\|32\|36\|48\|64\|96` | The pointer size, written to the compositor's cursor line by Spark Settings' own code | (new) |
 | `spark access key-repeat DELAY RATE` | Ms before a held key repeats (150 to 1000) and repeats a second (5 to 60), same file and lines as Spark Settings' keyboard page | (new) |
 | **Problems** | | |
 | `spark logs [this\|last\|errors]` | The system log of this boot or the one before | `logs-this-boot`, `logs-last-boot` |
