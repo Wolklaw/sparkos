@@ -6,7 +6,7 @@ can write report 255 in between, and ftec_client_ll_raw_request() then queues wo
 workqueue, in the kernel. Remove the client device first, which closes its hidraw node to writes,
 and destroy the workqueue after. The probe error path already has that order.
 
-Not fixed upstream at 60e2053 (2026-12-08). When it is, this patch stops applying and the build
+Not fixed upstream at 22b2112 (2026-12-09). When it is, this patch stops applying and the build
 fails: then remove this file.
 
 --- a/hid-ftec.c

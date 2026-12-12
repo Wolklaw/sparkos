@@ -192,7 +192,7 @@ build() {
 
   # Files the drivers need besides the module: udev rules from upstream, the dongle's
   # Wi-Fi-chip conflict, and racing wheel permissions.
-  install -D -m 0644 "$src/hid-fanatecff/fanatec.rules" "$out/files/udev/99-fanatec.rules"
+  install -D -m 0644 "$src/hid-fanatecff/71-fanatec.rules" "$out/files/udev/71-fanatec.rules"
   install -D -m 0644 "$src/xone/install/modprobe.conf" "$out/files/modprobe/xone.conf"
 
   # xone's firmware
@@ -321,9 +321,9 @@ install_kmods() {
   # vhba: /dev/vhba_ctl for the signed-in user (CDEmu runs as the user)
   echo 'KERNEL=="vhba_ctl", SUBSYSTEM=="misc", TAG+="uaccess"' >/usr/lib/udev/rules.d/69-vhba.rules
   # Fanatec wheels: the raw USB and hidraw devices for the signed-in user (games use them through
-  # Proton). hid-fanatecff's own rule gives them to the group "games", which nobody is in. The
-  # number matters: uaccess is applied by 73-seat-late.rules, so a tag set in the driver's
-  # 99-fanatec.rules would come too late.
+  # Proton). hid-fanatecff's own 71-fanatec.rules tags only the hidraw nodes (and gives them to the
+  # group "games", which nobody is in); this one covers the raw USB device too. The number
+  # matters: uaccess is applied by 73-seat-late.rules, so a tag set after it comes too late.
   echo 'SUBSYSTEMS=="usb", ATTRS{idVendor}=="0eb7", TAG+="uaccess"' >/usr/lib/udev/rules.d/70-sparkos-fanatec.rules
   # The same modules Bazzite loads at boot. zenergy, xone and the wheel drivers load by
   # themselves when the CPU or device is there; these are loaded so they're ready without that
