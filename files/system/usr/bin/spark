@@ -149,6 +149,8 @@ COMMANDS=(
   "box;[list|new NAME [IMAGE]|enter NAME|rm NAME];Make and use Linux containers (Toolbox or Distrobox)"
   "Virtual machines;"
   "virt;[status|setup|undo];Set up KVM virtual machines (libvirt) for Spark Boxes, or turn them off"
+  "Accessibility;"
+  "access;[status|screen-reader|text-size|high-contrast|motion|cursor-size|key-repeat] ...;Screen reader, text size, high contrast, motion, cursor size, key repeat"
   "Problems;"
   "logs;[this|last|errors];Show the system log of this boot or the one before"
   "report;[--app NAME] [FOLDER];Gather a redacted report into one file for a bug report (nothing is sent)"
@@ -735,6 +737,151 @@ EOF
       run rm -f "$AUDIO_CHANNELS_FILE"
       say "They go away after you sign in again (or: spark audio-restart)." ;;
     *) die "audio-channels takes status, on or off" ;;
+  esac
+}
+
+# ---- access ----
+# Settings live where Spark Settings and the Spark shell read them: ~/.config/spark/appearance.json
+# (text_scale, high_contrast, animations, cursor_size), accessibility.json (screen_reader) and
+# input.json (keyboard repeat). Cursor size and key repeat go to the compositor through Spark
+# Settings' own writer, so both tools always write the same compositor.conf lines.
+SPARK_SETTINGS_LIB=${SPARK_SETTINGS_LIB:-/usr/lib/spark-settings}
+ACCESS_UNIT=spark-screen-reader.service
+HELP[access]="  status                         (default) every setting below, as name=value lines
+  screen-reader [on|off|toggle]  the Orca screen reader, now and at every sign-in (Super+Alt+S)
+  text-size 100|125|150|175|200  text size in percent, in the Spark shell and in apps that follow it
+  high-contrast on|off           white on black, solid borders, no colour effects
+  motion full|reduced            reduced: no animations and no glitch effects
+  cursor-size 24|32|36|48|64|96  the mouse pointer's size
+  key-repeat DELAY RATE          ms before a held key repeats (150-1000), repeats a second (5-60)
+
+The screen reader reads the Spark shell, GTK and Qt apps, Firefox and Chromium-based apps. Until
+the Spark compositor passes keys to it (in progress), its own keyboard commands (Insert or Caps
+Lock + a key) work only while a window that supports AT-SPI has the focus. Text size, high
+contrast and reduced motion are also passed to apps through the settings portal; apps that ignore
+it keep their own look."
+
+# access_py OP ARGS...: the JSON and compositor work, in Spark Settings' own code.
+access_py() {
+  python3 - "$SPARK_SETTINGS_LIB" "$@" <<'EOF'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from sparksettings import core
+op, args = sys.argv[2], sys.argv[3:]
+if op == 'get':
+    ap, ax = core.spark_load('appearance'), core.spark_load('accessibility')
+    kb = core.spark_load('input').get('keyboard') or {}
+    print('screen_reader=%s' % ('on' if ax.get('screen_reader') is True else 'off'))
+    try:
+        scale = float(ap.get('text_scale') or 1.0)
+    except (TypeError, ValueError):
+        scale = 1.0
+    print('text_size=%d' % round(scale * 100))
+    print('high_contrast=%s' % ('on' if ap.get('high_contrast') is True else 'off'))
+    print('motion=%s' % ('reduced' if ap.get('animations', True) is False else 'full'))
+    print('cursor_size=%d' % int(ap.get('cursor_size') or 24))
+    print('key_repeat_delay=%d' % int(kb.get('delay') or 600))
+    print('key_repeat_rate=%d' % int(kb.get('rate') or 25))
+elif op == 'set':          # set FILE KEY JSON-VALUE
+    sys.exit(0 if core.spark_save(args[0], **{args[1]: json.loads(args[2])}) else 1)
+elif op == 'key-repeat':   # key-repeat DELAY RATE
+    from sparksettings import inputdev
+    kb = inputdev.keyboard_get()
+    sys.exit(0 if inputdev.keyboard_set(kb['layouts'], kb['variants'], int(args[0]), int(args[1])) else 1)
+elif op == 'compositor':
+    from sparksettings import inputdev
+    sys.exit(0 if inputdev._compositor_write() else 1)
+EOF
+}
+access_get() { access_py get | sed -n "s/^$1=//p"; }
+# access_set FILE KEY JSON-VALUE
+access_set() {
+  if [ "$DRY_RUN" = 1 ]; then say "would set $2 = $3 in ~/.config/spark/$1.json"; return 0; fi
+  access_py set "$1" "$2" "$3" || die "could not write ~/.config/spark/$1.json"
+}
+# Also tell GSettings, for apps that read org.gnome.desktop.interface (through the settings portal
+# or directly). Missing schema or no session bus: skipped, the Spark side still changed.
+access_gsettings() {
+  [ "$DRY_RUN" = 1 ] && { say "would set GSettings org.gnome.desktop.interface $1 $2"; return 0; }
+  have gsettings && gsettings set org.gnome.desktop.interface "$1" "$2" 2>/dev/null || true
+}
+access_onoff() { case "$1" in on|true|yes|1) echo true ;; off|false|no|0) echo false ;; *) return 1 ;; esac; }
+# Orca runs as a user service, so it needs a session the user manager knows the display of.
+access_in_session() { systemctl --user show-environment 2>/dev/null | grep -qE '^(WAYLAND_DISPLAY|DISPLAY)='; }
+access_speak() { have spd-say && timeout 5 spd-say -w "$1" >/dev/null 2>&1 || true; }
+
+access_screen_reader() {
+  local action=${1:-status} now
+  now=$(access_get screen_reader)
+  [ "$action" = toggle ] && { [ "$now" = on ] && action=off || action=on; }
+  case "$action" in
+    status)
+      say "screen reader: $now ($(systemctl --user is-active "$ACCESS_UNIT" 2>/dev/null || echo inactive))" ;;
+    on)
+      have orca || die "Orca isn't installed."
+      access_set accessibility screen_reader true
+      if access_in_session; then run systemctl --user start "$ACCESS_UNIT"
+      else say "No graphical session here: it starts at your next sign-in."; fi
+      say "Screen reader on. It starts at every sign-in until you turn it off (Super+Alt+S)." ;;
+    off)
+      access_set accessibility screen_reader false
+      if systemctl --user is-active --quiet "$ACCESS_UNIT" 2>/dev/null; then
+        [ "$DRY_RUN" = 1 ] || access_speak "Screen reader off"
+        run systemctl --user stop "$ACCESS_UNIT"
+      fi
+      say "Screen reader off." ;;
+    start-if-on)
+      # The sign-in autostart: start Orca only when it was left on.
+      if [ "$now" = on ] && have orca; then run systemctl --user start "$ACCESS_UNIT"; fi ;;
+    *) die "screen-reader takes on, off, toggle or status" ;;
+  esac
+}
+
+cmd_access() {
+  local what=${1:-status} v
+  shift || true
+  case "$what" in
+    status) access_py get ;;
+    screen-reader) access_screen_reader "$@" ;;
+    text-size)
+      v=${1:-}; v=${v%\%}
+      case "$v" in
+        100|125|150|175|200) ;;
+        *) die "text-size takes 100, 125, 150, 175 or 200 (percent)" ;;
+      esac
+      access_set appearance text_scale "$(awk -v p="$v" 'BEGIN{printf "%.2f", p/100}')"
+      access_gsettings text-scaling-factor "$(awk -v p="$v" 'BEGIN{printf "%.2f", p/100}')"
+      say "Text size: $v%." ;;
+    high-contrast)
+      v=$(access_onoff "${1:-}") || die "high-contrast takes on or off"
+      access_set appearance high_contrast "$v"
+      say "High contrast: $([ "$v" = true ] && echo on || echo off)." ;;
+    motion)
+      case "${1:-}" in
+        full) v=true ;;
+        reduced) v=false ;;
+        *) die "motion takes full or reduced" ;;
+      esac
+      access_set appearance animations "$v"
+      access_gsettings enable-animations "$v"
+      say "Motion: $1." ;;
+    cursor-size)
+      v=${1:-}
+      case "$v" in 24|32|36|48|64|96) ;; *) die "cursor-size takes 24, 32, 36, 48, 64 or 96" ;; esac
+      access_set appearance cursor_size "$v"
+      access_gsettings cursor-size "$v"
+      if [ "$DRY_RUN" = 1 ]; then say "would rewrite the cursor line of ~/.config/spark/compositor/compositor.conf"
+      else access_py compositor || warn "saved; the compositor takes it at the next sign-in"; fi
+      say "Cursor size: $v." ;;
+    key-repeat)
+      local delay=${1:-} rate=${2:-}
+      [[ $delay =~ ^[0-9]+$ && $rate =~ ^[0-9]+$ ]] || die "key-repeat takes DELAY RATE, e.g. key-repeat 800 15"
+      (( delay >= 150 && delay <= 1000 )) || die "key-repeat: the delay is 150 to 1000 ms"
+      (( rate >= 5 && rate <= 60 )) || die "key-repeat: the rate is 5 to 60 a second"
+      if [ "$DRY_RUN" = 1 ]; then say "would set the key repeat to $delay ms, $rate a second (input.json, compositor.conf)"; return 0; fi
+      access_py key-repeat "$delay" "$rate" || die "could not save the key repeat"
+      say "Key repeat: after $delay ms, $rate a second." ;;
+    *) die "access takes status, screen-reader, text-size, high-contrast, motion, cursor-size or key-repeat. See: spark help access" ;;
   esac
 }
 

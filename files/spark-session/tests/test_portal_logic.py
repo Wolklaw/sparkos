@@ -46,6 +46,29 @@ class Settings(unittest.TestCase):
                 f.write(text)
             self.assertEqual(logic.reduced_motion(self.env), want, text)
 
+    def test_high_contrast(self):
+        path = logic.appearance_file(self.env)
+        for text, want in (('{"high_contrast": true}', 1), ('{"high_contrast": false}', 0),
+                           ('{"high_contrast": "yes"}', 0), ('{}', 0), ('not json', 0)):
+            with open(path, 'w') as f:
+                f.write(text)
+            self.assertEqual(logic.high_contrast(self.env), want, text)
+            self.assertEqual(logic.appearance_values(self.env)['contrast'].unpack(), want, text)
+
+    def test_file_change_reports_each_key(self):
+        path = logic.appearance_file(self.env)
+        seen = []
+        store = logic.SettingsStore(changed=lambda ns, key, value: seen.append((key, value.unpack())),
+                                    environ=self.env)
+        store._last = store._file_values()
+        with open(path, 'w') as f:
+            f.write('{"high_contrast": true, "animations": false}')
+        store._file_changed()
+        self.assertEqual(sorted(seen), [('contrast', 1), ('reduced-motion', 1)])
+        seen.clear()
+        store._file_changed()
+        self.assertEqual(seen, [])
+
     def test_namespace_globs(self):
         m = logic.namespace_matches
         self.assertTrue(m('org.gnome.desktop.interface', []))

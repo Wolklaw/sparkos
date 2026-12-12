@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Screen reader
+Comment=Starts the Orca screen reader at sign-in when it was left on (spark access screen-reader)
+Exec=spark access screen-reader start-if-on
+Icon=preferences-desktop-accessibility
+OnlyShowIn=Spark;
+NoDisplay=true
+X-GNOME-Autostart-Phase=Initialization

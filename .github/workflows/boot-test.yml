@@ -404,6 +404,16 @@ jobs:
           $SSH 'test -s /usr/share/pipewire/pipewire.conf.d/10-sparkos-sample-rates.conf && grep -q "default.clock.allowed-rates" /usr/share/pipewire/pipewire.conf.d/10-sparkos-sample-rates.conf && fc-match "Noto Sans CJK SC" family | grep -q "Noto Sans CJK" && echo "sample rates and CJK fonts present"'
           $SSH 'sparkos-startup-sound --off && test -e ~/.config/sparkos/startup-sound-off && sparkos-startup-sound --on && test ! -e ~/.config/sparkos/startup-sound-off && echo "off/on switch works"'
 
+      - name: Check the screen reader and spark access
+        if: ${{ !cancelled() && steps.ssh.outcome == 'success' && env.FULL == 'true' }}
+        run: |
+          $SSH 'set -e; rpm -q orca at-spi2-core speech-dispatcher speech-dispatcher-espeak-ng espeak-ng brltty python3-pyatspi
+                test -f /usr/lib/systemd/user/spark-screen-reader.service
+                test -f /etc/xdg/autostart/spark-screen-reader.desktop
+                spark access status
+                spark --dry-run access text-size 150' | tee "$WORK/access.txt"
+          if [ "${PIPESTATUS[0]}" != 0 ]; then echo "::error::a screen reader package or spark access is missing"; exit 1; fi
+
       - name: Check Claude Code setup
         if: ${{ !cancelled() && steps.ssh.outcome == 'success' && env.FULL == 'true' }}
         run: |
