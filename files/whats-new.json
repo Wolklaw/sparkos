@@ -16,8 +16,8 @@
     {
       "id": "2026-12-17-windows-drives-rw",
       "date": "2026-12-17",
-      "en": "Windows drives are now all opened read-write by default. D: used to be read-only. To keep a drive read-only, add a line such as D ro to /etc/sparkos/windows-drives.conf.",
-      "fr": "Les lecteurs Windows sont maintenant tous ouverts en lecture et écriture par défaut. Avant, D: était en lecture seule. Pour garder un lecteur en lecture seule, ajoutez une ligne comme D ro dans /etc/sparkos/windows-drives.conf."
+      "en": "Windows drives are now all opened read-write by default. D: used to be read-only. To protect something, lock just a folder with a line like D:\\Archive ro in /etc/sparkos/windows-drives.conf (the rest of the drive stays read-write), or a whole drive with D ro.",
+      "fr": "Les lecteurs Windows sont maintenant tous ouverts en lecture et écriture par défaut. Avant, D: était en lecture seule. Pour protéger quelque chose, verrouillez un seul dossier avec une ligne comme D:\\Archive ro dans /etc/sparkos/windows-drives.conf (le reste du lecteur reste en écriture), ou un lecteur entier avec D ro."
     },
     {
       "id": "2026-12-05-stable-channel",

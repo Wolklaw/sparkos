@@ -8,9 +8,12 @@
   their folder) after the Windows drive itself is erased.
 - /etc/sparkos/windows-drives.conf says, per letter, rw (read-write), ro (read-only) or off. A read-write mount that fails (Windows
   hibernated, or Fast Startup left the drive "dirty") falls back to read-only, and the reason is recorded. Never forced.
+- A folder can be locked on its own: a line like `D:\\Archive ro` makes that folder read-only (a read-only bind mount over it)
+  while the rest of its drive stays read-write. Taking the line out unlocks it at the next run.
 - The files belong to the PC's user (the first account, or user= in the conf), so Git and apps can use them normally.
 - BitLocker drives, the Windows Recovery partition and drives already mounted elsewhere are left alone (the last are listed).
-- /run/sparkos/windows-drives.json lists what was found: letter, label, device, partuuid, mountpoint, mode (rw/ro/off), problem.
+- /run/sparkos/windows-drives.json lists what was found: letter, label, device, partuuid, mountpoint, mode (rw/ro/off), problem,
+  and locks (each locked folder: folder as written in the conf, path, problem).
   Nova and other programs read it to find C:\\Users\\<you> and E:\\Personal Projects.
 
 Safe to run again: what is already mounted stays as it is. Environment overrides for tests: SPARKOS_WINDOWS_DRIVES_CONF, _STATE,
@@ -184,6 +187,66 @@ def read_conf(text):
     return modes, user
 
 
+def read_locks(text):
+    """[(letter, [folder, names], as written)] from lines like `D:\\Archive ro` or `E:/My Stuff/Old ro`. Only ro: the drive
+    itself is already read-write. A path with . or .. in it is skipped (it could point outside its drive)."""
+    locks = []
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        m = re.fullmatch(r"([A-Za-z]):[\\/](.+?)\s+(ro|RO|Ro|rO)", line)
+        if not m:
+            continue
+        names = [n for n in re.split(r"[\\/]+", m.group(2).strip()) if n]
+        if not names or any(n in (".", "..") for n in names):
+            log(f"Folder lock skipped (not a plain folder path): {line}")
+            continue
+        letter = m.group(1).upper()
+        locks.append((letter, names, f"{letter}:\\" + "\\".join(names)))
+    return locks
+
+
+def is_mountpoint(path):
+    code, out = run(["findmnt", "-n", "-o", "TARGET", "--mountpoint", path])
+    return code == 0 and out.strip() == path
+
+
+def lock_folder(drive_root, names):
+    """(path, problem) after making drive_root/names read-only. Names match in any case, like Windows. Safe to run again."""
+    path = drive_root
+    for name in names:
+        path = _child(path, name) if path else None
+    if not path or not os.path.isdir(path):
+        return "", "folder not found on the drive"
+    real, root = os.path.realpath(path), os.path.realpath(drive_root)
+    if not real.startswith(root + os.sep):
+        return "", "the path leads outside its drive"
+    if is_mountpoint(real):
+        return real, ""
+    code, err = run(["mount", "--bind", real, real])
+    if code != 0:
+        return "", f"not locked: {err}"
+    code, err = run(["mount", "-o", "remount,bind,ro,nosuid,nodev", real])
+    if code != 0:
+        run(["umount", real])
+        return "", f"not locked: {err}"
+    return real, ""
+
+
+def previous_locks(path=None):
+    """The folder paths locked by the last run (from its report), to unlock those no longer in the conf."""
+    try:
+        with open(path or STATE, encoding="utf-8") as f:
+            report = json.load(f)
+    except (OSError, ValueError):
+        return []
+    found = []
+    for entry in report if isinstance(report, list) else []:
+        for lock in (entry.get("locks") or []) if isinstance(entry, dict) else []:
+            if isinstance(lock, dict) and isinstance(lock.get("path"), str) and lock["path"]:
+                found.append(lock["path"])
+    return found
+
+
 def owner(user=None, passwd="/etc/passwd"):
     """(uid, gid) of user=, else the first regular account (UID 1000 to 59999)."""
     if user:
@@ -327,6 +390,8 @@ def main():
     except OSError:
         conf_text = "* rw\n"
     modes, user = read_conf(conf_text)
+    locks = read_locks(conf_text)
+    was_locked = previous_locks()
     uid, gid = owner(user)
     code, out = run(LSBLK)
     parts = partitions(out) if code == 0 else []
@@ -339,7 +404,7 @@ def main():
     for p in parts:
         letter, name = name_for(p, by_guid, taken)
         entry = {"letter": letter, "label": p["label"], "device": p["device"], "partuuid": p["partuuid"],
-                 "mountpoint": "", "mode": "off", "problem": ""}
+                 "mountpoint": "", "mode": "off", "problem": "", "locks": []}
         mode = modes.get(letter) or modes.get("*", "rw")
         point = os.path.join(BASE, name)
         if p["fstype"] == "bitlocker":
@@ -353,8 +418,21 @@ def main():
         else:
             entry["mode"], entry["problem"] = mount(p["device"], point, mode, uid, gid)
             entry["mountpoint"] = point if entry["mode"] != "off" else ""
+        for lock_letter, names, written in locks:
+            if lock_letter != letter or not entry["mountpoint"]:
+                continue
+            if entry["mode"] != "rw":
+                entry["locks"].append({"folder": written, "path": "", "problem": "the drive is already read-only"})
+                continue
+            path, problem = lock_folder(entry["mountpoint"], names)
+            entry["locks"].append({"folder": written, "path": path, "problem": problem})
+            log(f"  {written}  {'locked read-only' if path else problem}")
         log(f"{letter + ':' if letter else name}  {p['device']}  {entry['mountpoint'] or '-'}  {entry['mode']}  {entry['problem']}".rstrip())
         report.append(entry)
+    still = {lock["path"] for e in report for lock in e["locks"] if lock["path"]}
+    for path in sorted(set(was_locked) - still, key=len, reverse=True):
+        if is_mountpoint(path) and run(["umount", path])[0] == 0:
+            log(f"  {path}  unlocked (no longer in {CONF})")
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     tmp = STATE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:

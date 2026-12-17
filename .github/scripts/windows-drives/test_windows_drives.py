@@ -70,6 +70,44 @@ class WindowsDrivesTests(unittest.TestCase):
         self.assertEqual(modes, {"D": "ro", "E": "rw", "*": "off"})
         self.assertEqual(user, "ann")
 
+    def test_folder_locks(self):
+        text = "D:\\Archive ro\nE:/My Stuff/Old  RO  # old work\nD ro\nC:\\..\\Windows ro\nD:\\Foo rw\n* rw\n"
+        self.assertEqual(wd.read_locks(text), [("D", ["Archive"], "D:\\Archive"),
+                                               ("E", ["My Stuff", "Old"], "E:\\My Stuff\\Old")])
+        # a folder line is not a drive line: the drive keeps its own mode
+        self.assertEqual(wd.read_conf("D:\\Archive ro\n* rw\n")[0], {"*": "rw"})
+
+    def test_lock_folder_finds_the_folder_in_any_case_and_stays_inside(self):
+        calls = []
+
+        def fake_run(cmd):
+            calls.append(cmd)
+            return (1, "") if cmd[0] == "findmnt" else (0, "")
+        old = wd.run
+        wd.run = fake_run
+        try:
+            with tempfile.TemporaryDirectory() as root:
+                os.makedirs(os.path.join(root, "Archive", "Old"))
+                os.symlink("/etc", os.path.join(root, "Out"))
+                path, problem = wd.lock_folder(root, ["archive", "OLD"])
+                self.assertEqual((path, problem), (os.path.join(os.path.realpath(root), "Archive", "Old"), ""))
+                self.assertEqual(calls[1], ["mount", "--bind", path, path])
+                self.assertIn("ro", calls[2][calls[2].index("-o") + 1].split(","))
+                self.assertEqual(wd.lock_folder(root, ["Missing"]), ("", "folder not found on the drive"))
+                self.assertEqual(wd.lock_folder(root, ["Out"]), ("", "the path leads outside its drive"))
+        finally:
+            wd.run = old
+
+    def test_previous_locks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = os.path.join(tmp, "state.json")
+            with open(state, "w") as f:
+                json.dump([{"letter": "D", "locks": [{"folder": "D:\\A", "path": "/var/mnt/d/A", "problem": ""},
+                                                     {"folder": "D:\\B", "path": "", "problem": "x"}]},
+                           {"letter": "E"}], f)
+            self.assertEqual(wd.previous_locks(state), ["/var/mnt/d/A"])
+        self.assertEqual(wd.previous_locks("/nonexistent"), [])
+
     def test_names_are_letters_then_labels_then_ids(self):
         taken = set()
         parts = wd.partitions(LSBLK)

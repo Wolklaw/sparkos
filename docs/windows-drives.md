@@ -19,6 +19,8 @@ sudo nano /etc/sparkos/windows-drives.conf
 sudo systemctl restart sparkos-windows-drives
 ```
 
+To protect one folder instead of a whole drive, give it its own line: `D:\Archive ro` (any case, spaces allowed, `/` or `\`). SparkOS mounts that folder read-only over itself, so nothing in SparkOS can change or delete what's in it, and the rest of the drive stays read-write. Take the line out and restart the service to unlock it. Windows itself can still write there when you start it. A Spark Boxes machine isn't stopped by a locked folder, only by a drive set to `ro`.
+
 Read-write needs Windows to shut down fully. **Keep Fast Startup off in Windows** (Control Panel, Power Options, "Choose what the power buttons do"). If Windows was hibernated or didn't shut down cleanly, SparkOS opens that drive read-only and says why in `/run/sparkos/windows-drives.json` and in `journalctl -b -u sparkos-windows-drives`. Shut Windows down normally once and restart into SparkOS to fix it.
 
 Drives locked with BitLocker are left closed.

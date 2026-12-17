@@ -70,8 +70,27 @@ jobs:
           fi
           sudo python3 -c "import json; r={x['letter']: x for x in json.load(open('/run/sparkos/windows-drives.json'))}; assert r['E']['mode'] == 'ro' and r['C']['mode'] == 'off' and r['D']['mode'] == 'rw', r"
 
+      - name: A folder line locks one folder, and taking it out unlocks it
+        run: |
+          sudo umount /var/mnt/c /var/mnt/d /var/mnt/e 2>/dev/null || true
+          conf="$RUNNER_TEMP/windows-drives.conf"
+          printf 'E:\\personal projects ro\n* rw\nuser=%s\n' "$USER" > "$conf"
+          sudo SPARKOS_WINDOWS_DRIVES_CONF="$conf" python3 files/system/usr/libexec/sparkos-windows-drives
+          findmnt -n -o OPTIONS /var/mnt/e | grep -q '^rw' || { echo "::error::E: should stay read-write"; exit 1; }
+          findmnt -n -o OPTIONS "/var/mnt/e/Personal Projects" | grep -q '^ro' || { echo "::error::the folder isn't locked"; exit 1; }
+          if touch "/var/mnt/e/Personal Projects/should-fail" 2>/dev/null; then echo "::error::wrote into the locked folder"; exit 1; fi
+          touch /var/mnt/e/outside-the-lock
+          sudo python3 -c "import json; r={x['letter']: x for x in json.load(open('/run/sparkos/windows-drives.json'))}; l=r['E']['locks']; assert len(l) == 1 and l[0]['path'].endswith('/Personal Projects') and not l[0]['problem'], l"
+          # running again changes nothing; taking the line out unlocks the folder
+          sudo SPARKOS_WINDOWS_DRIVES_CONF="$conf" python3 files/system/usr/libexec/sparkos-windows-drives
+          [ "$(findmnt -n "/var/mnt/e/Personal Projects" | wc -l)" = 1 ] || { echo "::error::locked twice"; exit 1; }
+          printf '* rw\nuser=%s\n' "$USER" > "$conf"
+          sudo SPARKOS_WINDOWS_DRIVES_CONF="$conf" python3 files/system/usr/libexec/sparkos-windows-drives
+          if findmnt "/var/mnt/e/Personal Projects"; then echo "::error::still locked after the line was taken out"; exit 1; fi
+          touch "/var/mnt/e/Personal Projects/now-writable"
+
       - name: Clean up
         if: always()
         run: |
-          sudo umount /var/mnt/c /var/mnt/d /var/mnt/e 2>/dev/null || true
+          sudo umount -R /var/mnt/c /var/mnt/d /var/mnt/e 2>/dev/null || true
           [ -n "${LOOP:-}" ] && sudo losetup -d "$LOOP" || true
