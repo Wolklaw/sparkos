@@ -18,8 +18,8 @@ from the app menu.
 - **Settings.** CPUs, memory, extra disk, the CD, network on or off, what boots first. A change that
   needs the machine off says so.
 - **Snapshots.** Take, revert (asks first) and delete. They are external, so they also work with UEFI.
-- **USB.** Give a device to a running machine, take it back. The drive holding D: and the system
-  disk are never offered, and neither is anything mounted.
+- **USB.** Give a device to a running machine, take it back. The system disk and a Windows drive
+  set to `ro` in `/etc/sparkos/windows-drives.conf` are never offered, and neither is anything mounted.
 - **Windows drivers.** Windows machines start on plain devices (SATA disk, e1000e network) that need
   no driver. GET WINDOWS DRIVERS downloads the virtio-win disc over https, checks its SHA-256 and
   attaches it as a second CD; install the drivers from inside Windows. It does not switch the
@@ -47,8 +47,8 @@ spark-boxes --import SOURCE a machine from an existing system: a drive (/dev/nvm
 ```
 
 A machine on one of this PC's drives refuses to start while anything here has that drive mounted,
-takes no snapshots, and deleting it never touches the drive. The system disk and the D: drive are
-never accepted.
+takes no snapshots, and deleting it never touches the drive. The system disk is never accepted,
+nor a Windows drive set to `ro` in `/etc/sparkos/windows-drives.conf` (none is, by default).
 
 `SPARK_BOXES_URI` points it at another libvirt (default `qemu:///system`). Language follows
 `LC_ALL`, `LC_MESSAGES`, `LANG` (English or Quebec French); `SPARK_LANG=en|fr` wins.

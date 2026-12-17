@@ -69,7 +69,7 @@ EN = {
     'usb.title': "USB DEVICES", 'usb.give': "GIVE", 'usb.back': "TAKE BACK",
     'usb.refresh': "REFRESH", 'usb.none': "No USB devices found.",
     'usb.given': "In the machine", 'usb.system': "Holds this PC's system. Never offered.",
-    'usb.d': "Holds the D: drive. Never offered.", 'usb.mounted': "Mounted here. Unmount it first.",
+    'usb.protected': "Holds a Windows drive set to read-only. Never offered.", 'usb.mounted': "Mounted here. Unmount it first.",
     'usb.start_first': "Start the machine to give it a USB device.",
     'usb.gave': "Gave {name} to the machine.", 'usb.took': "Took {name} back.",
     # new machine
@@ -164,7 +164,7 @@ FR = {
     'usb.title': "PÉRIPHÉRIQUES USB", 'usb.give': "DONNER", 'usb.back': "REPRENDRE",
     'usb.refresh': "ACTUALISER", 'usb.none': "Aucun périphérique USB trouvé.",
     'usb.given': "Dans la machine", 'usb.system': "Contient le système de ce PC. Jamais proposé.",
-    'usb.d': "Contient le disque D:. Jamais proposé.",
+    'usb.protected': "Contient un lecteur Windows en lecture seule. Jamais proposé.",
     'usb.mounted': "Monté ici. Démontez-le d'abord.",
     'usb.start_first': "Démarrez la machine pour lui donner un périphérique USB.",
     'usb.gave': "{name} donné à la machine.", 'usb.took': "{name} repris.",

@@ -825,7 +825,7 @@ class BoxesWindow(Gtk.ApplicationWindow):
             box.set_margin_end(8)
             text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             text.pack_start(style.label(device.name or device.ident, 'title'), False, False, 0)
-            why = {'system': t('usb.system'), 'd': t('usb.d'), 'mounted': t('usb.mounted')}
+            why = {'system': t('usb.system'), 'protected': t('usb.protected'), 'mounted': t('usb.mounted')}
             text.pack_start(style.label(why.get(device.refused, device.ident), 'meta'),
                             False, False, 0)
             box.pack_start(text, True, True, 0)

@@ -407,9 +407,9 @@ class Manager:
                 drive = self.inspect_drive(path)
             except ValueError as exc:
                 raise BoxesError(f"{path}: the drive isn't there ({exc})") from exc
-            if drive.refused in ('system', 'd'):
-                raise BoxesError(f"{drive.label()} now holds the running SparkOS or the D: drive: "
-                                 "the machine can't use it.")
+            if drive.refused in ('system', 'protected'):
+                raise BoxesError(f"{drive.label()} now holds the running SparkOS or a drive set to "
+                                 "read-only in /etc/sparkos/windows-drives.conf: the machine can't use it.")
             if drive.mounts:
                 raise BoxesError(hostdisk.mounted_message(drive))
 
@@ -609,8 +609,9 @@ class Manager:
                 raise BoxesError(str(exc)) from exc
             if drive.refused == 'system':
                 raise BoxesError(f"{drive.label()} holds the running SparkOS: a machine can't use it.")
-            if drive.refused == 'd':
-                raise BoxesError(f"{drive.label()} holds the D: drive, which SparkOS never writes to.")
+            if drive.refused == 'protected':
+                raise BoxesError(f"{drive.label()} holds a drive set to ro in /etc/sparkos/windows-drives.conf, "
+                                 "which SparkOS never writes to. Change its line to off to use it here.")
             if not drive.path.startswith('/dev/disk/by-id/'):
                 raise BoxesError(f"{drive.label()} has no fixed name (/dev/disk/by-id): its "
                                  f"/dev/{drive.name} can be another drive after a restart.")
@@ -932,7 +933,7 @@ class Manager:
     def usb_give(self, name: str, device: usbdev.UsbDevice) -> None:
         if not device.allowed:
             raise BoxesError(f"{device.name} can't be given away: it holds this PC's "
-                             "system or D: drive, or is mounted here.")
+                             "system or a read-only Windows drive, or is mounted here.")
         dom = self.lookup(name)
         if not dom.isActive():
             raise BoxesError("Start the machine first: a USB device goes to a running machine.")

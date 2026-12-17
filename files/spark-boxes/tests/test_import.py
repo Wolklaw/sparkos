@@ -14,6 +14,11 @@ import unittest
 import xml.etree.ElementTree as ET
 
 os.environ['SPARK_BOXES_URI'] = 'test:///default'
+# A conf that keeps D: read-only, so D: is a protected drive here (the image's own conf has none)
+_CONF = tempfile.NamedTemporaryFile('w', suffix='.conf', delete=False)
+_CONF.write('D ro\n* rw\n')
+_CONF.close()
+os.environ['SPARKOS_WINDOWS_DRIVES_CONF'] = _CONF.name
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from sparkboxes import cli, core, hostdisk, xmlgen  # noqa: E402
@@ -169,9 +174,9 @@ class FakeTree:
                    os.path.join(self.sysfs, 'class', 'block', name))
         self._write(os.path.join(self.dev, name), '')
 
-    def inspect(self, name, mountinfo='', d_uuids=()):
+    def inspect(self, name, mountinfo='', protected_uuids=()):
         return hostdisk.inspect(os.path.join(self.dev, name), self.sysfs, self.dev, self.udev,
-                                mountinfo, set(d_uuids))
+                                mountinfo, set(protected_uuids))
 
     def btrfs(self, fs_uuid, *members):
         for m in members:
@@ -241,8 +246,8 @@ class HostDiskTests(unittest.TestCase):
         self.assertEqual(d.refused, 'system')
 
     def test_d_is_known_even_when_it_is_not_mounted(self):
-        d = self.t.inspect('sda', '', d_uuids={'guid-sda1'})
-        self.assertEqual((d.refused, d.mounts), ('d', []))
+        d = self.t.inspect('sda', '', protected_uuids={'guid-sda1'})
+        self.assertEqual((d.refused, d.mounts), ('protected', []))
 
     def test_d_partuuids_come_from_both_files(self):
         drives_json = os.path.join(self.t.root, 'drives.json')
@@ -251,8 +256,9 @@ class HostDiskTests(unittest.TestCase):
             json.dump([{'letter': 'D', 'partuuid': 'AAAA'}, {'letter': 'C', 'partuuid': 'cccc'}], f)
         with open(letters_json, 'w') as f:
             json.dump({'C': 'cccc', 'D': 'bbbb'}, f)
-        self.assertEqual(hostdisk.d_partuuids(drives_json, letters_json), {'aaaa', 'bbbb'})
-        self.assertEqual(hostdisk.d_partuuids('/nonexistent', '/nonexistent'), set())
+        self.assertEqual(hostdisk.protected_partuuids({'D'}, drives_json, letters_json), {'aaaa', 'bbbb'})
+        self.assertEqual(hostdisk.protected_partuuids({'D'}, '/nonexistent', '/nonexistent'), set())
+        self.assertEqual(hostdisk.protected_partuuids(set(), drives_json, letters_json), set())
 
     def test_luks_system_is_found_through_its_holder(self):
         d = self.t.inspect('sdb', mountinfo(('253:0', '/', '/dev/mapper/luks')))
@@ -260,7 +266,7 @@ class HostDiskTests(unittest.TestCase):
 
     def test_d_is_refused(self):
         d = self.t.inspect('sda', mountinfo(('8:1', '/var/mnt/d', '/dev/sda1')))
-        self.assertEqual(d.refused, 'd')
+        self.assertEqual(d.refused, 'protected')
 
     def test_bitlocker(self):
         self.t.drive('sdc', '8:32', [('sdc1', '8:33', 'vfat'), ('sdc2', '8:34', 'BitLocker')])
@@ -360,7 +366,7 @@ class ImportTests(unittest.TestCase):
             self.import_drive(fake_drive(), name='again', this_pc=False)
 
     def test_system_and_d_drives_are_refused(self):
-        for refused in ('system', 'd'):
+        for refused in ('system', 'protected'):
             with self.assertRaises(core.BoxesError):
                 self.import_drive(fake_drive(refused=refused))
         self.assertEqual(self.m.list_vms(), [v for v in self.m.list_vms() if v.name == 'test'])
@@ -393,8 +399,8 @@ class ImportTests(unittest.TestCase):
 
     def test_start_refuses_a_drive_that_is_now_d(self):
         vm, _ = self.import_drive(fake_drive(), this_pc=False)
-        self.drives['nvme0n1'] = fake_drive(refused='d')
-        with self.assertRaisesRegex(core.BoxesError, 'D: drive'):
+        self.drives['nvme0n1'] = fake_drive(refused='protected')
+        with self.assertRaisesRegex(core.BoxesError, 'windows-drives.conf'):
             self.m.start(vm.name)
 
     def test_a_drive_without_a_fixed_name_is_refused(self):

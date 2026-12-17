@@ -1,7 +1,8 @@
 """A whole drive of this PC, given to a machine as its disk: a Windows installed on its own drive
 runs in a machine where it is, without being copied (`spark-boxes --import /dev/nvme0n1`).
 
-The drive is refused when it holds the running system or the D: drive. While any part of it is
+The drive is refused when it holds the running system or a protected Windows drive (a letter set to
+ro in /etc/sparkos/windows-drives.conf: SparkOS never writes to it, and neither may a machine). While any part of it is
 mounted on this PC, the machine may be made but not started: two systems writing one file system
 destroys it, and a read-only mount here still reads stale data while Windows writes. Everything
 reads sysfs, /dev/disk/by-id, udev's database and /proc/self/mountinfo, so the tests point it at a
@@ -29,7 +30,7 @@ class HostDrive:
     parts: List[str] = field(default_factory=list)        # nvme0n1p1 ...
     mounts: List[str] = field(default_factory=list)       # where the drive or its parts are mounted
     fs_types: Dict[str, str] = field(default_factory=dict)  # part -> udev's ID_FS_TYPE
-    refused: str = ''         # '', 'system' or 'd' (usbdev.refusal without 'mounted')
+    refused: str = ''         # '', 'system' or 'protected' (usbdev.refusal without 'mounted')
 
     @property
     def nvme(self) -> bool:
@@ -91,22 +92,27 @@ def _stable_path(name: str, dev: str) -> str:
     return os.path.join(by_id, sorted(found)[0][2]) if found else target
 
 
-def d_partuuids(drives_json: str = WINDOWS_DRIVES, letters_json: str = WINDOWS_LETTERS) -> Set[str]:
-    """The partition GUIDs of the D: drive, from what sparkos-windows-drives found this boot and
-    the letters it keeps across boots: D: is recognised even when it is off, locked or unmounted."""
+def protected_partuuids(letters: Optional[Set[str]] = None, drives_json: str = WINDOWS_DRIVES,
+                        letters_json: str = WINDOWS_LETTERS) -> Set[str]:
+    """The partition GUIDs of the protected letters (usbdev.protected_letters), from what
+    sparkos-windows-drives found this boot and the letters it keeps across boots: a protected
+    drive is recognised even when it is off, locked or unmounted."""
+    letters = usbdev.protected_letters() if letters is None else letters
     found: Set[str] = set()
+    if not letters:
+        return found
     try:
         with open(drives_json, 'r', encoding='utf-8') as f:
             for e in json.load(f):
-                if isinstance(e, dict) and e.get('letter') == 'D' and e.get('partuuid'):
+                if isinstance(e, dict) and e.get('letter') in letters and e.get('partuuid'):
                     found.add(str(e['partuuid']).lower())
     except (OSError, ValueError, TypeError):
         pass
     try:
         with open(letters_json, 'r', encoding='utf-8') as f:
-            letters = json.load(f)
-        if isinstance(letters, dict) and letters.get('D'):
-            found.add(str(letters['D']).lower())
+            saved = json.load(f)
+        if isinstance(saved, dict):
+            found.update(str(g).lower() for l, g in saved.items() if l in letters and g)
     except (OSError, ValueError):
         pass
     return found
@@ -124,7 +130,7 @@ def _btrfs_siblings(sysfs: str, part: str) -> List[str]:
 
 
 def inspect(source: str, sysfs: str = '/sys', dev: str = '/dev', udev: str = '/run/udev/data',
-            mountinfo: Optional[str] = None, d_uuids: Optional[Set[str]] = None) -> HostDrive:
+            mountinfo: Optional[str] = None, protected_uuids: Optional[Set[str]] = None) -> HostDrive:
     """The whole drive behind `source` (/dev/nvme0n1 or one of its /dev/disk/by-id links).
     Raises ValueError for anything that isn't a whole drive of this PC. A part held by something
     else (LUKS, LVM, RAID) counts as in use even when nothing on it is mounted."""
@@ -148,11 +154,11 @@ def inspect(source: str, sysfs: str = '/sys', dev: str = '/dev', udev: str = '/r
     parts = sorted((p for p in _listdir(block)
                     if p.startswith(name) and os.path.exists(os.path.join(block, p, 'partition'))),
                    key=lambda p: (len(p), p))
-    if d_uuids is None:
-        d_uuids = d_partuuids()
+    if protected_uuids is None:
+        protected_uuids = protected_partuuids()
     mounts: List[str] = []
     fs_types: Dict[str, str] = {}
-    holds_d = False
+    holds_protected = False
 
     def add(found):
         if found not in mounts:
@@ -169,8 +175,8 @@ def inspect(source: str, sysfs: str = '/sys', dev: str = '/dev', udev: str = '/r
         for holder, _numbers in holders:
             add(f"[used by {holder}]")
         props_part = _udev(udev, numbers) if numbers else {}
-        if props_part.get('ID_PART_ENTRY_UUID', '').lower() in d_uuids:
-            holds_d = True
+        if props_part.get('ID_PART_ENTRY_UUID', '').lower() in protected_uuids:
+            holds_protected = True
         fs_type = props_part.get('ID_FS_TYPE', '')
         if fs_type:
             fs_types[part] = fs_type
@@ -180,7 +186,7 @@ def inspect(source: str, sysfs: str = '/sys', dev: str = '/dev', udev: str = '/r
     serial = (props.get('ID_SERIAL_SHORT') or _read(os.path.join(block, 'device', 'serial'))).strip()
     model = (_read(os.path.join(block, 'device', 'model')) or props.get('ID_MODEL', '')).strip()
     size = int(_read(os.path.join(block, 'size')) or 0) * 512
-    refused = 'd' if holds_d else usbdev.refusal(mounts)
+    refused = 'protected' if holds_protected else usbdev.refusal(mounts)
     return HostDrive(name=name, path=_stable_path(name, dev), model=model, serial=serial, size=size,
                      parts=parts, mounts=mounts, fs_types=fs_types,
                      refused='' if refused == 'mounted' else refused)
@@ -226,12 +232,12 @@ def _swapped_on(path: str, swaps: str = '/proc/swaps') -> bool:
 
 
 def drives(sysfs: str = '/sys', dev: str = '/dev', udev: str = '/run/udev/data',
-           mountinfo: Optional[str] = None, d_uuids: Optional[Set[str]] = None) -> List[HostDrive]:
+           mountinfo: Optional[str] = None, protected_uuids: Optional[Set[str]] = None) -> List[HostDrive]:
     """This PC's whole physical drives (not USB sticks' CD part, loop, zram or RAM disks)."""
     found = []
     for name in sorted(_listdir(os.path.join(sysfs, 'class', 'block'))):
         try:
-            found.append(inspect(os.path.join(dev, name), sysfs, dev, udev, mountinfo, d_uuids))
+            found.append(inspect(os.path.join(dev, name), sysfs, dev, udev, mountinfo, protected_uuids))
         except ValueError:
             continue
     return found

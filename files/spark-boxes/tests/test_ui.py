@@ -223,7 +223,7 @@ class WindowTests(unittest.TestCase):
         self.win.list.select_row(self.win.rows['ui-usb'])
         self.assertTrue(wait(lambda: self.win.loaded == 'ui-usb'))
         self.win._show_usb([usbdev.UsbDevice(1, 2, 'aaaa', 'bbbb', 'Mouse'),
-                            usbdev.UsbDevice(1, 3, 'cccc', 'dddd', 'Disk D', refused='d')])
+                            usbdev.UsbDevice(1, 3, 'cccc', 'dddd', 'Disk D', refused='protected')])
         rows = [r for r in self.win.u_list.get_children() if getattr(r, 'usb', None)]
         self.assertEqual(len(rows), 2)
         self.assertFalse(rows[0].give.get_sensitive(), "the machine is off")

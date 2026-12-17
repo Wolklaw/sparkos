@@ -22,7 +22,7 @@ Options: `--name`, `--system win11|win10|linux|other` (default win11), `--cpus`,
 
 ## What Spark Boxes checks
 
-- **Never the system disk or D:.** A drive holding the running SparkOS (found by its mounts, through btrfs subvolumes, multi-drive btrfs, LUKS, LVM and RAID) is refused. So is the D: drive, recognised by its partition even when it is off, locked or unmounted. So is a single partition: Windows boots from the whole drive, and a drive with no fixed name in `/dev/disk/by-id` (its `/dev` name can change at the next boot).
+- **Never the system disk or a read-only drive.** A drive holding the running SparkOS (found by its mounts, through btrfs subvolumes, multi-drive btrfs, LUKS, LVM and RAID) is refused. So is a Windows drive whose letter is set to `ro` in `/etc/sparkos/windows-drives.conf` (none is by default), recognised by its partition even when it is off, locked or unmounted. So is a single partition: Windows boots from the whole drive, and a drive with no fixed name in `/dev/disk/by-id` (its `/dev` name can change at the next boot).
 - **Nothing here may use the drive while the machine runs.** Two systems writing one NTFS volume destroys it, and even a read-only mount here reads stale data while Windows writes. A part held open without a mount (an unlocked encrypted volume, LVM, RAID) counts too. The machine can be made while the drive is mounted, but it won't start until it isn't. SparkOS opens your Windows drives at every start, so the message tells you to turn that drive's letter off:
 
   ```

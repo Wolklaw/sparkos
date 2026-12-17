@@ -1,18 +1,21 @@
 """The host's USB devices, and which ones may be given to a machine.
 
-A device is never offered when something on it is the running system or the D: drive (the same
-mount lists Spark Disks uses), or when any of it is mounted on this PC at all (handing a mounted
+A device is never offered when something on it is the running system or a Windows drive set to
+read-only in /etc/sparkos/windows-drives.conf (a protected drive: SparkOS never writes to it), or
+when any of it is mounted on this PC at all (handing a mounted
 drive to a machine corrupts it). Everything reads sysfs and /proc/self/mountinfo, so tests can
 point it at a made-up tree."""
 
 import os
+import re
+import string
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 SYSTEM_MOUNTS = frozenset(('/', '/boot', '/boot/efi', '/usr', '/etc', '/var', '/home',
                            '/var/home', '/sysroot', '[SWAP]'))
 SYSTEM_PREFIXES = ('/sysroot/', '/boot/', '/usr/', '/var/lib/', '/var/home/')
-D_MOUNTS = ('/var/mnt/d', '/mnt/d')
+WINDOWS_DRIVES_CONF = '/etc/sparkos/windows-drives.conf'   # SPARKOS_WINDOWS_DRIVES_CONF overrides it
 HUB_CLASS = '09'
 
 
@@ -25,7 +28,7 @@ class UsbDevice:
     name: str
     blocks: List[str] = field(default_factory=list)       # sda, sda1 ...
     mounts: List[str] = field(default_factory=list)
-    refused: str = ''      # '', 'system', 'd' or 'mounted'
+    refused: str = ''      # '', 'system', 'protected' or 'mounted'
 
     @property
     def ident(self) -> str:
@@ -58,14 +61,42 @@ def is_system_mount(mountpoint: str) -> bool:
     return mountpoint in SYSTEM_MOUNTS or mountpoint.startswith(SYSTEM_PREFIXES)
 
 
-def is_d_mount(mountpoint: str) -> bool:
-    return any(mountpoint == d or mountpoint.startswith(d + '/') for d in D_MOUNTS)
+def protected_letters(conf: Optional[str] = None) -> Set[str]:
+    """The Windows drive letters set to ro in windows-drives.conf (by their own line, or by `* ro`
+    for the ones not listed): the owner said SparkOS never writes to them, so no machine gets
+    them either. Empty when there is no conf or no ro line: then no Windows drive is protected.
+    Same line format as sparkos-windows-drives reads."""
+    path = conf or os.environ.get('SPARKOS_WINDOWS_DRIVES_CONF') or WINDOWS_DRIVES_CONF
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            text = f.read()
+    except OSError:
+        return set()
+    modes: Dict[str, str] = {}
+    for line in text.splitlines():
+        parts = line.split('#', 1)[0].split()
+        if (len(parts) == 2 and parts[1].lower() in ('rw', 'ro', 'off')
+                and (parts[0] == '*' or re.fullmatch(r'[A-Za-z]:?', parts[0]))):
+            modes[parts[0].rstrip(':').upper()] = parts[1].lower()
+    default = modes.get('*', 'rw')
+    return {letter for letter in string.ascii_uppercase if modes.get(letter, default) == 'ro'}
 
 
-def refusal(mounts: List[str]) -> str:
-    """Why a device whose parts are mounted at `mounts` may not be offered ('' if it may)."""
-    if any(is_d_mount(m) for m in mounts):
-        return 'd'
+def is_protected_mount(mountpoint: str, letters: Set[str]) -> bool:
+    """Is it the folder sparkos-windows-drives mounts a protected letter at (or under it)?"""
+    for letter in letters:
+        for base in (f'/var/mnt/{letter.lower()}', f'/mnt/{letter.lower()}'):
+            if mountpoint == base or mountpoint.startswith(base + '/'):
+                return True
+    return False
+
+
+def refusal(mounts: List[str], protected: Optional[Set[str]] = None) -> str:
+    """Why a device whose parts are mounted at `mounts` may not be offered ('' if it may).
+    `protected`: the protected letters (read from the conf when not given)."""
+    letters = protected_letters() if protected is None else protected
+    if any(is_protected_mount(m, letters) for m in mounts):
+        return 'protected'
     if any(is_system_mount(m) for m in mounts):
         return 'system'
     return 'mounted' if mounts else ''
@@ -90,6 +121,7 @@ def list_devices(sysfs: str = '/sys', mountinfo: Optional[str] = None) -> List[U
     if mountinfo is None:
         mountinfo = _read('/proc/self/mountinfo')
     mounted = mounts_by_device(mountinfo)
+    protected = protected_letters()
     base = os.path.join(sysfs, 'bus', 'usb', 'devices')
     devices: List[UsbDevice] = []
     try:
@@ -119,7 +151,7 @@ def list_devices(sysfs: str = '/sys', mountinfo: Optional[str] = None) -> List[U
         for block in device.blocks:
             numbers = _read(os.path.join(sysfs, 'class', 'block', block, 'dev'))
             device.mounts += mounted.get(numbers, [])
-        device.refused = refusal(device.mounts)
+        device.refused = refusal(device.mounts, protected)
         devices.append(device)
     return devices
 

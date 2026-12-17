@@ -198,8 +198,8 @@ def drives_command() -> int:
     for d in hostdisk.drives():
         if d.refused == 'system':
             state = "no: it holds the running SparkOS"
-        elif d.refused == 'd':
-            state = "no: it holds the D: drive"
+        elif d.refused == 'protected':
+            state = "no: it holds a drive set to ro in /etc/sparkos/windows-drives.conf"
         elif d.mounts:
             state = "yes, once nothing here has it open (" + ', '.join(d.mounts) + ")"
         else:
