@@ -28,7 +28,7 @@ SNOOZES = (5, 9, 10, 15)
 DEFAULT_CONFIG: Dict[str, Any] = {
     'alarms': [],
     'presets': DEFAULT_PRESETS,
-    'world': ['America/Toronto'],
+    'world': [],                  # this PC's own zone always comes first (cities.home_zone)
     'settings': {'sound': 'beacon', 'snooze': 9, 'ring_minutes': 5, 'volume': 80,
                  'wake': False},
 }

@@ -3,11 +3,31 @@ and their names in English and French. Any other zone from the database can be t
 "other zone" box; it is shown by its zone name."""
 
 import datetime as dt
+import os
 from typing import Optional, Tuple
 
 from .lang import ui_language
 
-HOME_ZONE = 'America/Toronto'          # Montréal's zone: Eastern time
+LOCALTIME = '/etc/localtime'
+
+
+def home_zone(tz: Optional[str] = None, localtime: str = LOCALTIME) -> str:
+    """This PC's own zone name, which the world clocks compare with: TZ when it names a zone,
+    else where /etc/localtime points (/usr/share/zoneinfo/America/Toronto -> America/Toronto,
+    what `timedatectl set-timezone` writes), else UTC."""
+    tz = os.environ.get('TZ', '') if tz is None else tz
+    tz = tz.lstrip(':')
+    if tz and not tz.startswith('/') and zone_info(tz) is not None:
+        return tz
+    target = os.path.realpath(localtime) if os.path.islink(localtime) else ''
+    if '/zoneinfo/' in target:
+        name = target.split('/zoneinfo/', 1)[1]
+        for prefix in ('posix/', 'right/'):
+            if name.startswith(prefix):
+                name = name[len(prefix):]
+        if zone_info(name) is not None:
+            return name
+    return 'UTC'
 
 CITIES = (
     ('America/Toronto', 'Montréal', 'Montréal'),
@@ -83,16 +103,16 @@ def time_in(zone: str, now: float) -> Optional[dt.datetime]:
 
 
 def hours_from_home(zone: str, now: float) -> Optional[float]:
-    """How many hours the zone is ahead of Montréal right now (negative: behind)."""
-    there, home = time_in(zone, now), time_in(HOME_ZONE, now)
+    """How many hours the zone is ahead of this PC's zone right now (negative: behind)."""
+    there, home = time_in(zone, now), time_in(home_zone(), now)
     if there is None or home is None:
         return None
     return (there.utcoffset() - home.utcoffset()).total_seconds() / 3600
 
 
 def day_offset(zone: str, now: float) -> Optional[int]:
-    """-1, 0 or 1: is it yesterday, the same day or tomorrow there, compared with Montréal?"""
-    there, home = time_in(zone, now), time_in(HOME_ZONE, now)
+    """-1, 0 or 1: is it yesterday, the same day or tomorrow there, compared with this PC?"""
+    there, home = time_in(zone, now), time_in(home_zone(), now)
     if there is None or home is None:
         return None
     return (there.date() - home.date()).days

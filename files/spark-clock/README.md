@@ -1,6 +1,6 @@
 # Spark Clock
 
-Alarms, timers, a stopwatch and world clocks (Montréal first). Alarms and timers ring with the window closed and after a restart, because a small background service rings them, not the window.
+Alarms, timers, a stopwatch and world clocks (your own time first). Alarms and timers ring with the window closed and after a restart, because a small background service rings them, not the window.
 
 It is an optional Spark app ([brief](../../briefs/spark-clock.md)): not in the SparkOS image, installed per user without root, from Spark Store or with `install.sh --user`.
 
@@ -11,7 +11,7 @@ It follows the PC's language: French (Québec) when the system language is Frenc
 - **Alarms:** a time, the days of the week (or once), a label, a sound and a snooze length (5, 9, 10 or 15 minutes). A one-time alarm turns itself off after it rings.
 - **Timers:** several at once, with a label each. Presets are buttons (1, 3, 5, 10, 15, 30 minutes; add or remove your own). A finished timer offers Stop and +1 min.
 - **Stopwatch:** start, stop, laps, reset. It keeps counting if you close the window.
-- **World clocks:** Montréal first, then any city you add (search by city or type a zone like `Europe/Paris`).
+- **World clocks:** this PC's own time zone first, then any city you add (search by city or type a zone like `Europe/Paris`).
 - **Ringing:** a desktop notification with **Stop** and **Snooze** (or **+1 min** for a timer), and a looping sound through PipeWire. Dismissing the notification stops the ring. If the window is open it shows the same buttons.
 - **Command line:** `spark-clock --timer 5m --label Tea` starts a timer without opening the window (`90`, `5m`, `1h30m` and `1:30` all work).
 

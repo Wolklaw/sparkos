@@ -2,6 +2,12 @@
   "about": "SparkOS release notes, newest first. Spark Update shows every note a PC didn't have yet, so someone who skips updates still sees all of them. Add one entry per change people will notice, in plain words, the day it merges: a unique id, the date (YYYY-MM-DD), en, and fr. The image build puts the newest 200 in /usr/share/sparkos/release.json (files/scripts/spark-update.sh).",
   "notes": [
     {
+      "id": "2026-12-17-clock-home-zone",
+      "date": "2026-12-17",
+      "en": "Spark Clock's world clocks now start with this PC's own time zone and say how far ahead or behind each city is from it. Before, they always started with Montréal.",
+      "fr": "Les horloges du monde de Spark Clock commencent maintenant par le fuseau horaire de ce PC et indiquent l'avance ou le retard de chaque ville par rapport à lui. Avant, elles commençaient toujours par Montréal."
+    },
+    {
       "id": "2026-12-17-secureboot-check",
       "date": "2026-12-17",
       "en": "Spark Welcome's \"Check this PC\" page now says when Secure Boot is on and SparkOS's driver key isn't enrolled yet. Until it is, the Xbox wireless adapter, racing wheels and AMD power readings don't work (on the NVIDIA version, the graphics driver doesn't either). The Enroll the key button opens the steps in a terminal.",

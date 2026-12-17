@@ -64,8 +64,9 @@ def self_test() -> int:
     if not ok:
         failures.append("engine")
     from . import cities
-    zone = cities.time_in(cities.HOME_ZONE, time.time())
-    print(f"zones:     Montréal {zone.strftime('%H:%M') if zone else 'MISSING (no tz database)'}")
+    home = cities.home_zone()
+    zone = cities.time_in(home, time.time())
+    print(f"zones:     {home} {zone.strftime('%H:%M') if zone else 'MISSING (no tz database)'}")
     if zone is None:
         failures.append("zones")
     if failures:

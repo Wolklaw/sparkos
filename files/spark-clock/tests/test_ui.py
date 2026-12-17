@@ -99,10 +99,10 @@ class Window(unittest.TestCase):
         tab.reset()
         self.assertEqual(store.load_stopwatch()['laps'], [])
 
-    def test_world_clocks_start_with_montreal(self):
+    def test_world_clocks_start_with_this_pcs_zone(self):
         from sparkclock import cities, store
         tab = self.app.tabs['world']
-        self.assertEqual(tab.zones()[0], cities.HOME_ZONE)
+        self.assertEqual(tab.zones()[0], cities.home_zone())
         tab.entry.insert(0, 'Tokyo')
         tab.filter()
         self.assertEqual(tab.add(), 'Asia/Tokyo')
