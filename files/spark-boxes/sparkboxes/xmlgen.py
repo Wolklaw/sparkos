@@ -9,7 +9,8 @@ and SPICE agent channels.
 
 A machine made from an existing disk (`spark-boxes --import`) boots that disk first and can sit
 on an emulated NVMe controller, so a Windows that was installed on an NVMe drive finds the
-storage driver it already boots with. A machine can also carry this PC's own identity (the
+storage driver it already boots with. That disk is either an image converted to qcow2 (core.py)
+or one of this PC's own drives, used in place (a disk_path under /dev: raw, no host cache). A machine can also carry this PC's own identity (the
 SMBIOS BIOS, system, board and chassis strings and the system UUID, read from libvirt's
 getSysinfo): see HostIdentity."""
 
@@ -151,6 +152,11 @@ class VmSpec:
 DISK_BUSES = ('', 'sata', 'virtio', 'nvme')
 
 
+def is_host_drive(path: str) -> bool:
+    """A disk path that is one of this PC's drives rather than an image file."""
+    return path.startswith('/dev/')
+
+
 def _attr(value) -> str:
     return quoteattr(str(value))
 
@@ -163,6 +169,7 @@ def build_xml(spec: VmSpec) -> str:
         raise ValueError("the name is empty, has a slash or has spaces at its ends")
     if spec.disk_bus not in DISK_BUSES:
         raise ValueError(f"unknown disk bus {spec.disk_bus!r}")
+    host_drive = is_host_drive(spec.disk_path)
     windows = is_windows(spec.preset)
     virtio = spec.virtio
     identity = spec.identity
@@ -200,9 +207,15 @@ def build_xml(spec: VmSpec) -> str:
         nvme = (f"    <controller type='nvme' index='0'>\n"
                 f"      <serial>{serial}</serial>\n"
                 f"    </controller>\n")
-    disk = (f"    <disk type='file' device='disk'>\n"
-            f"      <driver name='qemu' type='qcow2' discard='unmap'/>\n"
-            f"      <source file={_attr(spec.disk_path)}/>\n"
+    if host_drive:      # no host cache: the drive is also Windows' own when the PC boots it
+        disk_head = (f"    <disk type='block' device='disk'>\n"
+                     f"      <driver name='qemu' type='raw' cache='none' io='native' discard='unmap'/>\n"
+                     f"      <source dev={_attr(spec.disk_path)}/>\n")
+    else:
+        disk_head = (f"    <disk type='file' device='disk'>\n"
+                     f"      <driver name='qemu' type='qcow2' discard='unmap'/>\n"
+                     f"      <source file={_attr(spec.disk_path)}/>\n")
+    disk = (f"{disk_head}"
             f"      <target dev='{disk_dev}' bus='{disk_bus}'/>\n"
             f"      <boot order='{disk_boot}'/>\n"
             f"    </disk>\n") if spec.disk_path else ''

@@ -59,7 +59,7 @@ jobs:
               USER=tester PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 SHELL=/bin/bash \
               GSK_RENDERER=cairo GDK_DEBUG=no-portals "$@"
           }
-          run bash -c 'cd ~/spark-boxes && python3 -m unittest tests.test_core -v'
+          run bash -c 'cd ~/spark-boxes && python3 -m unittest tests.test_core tests.test_import -v'
           run SPARK_SHOT_DIR=/home/tester/shots bash -c 'cd ~/spark-boxes && dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" python3 -m unittest tests.test_ui -v'
           run SPARK_LANG=fr SPARK_SHOT_DIR=/home/tester/shots-fr bash -c 'cd ~/spark-boxes && dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1000x24" python3 -m unittest tests.test_ui -v'
 
