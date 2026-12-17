@@ -12,7 +12,7 @@ The letters come from Windows itself (its registry file on C:), so they match wh
 
 ## Read-write, read-only or off
 
-`/etc/sparkos/windows-drives.conf` says what each letter gets: `rw`, `ro` or `off`, with `*` for the rest. SparkOS ships with D: read-only (it holds downloads and temp files and is never written from SparkOS) and every other drive read-write. To change it:
+`/etc/sparkos/windows-drives.conf` says what each letter gets: `rw`, `ro` or `off`, with `*` for the rest. SparkOS ships with every drive read-write. To keep a drive read-only (`D ro`) or leave it unmounted (`D off`):
 
 ```bash
 sudo nano /etc/sparkos/windows-drives.conf

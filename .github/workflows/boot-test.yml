@@ -431,12 +431,15 @@ jobs:
 
       - name: Check the Windows drives
         # sparkos-windows-drives mounted the test drive at /var/mnt/c, d, e at boot: letters from the registry file, owned by
-        # the user, D: read-only by the shipped conf, and /run/sparkos/windows-drives.json (what Nova reads) lists them
+        # the user, every drive read-write by the shipped conf, and /run/sparkos/windows-drives.json (what Nova reads) lists
+        # them. Then a "D ro" line in /etc makes D: read-only after a restart of the service.
         if: ${{ !cancelled() && steps.ssh.outcome == 'success' }}
         run: |
           $SSH 'state=$(systemctl is-active sparkos-windows-drives.service); echo "$state"; journalctl -b -u sparkos-windows-drives --no-pager -o cat; [ "$state" = active ]' \
             | tee "$WORK/windows-drives.txt"
           [ "${PIPESTATUS[0]}" = 0 ] || { echo "::error::sparkos-windows-drives.service is not active"; exit 1; }
+          $SSH 'findmnt -n -o OPTIONS /var/mnt/d' | grep -q '^rw' || { echo "::error::the shipped conf didn't mount D: read-write"; exit 1; }
+          $SSH 'echo sparkos-boot-test | sudo -S -p "" sh -c "umount /var/mnt/d && printf \"D ro\\n* rw\\n\" > /etc/sparkos/windows-drives.conf && systemctl restart sparkos-windows-drives"'
           $SSH 'bash -s spark' < .github/scripts/windows-drives/check_mounts.sh 2>&1 | tee -a "$WORK/windows-drives.txt"
           test "${PIPESTATUS[0]}" = 0
 

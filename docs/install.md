@@ -82,7 +82,8 @@ own, or free space on a drive. 200 GB or more leaves room for games.
    system starts with no key. The extra kernel modules SparkOS adds (Xbox wireless adapters,
    racing wheels, CPU power sensors, virtual webcam, virtual disc drive) are signed with SparkOS's
    own key, and with Secure Boot on they load only after you enroll it once: after the first start,
-   run `spark secureboot enroll`, choose a one-time password, restart, and confirm in the blue
+   run `spark secureboot enroll` (Spark Welcome's "Check this PC" page says when it's needed and
+   has a button for it), choose a one-time password, restart, and confirm in the blue
    MOK screen (Enroll MOK, Continue, Yes, the password, Reboot). `spark secureboot` shows what
    loaded. On the Nvidia image the Nvidia driver is one of these modules: with Secure Boot on and
    the key not enrolled yet, nothing drives the card but the firmware's basic display (that image

@@ -3,8 +3,9 @@
 # Adapted from Bazzite's installer/titanoboa_hook_postrootfs.sh (github.com/ublue-os/bazzite,
 # Apache-2.0). Kept: Anaconda, the BitLocker warning, the Flatpak copy. Left out: NVIDIA and
 # Steam Deck handling, Bazzite's wallpaper and panel pins, and Secure Boot key enrollment
-# (SparkOS runs Fedora's kernel, signed by Fedora, so Secure Boot needs no extra key; the
-# kernel modules SparkOS builds aren't signed, see docs/fedora-base.md "Secure Boot").
+# (SparkOS runs Fedora's kernel, signed by Fedora, so the PC starts with Secure Boot on. The
+# kernel modules SparkOS builds are signed with its own key, which is enrolled after the first
+# start: `spark secureboot enroll`, offered by Spark Welcome's "Check this PC" page).
 set -exo pipefail
 
 source /etc/os-release

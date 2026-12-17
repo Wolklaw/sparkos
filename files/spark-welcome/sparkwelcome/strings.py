@@ -179,6 +179,22 @@ EN: Dict[str, str] = {
     'check.updates.noostree.detail': "rpm-ostree isn't here, so this check can't say how "
                                      "updates work on this system.",
     'check.updates.error': "Couldn't read the update status.",
+    'check.secureboot': "Secure Boot",
+    'check.secureboot.nocert': "This SparkOS has no drivers of its own that need a key.",
+    'check.secureboot.nouefi': "This PC doesn't start with UEFI, so Secure Boot doesn't apply.",
+    'check.secureboot.off': "Secure Boot is off: SparkOS's own drivers load without a key.",
+    'check.secureboot.enrolled': "Secure Boot is on and SparkOS's driver key is enrolled.",
+    'check.secureboot.missing': "Secure Boot is on, but SparkOS's driver key isn't enrolled yet.",
+    'check.secureboot.missing.detail': "Until it is, the PC refuses SparkOS's own drivers: the Xbox "
+        "wireless adapter, racing wheels, AMD power readings and, on the NVIDIA version, the "
+        "graphics driver. Enroll the key once: choose a one-time password, restart, and in the "
+        "blue screen pick Enroll MOK, Continue, Yes, type the password, then Reboot.",
+    'check.secureboot.pending': "The key is waiting: restart to finish enrolling it.",
+    'check.secureboot.pending.detail': "At the next start a blue screen opens: pick Enroll MOK, "
+        "Continue, Yes, type the password you chose, then Reboot. If you miss it, enroll again.",
+    'check.secureboot.unknown': "Couldn't tell whether SparkOS's driver key is enrolled.",
+    'check.secureboot.nomokutil': "mokutil isn't installed. In a terminal: spark secureboot",
+    'fix.secureboot_enroll': "Enroll the key",
     'fix.test_sound': "Play test sound",
     'fix.sound_settings': "Sound settings",
     'fix.add_printer': "Add a printer",
@@ -716,6 +732,24 @@ FR: Dict[str, str] = {
                                      "peut pas dire comment les mises à jour fonctionnent "
                                      "sur ce système.",
     'check.updates.error': "Impossible de lire l'état des mises à jour.",
+    'check.secureboot': "Secure Boot",
+    'check.secureboot.nocert': "Ce SparkOS n'a pas de pilotes à lui qui demandent une clé.",
+    'check.secureboot.nouefi': "Ce PC ne démarre pas en UEFI : Secure Boot ne s'applique pas.",
+    'check.secureboot.off': "Secure Boot est désactivé : les pilotes de SparkOS se chargent sans clé.",
+    'check.secureboot.enrolled': "Secure Boot est activé et la clé des pilotes de SparkOS est inscrite.",
+    'check.secureboot.missing': "Secure Boot est activé, mais la clé des pilotes de SparkOS n'est pas encore inscrite.",
+    'check.secureboot.missing.detail': "D'ici là, le PC refuse les pilotes de SparkOS : l'adaptateur "
+        "sans fil Xbox, les volants, les mesures d'énergie AMD et, sur la version NVIDIA, le "
+        "pilote graphique. Inscrivez la clé une fois : choisissez un mot de passe temporaire, "
+        "redémarrez et, dans l'écran bleu, choisissez Enroll MOK, Continue, Yes, tapez le mot de "
+        "passe, puis Reboot.",
+    'check.secureboot.pending': "La clé est en attente : redémarrez pour finir de l'inscrire.",
+    'check.secureboot.pending.detail': "Au prochain démarrage, un écran bleu s'ouvre : choisissez "
+        "Enroll MOK, Continue, Yes, tapez le mot de passe choisi, puis Reboot. Si vous le manquez, "
+        "inscrivez-la de nouveau.",
+    'check.secureboot.unknown': "Impossible de savoir si la clé des pilotes de SparkOS est inscrite.",
+    'check.secureboot.nomokutil': "mokutil n'est pas installé. Dans un terminal : spark secureboot",
+    'fix.secureboot_enroll': "Inscrire la clé",
     'fix.test_sound': "Son de test",
     'fix.sound_settings': "Réglages du son",
     'fix.add_printer': "Ajouter une imprimante",

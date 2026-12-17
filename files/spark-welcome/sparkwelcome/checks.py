@@ -1,4 +1,5 @@
-"""Check this PC: graphics, sound, printers and scanners, network and Bluetooth, updates.
+"""Check this PC: graphics, sound, printers and scanners, network and Bluetooth, updates, and
+Secure Boot's key for SparkOS's own drivers.
 
 Read-only: each check runs a few programs, reads their output and says, in plain words, what
 works and what to do about what doesn't. No window code, so the Spark Portal can reuse it."""
@@ -27,7 +28,7 @@ VENDORS = {'0x1002': 'AMD', '0x10de': 'NVIDIA', '0x8086': 'Intel', '0x1af4': 'vi
 
 @dataclass
 class Check:
-    key: str                   # graphics, sound, printers, network, updates
+    key: str                   # graphics, sound, printers, network, updates, secureboot
     title: str
     status: str                # OK (green) or WARN (amber)
     summary: str               # one line
@@ -144,6 +145,28 @@ def parse_rpm_ostree(text: str) -> Optional[Dict[str, object]]:
         'image': image,
         'staged': any(isinstance(d, dict) and d.get('staged') for d in deployments),
     }
+
+
+# The certificate that signs SparkOS's own kernel modules (build_files/kmods.sh; `spark secureboot`)
+SB_CERT = '/usr/share/sparkos/secureboot/sparkos-kmods.der'
+
+
+def secureboot_state(sb_state: str, test_key: str, list_new: str) -> str:
+    """What mokutil said, as one word: 'nouefi', 'off', 'enrolled', 'pending' (asked for, waiting
+    for the blue screen at the next restart), 'missing' (Secure Boot on, key not enrolled) or
+    'unknown'. mokutil --test-key answers in words and exits 1 either way (as in `spark`)."""
+    low = sb_state.lower()
+    if 'not supported' in low or 'efi variables' in low:
+        return 'nouefi'
+    if 'disabled' in low or 'not enabled' in low:
+        return 'off'
+    if 'enabled' not in low:
+        return 'unknown'
+    if 'already enrolled' in test_key:
+        return 'enrolled'
+    if 'not enrolled' in test_key:
+        return 'pending' if 'sparkos' in list_new.lower() else 'missing'
+    return 'unknown'
 
 
 # ─── The checks ───────────────────────────────────────────────
@@ -284,8 +307,45 @@ def check_updates() -> Check:
                  detail)
 
 
+def check_secureboot() -> Check:
+    """A fresh install on a PC with Secure Boot on (most Windows 11 PCs) refuses SparkOS's own
+    drivers (Xbox wireless dongle, racing wheels, AMD power sensors, and on the NVIDIA image the
+    graphics driver) until their key is enrolled once. Nothing else says so."""
+    title = t('check.secureboot')
+    if not os.path.isfile(SB_CERT):
+        return Check('secureboot', title, OK, t('check.secureboot.nocert'))
+    if not shutil.which('mokutil'):
+        return Check('secureboot', title, WARN, t('check.secureboot.unknown'),
+                     t('check.secureboot.nomokutil'))
+    _code, sb, err = run(['mokutil', '--sb-state'], timeout=10)
+    _code, test, _err = run(['mokutil', '--test-key', SB_CERT], timeout=10)
+    _code, new, _err = run(['mokutil', '--list-new'], timeout=10)
+    state = secureboot_state(sb + err, test, new)
+    if state in ('nouefi', 'off', 'enrolled'):
+        return Check('secureboot', title, OK, t('check.secureboot.' + state))
+    if state == 'pending':
+        return Check('secureboot', title, WARN, t('check.secureboot.pending'),
+                     t('check.secureboot.pending.detail'))
+    fixes = [(t('fix.secureboot_enroll'), 'secureboot_enroll')]
+    if state == 'missing':
+        return Check('secureboot', title, WARN, t('check.secureboot.missing'),
+                     t('check.secureboot.missing.detail'), fixes)
+    return Check('secureboot', title, WARN, t('check.secureboot.unknown'),
+                 (sb + err).strip(), fixes)
+
+
+def secureboot_enroll_cmd() -> Optional[List[str]]:
+    """`spark secureboot enroll` in a terminal (it asks for a one-time password), kept open."""
+    if not shutil.which('spark'):
+        return None
+    if shutil.which('spark-terminal'):
+        return ['spark-terminal', '--hold', '--title', 'Secure Boot', '-e',
+                'spark', 'secureboot', 'enroll']
+    return None
+
+
 CHECKS: Tuple[Callable[[], Check], ...] = (check_graphics, check_sound, check_printers,
-                                           check_network, check_updates)
+                                           check_network, check_updates, check_secureboot)
 
 
 def run_all() -> List[Check]:
