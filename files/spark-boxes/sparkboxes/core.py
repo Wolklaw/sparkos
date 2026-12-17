@@ -5,15 +5,18 @@ test:///default, libvirt's built-in fake hypervisor); the default is qemu:///sys
 `spark virt setup` turns on. No window code in here."""
 
 import datetime
+import json
 import logging
 import os
 import re
+import shutil
+import subprocess
 import threading
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Tuple
 
-from . import APP_SLUG, usbdev, virtio, xmlgen
+from . import APP_SLUG, hostdisk, usbdev, virtio, xmlgen
 from .xmlgen import NS, VmSpec
 
 try:
@@ -30,6 +33,13 @@ POOL_PATH = '/var/lib/libvirt/images'
 log = logging.getLogger(APP_SLUG)
 
 STATES = ('off', 'running', 'paused', 'other')
+
+# what `spark-boxes --import FILE` reads, by extension; qemu-img's format names (vpc is VHD)
+IMAGE_FORMATS = {'.vhdx': 'vhdx', '.vhd': 'vpc', '.vmdk': 'vmdk', '.qcow2': 'qcow2', '.vdi': 'vdi',
+                 '.img': 'raw', '.raw': 'raw'}
+# VMDK kinds held in a single file: the others are a text file pointing at other files
+VMDK_SINGLE = ('monolithicSparse', 'streamOptimized')
+MSDM = '/sys/firmware/acpi/tables/MSDM'
 
 
 class BoxesError(Exception):
@@ -135,8 +145,100 @@ def _can_traverse(path: str) -> bool:
         return False
 
 
+def image_format(path: str) -> str:
+    fmt = IMAGE_FORMATS.get(os.path.splitext(path)[1].lower())
+    if fmt is None:
+        raise BoxesError(f"{os.path.basename(path)}: Spark Boxes reads "
+                         f"{', '.join(sorted(IMAGE_FORMATS))} disk images")
+    return fmt
+
+
+def qemu_img() -> str:
+    """The system's qemu-img, not one earlier in PATH: the copy runs it as root."""
+    found = shutil.which('qemu-img', path='/usr/bin:/usr/local/bin')
+    if not found:
+        raise BoxesError("qemu-img is missing (on Fedora: sudo dnf install qemu-img)")
+    return found
+
+
+def check_image(path: str, fmt: str) -> Tuple[int, bool]:
+    """Reads the image's header as the person (not root) and refuses one that pulls in other
+    files: a backing file, a qcow2 data file, a VMDK split over several files. The copy is made
+    as root, which must never read a file the person couldn't. Returns the disk's size in bytes
+    and whether the file is compressed (a streamOptimized VMDK), so the copy can grow to that size."""
+    try:
+        done = subprocess.run([qemu_img(), 'info', '--output=json', '-f', fmt, path],
+                              capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise BoxesError(f"couldn't read {os.path.basename(path)}: {exc}") from exc
+    if done.returncode != 0:
+        why = (done.stderr.strip().splitlines() or ['unreadable'])[-1]
+        raise BoxesError(f"{os.path.basename(path)} isn't a {fmt} disk image qemu can read: {why}")
+    try:
+        info = json.loads(done.stdout)
+    except ValueError as exc:
+        raise BoxesError(f"qemu-img gave back something unreadable for {path}") from exc
+    if info.get('backing-filename') or info.get('full-backing-filename'):
+        raise BoxesError(f"{os.path.basename(path)} only holds the changes made on top of "
+                         f"{info.get('backing-filename')}: import a complete disk")
+    data = (info.get('format-specific') or {}).get('data') or {}
+    if data.get('data-file'):
+        raise BoxesError(f"{os.path.basename(path)} keeps its data in another file")
+    if fmt == 'vmdk' and (data.get('create-type') not in VMDK_SINGLE or len(data.get('extents') or []) > 1):
+        raise BoxesError(f"{os.path.basename(path)} is a VMDK spread over several files: export "
+                         "it as a single-file VMDK (or OVA's disk) first")
+    return int(info.get('virtual-size') or 0), data.get('create-type') == 'streamOptimized'
+
+
+POOL_RESERVE = 10 * 10 ** 9     # the pool is on the system disk: never fill it to the last byte
+
+
+_PERCENT = re.compile(r'\((\d+(?:\.\d+)?)/100%\)')
+
+
+def convert_image(src: str, fmt: str, dest: str,
+                  progress: Optional[Callable[[int, int], None]] = None) -> None:
+    """qemu-img convert, as root through pkexec (once), straight into libvirt's pool: the pool is
+    root's, and a second copy of a whole Windows disk rarely fits. Progress is in 1/100 percent."""
+    cmd = [qemu_img(), 'convert', '-p', '-f', fmt, '-O', 'qcow2', src, dest]
+    if os.geteuid() != 0:
+        cmd = ['pkexec'] + cmd
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as exc:
+        raise BoxesError(f"couldn't start the copy: {exc}") from exc
+    buf = b''
+    while True:
+        chunk = proc.stdout.read1(256) if hasattr(proc.stdout, 'read1') else proc.stdout.read(256)
+        if not chunk:
+            break
+        buf = (buf + chunk)[-256:]
+        found = _PERCENT.findall(buf.decode('ascii', 'replace'))
+        if found and progress:
+            progress(int(float(found[-1]) * 100), 10000)
+    err = proc.stderr.read().decode('utf-8', 'replace').strip()
+    proc.stdout.close()
+    proc.stderr.close()
+    code = proc.wait()
+    if code in (126, 127) and cmd[0] == 'pkexec':
+        raise BoxesError("The copy needs your password, and none was given.")
+    if code != 0:
+        raise BoxesError(f"the copy failed: {(err.splitlines() or ['qemu-img exit ' + str(code)])[-1]}")
+
+
+def host_drives_of(root: ET.Element) -> List[str]:
+    """The /dev paths of the PC's own drives a machine uses as disks."""
+    return [d.find('source').get('dev') for d in root.findall("devices/disk[@type='block']")
+            if d.find('source') is not None and d.find('source').get('dev')]
+
+
 class Manager:
     """One connection to libvirt."""
+
+    # replaced in the tests: reading the PC's drives, and the root copy
+    inspect_drive = staticmethod(hostdisk.inspect)
+    convert = staticmethod(convert_image)
+    msdm_path = MSDM
 
     def __init__(self, connection_uri: Optional[str] = None, glib_events: bool = False):
         self.glib_events = glib_events      # the window runs libvirt's events on the GLib loop
@@ -293,7 +395,23 @@ class Manager:
     # --- power ---
 
     def start(self, name: str) -> None:
-        self._do(self.lookup(name).create, f"start {name}")
+        dom = self.lookup(name)
+        if not dom.isActive():
+            self.check_drives_free(dom)
+        self._do(dom.create, f"start {name}")
+
+    def check_drives_free(self, dom) -> None:
+        """A machine on one of this PC's drives starts only while nothing here has it mounted."""
+        for path in host_drives_of(self.xml_of(dom, inactive=True)):
+            try:
+                drive = self.inspect_drive(path)
+            except ValueError as exc:
+                raise BoxesError(f"{path}: the drive isn't there ({exc})") from exc
+            if drive.refused in ('system', 'd'):
+                raise BoxesError(f"{drive.label()} now holds the running SparkOS or the D: drive: "
+                                 "the machine can't use it.")
+            if drive.mounts:
+                raise BoxesError(hostdisk.mounted_message(drive))
 
     def shutdown(self, name: str) -> None:
         self._do(self.lookup(name).shutdown, f"shut down {name}")
@@ -427,6 +545,134 @@ class Manager:
                  spec.memory_mb, disk_gb)
         return self.info(dom)
 
+    def host_identity(self) -> xmlgen.HostIdentity:
+        try:
+            return xmlgen.host_identity(self.conn.getSysinfo(0))
+        except (libvirt.libvirtError, ValueError, ET.ParseError) as exc:
+            raise BoxesError(f"couldn't read this PC's identity from libvirt: {exc}") from exc
+
+    def pool_free(self, pool) -> int:
+        try:
+            pool.refresh(0)
+        except libvirt.libvirtError:
+            pass
+        return int(pool.info()[3])
+
+    def import_image(self, path: str, vm_name: str,
+                     progress: Optional[Callable[[int, int], None]] = None) -> str:
+        """Converts a disk image (VHDX, VHD, VMDK, VDI, qcow2, raw) into a new qcow2 in the pool.
+        The original is only read."""
+        path = os.path.abspath(path)
+        if not os.path.isfile(path):
+            raise BoxesError(f"{path} isn't a file")
+        fmt = image_format(path)
+        virtual, compressed = check_image(path, fmt)
+        pool = self.ensure_pool()
+        stat = os.stat(path)
+        used = stat.st_blocks * 512 or stat.st_size
+        need = virtual if compressed and virtual else min(used, virtual or used)
+        free = self.pool_free(pool) - POOL_RESERVE
+        if need > free:
+            raise BoxesError(f"The copy needs about {need / 1e9:.0f} GB and libvirt's storage "
+                             f"({self.pool_path()}) has {free / 1e9:.0f} GB free.")
+        safe = re.sub(r'[^A-Za-z0-9._-]+', '-', vm_name).strip('-') or 'vm'
+        dest = os.path.join(self.pool_path(), self.unique_volume(pool, f"{safe}.qcow2"))
+        try:
+            self.convert(path, fmt, dest, progress)
+        except BoxesError:
+            self.pool_free(pool)            # refresh, so the half-made copy can be found
+            self._delete_path(dest)
+            raise
+        self.pool_free(pool)
+        log.info("converted %s (%s) to %s", path, fmt, dest)
+        return dest
+
+    def import_machine(self, source: str, name: str = '', preset: str = 'win11',
+                       this_pc: Optional[bool] = None, bus: str = '', cpus: int = 0,
+                       memory_mb: int = 0, progress: Optional[Callable[[int, int], None]] = None
+                       ) -> Tuple[VmInfo, List[str]]:
+        """A machine from a system that already exists: one of this PC's drives (a path under
+        /dev), used in place, or a disk image file, converted into the pool. It boots that disk
+        first. With this_pc (the default for a Windows drive of this PC) it carries this PC's
+        SMBIOS identity and UUID, so Windows sees the motherboard it was activated on.
+        Returns the machine and what the person should know before starting it."""
+        if preset not in xmlgen.PRESETS:
+            raise BoxesError(f"unknown system {preset!r} (one of {', '.join(xmlgen.PRESETS)})")
+        if bus not in xmlgen.DISK_BUSES:
+            raise BoxesError(f"unknown disk bus {bus!r} (one of {', '.join(b for b in xmlgen.DISK_BUSES if b)})")
+        windows = xmlgen.is_windows(preset)
+        drive = None
+        if xmlgen.is_host_drive(source):
+            try:
+                drive = self.inspect_drive(source)
+            except ValueError as exc:
+                raise BoxesError(str(exc)) from exc
+            if drive.refused == 'system':
+                raise BoxesError(f"{drive.label()} holds the running SparkOS: a machine can't use it.")
+            if drive.refused == 'd':
+                raise BoxesError(f"{drive.label()} holds the D: drive, which SparkOS never writes to.")
+            if not drive.path.startswith('/dev/disk/by-id/'):
+                raise BoxesError(f"{drive.label()} has no fixed name (/dev/disk/by-id): its "
+                                 f"/dev/{drive.name} can be another drive after a restart.")
+            for vm in self.conn.listAllDomains():
+                if os.path.realpath(drive.path) in {os.path.realpath(p) for p in
+                                                    host_drives_of(self.xml_of(vm, inactive=True))}:
+                    raise BoxesError(f"{vm.name()} already uses {drive.label()}.")
+        if not name and drive is not None:
+            name = 'Windows' if windows else drive.name
+        name = name or os.path.splitext(os.path.basename(source))[0]
+        if self.vm_exists(name):
+            raise BoxesError(f"there is already a machine called {name}")
+        if this_pc is None:
+            this_pc = drive is not None and windows
+        identity = self.host_identity() if this_pc else None
+        if identity is not None and identity.uuid:
+            try:
+                other = self.conn.lookupByUUIDString(identity.uuid)
+                raise BoxesError(f"{other.name()} already carries this PC's identity: only one "
+                                 "machine can.")
+            except libvirt.libvirtError:
+                pass
+        host_cpus, host_mb = self.host()
+        cpus = cpus or xmlgen.default_cpus(host_cpus)
+        memory_mb = memory_mb or xmlgen.default_memory_mb(preset, host_mb)
+        if memory_mb > host_mb // 2 and memory_mb > xmlgen.MIN_MEMORY_MB:
+            raise BoxesError(f"A machine can have at most half of this PC's memory ({host_mb // 2} MiB).")
+        notes: List[str] = []
+        if drive is not None:
+            disk_path, serial = drive.path, drive.serial
+            bus = bus or ('nvme' if drive.nvme else 'sata')
+            if drive.mounts:
+                notes.append(hostdisk.mounted_message(drive))
+            if drive.bitlocker:
+                notes.append("BitLocker is on: its key is sealed in this PC's TPM, which the "
+                             "machine doesn't have. Have the recovery key ready "
+                             "(account.microsoft.com/devices/recoverykey).")
+            if windows and not drive.windows_like:
+                notes.append(f"{drive.label()} has no NTFS and EFI partitions: is Windows on it?")
+        else:
+            disk_path, serial = self.import_image(source, name, progress), ''
+            bus = bus or ('sata' if windows else '')
+        spec = VmSpec(name=name, preset=preset, cpus=cpus, memory_mb=memory_mb, disk_path=disk_path,
+                      disk_bus=bus, disk_serial=serial, boot_disk_first=True, identity=identity,
+                      imported=True, kvm=not self.uri.startswith('test:'))
+        try:
+            dom = self._do(lambda: self.conn.defineXML(xmlgen.build_xml(spec)), f"define {name}")
+        except (BoxesError, ValueError) as exc:
+            if drive is None:
+                self._delete_path(disk_path)
+            raise BoxesError(str(exc)) from exc
+        if windows and os.path.exists(self.msdm_path):
+            notes.append("This PC's firmware holds a Windows product key (OEM). The machine "
+                         "doesn't get it: if Windows asks, type that key in Settings, Activation.")
+        if windows:
+            notes.append("If Windows says it isn't activated: Settings, System, Activation, "
+                         "Troubleshoot, \"I changed hardware on this device recently\" (needs the "
+                         "Microsoft account the licence is linked to).")
+        log.info("imported %s from %s (%s, bus %s, this PC's identity %s)", name, source, preset,
+                 bus or 'default', 'yes' if identity else 'no')
+        return self.info(dom), notes
+
     def _delete_path(self, path: str) -> None:
         try:
             self.conn.storageVolLookupByPath(path).delete(0)
@@ -533,6 +779,8 @@ class Manager:
         used = {t.get('dev') for t in root.findall('devices/disk/target')} | {'sdb', 'sdc'}   # the two CD drives
         existing = root.find("devices/disk[@device='disk']/target")
         bus = existing.get('bus') if existing is not None else 'sata'
+        if bus not in ('sata', 'virtio'):
+            bus = 'sata'        # next to an NVMe disk: SATA needs no driver either
         prefix = 'vd' if bus == 'virtio' else 'sd'
         dev = next(f"{prefix}{c}" for c in 'abcdefghijklmnop' if f"{prefix}{c}" not in used)
         count = len(root.findall("devices/disk[@device='disk']"))
@@ -633,6 +881,10 @@ class Manager:
         """Takes an external snapshot (UEFI machines can't have internal ones): memory and disks
         when the machine runs, disks only when it is off. The name is the label and the date."""
         dom = self.lookup(name)
+        if host_drives_of(self.xml_of(dom, inactive=True)):
+            raise BoxesError("This machine runs on one of this PC's own drives. A snapshot would "
+                             "move its changes into a file the PC's own Windows never sees, so "
+                             "there are none for it.")
         stamp = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
         label = re.sub(r'[/\n]+', ' ', label).strip() or 'Snapshot'
         snap_name = f"{label} ({stamp})"

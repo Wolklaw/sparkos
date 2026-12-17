@@ -2,7 +2,7 @@
 
 The SparkOS virtual machines window. It makes, starts and stops machines on libvirt and QEMU/KVM,
 shows their screen, takes snapshots and hands them USB devices. It replaces Virtual Machine Manager
-and VirtualBox. Version 0.1.0. Nothing leaves this PC.
+and VirtualBox. Version 0.2.0. Nothing leaves this PC.
 
 ## Using it
 
@@ -24,6 +24,10 @@ from the app menu.
   no driver. GET WINDOWS DRIVERS downloads the virtio-win disc over https, checks its SHA-256 and
   attaches it as a second CD; install the drivers from inside Windows. It does not switch the
   machine's devices over for you.
+- **A system that already exists** (command line for now, see below). A Windows installed on its own
+  drive of this PC runs in a machine where it is, with this PC's identity so its activation holds; a
+  disk image (VHDX from Disk2vhd, VHD, VMDK, VDI, qcow2, raw) is converted into libvirt's storage.
+  What works and what doesn't: [docs/windows-in-spark-boxes.md](../../docs/windows-in-spark-boxes.md).
 
 ## The command line
 
@@ -35,7 +39,16 @@ spark-boxes --start NAME    turn a machine on
 spark-boxes --shutdown NAME ask a machine to shut down
 spark-boxes --version
 spark-boxes --self-test     check what it needs, without a window or a real machine
+spark-boxes --drives        this PC's drives, and whether a machine may use one
+spark-boxes --import SOURCE a machine from an existing system: a drive (/dev/nvme0n1) used in place,
+                            or a disk image converted into libvirt's storage (asks for your password)
+    --name NAME  --system win11|win10|linux|other  --cpus N  --memory MB
+    --disk-bus nvme|sata|virtio  --this-pc / --no-this-pc
 ```
+
+A machine on one of this PC's drives refuses to start while anything here has that drive mounted,
+takes no snapshots, and deleting it never touches the drive. The system disk and the D: drive are
+never accepted.
 
 `SPARK_BOXES_URI` points it at another libvirt (default `qemu:///system`). Language follows
 `LC_ALL`, `LC_MESSAGES`, `LANG` (English or Quebec French); `SPARK_LANG=en|fr` wins.
@@ -52,6 +65,7 @@ descriptors, so no OVMF path is written.
 
 ```
 python3 -m unittest tests.test_core                                   # XML, USB filter, virtio, Manager
+python3 -m unittest tests.test_import                                 # identity, drives, image import
 dbus-run-session -- xvfb-run -a python3 -m unittest tests.test_ui     # the window, English and French
 SPARK_LANG=fr ...                                                      # the same in French
 ```

@@ -37,7 +37,7 @@ as() {
 echo "--- self-test and tests, as a normal user"
 as "spark-boxes --version"
 as "spark-boxes --self-test"
-as "cd ~/spark-boxes && python3 -m unittest tests.test_core -v" 2>&1 | tee /tmp/core.txt
+as "cd ~/spark-boxes && python3 -m unittest tests.test_core tests.test_import -v" 2>&1 | tee /tmp/core.txt
 grep -q '^OK' /tmp/core.txt
 as "cd ~/spark-boxes && dbus-run-session -- xvfb-run -a -s '-screen 0 1600x1000x24' python3 -m unittest tests.test_ui -v" 2>&1 \
   | tee /tmp/ui.txt
