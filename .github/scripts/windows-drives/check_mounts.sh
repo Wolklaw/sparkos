@@ -18,7 +18,8 @@ for letter, mode in (("C", "rw"), ("D", "ro"), ("E", "rw")):
     assert r, f"{letter}: missing from the JSON"
     assert r["mountpoint"] == f"/var/mnt/{letter.lower()}", r
     assert r["mode"] == mode, r
-    assert set(r) == {"letter", "label", "device", "partuuid", "mountpoint", "mode", "problem"}, r
+    assert set(r) == {"letter", "label", "device", "partuuid", "mountpoint", "mode", "problem", "locks"}, r
+    assert r["locks"] == [], r
 assert rows["E"]["label"] == "Games" and rows["D"]["label"] == "Scrap"
 print("JSON ok")
 EOF
