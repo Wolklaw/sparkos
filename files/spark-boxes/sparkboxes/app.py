@@ -193,6 +193,52 @@ def power_command(name: str, start: bool) -> int:
     return 0
 
 
+def drives_command() -> int:
+    from . import hostdisk
+    for d in hostdisk.drives():
+        if d.refused == 'system':
+            state = "no: it holds the running SparkOS"
+        elif d.refused == 'protected':
+            state = "no: it holds a drive set to ro in /etc/sparkos/windows-drives.conf"
+        elif d.mounts:
+            state = "yes, once nothing here has it open (" + ', '.join(d.mounts) + ")"
+        else:
+            state = "yes"
+        what = ', '.join(sorted(set(d.fs_types.values()))) or 'no file systems'
+        windows = '  Windows-like' if d.windows_like else ''
+        print(f"{d.path}\n    {d.label()}: {what}{windows}\n    a machine may use it: {state}")
+    return 0
+
+
+def import_command(opts) -> int:
+    manager = core.Manager()
+    last = [-1]
+
+    def progress(done, total):
+        pct = done * 100 // total if total else 0
+        if pct != last[0]:
+            last[0] = pct
+            print(f"\rcopying: {pct}%", end='', flush=True)
+    try:
+        manager.connect()
+        vm, notes = manager.import_machine(
+            opts.import_source, name=opts.name, preset=opts.system, this_pc=opts.this_pc,
+            bus=opts.disk_bus, cpus=opts.cpus, memory_mb=opts.memory, progress=progress)
+    except core.BoxesError as exc:
+        if last[0] >= 0:
+            print()
+        print(exc, file=sys.stderr)
+        return 1
+    finally:
+        manager.close()
+    if last[0] >= 0:
+        print()
+    print(f"made {vm.name}: {vm.cpus} CPU, {vm.memory_mb} MB. Start it with: spark-boxes {vm.name}")
+    for note in notes:
+        print(f"\n{note}")
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     try:
@@ -211,6 +257,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         return power_command(opts.start, True)
     if opts.shutdown:
         return power_command(opts.shutdown, False)
+    if opts.drives:
+        return drives_command()
+    if opts.import_source:
+        return import_command(opts)
     try:
         app = make_application()
     except (ImportError, ValueError) as exc:

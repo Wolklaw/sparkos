@@ -2,6 +2,24 @@
   "about": "SparkOS release notes, newest first. Spark Update shows every note a PC didn't have yet, so someone who skips updates still sees all of them. Add one entry per change people will notice, in plain words, the day it merges: a unique id, the date (YYYY-MM-DD), en, and fr. The image build puts the newest 200 in /usr/share/sparkos/release.json (files/scripts/spark-update.sh).",
   "notes": [
     {
+      "id": "2026-12-17-clock-home-zone",
+      "date": "2026-12-17",
+      "en": "Spark Clock's world clocks now start with this PC's own time zone and say how far ahead or behind each city is from it. Before, they always started with Montréal.",
+      "fr": "Les horloges du monde de Spark Clock commencent maintenant par le fuseau horaire de ce PC et indiquent l'avance ou le retard de chaque ville par rapport à lui. Avant, elles commençaient toujours par Montréal."
+    },
+    {
+      "id": "2026-12-17-secureboot-check",
+      "date": "2026-12-17",
+      "en": "Spark Welcome's \"Check this PC\" page now says when Secure Boot is on and SparkOS's driver key isn't enrolled yet. Until it is, the Xbox wireless adapter, racing wheels and AMD power readings don't work (on the NVIDIA version, the graphics driver doesn't either). The Enroll the key button opens the steps in a terminal.",
+      "fr": "La page « Vérifier ce PC » de Spark Welcome indique maintenant quand Secure Boot est activé et que la clé des pilotes de SparkOS n'est pas encore inscrite. D'ici là, l'adaptateur sans fil Xbox, les volants et les mesures d'énergie AMD ne fonctionnent pas (ni le pilote graphique, sur la version NVIDIA). Le bouton Inscrire la clé ouvre les étapes dans un terminal."
+    },
+    {
+      "id": "2026-12-17-windows-drives-rw",
+      "date": "2026-12-17",
+      "en": "Windows drives are now all opened read-write by default. D: used to be read-only. To protect something, lock just a folder with a line like D:\\Archive ro in /etc/sparkos/windows-drives.conf (the rest of the drive stays read-write), or a whole drive with D ro.",
+      "fr": "Les lecteurs Windows sont maintenant tous ouverts en lecture et écriture par défaut. Avant, D: était en lecture seule. Pour protéger quelque chose, verrouillez un seul dossier avec une ligne comme D:\\Archive ro dans /etc/sparkos/windows-drives.conf (le reste du lecteur reste en écriture), ou un lecteur entier avec D ro."
+    },
+    {
       "id": "2026-12-05-stable-channel",
       "date": "2026-12-05",
       "en": "SparkOS now has two channels. Testing gets every build as soon as it passes its checks, and is what every PC followed until now (the latest tag is the same image). Stable gets an image only after it has been on Testing for about three days, passed its boot test, and no regression is open. Spark apps follow the channel of the image: a Stable PC reads the Stable app list. Spark Update 1.4.0 shows your channel in its settings and switches it, and the new spark channel command does the same from a terminal. Nothing changes for you unless you switch: PCs already installed stay on Testing. New installs start on Stable once the first image has been promoted.",

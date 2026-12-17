@@ -624,13 +624,15 @@ class WorldTab(Tab):
         self.app.event()
 
     def zones(self) -> List[str]:
-        others = [z for z in self.app.config['world'] if z != cities.HOME_ZONE]
-        return [cities.HOME_ZONE] + others
+        home = cities.home_zone()
+        others = [z for z in self.app.config['world'] if z != home]
+        return [home] + others
 
     def reload(self):
         app, px = self.app, self.app.px
         self.list.clear()
         self.rows = []
+        self.home = cities.home_zone()
         for zone in self.zones():
             panel = GlitchPanel(self.list.inner, T["panel"])
             panel.pack(fill="x", padx=px(8), pady=px(4))
@@ -643,12 +645,12 @@ class WorldTab(Tab):
             sub = tk.Label(left, text="", bg=T["panel"], fg=T["muted"], font=app.f_small,
                            anchor="w")
             sub.pack(fill="x")
-            if zone != cities.HOME_ZONE:
+            if zone != self.home:
                 WolkButton(inner, t('world.remove'), lambda z=zone: self.remove(z), app.f_label,
                            variant="danger", padx=8, pady=3).pack(side="right",
                                                                   padx=(px(10), 0))
             clock = tk.Label(inner, text="", bg=T["panel"], fg=T["accent"] if zone ==
-                             cities.HOME_ZONE else T["text"], font=app.f_big)
+                             self.home else T["text"], font=app.f_big)
             clock.pack(side="right")
             self.rows.append({'zone': zone, 'clock': clock, 'sub': sub})
         self.tick(app.clock())
@@ -663,7 +665,7 @@ class WorldTab(Tab):
             clock = there.strftime('%H:%M:%S')
             if row['clock'].cget('text') != clock:
                 row['clock'].config(text=clock)
-            if row['zone'] == cities.HOME_ZONE:
+            if row['zone'] == self.home:
                 diff_text = there.strftime('%Z')
             else:
                 diff = cities.hours_from_home(row['zone'], now) or 0.0

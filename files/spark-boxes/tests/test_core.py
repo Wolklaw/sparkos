@@ -12,6 +12,11 @@ import unittest
 import xml.etree.ElementTree as ET
 
 os.environ['SPARK_BOXES_URI'] = 'test:///default'
+# A conf that keeps D: read-only, so D: is a protected drive here (the image's own conf has none)
+_CONF = tempfile.NamedTemporaryFile('w', suffix='.conf', delete=False)
+_CONF.write('D ro\n* rw\n')
+_CONF.close()
+os.environ['SPARKOS_WINDOWS_DRIVES_CONF'] = _CONF.name
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from sparkboxes import core, isoinfo, usbdev, virtio, xmlgen  # noqa: E402
@@ -181,7 +186,7 @@ class UsbTests(unittest.TestCase):
         self.assertEqual(found['mouse'].refused, '')
         self.assertEqual(found['stick'].refused, 'mounted')
         self.assertEqual(found['sysdisk'].refused, 'system')
-        self.assertEqual(found['ddrive'].refused, 'd')
+        self.assertEqual(found['ddrive'].refused, 'protected')
         self.assertEqual(found['usbsys'].refused, 'system')
         self.assertTrue(found['mouse'].allowed)
         self.assertFalse(found['ddrive'].allowed)
@@ -192,7 +197,23 @@ class UsbTests(unittest.TestCase):
 
     def test_d_prefix_does_not_overmatch(self):
         self.assertEqual(usbdev.refusal(['/var/mnt/data']), 'mounted')
-        self.assertEqual(usbdev.refusal(['/var/mnt/d/sub']), 'd')
+        self.assertEqual(usbdev.refusal(['/var/mnt/d/sub']), 'protected')
+
+    def test_only_read_only_letters_are_protected(self):
+        self.assertEqual(usbdev.refusal(['/var/mnt/d'], set()), 'mounted')
+        with tempfile.TemporaryDirectory() as tmp:
+            conf = os.path.join(tmp, 'windows-drives.conf')
+            with open(conf, 'w') as f:
+                f.write('# D ro\n* rw\n')
+            self.assertEqual(usbdev.protected_letters(conf), set())
+            with open(conf, 'w') as f:
+                f.write('e: RO  # games\nC off\n* ro\nZ rw\n')
+            letters = usbdev.protected_letters(conf)
+            self.assertIn('E', letters)
+            self.assertIn('D', letters)
+            self.assertNotIn('C', letters)
+            self.assertNotIn('Z', letters)
+        self.assertEqual(usbdev.protected_letters('/nonexistent'), set())
 
     def test_no_sysfs(self):
         self.assertEqual(usbdev.list_devices('/nonexistent', ''), [])
@@ -208,7 +229,7 @@ class UsbTests(unittest.TestCase):
         m = core.Manager()
         m.connect()
         self.addCleanup(m.close)
-        bad = usbdev.UsbDevice(1, 2, 'aaaa', 'bbbb', 'Disk D', refused='d')
+        bad = usbdev.UsbDevice(1, 2, 'aaaa', 'bbbb', 'Disk D', refused='protected')
         with self.assertRaises(core.BoxesError):
             m.usb_give('anything', bad)
 

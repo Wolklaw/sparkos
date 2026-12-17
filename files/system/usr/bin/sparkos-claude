@@ -21,8 +21,7 @@ dir="${1:-}"
 if [ -z "$dir" ]; then
   if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v spark-ask >/dev/null 2>&1; then
     start=$(cat "$last" 2>/dev/null || true)
-    # first time: the projects folder on the Windows drive (sparkos-windows-drives mounts it), else home
-    [ -d "$start" ] || start=$(ls -d /var/mnt/*/"Personal Projects" 2>/dev/null | head -1)
+    # first time: the home folder
     [ -d "$start" ] || start=$HOME
     dir=$(spark-ask --title "Open Claude Code in which folder?" --getexistingdirectory "$start") || exit 0
   else

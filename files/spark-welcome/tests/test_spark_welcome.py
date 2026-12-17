@@ -714,10 +714,35 @@ class CheckTests(unittest.TestCase):
     def test_checks_run_anywhere(self):
         found = checks.run_all()
         self.assertEqual([c.key for c in found],
-                         ['graphics', 'sound', 'printers', 'network', 'updates'])
+                         ['graphics', 'sound', 'printers', 'network', 'updates', 'secureboot'])
         for c in found:
             self.assertIn(c.status, (checks.OK, checks.WARN))
             self.assertTrue(c.summary)
+
+    def test_secureboot_state(self):
+        st = checks.secureboot_state
+        self.assertEqual(st('EFI variables are not supported on this system\n', '', ''), 'nouefi')
+        self.assertEqual(st('SecureBoot disabled\n', '', ''), 'off')
+        self.assertEqual(st('SecureBoot enabled\n',
+                            '/usr/share/sparkos/secureboot/sparkos-kmods.der is already enrolled\n',
+                            ''), 'enrolled')
+        self.assertEqual(st('SecureBoot enabled\n', 'x.der is not enrolled\n', ''), 'missing')
+        self.assertEqual(st('SecureBoot enabled\n', 'x.der is not enrolled\n',
+                            '[key 1]\n        Subject: CN=SparkOS kernel modules\n'), 'pending')
+        self.assertEqual(st('', '', ''), 'unknown')
+
+    def test_secureboot_missing_offers_enroll(self):
+        answers = {'--sb-state': (0, 'SecureBoot enabled\n', ''),
+                   '--test-key': (1, 'x.der is not enrolled\n', ''),
+                   '--list-new': (1, 'MokNew is empty\n', '')}
+        with mock.patch.object(checks.os.path, 'isfile', return_value=True), \
+                mock.patch.object(checks.shutil, 'which', return_value='/usr/bin/mokutil'), \
+                mock.patch.object(checks, 'run', side_effect=lambda cmd, **_: answers[cmd[1]]):
+            result = checks.check_secureboot()
+        self.assertEqual(result.status, checks.WARN)
+        self.assertEqual(result.fixes[0][1], 'secureboot_enroll')
+        with mock.patch.object(checks.shutil, 'which', return_value='/usr/bin/x'):
+            self.assertEqual(checks.secureboot_enroll_cmd()[-3:], ['spark', 'secureboot', 'enroll'])
 
     def test_graphics_with_fake_vulkaninfo(self):
         with mock.patch.object(checks.shutil, 'which', return_value='/usr/bin/vulkaninfo'), \

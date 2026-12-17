@@ -394,6 +394,9 @@ class App:
         elif key == 'test_sound':
             cmd = checks.test_sound_cmd()
             ok = core.launch(cmd) if cmd else False
+        elif key == 'secureboot_enroll':
+            cmd = checks.secureboot_enroll_cmd()
+            ok = core.launch(cmd) if cmd else False
         elif key in checks.SETTINGS_PAGES:
             ok = core.open_settings(checks.SETTINGS_PAGES[key])
         if ok:

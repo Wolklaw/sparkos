@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 os.environ['SPARK_CLOCK_REDUCED_MOTION'] = '1'
 
-from sparkclock import core, engine, schedule, sound, store  # noqa: E402
+from sparkclock import cities, core, engine, schedule, sound, store  # noqa: E402
 
 
 class Notes:
@@ -341,3 +341,37 @@ class SoundLoop(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HomeZoneTests(unittest.TestCase):
+    """The world clocks compare with this PC's own zone, wherever it is."""
+
+    def test_tz_wins(self):
+        self.assertEqual(cities.home_zone('Europe/Paris', '/nonexistent'), 'Europe/Paris')
+        self.assertEqual(cities.home_zone(':Asia/Tokyo', '/nonexistent'), 'Asia/Tokyo')
+
+    def test_localtime_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            link = os.path.join(tmp, 'localtime')
+            os.symlink('/usr/share/zoneinfo/America/Vancouver', link)
+            self.assertEqual(cities.home_zone('', link), 'America/Vancouver')
+
+    def test_falls_back_to_utc(self):
+        self.assertEqual(cities.home_zone('Not/AZone', '/nonexistent'), 'UTC')
+        self.assertEqual(cities.home_zone('', '/nonexistent'), 'UTC')
+
+    def test_offsets_follow_the_home_zone(self):
+        now = 1781000000.0          # June 2026: Paris UTC+2, Montréal UTC-4
+        old = os.environ.get('TZ')
+        try:
+            os.environ['TZ'] = 'Europe/Paris'
+            self.assertEqual(cities.hours_from_home('America/Toronto', now), -6)
+            self.assertEqual(cities.hours_from_home('Europe/Paris', now), 0)
+        finally:
+            if old is None:
+                os.environ.pop('TZ', None)
+            else:
+                os.environ['TZ'] = old
+
+    def test_no_default_world_clock(self):
+        self.assertEqual(store.DEFAULT_CONFIG['world'], [])
