@@ -5,11 +5,19 @@ q35 machine, host-passthrough CPU, UEFI picked by libvirt's own firmware descrip
 path is written here), Secure Boot with Microsoft's keys enrolled and a TPM 2.0 for Windows 11,
 SATA disk and e1000e network for Windows (they need no driver) or virtio for the rest, SPICE
 with no network port (the app opens it through libvirt), a USB tablet, the qemu guest agent
-and SPICE agent channels."""
+and SPICE agent channels.
 
+A machine made from an existing disk (`spark-boxes --import`) boots that disk first and can sit
+on an emulated NVMe controller, so a Windows that was installed on an NVMe drive finds the
+storage driver it already boots with. A machine can also carry this PC's own identity (the
+SMBIOS BIOS, system, board and chassis strings and the system UUID, read from libvirt's
+getSysinfo): see HostIdentity."""
+
+import re
 import uuid as uuidlib
-from dataclasses import dataclass
-from typing import Optional
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from typing import List, Optional, Tuple
 from xml.sax.saxutils import escape, quoteattr
 
 PRESETS = ('win11', 'win10', 'linux', 'other')
@@ -42,6 +50,80 @@ def default_disk_gb(preset: str) -> int:
     return DISK_GB.get(preset, 40)
 
 
+# The SMBIOS entries libvirt accepts in <sysinfo type='smbios'>, per block (its sysinfo schema).
+SYSINFO_NAMES = (
+    ('bios', ('vendor', 'version', 'date', 'release')),
+    ('system', ('manufacturer', 'product', 'version', 'serial', 'uuid', 'sku', 'family')),
+    ('baseBoard', ('manufacturer', 'product', 'version', 'serial', 'asset', 'location')),
+    ('chassis', ('manufacturer', 'version', 'serial', 'asset', 'sku')),
+)
+_DATE = re.compile(r'(0[1-9]|1[0-2])/(0[1-9]|[12][0-9]|3[01])/([0-9]{2}|[0-9]{4})')
+_RELEASE = re.compile(r'[0-9]+\.[0-9]+')
+
+
+@dataclass
+class HostIdentity:
+    """This PC's SMBIOS strings, for a machine that should look like this PC to Windows'
+    activation: blocks 0 (BIOS), 1 (system), 2 (board) and 3 (chassis), and the system UUID,
+    which libvirt only accepts when it is also the machine's own <uuid>."""
+    uuid: str = ''
+    blocks: List[Tuple[str, List[Tuple[str, str]]]] = field(default_factory=list)
+
+    def entry(self, block: str, name: str) -> str:
+        for b, entries in self.blocks:
+            if b == block:
+                for n, v in entries:
+                    if n == name:
+                        return v
+        return ''
+
+    def xml(self) -> str:
+        out = "  <sysinfo type='smbios'>\n"
+        for block, entries in self.blocks:
+            out += f"    <{block}>\n"
+            for name, value in entries:
+                out += f"      <entry name={_attr(name)}>{escape(value)}</entry>\n"
+            out += f"    </{block}>\n"
+        return out + "  </sysinfo>\n"
+
+
+def host_identity(sysinfo_xml: str) -> HostIdentity:
+    """The identity to copy, from libvirt's virConnectGetSysinfo (dmidecode on the host, read by
+    the daemon as root, so no root is needed here). Keeps only the entries libvirt's domain XML
+    accepts, drops empty values and the ones libvirt would refuse (a BIOS date not written
+    mm/dd/yy(yy), a release that isn't major.minor). Raises ValueError when there is no SMBIOS."""
+    root = ET.fromstring(sysinfo_xml)
+    if root.tag != 'sysinfo' or root.get('type') != 'smbios':
+        raise ValueError("the host has no SMBIOS information")
+    blocks = []
+    host_uuid = ''
+    for block, allowed in SYSINFO_NAMES:
+        node = root.find(block)
+        if node is None:
+            continue
+        entries = []
+        for entry in node.findall('entry'):
+            name, value = entry.get('name', ''), (entry.text or '').strip()
+            if name not in allowed or not value or any(n == name for n, _ in entries):
+                continue
+            if block == 'bios' and name == 'date' and not _DATE.fullmatch(value):
+                continue
+            if block == 'bios' and name == 'release' and not _RELEASE.fullmatch(value):
+                continue
+            if block == 'system' and name == 'uuid':
+                try:
+                    host_uuid = str(uuidlib.UUID(value))
+                except ValueError:
+                    continue
+                value = host_uuid
+            entries.append((name, value))
+        if entries:
+            blocks.append((block, entries))
+    if not blocks:
+        raise ValueError("the host's SMBIOS information is empty")
+    return HostIdentity(uuid=host_uuid, blocks=blocks)
+
+
 @dataclass
 class VmSpec:
     name: str
@@ -55,10 +137,18 @@ class VmSpec:
     uuid: str = ''
     kvm: bool = True                 # False: plain QEMU emulation (tests, a PC without KVM)
     network_source: str = 'default'  # libvirt network; '' gives user-mode networking (qemu:///session)
+    disk_bus: str = ''               # '' picks sata or virtio as above; 'nvme' emulates an NVMe drive
+    disk_serial: str = ''            # the NVMe drive's serial number ('' makes one up)
+    boot_disk_first: bool = False    # a disk that already has a system on it (an imported one)
+    identity: Optional[HostIdentity] = None     # this PC's SMBIOS strings and UUID
+    imported: bool = False           # made from an existing disk (metadata only)
 
     @property
     def virtio(self) -> bool:
         return self.drivers or not is_windows(self.preset)
+
+
+DISK_BUSES = ('', 'sata', 'virtio', 'nvme')
 
 
 def _attr(value) -> str:
@@ -71,10 +161,20 @@ def build_xml(spec: VmSpec) -> str:
         raise ValueError(f"unknown preset {spec.preset!r}")
     if not spec.name or '/' in spec.name or spec.name.strip() != spec.name:
         raise ValueError("the name is empty, has a slash or has spaces at its ends")
+    if spec.disk_bus not in DISK_BUSES:
+        raise ValueError(f"unknown disk bus {spec.disk_bus!r}")
     windows = is_windows(spec.preset)
     virtio = spec.virtio
-    vm_uuid = spec.uuid or str(uuidlib.uuid4())
-    disk_bus, disk_dev = ('virtio', 'vda') if virtio else ('sata', 'sda')
+    identity = spec.identity
+    if identity is not None and identity.uuid:
+        if spec.uuid and spec.uuid != identity.uuid:
+            raise ValueError("a machine with this PC's identity must use this PC's UUID")
+        vm_uuid = identity.uuid
+    else:
+        vm_uuid = spec.uuid or str(uuidlib.uuid4())
+    disk_bus = spec.disk_bus or ('virtio' if virtio else 'sata')
+    disk_dev = {'virtio': 'vda', 'sata': 'sda', 'nvme': 'nvme0n1'}[disk_bus]
+    disk_boot, cdrom_boot = ('1', '2') if spec.boot_disk_first else ('2', '1')
     nic = 'virtio' if virtio else 'e1000e'
     video = 'virtio' if virtio else 'vga'
     secure = spec.preset == 'win11'
@@ -94,19 +194,31 @@ def build_xml(spec: VmSpec) -> str:
         features += "    <smm state='on'/>\n"
     clock = "  <clock offset='localtime'/>\n" if windows else "  <clock offset='utc'/>\n"
 
+    nvme = ''
+    if disk_bus == 'nvme' and spec.disk_path:
+        serial = re.sub(r'[^A-Za-z0-9._-]', '', spec.disk_serial)[:20] or vm_uuid.replace('-', '')[:20]
+        nvme = (f"    <controller type='nvme' index='0'>\n"
+                f"      <serial>{serial}</serial>\n"
+                f"    </controller>\n")
     disk = (f"    <disk type='file' device='disk'>\n"
             f"      <driver name='qemu' type='qcow2' discard='unmap'/>\n"
             f"      <source file={_attr(spec.disk_path)}/>\n"
             f"      <target dev='{disk_dev}' bus='{disk_bus}'/>\n"
-            f"      <boot order='2'/>\n"
+            f"      <boot order='{disk_boot}'/>\n"
             f"    </disk>\n") if spec.disk_path else ''
     cdrom_source = f"      <source file={_attr(spec.iso_path)}/>\n" if spec.iso_path else ''
     cdrom = ("    <disk type='file' device='cdrom'>\n"
              "      <driver name='qemu' type='raw'/>\n" + cdrom_source +
              "      <target dev='sdb' bus='sata'/>\n"
              "      <readonly/>\n"
-             "      <boot order='1'/>\n"
+             f"      <boot order='{cdrom_boot}'/>\n"
              "    </disk>\n")
+    sysinfo, smbios, identity_attr = '', '', ''
+    if identity is not None:
+        sysinfo = identity.xml()
+        smbios = "    <smbios mode='sysinfo'/>\n"
+        identity_attr = " identity='host'"
+    imported_attr = " imported='yes'" if spec.imported else ''
     link = '' if spec.network else "      <link state='down'/>\n"
     if spec.network_source:
         nic_head = f"    <interface type='network'>\n      <source network={_attr(spec.network_source)}/>\n"
@@ -123,14 +235,16 @@ def build_xml(spec: VmSpec) -> str:
         f"  <uuid>{vm_uuid}</uuid>\n"
         f"  <metadata>\n"
         f"    <sparkboxes:vm xmlns:sparkboxes={_attr(NS)} preset={_attr(spec.preset)} "
-        f"drivers={_attr('yes' if virtio and windows else 'no')}/>\n"
+        f"drivers={_attr('yes' if virtio and windows else 'no')}{identity_attr}{imported_attr}/>\n"
         f"  </metadata>\n"
         f"  <memory unit='MiB'>{int(spec.memory_mb)}</memory>\n"
         f"  <currentMemory unit='MiB'>{int(spec.memory_mb)}</currentMemory>\n"
         f"  <vcpu placement='static'>{int(spec.cpus)}</vcpu>\n"
+        f"{sysinfo}"
         f"  <os firmware='efi'>\n"
         f"    <type arch='x86_64' machine='q35'>hvm</type>\n"
         f"{firmware}"
+        f"{smbios}"
         f"  </os>\n"
         f"  <features>\n{features}  </features>\n"
         f"{cpu}"
@@ -139,7 +253,7 @@ def build_xml(spec: VmSpec) -> str:
         f"  <on_reboot>restart</on_reboot>\n"
         f"  <on_crash>destroy</on_crash>\n"
         f"  <devices>\n"
-        f"{disk}{cdrom}"
+        f"{nvme}{disk}{cdrom}"
         f"    <controller type='usb' model='qemu-xhci'/>\n"
         f"{nic_head}"
         f"      <model type='{nic}'/>\n{link}"
