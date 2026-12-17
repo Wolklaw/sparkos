@@ -25,5 +25,5 @@ Drives locked with BitLocker are left closed.
 
 ## What uses it
 
-- **Claude Code**: the app menu's Claude Code starts its folder picker in `/var/mnt/e/Personal Projects` the first time. With Nova installed (it isn't part of SparkOS: `bash "/var/mnt/e/Personal Projects/JARVIS/linux/install.sh" --user`), your Windows Claude Code setup is shared: global `CLAUDE.md`, skills, settings, and each project's memory and session history, so `claude --resume` finds the sessions you had on Windows. See [claude-code.md](claude-code.md).
+- **Claude Code**: the app menu's Claude Code asks which folder to open (your home folder the first time, then the last one used); a project on a Windows drive is under `/var/mnt/<letter>`. With Nova installed (it isn't part of SparkOS: `bash "/var/mnt/e/Personal Projects/JARVIS/linux/install.sh" --user`), your Windows Claude Code setup is shared: global `CLAUDE.md`, skills, settings, and each project's memory and session history, so `claude --resume` finds the sessions you had on Windows. See [claude-code.md](claude-code.md).
 - **Programs** can read `/run/sparkos/windows-drives.json`: one entry per drive with `letter`, `label`, `device`, `partuuid`, `mountpoint`, `mode` (`rw`, `ro` or `off`) and `problem`.
