@@ -115,7 +115,18 @@ def test_old_wine_jagex_record_is_not_run_natively(self):
     self.assertTrue(os.path.isfile(old))          # left alone, not deleted
 ```
 
+def test_jagex_appimage_already_in_applications_gets_a_tile(self):
+    mine = os.path.join(self.home, 'Applications', 'jagex-launcher-beta-linux-x86_64.AppImage')
+    os.makedirs(os.path.dirname(mine)); open(mine, 'wb').write(b'\x7fELF'); os.chmod(mine, 0o755)
+    rec = launchers.known('jagex')
+    self.assertEqual((rec['exe'], rec['via']), (mine, 'user'))
+    launchers.remove('jagex')
+    self.assertTrue(os.path.isfile(mine))          # the user's own copy is never deleted
+```
+
 (`fake_wine_jagex` is a small helper in the test class: create the old `.exe` under `os.path.join(data_dir(), 'prefixes', 'jagex', ...)` and `registry.add_launcher('jagex', {...})`.)
+
+*Requested 2026-12-18:* the user installed the AppImage by hand (Spark's "Add to app menu" moves it to `~/Applications`). Recipe key `'user_copies': ('Applications/jagex-launcher*.AppImage',)` — globs under the home folder, checked by `known()` after Spark Games' own copy; an executable match is recorded with `'via': 'user'`, so `remove()` never deletes it.
 
 - [ ] **Step 2: Run** `python3 -m unittest tests.test_stores.LauncherTests -v` — Expected: the three Jagex tests FAIL.
 - [ ] **Step 3: Implement.**
