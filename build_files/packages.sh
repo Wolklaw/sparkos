@@ -226,7 +226,7 @@ terra_fpr=${terra_fprs[$terra_rel]:-}
 terra_url="https://repos.fyralabs.com/terra${terra_rel}"
 GNUPGHOME=$(mktemp -d)
 export GNUPGHOME
-curl -fsSL --retry 3 -o /tmp/terra.asc "${terra_url}/key.asc"
+curl -fsSL --retry 5 --retry-delay 5 --retry-connrefused -o /tmp/terra.asc "${terra_url}/key.asc"
 terra_key=$(gpg --show-keys --with-colons /tmp/terra.asc)
 [[ $terra_key == *"fpr:::::::::${terra_fpr}:"* ]] \
   || { echo "Terra's key for Fedora $terra_rel isn't ${terra_fpr}"; exit 1; }

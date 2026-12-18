@@ -65,7 +65,7 @@ FIRMWARE=(
 )
 
 fetch() { # url sha256 dest
-  curl -fsSL --retry 5 --retry-delay 5 -o "$3" "$1"
+  curl -fsSL --retry 5 --retry-delay 5 --retry-connrefused -o "$3" "$1"
   echo "$2  $3" | sha256sum -c - || { echo "kmods.sh: checksum mismatch for $1" >&2; exit 1; }
 }
 
@@ -89,7 +89,7 @@ fetch_kernel_devel() { # kernel-version folder
     url=https://kojipkgs.fedoraproject.org/packages/kernel/$ver/$rel/data/signed/$id/$arch
     ok=1
     for pkg in kernel-devel kernel-devel-matched; do
-      curl -fsSL --retry 5 --retry-delay 5 -o "$dest/$pkg-$kver.rpm" "$url/$pkg-$kver.rpm" || ok=
+      curl -fsSL --retry 5 --retry-delay 5 --retry-connrefused -o "$dest/$pkg-$kver.rpm" "$url/$pkg-$kver.rpm" || ok=
     done
     [ -z "$ok" ] || break
   done
@@ -200,7 +200,7 @@ build() {
   tmp=$(mktemp -d)
   for entry in "${FIRMWARE[@]}"; do
     IFS='|' read -r pid cab file fsum <<<"$entry"
-    curl -fsSL --retry 5 --retry-delay 5 -o "$tmp/driver.cab" "$cab"
+    curl -fsSL --retry 5 --retry-delay 5 --retry-connrefused -o "$tmp/driver.cab" "$cab"
     bsdtar -xf "$tmp/driver.cab" -C "$tmp" "$file"
     echo "$fsum  $tmp/$file" | sha256sum -c -
     xz -C crc32 -c "$tmp/$file" >"$out/firmware/xone_dongle_$pid.bin.xz"
