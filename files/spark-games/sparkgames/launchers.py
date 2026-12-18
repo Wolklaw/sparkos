@@ -23,6 +23,7 @@ Reforged needs to sign in. Its installer still runs on plain UMU-Proton, and the
 back to plain UMU-Proton if Spark Proton can't be made. The GE-Proton option wins over both.
 """
 
+import glob
 import hashlib
 import os
 import re
@@ -58,7 +59,8 @@ LAUNCHERS: Dict[str, Dict[str, Any]] = {
         'url': 'https://origin-a.akamaihd.net/EA-Desktop-Client-Download/installer-releases/'
                'EAappInstaller.exe',
         'hosts': ('ea.com', 'akamaihd.net'),
-        'exes': ('drive_c/Program Files/Electronic Arts/EA Desktop/EA Desktop/EADesktop.exe',),
+        'exes': ('drive_c/Program Files/Electronic Arts/EA Desktop/*/EA Desktop/EADesktop.exe',
+                 'drive_c/Program Files/Electronic Arts/EA Desktop/EA Desktop/EADesktop.exe'),
         'lutris': ('ea-app', 'ea-desktop', 'electronic-arts', 'origin')},
     'ubisoft': {
         'name': 'Ubisoft Connect',
@@ -222,10 +224,20 @@ def own_frames(prefix: str) -> None:
         log.info("could not set Wine frames in %s: %s", prefix, exc)
 
 
+def _natural(path: str) -> List[Any]:
+    """Sort key where digit runs count as numbers: 13.847.2 after 13.9.0."""
+    return [int(part) if part.isdigit() else part for part in re.split(r'(\d+)', path)]
+
+
 def detect_exe(slug: str, prefix: str) -> str:
+    """The launcher's program in its prefix. An `exes` entry may hold a `*` for a folder whose
+    name changes (the EA app installs into a folder named after its version): the newest wins."""
     for rel in LAUNCHERS[slug]['exes']:
         path = os.path.join(prefix, *rel.split('/'))
-        if os.path.isfile(path):
+        if '*' in rel:
+            found = glob.glob(os.path.join(glob.escape(prefix), *rel.split('/')))
+            path = next((p for p in sorted(found, key=_natural, reverse=True) if os.path.isfile(p)), '')
+        if path and os.path.isfile(path):
             return path
     return ''
 

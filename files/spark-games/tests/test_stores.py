@@ -1074,6 +1074,29 @@ class LauncherTests(StoreCase):
         self.assertEqual(tiles[0].title, 'Jagex Launcher')
         self.assertEqual(tiles[0].launch['exe'], exe)
 
+    def test_ea_app_found_in_its_version_folder(self):
+        base = os.path.join(launchers.prefix_dir('ea'), 'drive_c', 'Program Files', 'Electronic Arts',
+                            'EA Desktop')
+        for v in ('13.9.0.1', '13.847.2.6362'):
+            exe = os.path.join(base, v, 'EA Desktop', 'EADesktop.exe')
+            os.makedirs(os.path.dirname(exe), exist_ok=True)
+            open(exe, 'w').close()
+        self.assertEqual(launchers.detect_exe('ea', launchers.prefix_dir('ea')),
+                         os.path.join(base, '13.847.2.6362', 'EA Desktop', 'EADesktop.exe'))
+
+    def test_ea_app_old_layout_still_found(self):
+        exe = os.path.join(launchers.prefix_dir('ea'), 'drive_c', 'Program Files', 'Electronic Arts',
+                           'EA Desktop', 'EA Desktop', 'EADesktop.exe')
+        os.makedirs(os.path.dirname(exe))
+        open(exe, 'w').close()
+        self.assertEqual(launchers.detect_exe('ea', launchers.prefix_dir('ea')), exe)
+
+    def test_stale_record_is_found_again(self):
+        registry.add_launcher('ea', {'prefix': launchers.prefix_dir('ea'), 'exe': '/gone/EADesktop.exe',
+                                     'via': 'spark'})
+        self.test_ea_app_found_in_its_version_folder()
+        self.assertTrue(launchers.known('ea')['exe'].endswith('13.847.2.6362/EA Desktop/EADesktop.exe'))
+
     def test_own_frames_set_once_and_user_choice_kept(self):
         prefix = os.path.join(self.tmp, 'pfx')
         os.makedirs(prefix)
