@@ -15,7 +15,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from . import dialogs as messagebox
 
-from . import APP_CLASS, APP_ID, APP_NAME, APP_SLUG, PAGES, VERSION
+from . import APP_CLASS, APP_ID, APP_NAME, APP_SLUG, PAGES, VERSION, windows
 from . import catalog as catalog_mod
 from . import checks, core, flatpak, switch
 from .core import log
@@ -101,6 +101,9 @@ class App:
         self._status_id: Optional[str] = None
         self.pages: Dict[str, Any] = {}
         self.page: Optional[str] = None
+        # The steps shown, in order: no Windows and erase steps once Windows is gone
+        self.order: Tuple[str, ...] = PAGES if windows.installed() else tuple(
+            p for p in PAGES if p not in ('windows', 'erase'))
         self.closing = False
         self._build()
         self.go(start_page if start_page in PAGES else 'welcome')
@@ -182,7 +185,7 @@ class App:
         tk.Label(side, text=t('nav.steps'), bg=T["panel"], fg=T["dim"], font=self.font(7),
                  anchor="w").pack(fill="x", padx=px(14), pady=(px(14), px(6)))
         self.steps: Dict[str, Tuple[tk.Frame, tk.Label]] = {}
-        for i, name in enumerate(PAGES, 1):
+        for i, name in enumerate(self.order, 1):
             row = tk.Frame(side, bg=T["panel"], cursor="hand2")
             row.pack(fill="x")
             bar = tk.Frame(row, bg=T["panel"], width=px(3))
@@ -255,10 +258,9 @@ class App:
             bar.config(bg=T["accent"] if on else T["panel"])
             label.config(fg=T["accent"] if on else T["muted"],
                          bg=T["panel2"] if on else T["panel"])
-        index = PAGES.index(name)
-        self.back_btn.set_enabled(index > 0)
+        self.back_btn.set_enabled(self._step(name, -1) is not None)
         self.next_btn.set_text(t('nav.close') if name == 'done' else
-                               t('nav.next_to', step=t(f'nav.{PAGES[index + 1]}')))
+                               t('nav.next_to', step=t(f'nav.{self._step(name, 1)}')))
         page.shown()
         if page.heading is not None:
             self.glitch.now(page.heading)
@@ -269,12 +271,19 @@ class App:
         if self.page == 'done':
             self.close()
             return
-        self.go(PAGES[min(len(PAGES) - 1, PAGES.index(self.page or 'welcome') + 1)])
+        self.go(self._step(self.page or 'welcome', 1) or 'done')
 
     def back(self):
-        index = PAGES.index(self.page or 'welcome')
-        if index > 0:
-            self.go(PAGES[index - 1])
+        before = self._step(self.page or 'welcome', -1)
+        if before:
+            self.go(before)
+
+    def _step(self, name: str, way: int) -> Optional[str]:
+        """The shown step after (way=1) or before (way=-1) this page, which may itself be a
+        hidden one opened with --page."""
+        at = PAGES.index(name)
+        steps = [p for p in self.order if (PAGES.index(p) - at) * way > 0]
+        return (steps[0] if way > 0 else steps[-1]) if steps else None
 
     # background work: fn runs in a thread; done(result) and post()ed calls run in Tk
     def bg(self, fn: Callable[..., Any], done: Optional[Callable[[Any], None]] = None,

@@ -811,6 +811,37 @@ class FirstLoginTests(unittest.TestCase):
         self.assertEqual(probe.stdout.strip(), 'False', probe.stderr)
 
 
+class InstalledTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='welcome-installed-')
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def report(self, *entries):
+        path = os.path.join(self.tmp, 'report.json')
+        with open(path, 'w') as f:
+            json.dump([dict({'label': '', 'device': '/dev/x', 'mode': 'rw', 'problem': ''}, **e)
+                       for e in entries], f)
+        return path
+
+    def test_windows_is_found_on_a_drive(self):
+        c_dir = os.path.join(self.tmp, 'c')
+        os.makedirs(os.path.join(c_dir, 'WINDOWS', 'system32'))
+        self.assertTrue(windows.installed(self.report({'letter': 'C', 'mountpoint': c_dir})))
+
+    def test_data_drives_only_mean_no_windows(self):
+        d_dir = os.path.join(self.tmp, 'd')
+        os.makedirs(os.path.join(d_dir, 'Windows'))            # a folder named Windows, no System32
+        self.assertFalse(windows.installed(self.report({'letter': 'D', 'mountpoint': d_dir})))
+        self.assertFalse(windows.installed(self.report()))
+
+    def test_unsure_keeps_the_steps(self):
+        self.assertTrue(windows.installed(os.path.join(self.tmp, 'missing.json')))
+        self.assertTrue(windows.installed(self.report({'letter': 'C', 'mountpoint': '/nowhere',
+                                                       'mode': 'off', 'problem': 'bitlocker'})))
+        self.assertTrue(windows.installed(self.report({'letter': 'C', 'mountpoint': '',
+                                                       'mode': 'off'})))
+
+
 class DrivesTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix='welcome-drives-')
@@ -1286,6 +1317,9 @@ class UITests(unittest.TestCase):
         make_source(sources, 'spark-fake', name='Spark Fake')
         self.sources = mock.patch.object(switch, 'source_dirs', return_value=[sources])
         self.sources.start()
+        self.report = os.path.join(self.config, 'windows-drives.json')   # missing: not sure
+        self.state = mock.patch.object(drives, 'STATE', self.report)
+        self.state.start()
         from sparkwelcome.app import App
         self.App = App
         self.app = None
@@ -1294,6 +1328,7 @@ class UITests(unittest.TestCase):
         if self.app is not None and not self.app.closing:
             self.app.close()
         self.sources.stop()
+        self.state.stop()
         self.env.stop()
 
     def pump(self, seconds: float = 0.3, until=None):
@@ -1307,6 +1342,27 @@ class UITests(unittest.TestCase):
 
     def done_file(self) -> str:
         return os.path.join(self.config, 'spark-welcome', 'done')
+
+    def test_no_windows_steps_without_windows(self):
+        d_dir = os.path.join(self.config, 'd')
+        os.makedirs(os.path.join(d_dir, 'Games'))
+        with open(self.report, 'w') as f:
+            json.dump([{'letter': 'D', 'label': 'Scrap', 'device': '/dev/sda2', 'mountpoint': d_dir,
+                        'mode': 'rw', 'problem': ''}], f)
+        self.assertFalse(windows.installed())
+        self.app = self.App(start_page='drives')
+        self.pump()
+        self.assertNotIn('windows', self.app.order)
+        self.assertNotIn('erase', self.app.order)
+        self.assertNotIn('windows', self.app.steps)
+        self.app.next()
+        self.assertEqual(self.app.page, 'games')
+        self.app.back()
+        self.assertEqual(self.app.page, 'drives')
+        self.app.go('windows')                       # --page windows still opens it
+        self.assertEqual(self.app.page, 'windows')
+        self.app.next()
+        self.assertEqual(self.app.page, 'games')
 
     def test_every_page_renders(self):
         self.app = self.App()
