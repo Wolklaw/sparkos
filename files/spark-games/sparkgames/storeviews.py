@@ -127,7 +127,7 @@ class StorePanel(tk.Frame):
 
     def _idle_buttons(self):
         game, px = self.game, self.app.px
-        if self.is_launcher:
+        if self.is_launcher and (self.game.launch or {}).get('via') != 'user':   # not the user's own copy
             self._button(tr('launcher_remove'), self.remove_launcher, "danger")
             return
         if not game.installed:
@@ -243,7 +243,7 @@ class StorePanel(tk.Frame):
 
     def remove_launcher(self):
         slug = self.store
-        if messagebox.askyesno(tr('launcher_remove'), tr('launcher_remove_confirm',
+        if messagebox.askyesno(tr('launcher_remove'), tr(launchers.confirm_key(slug, 'remove'),
                                                          name=self.game.title), parent=self):
             launchers.remove(slug)
             self.app.go_back()
@@ -360,7 +360,7 @@ class StoresView(tk.Frame):
             if active:
                 WolkButton(row, tr('job_cancel'), lambda j=job: jobs.cancel(j['id']), font(8),
                            variant="danger", padx=px(10), pady=px(3)).pack(side="left")
-            elif have and launchers.native(slug):
+            elif have and launchers.native(slug) and have.get('via') != 'user':
                 WolkButton(row, tr('launcher_remove'), lambda s=slug: self.remove_native(s),
                            font(8), variant="danger", padx=px(10),
                            pady=px(3)).pack(side="left")
@@ -450,8 +450,8 @@ class StoresView(tk.Frame):
     # launchers
     def add_launcher(self, slug: str):
         name = launchers.LAUNCHERS[slug]['name']
-        ask = 'launcher_add_confirm_native' if launchers.native(slug) else 'launcher_add_confirm'
-        if not messagebox.askyesno(tr('launcher_add'), tr(ask, name=name), parent=self):
+        if not messagebox.askyesno(tr('launcher_add'), tr(launchers.confirm_key(slug, 'add'),
+                                                          name=name), parent=self):
             return
         jobs.spawn({'kind': 'launcher', 'store': slug, 'key': f'{slug}:launcher',
                     'title': name, 'path': launchers.prefix_dir(slug)})
@@ -459,7 +459,7 @@ class StoresView(tk.Frame):
 
     def remove_native(self, slug: str):
         name = launchers.LAUNCHERS[slug]['name']
-        if messagebox.askyesno(tr('launcher_remove'), tr('launcher_remove_native_confirm',
+        if messagebox.askyesno(tr('launcher_remove'), tr(launchers.confirm_key(slug, 'remove'),
                                                          name=name), parent=self):
             launchers.remove(slug)
             self.app.rescan()

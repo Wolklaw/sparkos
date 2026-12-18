@@ -1,5 +1,5 @@
-"""Battle.net, EA, Ubisoft Connect, Rockstar and Jagex launchers, run by Spark Games through umu-run,
-and Mojang's own Linux Minecraft Launcher.
+"""Battle.net, EA, Ubisoft Connect and Rockstar launchers, run by Spark Games through umu-run,
+and two native Linux launchers: Jagex's (an AppImage) and Mojang's Minecraft Launcher.
 
 "Add a launcher" downloads the vendor's installer, runs it in its own Wine prefix under
 ~/.local/share/spark-games/prefixes/<launcher>, and when the launcher's program shows up there
@@ -14,6 +14,11 @@ The Minecraft Launcher is native ("native": True): its download is a .tar.gz hol
 program, unpacked into ~/.local/share/spark-games/minecraft-launcher. No Wine, no installer window.
 It gets no tile of its own: minecraft.py shows "Minecraft: Java Edition" and starts this program.
 Its worlds and settings stay in ~/.minecraft, as with any copy of the launcher.
+
+The Jagex Launcher is native too ("appimage": True): its download is the program itself, saved as
+~/.local/share/spark-games/jagex-launcher/jagex-launcher.AppImage and started directly. It has a
+tile ("tile": True). A copy the user already has in ~/Applications ("user_copies") is used and
+never deleted.
 
 umu-protonfixes has no entry for these launchers, so they run with a placeholder GAMEID
 (umu-<launcher>), which means no launcher-specific fixes.
@@ -76,13 +81,20 @@ LAUNCHERS: Dict[str, Dict[str, Any]] = {
         'hosts': ('rockstargames.com',),
         'exes': ('drive_c/Program Files/Rockstar Games/Launcher/Launcher.exe',),
         'lutris': ('rockstar-games-launcher', 'rockstar-launcher', 'rockstar')},
-    # Old School RuneScape and RuneScape. The launcher installs RuneLite (or the official
-    # client) into the same prefix, under %LOCALAPPDATA%, and starts it there.
+    # Old School RuneScape and RuneScape: Jagex's own Linux launcher (beta), one AppImage at a
+    # fixed "latest" address. It installs RuneLite itself the first time you press Play. The
+    # Windows installer stops under Proton on "this version of Internet Explorer is not supported".
+    # An AppImage the user already added (Spark's "Add to app menu" puts it in ~/Applications)
+    # is used as it is.
     'jagex': {
         'name': 'Jagex Launcher',
-        'url': 'https://cdn.jagex.com/Jagex%20Launcher%20Installer.exe',
-        'hosts': ('jagex.com',),
-        'exes': ('drive_c/Program Files (x86)/Jagex Launcher/JagexLauncher.exe',),
+        'url': 'https://rs-launcher-updates.runescape.com/production/linux/x64/latest/'
+               'jagex-launcher-beta-linux-x86_64.AppImage',
+        'hosts': ('runescape.com', 'jagex.com'),
+        'native': True, 'appimage': True, 'tile': True, 'header': b'\x7fELF', 'ext': '.AppImage',
+        'exes': ('jagex-launcher.AppImage',),
+        'user_copies': ('Applications/jagex-launcher*.AppImage',),
+        'confirm_add': 'launcher_add_confirm_jagex', 'confirm_remove': 'launcher_remove_confirm_jagex',
         'lutris': ('jagex-launcher', 'jagex')},
     'minecraft': {
         'name': 'Minecraft Launcher',
@@ -90,6 +102,7 @@ LAUNCHERS: Dict[str, Dict[str, Any]] = {
         'hosts': ('mojang.com', 'minecraft.net'),
         'native': True, 'header': b'\x1f\x8b', 'ext': '.tar.gz',
         'exes': ('minecraft-launcher/minecraft-launcher',),
+        'confirm_add': 'launcher_add_confirm_native', 'confirm_remove': 'launcher_remove_native_confirm',
         'lutris': ()},
 }
 assert tuple(LAUNCHERS) == ADDED_LAUNCHERS
@@ -161,8 +174,8 @@ def download_installer(slug: str, dest_dir: str,
                 block = response.read(CHUNK)
                 if not block:
                     break
-                if not first:
-                    first = block[:2]
+                if len(first) < 8:
+                    first += block[:8 - len(first)]
                 done += len(block)
                 if done > MAX_SIZE:
                     raise InstallerError('size', str(done))
@@ -172,7 +185,8 @@ def download_installer(slug: str, dest_dir: str,
                     progress(done, total or done)
         if done < MIN_SIZE:
             raise InstallerError('size', str(done))
-        if first != LAUNCHERS[slug].get('header', b'MZ'):
+        header = LAUNCHERS[slug].get('header', b'MZ')
+        if first[:len(header)] != header:
             raise InstallerError('header')
         os.replace(part, target)
     except InstallerError:
@@ -286,7 +300,13 @@ def perform(helper: Any, spec: Dict[str, Any]) -> str:
     if native(slug):
         try:
             shutil.rmtree(prefix, ignore_errors=True)
-            unpack(installer, prefix)
+            if LAUNCHERS[slug].get('appimage'):
+                os.makedirs(prefix)
+                exe = os.path.join(prefix, *LAUNCHERS[slug]['exes'][0].split('/'))
+                shutil.move(installer, exe)
+                os.chmod(exe, 0o755)
+            else:
+                unpack(installer, prefix)
         except (InstallerError, tarfile.TarError, OSError) as exc:
             log.warning("%s: could not unpack %s: %s", slug, installer, exc)
             shutil.rmtree(prefix, ignore_errors=True)
@@ -334,24 +354,44 @@ def _found(helper: Any, slug: str, prefix: str, installer: str) -> str:
 
 # ─── Library ──────────────────────────────────────────────────
 
-def known(slug: str) -> Optional[Dict[str, Any]]:
-    """The launcher's record, from the registry, or found in its prefix (then recorded)."""
+def _inside(path: str, folder: str) -> bool:
+    return os.path.realpath(path).startswith(os.path.realpath(folder) + os.sep)
+
+
+def known(slug: str, base: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """The launcher's record, from the registry, or found in its prefix (then recorded). A native
+    launcher also takes a copy the user added themselves (its "user_copies" under the home folder,
+    base); a record of the old Wine Jagex Launcher is not one to run natively."""
     rec = registry.load()['launchers'].get(slug)
-    if isinstance(rec, dict) and rec.get('exe') and os.path.isfile(rec['exe']):
+    if isinstance(rec, dict) and rec.get('exe') and os.path.isfile(rec['exe']) and (
+            not native(slug) or rec.get('via') == 'user' or _inside(rec['exe'], prefix_dir(slug))):
         return rec
     exe = detect_exe(slug, prefix_dir(slug))
     if exe:
         rec = {'prefix': prefix_dir(slug), 'exe': exe, 'via': 'spark'}
         registry.add_launcher(slug, rec)
         return rec
+    home = base or os.path.expanduser('~')
+    for pattern in LAUNCHERS[slug].get('user_copies', ()):
+        for path in sorted(glob.glob(os.path.join(glob.escape(home), *pattern.split('/'))),
+                           key=_natural, reverse=True):
+            if os.path.isfile(path) and os.access(path, os.X_OK):
+                rec = {'prefix': os.path.dirname(path), 'exe': path, 'via': 'user'}
+                registry.add_launcher(slug, rec)
+                return rec
     return None
 
 
-def scan(_base: str, watch: List[str]) -> List[Game]:
+def confirm_key(slug: str, what: str) -> str:
+    """The string asked before adding or removing a launcher ("add" or "remove")."""
+    return LAUNCHERS[slug].get(f'confirm_{what}', f'launcher_{what}_confirm')
+
+
+def scan(base: str, watch: List[str]) -> List[Game]:
     watch.append(registry.path())
     games = []
     for slug, info in LAUNCHERS.items():
-        rec = None if native(slug) else known(slug)
+        rec = known(slug, base) if not native(slug) or info.get('tile') else None
         if rec:
             games.append(Game(key=f'{slug}:launcher', title=info['name'], source=slug,
                               install_dir=rec['prefix'], store_id=slug,
@@ -374,10 +414,14 @@ def plan(game: Game, options: Dict[str, Any], which: Callable[[str], Optional[st
     exe = info.get('exe') or ''
     if not exe or not os.path.isfile(exe):
         raise LaunchError('missing_file', exe)
+    slug = info.get('store') or game.source
+    gamemode = ['gamemoderun'] if options.get('gamemode') and which('gamemoderun') else []
+    if slug in LAUNCHERS and native(slug):          # a Linux program: started as it is
+        return Plan(gamemode + [exe], env={'MANGOHUD': '1'} if options.get('mangohud') else {},
+                    cwd=os.path.dirname(exe))
     umu = which('umu-run')
     if not umu:
         raise LaunchError('no_umu')
-    slug = info.get('store') or game.source
     prefix = info.get('prefix') or game.install_dir
     env = umu_env(slug, prefix, options)
     if slug in PROTON_FIX and 'PROTONPATH' not in env:
@@ -386,9 +430,8 @@ def plan(game: Game, options: Dict[str, Any], which: Callable[[str], Optional[st
             env['PROTONPATH'] = runner
     if slug in LAUNCHERS and slug not in XALIA_RULES:
         env['PROTON_USE_XALIA'] = '0'
-    if slug in LAUNCHERS and not native(slug) and prefix:
+    if slug in LAUNCHERS and prefix:
         own_frames(prefix)
-    gamemode = ['gamemoderun'] if options.get('gamemode') and which('gamemoderun') else []
     return Plan(gamemode + [umu, exe], env=env, cwd=os.path.dirname(exe),
                 session=session(info.get('store') or game.source,
                                 info.get('prefix') or game.install_dir, exe))
