@@ -510,6 +510,7 @@ EN: Dict[str, str] = {
     'drives.err.password': "Adding a drive needs your password, and it wasn't given.",
     'drives.err.damaged': "The drive's file system looks damaged, so it can't be opened.",
     'drives.err.generic': "The drive couldn't be added.",
+    'drives.err.not_written': "The system said yes, but the line for this drive isn't in /etc/fstab. Nothing was changed. Try again, or add it in Spark Disks.",
     'drives.not_writable': "It opened, but you can't write to it: its files belong to "
                            "another user.",
     'drives.added_next_start': "It's added, but couldn't be opened now. It opens at the next "
@@ -1093,6 +1094,7 @@ FR: Dict[str, str] = {
     'drives.err.damaged': "Le système de fichiers du disque semble endommagé, il ne peut pas "
                           "être ouvert.",
     'drives.err.generic': "Le disque n'a pas pu être ajouté.",
+    'drives.err.not_written': "Le système a dit oui, mais la ligne de ce disque n'est pas dans /etc/fstab. Rien n'a été changé. Réessayez, ou ajoutez-le dans Spark Disks.",
     'drives.not_writable': "Il s'est ouvert, mais vous ne pouvez pas y écrire : ses fichiers "
                            "appartiennent à un autre utilisateur.",
     'drives.added_next_start': "Il est ajouté, mais n'a pas pu être ouvert maintenant. Il "
