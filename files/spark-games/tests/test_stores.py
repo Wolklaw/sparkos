@@ -1197,6 +1197,72 @@ class LauncherTests(StoreCase):
                     self.assertEqual('minecraft' in text.lower(), slug == 'minecraft', (slug, key))
         self.assertEqual(launchers.confirm_key('ea', 'add'), 'launcher_add_confirm')
 
+    def test_lutris_wine_jagex_is_not_offered_for_the_native_launcher(self):
+        prefix = os.path.join(self.home, 'Games', 'jagex')
+        exe = os.path.join(prefix, 'drive_c', 'JagexLauncher.exe')
+        os.makedirs(os.path.dirname(exe))
+        open(exe, 'w').close()
+        with mock.patch.object(launchers.lutris, 'roots', lambda base: [(self.home, '', False)]), \
+                mock.patch.object(launchers, '_rows', lambda db: [{'slug': 'jagex-launcher',
+                                                                   'configpath': 'jagex'}]), \
+                mock.patch.object(launchers, 'read_game_yml', lambda p: {'prefix': prefix, 'exe': exe}):
+            self.assertEqual(launchers.lutris_launchers(self.home), [])
+
+    def test_silent_installer_says_so_and_no_window_is_promised(self):
+        class Helper:
+            cancelled, proc = False, None
+
+            def __init__(self):
+                self.messages = []
+
+            def save(self, *a, **kw):
+                self.messages.append(kw.get('message'))
+
+            def finish(self, state, message='', detail=''):
+                return state
+
+        def fake_download(slug, dest, progress=None, cancel=None, url=None, **kw):
+            os.makedirs(dest, exist_ok=True)
+            path = os.path.join(dest, 'i.exe')
+            open(path, 'w').write('MZ')
+            return path
+        helper = Helper()
+        with mock.patch.object(launchers, 'real_which', lambda n: '/bin/true'), \
+                mock.patch.object(launchers, 'latest_installer', lambda slug: ('https://x', 1, 'c2hh')), \
+                mock.patch.object(launchers, 'download_installer', fake_download):
+            launchers.perform(helper, {'store': 'rsi'})
+        self.assertIn('installer_silent', helper.messages)
+        self.assertNotIn('installer_open', helper.messages)
+        from sparkgames.storeviews import job_line
+        self.assertEqual(job_line({'state': 'running', 'message': 'installer_silent'}),
+                         strings.tr('job_installer_silent'))
+        for table in (strings.EN, strings.FR):
+            ask = table[launchers.confirm_key('rsi', 'add')]
+            self.assertNotIn('opens its own window', ask)         # what the Wine installers say
+            self.assertNotIn('ouvre sa propre fenêtre', ask)
+
+    def test_ea_tile_follows_an_update_to_a_new_version_folder(self):
+        base = os.path.join(launchers.prefix_dir('ea'), 'drive_c', 'Program Files', 'Electronic Arts',
+                            'EA Desktop')
+        old = os.path.join(base, '13.9.0.1', 'EA Desktop', 'EADesktop.exe')
+        os.makedirs(os.path.dirname(old))
+        open(old, 'w').close()
+        self.assertEqual(launchers.known('ea')['exe'], old)
+        new = os.path.join(base, '13.10.0.1', 'EA Desktop', 'EADesktop.exe')
+        os.makedirs(os.path.dirname(new))
+        open(new, 'w').close()                      # the update left the old folder behind
+        self.assertEqual(launchers.known('ea')['exe'], new)
+
+    def test_old_wine_jagex_tile_from_the_cache_is_not_started(self):
+        old = self.fake_wine_jagex()
+        game = Game(key='jagex:launcher', title='Jagex Launcher', source='jagex',
+                    install_dir=os.path.dirname(old), store_id='jagex',
+                    launch={'spark': True, 'store': 'jagex', 'launcher': True, 'exe': old,
+                            'prefix': os.path.dirname(old), 'via': 'spark'})
+        with self.assertRaises(launch.LaunchError) as ctx:
+            launch.plan(game, which=fake_which('umu-run'))
+        self.assertEqual(ctx.exception.code, 'missing_file')
+
     def test_ea_app_found_in_its_version_folder(self):
         base = os.path.join(launchers.prefix_dir('ea'), 'drive_c', 'Program Files', 'Electronic Arts',
                             'EA Desktop')
@@ -1477,6 +1543,20 @@ class StoreUITests(StoreCase):
         self.pump(0.3)
         self.assertEqual(app.view.__class__.__name__, 'GamePage')
         self.assertTrue(app.view.store_panel.is_launcher)
+
+    def test_users_own_jagex_appimage_page_has_no_store_buttons(self):
+        mine = os.path.join(self.home, 'Applications', 'jagex-launcher-beta-linux-x86_64.AppImage')
+        os.makedirs(os.path.dirname(mine), exist_ok=True)
+        with open(mine, 'wb') as f:
+            f.write(b'\x7fELF')
+        os.chmod(mine, 0o755)
+        app = self.start()
+        tile = [g for g in app.library.games if g.key == 'jagex:launcher']
+        self.assertEqual(len(tile), 1)
+        app.show_game(tile[0])
+        self.pump(0.3)
+        panel = app.view.store_panel
+        self.assertEqual(panel.buttons.winfo_children(), [])     # not Verify / Uninstall / Remove
 
 
 class StringTests(unittest.TestCase):

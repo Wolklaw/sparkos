@@ -107,6 +107,7 @@ LAUNCHERS: Dict[str, Dict[str, Any]] = {
         'feed': 'https://install.robertsspaceindustries.com/rel/2/latest.yml',
         'hosts': ('robertsspaceindustries.com',),
         'gameid': 'umu-starcitizen', 'silent': ('/S',), 'max_size': 1024 * 1024 * 1024,
+        'confirm_add': 'launcher_add_confirm_rsi',
         'exes': ('drive_c/Program Files/Roberts Space Industries/RSI Launcher/RSI Launcher.exe',),
         'lutris': ('star-citizen', 'rsi-launcher')},
     'minecraft': {
@@ -364,7 +365,7 @@ def perform(helper: Any, spec: Dict[str, Any]) -> str:
             return helper.finish('failed', 'err_installer_bad')
         return _found(helper, slug, prefix, installer)
     os.makedirs(prefix, exist_ok=True)
-    helper.save(percent=0.0, message='installer_open')
+    helper.save(percent=0.0, message='installer_silent' if LAUNCHERS[slug].get('silent') else 'installer_open')
     env = dict(os.environ)
     env.update(umu_env(slug, prefix))
     try:
@@ -416,6 +417,11 @@ def known(slug: str, base: Optional[str] = None) -> Optional[Dict[str, Any]]:
     rec = registry.load()['launchers'].get(slug)
     if isinstance(rec, dict) and rec.get('exe') and os.path.isfile(rec['exe']) and (
             not native(slug) or rec.get('via') == 'user' or _inside(rec['exe'], prefix_dir(slug))):
+        if rec.get('via') == 'spark' and rec.get('prefix') == prefix_dir(slug):
+            newest = detect_exe(slug, prefix_dir(slug))    # an update may add a version folder
+            if newest and newest != rec['exe']:
+                rec = dict(rec, exe=newest)
+                registry.add_launcher(slug, rec)
         return rec
     exe = detect_exe(slug, prefix_dir(slug))
     if exe:
@@ -468,6 +474,8 @@ def plan(game: Game, options: Dict[str, Any], which: Callable[[str], Optional[st
     slug = info.get('store') or game.source
     gamemode = ['gamemoderun'] if options.get('gamemode') and which('gamemoderun') else []
     if slug in LAUNCHERS and native(slug):          # a Linux program: started as it is
+        if info.get('via') != 'user' and not _inside(exe, prefix_dir(slug)):
+            raise LaunchError('missing_file', exe)    # e.g. the old Wine Jagex, from the cache
         return Plan(gamemode + [exe], env={'MANGOHUD': '1'} if options.get('mangohud') else {},
                     cwd=os.path.dirname(exe))
     umu = which('umu-run')
@@ -543,7 +551,8 @@ def lutris_launchers(base: str) -> List[Dict[str, str]]:
             continue
         for row in rows:
             slug = next((s for s, i in LAUNCHERS.items() if row.get('slug') in i['lutris']), '')
-            if not slug or slug in mine or any(f['slug'] == slug for f in found):
+            # Lutris has the Windows program; a native launcher is a different one
+            if not slug or native(slug) or slug in mine or any(f['slug'] == slug for f in found):
                 continue
             rel = row.get('configpath') or ''
             values = read_game_yml(os.path.join(config, rel + '.yml')) if rel else {}

@@ -50,7 +50,8 @@ def job_line(job: Dict[str, Any]) -> str:
     state, kind = job.get('state'), job.get('kind', 'install')
     if state == 'queued':
         return tr('job_queued')
-    if job.get('message') in ('fetching_client', 'fetching_installer', 'installer_open'):
+    if job.get('message') in ('fetching_client', 'fetching_installer', 'installer_open',
+                              'installer_silent'):
         text = tr('job_' + job['message'])
         if job['message'] == 'fetching_installer' or job['message'] == 'fetching_client':
             text += f" {job.get('percent', 0):.0f}%"
@@ -127,8 +128,9 @@ class StorePanel(tk.Frame):
 
     def _idle_buttons(self):
         game, px = self.game, self.app.px
-        if self.is_launcher and (self.game.launch or {}).get('via') != 'user':   # not the user's own copy
-            self._button(tr('launcher_remove'), self.remove_launcher, "danger")
+        if self.is_launcher:            # the user's own copy (via 'user') gets no Remove: it's theirs
+            if (game.launch or {}).get('via') != 'user':
+                self._button(tr('launcher_remove'), self.remove_launcher, "danger")
             return
         if not game.installed:
             where = tk.Frame(self.buttons, bg=T["bg"])
