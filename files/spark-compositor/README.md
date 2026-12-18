@@ -171,6 +171,8 @@ pointer-constraints, relative-pointer, virtual keyboard and pointer, presentatio
 single-pixel-buffer, content-type, alpha-modifier, linux-dmabuf, ext-image-capture-source for windows
 (`ext_foreign_toplevel_image_capture_source_manager_v1`, next to the output capture source; sharing a hidden or
 minimized window is untested, its scene node is disabled), data-device drag and drop. XWayland starts on demand.
+Its window manager doesn't reparent windows, so `spark-wl-session` sets `_JAVA_AWT_WM_NONREPARENTING=1`: without
+it, Java apps (RuneLite, JetBrains IDEs) keep drawing at their old size in a corner when maximized or resized.
 
 ## Missing
 

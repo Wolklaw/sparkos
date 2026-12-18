@@ -9,6 +9,11 @@ export XDG_SESSION_TYPE=wayland
 export MOZ_ENABLE_WAYLAND=1
 export QT_QPA_PLATFORM="wayland;xcb"
 export SDL_VIDEODRIVER=wayland,x11
+# Java apps (RuneLite, IntelliJ, Minecraft's launcher...) run under Xwayland, whose window
+# manager here doesn't reparent windows. Java's toolkit assumes one that does: when the window
+# is maximized or resized, the frame grows but the app keeps drawing at its old size in a corner,
+# shifted by a title bar that isn't there. This tells it the truth.
+export _JAVA_AWT_WM_NONREPARENTING=1
 # Chromium and Electron apps (Discord, FreeSuite, VS Code, Chrome...) pick their password
 # store from the desktop's name. They don't know sparkwl, so they fall back to a key built into
 # Chromium, the same on every computer, and saved passwords and sign-ins are not protected.
