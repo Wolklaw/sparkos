@@ -85,7 +85,7 @@ still missing (Claude Code not installed, or not signed in) and how to fix it, i
 ### Part 4: the release (repo nova-assistant)
 
 1. **Tarball.** `nova-linux-<version>.tar.gz`, one top folder `nova-<version>/`, holding exactly `ship.files()` plus:
-   - `spark-app.json`: `name` "Nova", `id` `dev.wolklaw.Nova`, `command` `nova`, `summary` / `summary_fr`, `version`,
+   - `spark-app.json`: `name` "SuperNova", `id` `dev.wolklaw.Nova`, `command` `nova`, `summary` / `summary_fr`, `version`,
      `"updates": "self"` (see Part 3, item 3), and the icon path.
    - a root `install.sh` that runs `linux/install.sh` with the same arguments (optional sources need it at the root).
    - the icon at the path `spark-app.json` names.
@@ -123,6 +123,14 @@ still missing (Claude Code not installed, or not signed in) and how to fix it, i
    one install list like any row.
 5. **Spark Store** lists Nova with the other optional apps, installs it the same way, and shows it installed.
 6. **README** (Welcome, Spark Store, root) updated.
+
+## Decided by Wolklaw after the builder check
+
+- **Public source: OK.** The Linux release on `nova-releases` is Nova's Python source, so the code becomes readable by
+  anyone. Wolklaw accepted that ("ok"). Still no secrets or personal data in it (anti-goals).
+- **The name is SuperNova.** Welcome, Spark Store, `spark-app.json` (`name`), the menu entry and the window say
+  "SuperNova". The repo names (`nova-assistant`, `nova-releases`), the `nova` command, the slug `nova` and the id
+  `dev.wolklaw.Nova` stay as they are. The `nova-releases` README and description call it SuperNova.
 
 ## Calls made after the builder check (mine, not discussed)
 
