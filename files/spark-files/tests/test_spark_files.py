@@ -7,6 +7,7 @@ Window tests need one (on CI: xvfb-run) and are skipped without it; the D-Bus te
 session bus (dbus-run-session) and are skipped without one.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -15,6 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.dirname(HERE)
@@ -946,6 +948,45 @@ class Window(TempDir):
 
 
 @unittest.skipUnless(BUS and DISPLAY, "needs a session bus and a display")
+class WindowsDrives(TempDir):
+    """The sidebar's drives come from the Windows drives service's report."""
+
+    def mounted(self, *paths):
+        from sparkfiles import places
+        return mock.patch.object(places, '_mounts', lambda: [[f'/dev/x{i}', p, 'ntfs3', 'rw']
+                                                            for i, p in enumerate(paths)])
+
+    def test_drives_come_from_the_service_report(self):
+        from sparkfiles import places
+        d_dir, games_dir, f_dir = self.path('d'), self.path('games'), self.path('f')
+        state = self.write('windows-drives.json', json.dumps([
+            {"letter": "D", "label": "Scrap", "device": "/dev/sda2", "mountpoint": d_dir,
+             "mode": "rw", "problem": ""},
+            {"letter": "games", "label": "Games", "device": "/dev/nvme1n1p1",
+             "mountpoint": games_dir, "mode": "rw", "problem": ""},
+            {"letter": "F", "label": "Off", "device": "/dev/sdc1", "mountpoint": f_dir,
+             "mode": "off", "problem": ""}]).encode())
+        with self.mounted(d_dir, games_dir):
+            found = places.windows_drives(t, state=state)
+        self.assertEqual([(p.key, p.path) for p in found],
+                         [('drive-d', d_dir), ('drive-games', games_dir)])
+        self.assertEqual(found[0].label, t('place.drive', letter='D') + ' Scrap')
+        self.assertEqual(found[1].label, 'Games')
+        self.assertEqual(found[0].device, '/dev/sda2')
+
+    def test_drives_fall_back_to_folders_without_a_report(self):
+        from sparkfiles import places
+        for name in ('e', 'games', 'x'):
+            os.makedirs(self.path('mnt', name))
+        with self.mounted(self.path('mnt', 'e'), self.path('mnt', 'games')):
+            found = places.windows_drives(t, mounts_root=self.path('mnt'),
+                                          state=self.path('missing.json'))
+            self.assertEqual([p.key for p in found], ['drive-e'])
+            broken = self.write('broken.json', b'{not json')
+            self.assertEqual([p.key for p in places.windows_drives(
+                t, mounts_root=self.path('mnt'), state=broken)], ['drive-e'])
+
+
 class DBus(unittest.TestCase):
     """spark-files hands over to the running copy, and FileManager1.ShowItems opens a window
     on the file's folder with the file selected."""
