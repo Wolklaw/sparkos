@@ -95,6 +95,7 @@ class App:
         self.installed: set = set()
         self.installer = flatpak.Installer(on_change=self.install_changed)
         self.rows: Dict[str, Any] = {}           # app id -> AppRow, for install progress
+        self.chosen: Dict[str, Any] = {}         # ticked and not queued yet, in tick order
         self._inbox: 'queue.Queue[Tuple[Callable, tuple]]' = queue.Queue()
         self._busy = 0
         self._pump_id: Optional[str] = None
@@ -160,7 +161,7 @@ class App:
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
 
-        # bottom bar: install progress on the left, Back and Next on the right
+        # bottom bar: install progress on the left, the list of ticked apps, Back and Next
         foot = tk.Frame(root, bg=T["panel"], highlightthickness=1, highlightbackground=T["line"])
         foot.pack(side="bottom", fill="x")
         inner = tk.Frame(foot, bg=T["panel"])
@@ -169,6 +170,13 @@ class App:
         self.next_btn.pack(side="right")
         self.back_btn = WolkButton(inner, t('nav.back'), self.back, self.font(9))
         self.back_btn.pack(side="right", padx=(0, px(8)))
+        self.list_box = tk.Frame(inner, bg=T["panel"])      # packed only while the list has some
+        self.install_now_btn = WolkButton(self.list_box, t('list.install_now'),
+                                          self.install_chosen, self.font(9), "primary")
+        self.install_now_btn.pack(side="right")
+        self.list_label = tk.Label(self.list_box, text="", bg=T["panel"], fg=T["accent"],
+                                   font=self.font(8))
+        self.list_label.pack(side="right", padx=(0, px(8)))
         work = tk.Frame(inner, bg=T["panel"])
         work.pack(side="left", fill="x", expand=True, padx=(0, px(16)))
         self.work_label = tk.Label(work, text="", bg=T["panel"], fg=T["muted"], font=self.font(8),
@@ -262,6 +270,7 @@ class App:
         self.back_btn.set_enabled(self._step(name, -1) is not None)
         self.next_btn.set_text(t('nav.close') if name == 'done' else
                                t('nav.next_to', step=t(f'nav.{self._step(name, 1)}')))
+        self._show_list()
         page.shown()
         if page.heading is not None:
             self.glitch.now(page.heading)
@@ -341,6 +350,38 @@ class App:
             for app_id, row in self.rows.items():
                 if app_id in result:
                     row.set_installed()
+            self._unchoose(result)
+
+    # the one list: what's ticked on any page and not queued yet
+    def choose(self, entry: Any, on: bool) -> None:
+        if on:
+            self.chosen.setdefault(entry.id, entry)
+        else:
+            self.chosen.pop(entry.id, None)
+        self._show_list()
+
+    def install_chosen(self) -> None:
+        if self.chosen:
+            self.install(list(self.chosen.values()))
+
+    def footer_text(self) -> str:
+        return t('list.count', n=len(self.chosen)) if self.chosen else ''
+
+    def _unchoose(self, app_ids) -> None:
+        gone = [i for i in app_ids if i in self.chosen]
+        for app_id in gone:
+            del self.chosen[app_id]
+        if gone:
+            self._show_list()
+
+    def _show_list(self) -> None:
+        text = self.footer_text()
+        self.list_label.config(text=text)
+        if text and self.page != 'done':
+            if not self.list_box.winfo_manager():
+                self.list_box.pack(side="right", padx=(0, self.px(16)), before=self.back_btn)
+        elif self.list_box.winfo_manager():
+            self.list_box.pack_forget()
 
     def entry(self, app_id: str) -> Optional[Any]:
         """An app Spark Welcome can install: from apps.json, or an optional Spark app."""
@@ -352,7 +393,11 @@ class App:
             self.installer.add(entry.id, entry.label(), getattr(entry, "web", ""),
                                getattr(entry, "run", ""), getattr(entry, "source", ""),
                                getattr(entry, "games", ""))
+            row = self.rows.get(entry.id)
+            if row is not None:
+                row.tick.set(False)
         log.info("queued %s", ', '.join(e.id for e in entries))
+        self._unchoose([e.id for e in entries])
         self.event()
         self._ensure_pump()
 
@@ -364,6 +409,8 @@ class App:
         row = self.rows.get(job.app_id)
         if row is not None:
             row.set_job(job)
+        if job.state in (flatpak.QUEUED, flatpak.WORKING, flatpak.DONE):
+            self._unchoose([job.app_id])
         if job.state == flatpak.DONE:
             self.installed.add(job.app_id)
             self.set_status(t('status.installed', name=job.name.upper()))

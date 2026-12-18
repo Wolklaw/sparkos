@@ -54,8 +54,8 @@ EN: Dict[str, str] = {
     # 3. apps
     'apps.title': "Apps",
     'apps.by': "by {who}",
-    'apps.install': "Install ticked ({n})",
-    'apps.install_none': "Install ticked",
+    'list.count': "{n} to install",
+    'list.install_now': "Install now",
     'apps.retry': "Retry",
     'apps.store': "Find more in the Store",
     'apps.flathub': "These come from Flathub, the same place the Store installs from. They "
@@ -268,8 +268,9 @@ EN: Dict[str, str] = {
                       "this PC. Pairs with Soot on Android.",
     'swap.controller.win': "Armoury Crate, iCUE-style RGB tools and fan control",
     'swap.controller.what': "Fans, RGB lighting and firmware updates for this PC.",
-    'games.intro': "Spark Games is your game library on SparkOS. Steam is the one launcher you "
-                   "install yourself.",
+    'games.intro': "Spark Games is your game library on SparkOS. Steam and the Jagex Launcher "
+                   "are the launchers you add here. Ticks go on one list. Install it from the "
+                   "bar below, now or at the end.",
     'games.spark': "One library for Steam, Epic, GOG and Amazon games, with covers, play time "
                    "and a Play button. Sign in to Epic, GOG and Amazon inside Spark Games: no "
                    "other launcher needed.",
@@ -283,7 +284,8 @@ EN: Dict[str, str] = {
                         "Move from Windows page shows them and how to copy them.",
     'games.later': "Other launchers, like Minecraft's, are in Spark Games and the Store.",
     'apps.intro': "SparkOS apps first, then apps from other companies for what SparkOS doesn't "
-                  "do itself. Nothing is ticked: pick what you use.",
+                  "do itself. Nothing is ticked: pick what you use. Ticks go on one list. "
+                  "Install it from the bar below, now or at the end.",
     'apps.spark': "Spark apps you can add",
     'apps.spark.intro': "Made for SparkOS and already on this PC, not installed yet. They "
                         "install for your account, no download.",
@@ -599,8 +601,8 @@ FR: Dict[str, str] = {
     # 3. apps
     'apps.title': "Applications",
     'apps.by': "par {who}",
-    'apps.install': "Installer la sélection ({n})",
-    'apps.install_none': "Installer la sélection",
+    'list.count': "{n} à installer",
+    'list.install_now': "Installer maintenant",
     'apps.retry': "Réessayer",
     'apps.store': "En trouver d'autres dans le magasin",
     'apps.flathub': "Elles viennent de Flathub, la même source que le magasin. Elles se "
@@ -829,8 +831,9 @@ FR: Dict[str, str] = {
     'swap.controller.win': "Armoury Crate, les outils RGB et le contrôle des ventilateurs",
     'swap.controller.what': "Ventilateurs, éclairage RGB et mises à jour du micrologiciel de "
                             "ce PC.",
-    'games.intro': "Spark Games est votre bibliothèque de jeux sur SparkOS. Steam est le seul "
-                   "lanceur à installer vous-même.",
+    'games.intro': "Spark Games est votre bibliothèque de jeux sur SparkOS. Steam et le "
+                   "lanceur Jagex sont les lanceurs à ajouter ici. Les cases cochées vont sur "
+                   "une seule liste. Installez-la depuis la barre du bas, maintenant ou à la fin.",
     'games.spark': "Une bibliothèque pour les jeux Steam, Epic, GOG et Amazon, avec les "
                    "pochettes, le temps de jeu et un bouton Jouer. Connectez-vous à Epic, GOG "
                    "et Amazon dans Spark Games : aucun autre lanceur n'est nécessaire.",
@@ -847,7 +850,8 @@ FR: Dict[str, str] = {
                    "magasin.",
     'apps.intro': "Les applications SparkOS d'abord, puis celles d'autres entreprises pour ce "
                   "que SparkOS ne fait pas lui-même. Rien n'est coché : choisissez ce que vous "
-                  "utilisez.",
+                  "utilisez. Les cases cochées vont sur une seule liste. Installez-la depuis la "
+                  "barre du bas, maintenant ou à la fin.",
     'apps.spark': "Applications Spark à ajouter",
     'apps.spark.intro': "Faites pour SparkOS et déjà sur ce PC, pas encore installées. Elles "
                         "s'installent pour votre compte, sans téléchargement.",

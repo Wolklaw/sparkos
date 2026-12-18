@@ -513,8 +513,10 @@ class AppRow(GlitchPanel):
         left.pack(side="left", fill="x", expand=True)
         top = tk.Frame(left, bg=T["panel"])
         top.pack(anchor="w", fill="x")
-        self.tick = Tick(top, entry.label(LANG), lambda _v: page.ticks_changed(), app.font(9))
+        self.tick = Tick(top, entry.label(LANG), lambda on: app.choose(entry, on), app.font(9))
         self.tick.pack(side="left")
+        if entry.id in app.chosen:                  # ticked on an earlier visit
+            self.tick.set(True)
         tk.Label(top, text=t('apps.by', who=entry.who(LANG)), bg=T["panel"], fg=T["dim"],
                  font=app.font(8, False)).pack(side="left", padx=(px(10), 0))
         tk.Label(left, text=entry.text(LANG), bg=T["panel"], fg=T["muted"],
@@ -532,10 +534,6 @@ class AppRow(GlitchPanel):
         job = app.installer.jobs.get(entry.id)
         if job is not None:
             self.set_job(job)
-
-    @property
-    def ticked(self) -> bool:
-        return self.tick.value and not self.tick.locked
 
     def set_installed(self):
         self.tick.lock(True)
@@ -563,15 +561,13 @@ class AppRow(GlitchPanel):
                 self.error.config(text=job.error)
                 self.error.pack(anchor="w", fill="x", pady=(self.page.px(4), 0))
                 self.burst(True)
-            self.page.ticks_changed()
             return
         self.retry_btn.pack_forget()
         self.error.pack_forget()
-        self.page.ticks_changed()
 
 
 class InstallPage(Page):
-    """Shared by Games and Apps: rows of apps and an Install button."""
+    """Shared by Games and Apps: rows of apps whose ticks go on the App's one list."""
 
     rows: List[AppRow]
 
@@ -581,30 +577,6 @@ class InstallPage(Page):
             row.pack(fill="x", pady=(0, self.px(6)))
             self.rows.append(row)
 
-    def install_bar(self) -> tk.Frame:
-        """Pinned under the list, so Install is in reach wherever the list is scrolled."""
-        holder = tk.Frame(self, bg=T["bg"], highlightthickness=0)
-        holder.pack(side="bottom", fill="x", before=self.scroller)
-        tk.Frame(holder, bg=T["line"], height=1).pack(fill="x")
-        bar = tk.Frame(holder, bg=T["bg"])
-        bar.pack(fill="x", padx=self.px(28), pady=self.px(10))
-        self.install_btn = self.button(bar, t('apps.install_none'), self.install, "primary")
-        self.install_btn.set_enabled(False)
-        return bar
-
-    def ticks_changed(self):
-        n = sum(1 for r in self.rows if r.ticked)
-        self.install_btn.set_text(t('apps.install', n=n) if n else t('apps.install_none'))
-        self.install_btn.set_enabled(n > 0)
-
-    def install(self):
-        chosen = [r for r in self.rows if r.ticked]
-        if not chosen:
-            return
-        for r in chosen:
-            r.tick.set(False)
-        self.app.install([r.entry for r in chosen])
-        self.ticks_changed()
 
 
 class GamesPage(InstallPage):
@@ -625,7 +597,6 @@ class GamesPage(InstallPage):
             self.button(inner, t('games.open'), lambda: self.app.action('open:spark-games'))
         self.micro(t('games.launchers'))
         self.add_rows(self.app.catalog.launchers)
-        self.install_bar()
         self.para(t('games.steam_move'), muted=True, pady=(6, 0))
         self.micro(t('games.anticheat.label'), colour=T["gold"], pady=(22, 6))
         box = self.panel()
@@ -658,8 +629,7 @@ class AppsPage(InstallPage):
         for cat in self.app.catalog.categories:
             self.micro(cat.label(LANG))
             self.add_rows(cat.apps)
-        bar = self.install_bar()
-        self.button(bar, t('apps.store'), lambda: self.app.action('store'))
+        self.button(self.row(pady=(4, 0)), t('apps.store'), lambda: self.app.action('store'))
         self.para(t('apps.flathub'), muted=True, pady=(14, 0))
 
 

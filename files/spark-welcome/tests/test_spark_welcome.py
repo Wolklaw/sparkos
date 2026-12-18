@@ -1514,11 +1514,11 @@ class UITests(unittest.TestCase):
         self.app = self.App('apps')
         self.pump()
         page = self.app.pages['apps']
-        self.assertFalse(page.install_btn.enabled)
+        self.assertEqual(self.app.footer_text(), '')
         row = page.rows[0]
         row.tick.set(True, fire=True)
-        self.assertTrue(page.install_btn.enabled)
-        self.assertIn('(1)', page.install_btn.label.cget('text'))
+        self.assertEqual(list(self.app.chosen), [row.entry.id])
+        self.assertEqual(self.app.footer_text(), strings.t('list.count', n=1))
         # what the installer reports shows on the row
         job = flatpak.Job(row.entry.id, row.entry.name, flatpak.WORKING, 40)
         self.app.install_changed(job)
@@ -1534,6 +1534,61 @@ class UITests(unittest.TestCase):
         self.pump(0.1)
         self.assertTrue(row.tick.locked)
         self.assertFalse(row.retry_btn.winfo_ismapped())
+
+    def row_for(self, page: str, app_id: str):
+        return next(r for r in self.app.pages[page].rows if r.entry.id == app_id)
+
+    def test_ticks_follow_you_across_pages(self):
+        self.app = self.App('games')
+        self.pump()
+        self.row_for('games', 'com.valvesoftware.Steam').tick.set(True, fire=True)
+        self.app.go('apps')
+        self.pump(0.1)
+        first = self.app.pages['apps'].rows[0]
+        first.tick.set(True, fire=True)
+        self.pump(0.1)
+        self.assertEqual(list(self.app.chosen), ['com.valvesoftware.Steam', first.entry.id])
+        self.assertEqual(self.app.footer_text(), strings.t('list.count', n=2))
+        self.assertTrue(self.app.install_now_btn.winfo_ismapped())
+        self.app.go('games')
+        self.pump(0.1)
+        self.assertTrue(self.row_for('games', 'com.valvesoftware.Steam').tick.value)
+        # untick drops it from the list
+        self.row_for('games', 'com.valvesoftware.Steam').tick.set(False, fire=True)
+        self.assertEqual(list(self.app.chosen), [first.entry.id])
+
+    def test_install_now_queues_the_list(self):
+        self.app = self.App('apps')
+        self.pump()
+        rows = self.app.pages['apps'].rows
+        for row in rows[:2]:
+            row.tick.set(True, fire=True)
+        queued = []
+        with mock.patch.object(self.app.installer, 'add',
+                               side_effect=lambda app_id, *_a, **_k: queued.append(app_id)):
+            self.app.install_now_btn.command()
+        self.pump(0.1)
+        self.assertEqual(queued, [r.entry.id for r in rows[:2]])
+        self.assertEqual(self.app.chosen, {})
+        self.assertEqual(self.app.footer_text(), '')
+        self.assertFalse(self.app.install_now_btn.winfo_ismapped())
+
+    def test_an_app_installed_elsewhere_leaves_the_list(self):
+        self.app = self.App('apps')
+        self.pump()
+        discord = self.row_for('apps', 'com.discordapp.Discord')
+        discord.tick.set(True, fire=True)
+        self.assertIn('com.discordapp.Discord', self.app.chosen)
+        with mock.patch.object(self.app.installer, 'add'):
+            self.app.install([discord.entry])            # the Your files page's Install button
+        self.assertNotIn('com.discordapp.Discord', self.app.chosen)
+        self.app.go('games')
+        self.pump(0.1)
+        self.row_for('games', 'com.valvesoftware.Steam').tick.set(True, fire=True)
+        self.assertIn('com.valvesoftware.Steam', self.app.chosen)
+        self.app._got_installed({'com.valvesoftware.Steam'})
+        self.assertNotIn('com.valvesoftware.Steam', self.app.chosen)
+        self.assertEqual(self.app.footer_text(), '')
 
     def test_drives_page(self):
         found = [drives.WindowsDrive('C', '', '/dev/x1', '/var/mnt/c', 'rw', ''),
