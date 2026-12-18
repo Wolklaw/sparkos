@@ -1349,6 +1349,26 @@ class SwitchTests(unittest.TestCase):
             self.assertEqual(switch.optional_installed(list(apps.values())),
                              {'spark.spark-space'})
 
+    def test_optional_apps_accepts_nova_slug(self):
+        image = os.path.join(self.dir, 'image')
+        make_source(image, 'nova', name='SuperNova', id='dev.wolklaw.Nova', command='nova',
+                    author='Wolklaw', updates='self')
+        make_source(image, 'spark-space', name='Spark Space')
+        apps = {e.id: e for e in switch.optional_apps([image])}
+        self.assertEqual(sorted(apps), ['spark.nova', 'spark.spark-space'])
+        nova = apps['spark.nova']
+        self.assertEqual((nova.name, nova.by, nova.command, nova.desktop),
+                         ('SuperNova', 'Wolklaw', 'nova', 'dev.wolklaw.Nova'))
+        self.assertEqual(apps['spark.spark-space'].by, 'SparkOS')
+        self.assertTrue(switch.is_agent(nova))
+        self.assertFalse(switch.is_agent(apps['spark.spark-space']))
+
+    def test_optional_apps_rejects_bad_slug(self):
+        image = os.path.join(self.dir, 'image')
+        for slug in ('Nova', '.hidden', 'a b', '-dash', 'x_y'):
+            make_source(image, slug, name=slug)
+        self.assertEqual(switch.optional_apps([image]), [])
+
     def test_user_fonts_are_offered(self):
         root = os.path.join(self.dir, 'C')
         touch(os.path.join(root, 'Users', 'Ann', 'Documents', 'a.txt'))
@@ -1482,6 +1502,34 @@ class UITests(unittest.TestCase):
         checks_page = self.app.pages['checks']
         self.assertTrue(self.pump(60, until=lambda: not checks_page.running))
         self.pump(0.2)
+
+    def test_apps_page_puts_nova_under_its_own_heading(self):
+        make_source(os.path.join(self.config, 'sources'), 'nova', name='SuperNova',
+                    id='dev.wolklaw.Nova', command='nova', author='Wolklaw')
+        self.app = self.App('apps')
+        self.pump()
+        page = self.app.pages['apps']
+        ids = [r.entry.id for r in page.rows]
+        self.assertEqual(ids[:2], ['spark.spark-fake', 'spark.nova'])
+        texts = [w.cget('text') for w in page.col.winfo_children() if isinstance(w, tk.Label)]
+        heading = strings.t('apps.agent').upper()
+        self.assertIn(heading, texts)
+        self.assertLess(texts.index(strings.t('apps.spark').upper()), texts.index(heading))
+        self.assertLess(texts.index(heading), texts.index(strings.t('apps.others').upper()))
+        intro = strings.t('apps.agent.intro')
+        self.assertTrue(any(intro in str(t) for t in texts) or self.has_text(page, intro))
+
+    def has_text(self, page, text):
+        stack = list(page.col.winfo_children())
+        while stack:
+            w = stack.pop()
+            stack.extend(w.winfo_children())
+            try:
+                if text in str(w.cget('text')):
+                    return True
+            except tk.TclError:
+                pass
+        return False
 
     def test_next_through_every_page_writes_done(self):
         self.app = self.App()

@@ -76,8 +76,9 @@ def source_dirs() -> List[str]:
 
 
 def optional_apps(dirs: Optional[Sequence[str]] = None) -> List[Entry]:
-    """The optional Spark apps whose source is on this PC, as entries Spark Welcome installs
-    with their own `install.sh --user` (the same thing Spark Store's Install button runs)."""
+    """The optional apps whose source is on this PC, as entries Spark Welcome installs with their
+    own `install.sh --user` (the same thing Spark Store's Install button runs): the Spark apps
+    (spark-*) and the others the image carries, such as SuperNova (nova)."""
     found: Dict[str, Entry] = {}
     for base in (dirs if dirs is not None else source_dirs()):
         try:
@@ -86,7 +87,7 @@ def optional_apps(dirs: Optional[Sequence[str]] = None) -> List[Entry]:
             continue
         for slug in slugs:
             src = os.path.join(base, slug)
-            if slug in found or not re.fullmatch(r'spark-[a-z0-9-]+', slug) \
+            if slug in found or not re.fullmatch(r'[a-z0-9][a-z0-9-]*', slug) \
                     or not os.path.isfile(os.path.join(src, 'install.sh')):
                 continue
             try:
@@ -99,12 +100,18 @@ def optional_apps(dirs: Optional[Sequence[str]] = None) -> List[Entry]:
                 continue
             blurb = meta.get('summary') or meta.get('description') or ''
             blurb_fr = meta.get('summary_fr') or meta.get('description_fr') or ''
-            found[slug] = Entry(f'spark.{slug}', meta['name'], 'SparkOS',
+            found[slug] = Entry(f'spark.{slug}', meta['name'], str(meta.get('author') or 'SparkOS'),
                                 str(blurb) or meta['name'], str(meta.get('name_fr') or ''),
                                 str(blurb_fr), '',
                                 source=src, command=str(meta.get('command') or slug),
                                 desktop=str(meta.get('id') or ''))
     return list(found.values())
+
+
+def is_agent(entry: Entry) -> bool:
+    """An optional app that isn't a Spark app (SuperNova, a coding agent): the Apps page shows it
+    under its own heading."""
+    return not entry.id.startswith('spark.spark-')
 
 
 def optional_installed(entries: Sequence[Entry]) -> Set[str]:

@@ -62,9 +62,9 @@ Everything else, Steam included, installs from Spark Store, or by double-clickin
 | **Spark Files** | 1.3.0 | The file manager. It has tabs and a split view, copies in the background, search, thumbnails, the Trash, your Windows drives and network places (SSH, cloud with rclone). It also provides the Open and Save dialogs for other apps. | [source](files/spark-files) |
 | **Spark Terminal** | 1.1.0 | Tabs, split panes, search in the scrollback and clickable links. Opens with Ctrl+Alt+T. | [source](files/spark-terminal) |
 | **Spark Settings** | 1.1.0 | Displays, sound, network, Bluetooth, power, default apps, date and language, printers, startup and shortcuts. | [source](files/spark-settings) |
-| **Spark Store** | 0.1.2 | The Spark apps first, then every app on Flathub. It tells you in plain words what each one can access. One click installs. | [source](files/spark-store) |
+| **Spark Store** | 0.2.0 | The Spark apps first, then every app on Flathub. It tells you in plain words what each one can access. One click installs. | [source](files/spark-store) |
 | **Spark Update** | 1.3.0 | Gets the next version ready in the background and tells you when a restart will start it. It shows the changes each update brings and can roll back. | [source](files/spark-update) |
-| **Spark Welcome** | 1.2.0 | Opens once, at first login, as a step-by-step guide. It shows the Spark app for each Windows program, copies your files, fonts and Steam games from Windows, suggests apps to add and checks the PC. | [source](files/spark-welcome) |
+| **Spark Welcome** | 1.6.0 | Opens once, at first login, as a step-by-step guide. It shows the Spark app for each Windows program, copies your files, fonts and Steam games from Windows, suggests apps to add and checks the PC. | [source](files/spark-welcome) |
 | **Spark Tray** | 0.1.1 | Tray icons for network, Bluetooth, power, printers and volume, each with a small popup. | [source](files/spark-tray) |
 
 ### Everyday
@@ -112,6 +112,7 @@ Everything else, Steam included, installs from Spark Store, or by double-clickin
 | **Spark Clips** | 0.3.0 | Instant replay for games. It keeps the last seconds on the GPU, Super+Alt+G saves them as a clip, and it has a library, lossless trimming, and vertical copies and shorts for TikTok, Shorts and Reels, with captions, title and end cards and your own music. | [source](files/spark-clips) |
 | **Spark Camera** | 0.1.1 | Your webcam: a preview, photos with a countdown, video with sound, and a voice recorder. | [source](files/spark-camera) |
 | **Spark Torrent** | 0.1.0 | Opens magnet links and .torrent files. A magnet link writes nothing to the drive until you pick its files. Letting other peers connect is a switch in Spark Firewall, off by default. | [source](files/spark-torrent) |
+| **SuperNova** | pinned in [files/nova/release.json](files/nova/release.json) | Wolklaw's coding-agent app: Claude Code and Antigravity in one window, with a task board, an editor and a phone app. Needs a paid Claude plan (Pro or Max) and Claude Code; it downloads its packages while it installs and takes about 1 GB. Not a Spark app: the image carries a pinned release from [nova-releases](https://github.com/Wolklaw/nova-releases) ([files/scripts/nova.sh](files/scripts/nova.sh)) and SuperNova updates itself after the first install. | [releases](https://github.com/Wolklaw/nova-releases) |
 
 ## How big it is
 

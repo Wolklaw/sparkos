@@ -50,6 +50,8 @@ class SparkApp:
     icon_file: str = ''              # a PNG next to the spark-app.json, if any
     folder: str = ''                 # where the spark-app.json was read
     needs: Dict = field(default_factory=dict)
+    updates: str = ''                # 'self': the app updates itself (SuperNova); the image's copy
+                                     # is only for the first install, never put back over it
 
     # filled by refresh_state()
     installed: Optional[str] = None  # 'system', 'user' or None
@@ -147,7 +149,8 @@ def parse(data: dict, folder: str = '') -> Optional[SparkApp]:
                     source_url=str(data.get('source') or ''), desktop=desktop,
                     command=str(data.get('command') or slug), in_image=bool(in_image),
                     icon_file=icon, folder=folder,
-                    needs=data.get('needs') if isinstance(data.get('needs'), dict) else {})
+                    needs=data.get('needs') if isinstance(data.get('needs'), dict) else {},
+                    updates=str(data.get('updates') or ''))
 
 
 def read_file(path: str) -> Optional[SparkApp]:
@@ -225,7 +228,7 @@ def outdated(app: SparkApp) -> bool:
     only part of the source into lib (no README, no install.sh), so a source file that lib
     never had counts only when it is new code."""
     lib = os.path.dirname(user_manifest(app))
-    if not app.source or not os.path.isdir(lib):
+    if not app.source or not os.path.isdir(lib) or app.updates == 'self':
         return False
     for folder, dirs, files in os.walk(lib):
         dirs[:] = [d for d in dirs if d not in SKIP_NAMES]

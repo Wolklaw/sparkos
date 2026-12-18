@@ -304,6 +304,11 @@ EN: Dict[str, str] = {
     'optional.spark-space.win': "WinDirStat, TreeSize or WizTree",
     'optional.spark-bench.win': "CapFrameX or PresentMon",
     'optional.spark-connect.win': "Remote Desktop and PuTTY, for your own PCs and servers",
+    'apps.agent': "Coding agent",
+    'apps.agent.intro': "SuperNova runs Claude Code and Antigravity in one window, with a task board and "
+                        "an editor. It needs a paid Claude plan (Pro or Max) and Claude Code; SuperNova "
+                        "helps you install Claude Code the first time it opens. It downloads its packages "
+                        "while it installs and takes about 1 GB.",
     'apps.others': "Apps from other companies",
     'apps.others.intro': "For chat, music, streaming and creative work. Each one says whose "
                          "app it is.",
@@ -882,6 +887,11 @@ FR: Dict[str, str] = {
     'optional.spark-space.win': "WinDirStat, TreeSize ou WizTree",
     'optional.spark-bench.win': "CapFrameX ou PresentMon",
     'optional.spark-connect.win': "Bureau à distance et PuTTY, pour vos propres PC et serveurs",
+    'apps.agent': "Agent de programmation",
+    'apps.agent.intro': "SuperNova fait tourner Claude Code et Antigravity dans une seule fenêtre, avec un "
+                        "tableau des tâches et un éditeur. Il faut un abonnement Claude payant (Pro ou Max) "
+                        "et Claude Code ; SuperNova vous aide à installer Claude Code à sa première "
+                        "ouverture. Il télécharge ses paquets pendant l'installation et occupe environ 1 Go.",
     'apps.others': "Applications d'autres entreprises",
     'apps.others.intro': "Pour clavarder, la musique, la diffusion et la création. Chacune "
                          "indique à qui elle appartient.",
