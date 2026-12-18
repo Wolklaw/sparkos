@@ -14,7 +14,7 @@ set -oue pipefail
 REPO=Wolklaw/freesuite-releases
 
 # The latest release, found from GitHub's redirect (no API call, so no API rate limit)
-tag=$(curl -fsSI --retry 5 "https://github.com/$REPO/releases/latest" | tr -d '\r' \
+tag=$(curl -fsSI --retry 5 --retry-delay 5 --retry-connrefused "https://github.com/$REPO/releases/latest" | tr -d '\r' \
       | sed -n 's|^[Ll]ocation: .*/releases/tag/||p' | tail -1)
 [[ $tag =~ ^v[0-9]+(\.[0-9]+)*$ ]] || { echo "Could not work out FreeSuite's latest release (got '$tag')"; exit 1; }
 FREESUITE_VERSION=${tag#v}
@@ -25,8 +25,8 @@ echo "FreeSuite latest release: $tag"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-curl -fsSL --retry 5 --retry-delay 5 -o "$tmp/$FILE" "$BASE/$FILE"
-curl -fsSL --retry 5 --retry-delay 5 -o "$tmp/SHA256SUMS" "$BASE/SHA256SUMS"
+curl -fsSL --retry 5 --retry-delay 5 --retry-connrefused -o "$tmp/$FILE" "$BASE/$FILE"
+curl -fsSL --retry 5 --retry-delay 5 --retry-connrefused -o "$tmp/SHA256SUMS" "$BASE/SHA256SUMS"
 want=$(awk -v f="$FILE" '$2 == f {print $1}' "$tmp/SHA256SUMS")
 [[ $want =~ ^[0-9a-f]{64}$ ]] || { echo "SHA256SUMS of $tag has no entry for $FILE"; exit 1; }
 echo "$want  $tmp/$FILE" | sha256sum -c -

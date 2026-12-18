@@ -28,7 +28,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 fetch() { # url sha256 file
-  curl -fsSL --retry 3 -o "$3" "$1"
+  curl -fsSL --retry 5 --retry-delay 5 --retry-connrefused -o "$3" "$1"
   echo "$2  $3" | sha256sum -c - || { echo "checksum mismatch: $1"; exit 1; }
 }
 

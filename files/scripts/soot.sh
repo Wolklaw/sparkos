@@ -9,14 +9,14 @@ set -oue pipefail
 REPO=Wolklaw/Soot
 
 # The latest release, found from GitHub's redirect (no API call, so no API rate limit)
-tag=$(curl -fsSI --retry 5 "https://github.com/$REPO/releases/latest" | tr -d '\r' \
+tag=$(curl -fsSI --retry 5 --retry-delay 5 --retry-connrefused "https://github.com/$REPO/releases/latest" | tr -d '\r' \
       | sed -n 's|^[Ll]ocation: .*/releases/tag/||p' | tail -1)
 [[ $tag =~ ^v[0-9]+(\.[0-9]+)*$ ]] || { echo "Could not work out Soot's latest release (got '$tag')"; exit 1; }
 echo "Soot latest release: $tag"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL --retry 5 --retry-delay 5 -o "$tmp/soot.tar.gz" \
+curl -fsSL --retry 5 --retry-delay 5 --retry-connrefused -o "$tmp/soot.tar.gz" \
   "https://github.com/$REPO/archive/refs/tags/$tag.tar.gz"
 tar -xzf "$tmp/soot.tar.gz" -C "$tmp"
 src=$(find "$tmp" -mindepth 1 -maxdepth 1 -type d -name 'Soot-*' | head -1)
