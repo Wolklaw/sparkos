@@ -19,7 +19,7 @@ import subprocess
 import sys
 import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import clients, registry, stores
 from .core import data_dir, log, now, read_json, write_json
@@ -94,6 +94,35 @@ def job_for(key: str) -> Optional[Dict[str, Any]]:
     active = [j for j in mine if j.get('state') in ACTIVE]
     pool = active or mine
     return max(pool, key=lambda j: j.get('started', 0)) if pool else None
+
+
+def add_launcher(slug: str, poll: float = 1.0,
+                 sleep: Callable[[float], None] = time.sleep) -> Tuple[int, str]:
+    """Add a launcher for another program (Spark Welcome) and wait: the same job the Stores page's
+    Add button starts, so Spark Games shows it too. A queued or running job for it is reused.
+    (0, '') when added; (1, message) when it failed or was cancelled; (2, ...) for no such launcher."""
+    from . import launchers
+    if slug not in launchers.LAUNCHERS:
+        return 2, 'unknown launcher'
+    key = f'{slug}:launcher'
+    job = job_for(key)
+    if job and job.get('state') in ACTIVE:
+        job_id = job['id']
+    else:
+        job_id = spawn({'kind': 'launcher', 'store': slug, 'key': key,
+                        'title': launchers.LAUNCHERS[slug]['name'],
+                        'path': launchers.prefix_dir(slug)})
+    while True:
+        job = read_job(job_id) or {'state': 'failed', 'message': 'err_job_died'}
+        state = job.get('state')
+        if state not in ACTIVE:
+            break
+        sleep(poll)
+    if state == 'done':
+        return 0, ''
+    if state == 'cancelled':
+        return 1, 'cancelled'
+    return 1, str(job.get('message') or 'err_job_failed')
 
 
 def forget(job_id: str) -> None:
