@@ -5,7 +5,8 @@ nothing else on the desktop. These take the same calls (showerror, showwarning, 
 askyesno, askokcancel, with title, message, detail and parent), so a module only changes its
 import:  from . import dialogs as messagebox
 
-The same file is in every Spark app that shows message boxes; keep the copies in step."""
+The same file is in every Spark app that shows message boxes; keep the copies in step. Spark
+Welcome adds askbuttons (buttons the caller names) to it."""
 
 import os
 import tkinter as tk
@@ -187,6 +188,14 @@ def askyesno(title: str = '', message: str = '', **kw) -> bool:
     return bool(_show('question', title, message,
                       [(_word('no'), False, False), (_word('yes'), True, True)],
                       kw.get('parent'), kw.get('detail', ''), False))
+
+
+def askbuttons(title: str = '', message: str = '', buttons: List[Tuple[str, object, bool]] = (),
+               cancel_value: object = None, **kw) -> object:
+    """A question whose buttons say what they do: (label, value, primary) each. Escape gives
+    cancel_value."""
+    return _show('question', title, message, list(buttons), kw.get('parent'),
+                 kw.get('detail', ''), cancel_value)
 
 
 def askokcancel(title: str = '', message: str = '', **kw) -> bool:

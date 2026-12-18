@@ -991,6 +991,93 @@ class WindowsDrives(TempDir):
                 t, mounts_root=self.path('mnt'), state=broken)], ['drive-e'])
 
 
+class AllDrives(TempDir):
+    """The sidebar's Drives: SparkOS's own disk first, then the Windows drives, then any other
+    drive mounted in /var/mnt (a Linux games drive, a drive Spark Welcome added)."""
+
+    def mounts(self, *entries):
+        from sparkfiles import places
+        return mock.patch.object(places, '_mounts', lambda: [list(e) for e in entries])
+
+    def labels(self, found):
+        from sparkfiles import places
+        return mock.patch.object(places, '_labels', lambda: found)
+
+    def test_sparkos_disk_is_c(self):
+        from sparkfiles import places
+        with self.mounts(), self.labels({}):
+            found = places.drives(t, mounts_root=self.path('mnt'), state=self.path('none.json'))
+        self.assertEqual([(p.key, p.label, p.path, p.icon) for p in found],
+                         [('drive-sparkos', t('place.drive', letter='C') + ' SparkOS', '/',
+                           'drive')])
+
+    def test_sparkos_disk_has_no_letter_when_windows_c_is_mounted(self):
+        from sparkfiles import places
+        c_dir = self.path('c')
+        state = self.write('windows-drives.json', json.dumps([
+            {"letter": "C", "label": "", "device": "/dev/sda3", "mountpoint": c_dir,
+             "mode": "ro", "problem": ""}]).encode())
+        with self.mounts(('/dev/sda3', c_dir, 'ntfs3', 'ro')), self.labels({}):
+            found = places.drives(t, mounts_root=self.path('mnt'), state=state)
+        self.assertEqual([(p.key, p.label) for p in found],
+                         [('drive-sparkos', 'SparkOS'),
+                          ('drive-c', t('place.drive', letter='C'))])
+
+    def test_linux_drives_in_mnt_show_after_the_windows_ones(self):
+        from sparkfiles import places
+        mnt = self.path('mnt')
+        d_dir, e_dir, photos = os.path.join(mnt, 'd'), os.path.join(mnt, 'e'), \
+            os.path.join(mnt, 'photos')
+        state = self.write('windows-drives.json', json.dumps([
+            {"letter": "D", "label": "Scrap", "device": "/dev/sda2", "mountpoint": d_dir,
+             "mode": "rw", "problem": ""}]).encode())
+        with self.mounts(('/dev/sda2', d_dir, 'ntfs3', 'rw'),
+                         ('/dev/nvme1n1p1', e_dir, 'ext4', 'rw'),
+                         ('/dev/sdb1', photos, 'exfat', 'rw'),
+                         ('/dev/sdb2', os.path.join(e_dir, 'inner'), 'ext4', 'rw'),   # not in mnt itself
+                         ('portal', os.path.join(mnt, 'doc'), 'fuse.portal', 'rw'),   # not a disk
+                         ('/dev/nvme1n1p1', e_dir, 'ext4', 'rw')), \
+                self.labels({'/dev/nvme1n1p1': 'Games', '/dev/sdb1': 'Photos'}):
+            found = places.drives(t, mounts_root=mnt, state=state)
+        self.assertEqual([(p.key, p.label, p.path) for p in found], [
+            ('drive-sparkos', t('place.drive', letter='C') + ' SparkOS', '/'),
+            ('drive-d', t('place.drive', letter='D') + ' Scrap', d_dir),
+            ('drive-e', t('place.drive', letter='E') + ' Games', e_dir),
+            ('drive-photos', 'Photos', photos)])
+        self.assertEqual(found[2].device, '/dev/nvme1n1p1')
+
+    def test_without_a_report_folders_and_other_drives_both_show(self):
+        from sparkfiles import places
+        mnt = self.path('mnt')
+        for name in ('e', 'backup'):
+            os.makedirs(os.path.join(mnt, name))
+        with self.mounts(('/dev/sdc1', os.path.join(mnt, 'e'), 'ntfs3', 'rw'),
+                         ('/dev/sdd1', os.path.join(mnt, 'backup'), 'ext4', 'rw')), \
+                self.labels({}):
+            found = places.drives(t, mounts_root=mnt, state=self.path('none.json'))
+        self.assertEqual([p.key for p in found], ['drive-sparkos', 'drive-e', 'drive-backup'])
+        self.assertEqual(found[2].label, 'backup')
+
+    def test_free_space_on_the_read_only_root_measures_the_system_disk(self):
+        from sparkfiles import places
+        asked = []
+        # the test says where the mounts are: on a CI runner /tmp isn't one, so the temp folder
+        # would really be on / there
+        own_mount = self.path()
+        with self.mounts(('composefs', '/', 'overlay', 'ro'),
+                         ('/dev/nvme0n1p3', '/sysroot', 'btrfs', 'ro'),
+                         ('tmpfs', own_mount, 'tmpfs', 'rw')), \
+                mock.patch.object(places, 'mount_point',
+                                  lambda p: own_mount if p.startswith(own_mount) else '/'), \
+                mock.patch.object(places.shutil, 'disk_usage',
+                                  lambda p: asked.append(p) or mock.Mock(free=5, total=9)):
+            self.assertEqual(places.free_space('/'), (5, 9))
+            self.assertEqual(asked, ['/sysroot'])
+            places.free_space('/usr/share')                      # on the image: the system disk
+            self.assertEqual(asked[-1], '/sysroot')
+            places.free_space(own_mount)                         # a folder on its own drive: itself
+            self.assertEqual(asked[-1], own_mount)
+
 @unittest.skipUnless(BUS and DISPLAY, "needs a session bus and a display")
 class DBus(unittest.TestCase):
     """spark-files hands over to the running copy, and FileManager1.ShowItems opens a window

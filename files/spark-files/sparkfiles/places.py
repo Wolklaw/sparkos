@@ -155,6 +155,37 @@ def windows_drives(t, mounts_root: str = '/var/mnt', state: str = STATE) -> List
     return out
 
 
+def drives(t, mounts_root: str = '/var/mnt', state: str = STATE) -> List[Place]:
+    """The sidebar's Drives: SparkOS's own disk ("C: SparkOS", opening /), the Windows drives,
+    then every other drive mounted directly in /var/mnt (a Linux games drive, a drive Spark
+    Welcome added), shown while mounted. The system disk keeps its letter only while no
+    Windows drive is C:."""
+    listed = windows_drives(t, mounts_root, state)
+    seen = {p.path for p in listed}
+    root = mounts_root.rstrip('/')
+    labels: Optional[Dict[str, str]] = None
+    others = []
+    for device, target, *_rest in _mounts():
+        if os.path.dirname(target.rstrip('/')) != root or target in seen \
+                or not device.startswith('/dev/'):
+            continue
+        seen.add(target)
+        if labels is None:
+            labels = _labels()
+        name = os.path.basename(target.rstrip('/'))
+        label = labels.get(os.path.realpath(device), '')
+        if re.fullmatch(r'[A-Za-z]', name):
+            text = t('place.drive', letter=name.upper()) + (f' {label}' if label else '')
+        else:
+            text = label or name
+        others.append(Place(f'drive-{name.lower()}', text, target, 'drive', device=device))
+    others.sort(key=lambda p: (len(os.path.basename(p.path)) != 1, p.label.lower()))
+    c_taken = any(p.key == 'drive-c' for p in listed + others)
+    system = Place('drive-sparkos', 'SparkOS' if c_taken else
+                   t('place.drive', letter='C') + ' SparkOS', '/', 'drive')
+    return [system] + listed + others
+
+
 def removable_drives(t) -> List[Place]:
     """USB sticks, SD cards and other drives the desktop mounted for you
     (/run/media/<you>/<label>)."""
@@ -182,10 +213,22 @@ def free_space(path: str) -> Optional[tuple]:
     if is_remote(path):
         return None
     try:
-        usage = shutil.disk_usage(path)
+        usage = shutil.disk_usage(_measured_at(path))
         return usage.free, usage.total
     except OSError:
         return None
+
+
+def _measured_at(path: str) -> str:
+    """Where to measure free space for path. SparkOS's / is a read-only image (composefs, an
+    overlay) that always reads as full; the disk it lives on is mounted at /sysroot."""
+    if mount_point(path) != '/':
+        return path
+    entries = _mounts()
+    root = next((m for m in reversed(entries) if m[1] == '/'), None)
+    if root and root[2] in ('overlay', 'composefs') and any(m[1] == '/sysroot' for m in entries):
+        return '/sysroot'
+    return path
 
 
 def network_places(t, servers: List[Dict[str, str]], gdrive: str) -> List[Place]:

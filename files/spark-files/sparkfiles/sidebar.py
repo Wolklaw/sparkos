@@ -9,8 +9,8 @@ import tkinter as tk
 
 from . import trash as trash_mod
 from .core import human_size
-from .places import (TRASH, Place, free_space, home_places, network_places, pinned_places,
-                     removable_drives, windows_drives)
+from .places import (TRASH, Place, drives, free_space, home_places, network_places,
+                     pinned_places, removable_drives)
 from .text import t
 from .ui import Progress, menu
 from .widgets import T
@@ -42,7 +42,7 @@ class Sidebar(tk.Frame):
         a = self.app
         groups = [
             (t('side.places'), home_places(t)),
-            (t('side.drives'), windows_drives(t) + removable_drives(t) +
+            (t('side.drives'), drives(t) + removable_drives(t) +
              a.unmounted_volumes()),
             (t('side.network'), network_places(t, a.settings['servers'], a.gdrive_state)),
             (t('side.pinned'), pinned_places(a.settings['pinned'])),

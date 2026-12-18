@@ -20,6 +20,8 @@ WEB_ID = re.compile(r'^web\.[a-z0-9][a-z0-9-]*$')
 # A Windows app that Spark Run installs ("run.<name>"): `spark-run --get <name>` downloads the
 # vendor's installer and adds the app to the menu. <name> is Spark Run's own app key.
 RUN_ID = re.compile(r'^run\.[a-z0-9][a-z0-9-]*$')
+# A launcher Spark Games adds (spark-games --add-launcher <slug>): the id is games.<slug>
+GAMES_ID = re.compile(r'^games\.[a-z0-9][a-z0-9-]*$')
 
 
 class CatalogError(ValueError):
@@ -40,6 +42,7 @@ class Entry:
     source: str = ''  # an optional Spark app: its source folder (install.sh --user), not apps.json
     command: str = ''  # an optional Spark app: its command, to tell whether it's installed
     desktop: str = ''  # an optional Spark app: its desktop entry id
+    games: str = ''  # a launcher Spark Games adds: its name there (spark-games --add-launcher)
 
     def label(self, lang: str = 'en') -> str:
         return (self.name_fr if lang == 'fr' and self.name_fr else self.name)
@@ -81,7 +84,12 @@ def _entry(raw: Any, where: str) -> Entry:
             raise CatalogError(f"{where}: missing '{key}'")
     web = str(raw.get('web') or '')
     run = str(raw.get('run') or '')
-    if run:
+    games = str(raw.get('games') or '')
+    if games:
+        if raw['id'] != f'games.{games}' or not GAMES_ID.match(raw['id']) or web or run:
+            raise CatalogError(f"{where}: a Spark Games launcher needs an id like games.name and a "
+                               f"matching 'games' key")
+    elif run:
         if raw['id'] != f'run.{run}' or not RUN_ID.match(raw['id']) or web:
             raise CatalogError(f"{where}: a Spark Run app needs an id like run.name and a "
                                f"matching 'run' key")
@@ -92,7 +100,7 @@ def _entry(raw: Any, where: str) -> Entry:
         raise CatalogError(f"{where}: '{raw['id']}' isn't a Flathub app id")
     return Entry(raw['id'], raw['name'], raw['by'], raw['blurb'],
                  str(raw.get('name_fr', '')), str(raw.get('blurb_fr', '')),
-                 str(raw.get('by_fr', '')), web, run)
+                 str(raw.get('by_fr', '')), web, run, games=games)
 
 
 def parse(data: Dict[str, Any]) -> Catalog:
