@@ -859,6 +859,37 @@ class SparkUpdateTests(unittest.TestCase):
         self.assertFalse(self.hello().outdated)
         self.assertEqual(sparkapps.update_outdated(sparkapps.discover()), [])
 
+    def self_updating(self):
+        path = os.path.join(self.src, 'spark-app.json')
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        data['updates'] = 'self'
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(data, f)
+
+    def test_parse_reads_updates(self):
+        self.assertEqual(sparkapps.parse({'id': 'a.B', 'name': 'B', 'updates': 'self'}).updates, 'self')
+        self.assertEqual(sparkapps.parse({'id': 'a.B', 'name': 'B'}).updates, '')
+
+    @unittest.skipUnless(LINUX and shutil.which('bash'), "needs bash")
+    def test_self_updating_app_is_never_outdated(self):
+        """An app that updates itself (SuperNova) is newer than the image's copy after its first update:
+        the Store must never put the image's copy back."""
+        self.install()
+        self.self_updating()
+        self.write('sparkhello/__init__.py', 'VERSION = "0.1"\n')
+        self.assertFalse(self.hello().outdated)
+
+    @unittest.skipUnless(LINUX and shutil.which('bash'), "needs bash")
+    def test_update_spark_apps_skips_self_updating(self):
+        self.install()
+        self.self_updating()
+        self.write('sparkhello/__init__.py', 'VERSION = "0.1"\n')
+        from sparkstore import cli
+        self.assertEqual(cli.update_spark_apps(), 0)
+        with open(os.path.join(self.lib, 'sparkhello', '__init__.py'), encoding='utf-8') as f:
+            self.assertNotIn('0.1', f.read())
+
     @unittest.skipUnless(LINUX and shutil.which('bash'), "needs bash")
     def test_update_outdated_reports_a_failed_install(self):
         self.install()
