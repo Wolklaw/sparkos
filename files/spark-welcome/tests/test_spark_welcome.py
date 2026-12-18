@@ -847,6 +847,11 @@ class InstalledTests(unittest.TestCase):
             needs = json.load(f)['needs']['python_modules']
         self.assertIn('gi', needs)
 
+    def test_install_deps_bring_gi(self):
+        # install.sh --deps installs from its own list: gi (adding a drive) must be on it
+        with open(os.path.join(APP_DIR, 'install.sh'), encoding='utf-8') as f:
+            self.assertIn('python3-gobject', f.read())
+
     def test_unsure_keeps_the_steps(self):
         self.assertTrue(windows.installed(os.path.join(self.tmp, 'missing.json')))
         self.assertTrue(windows.installed(self.report({'letter': 'C', 'mountpoint': '/nowhere',

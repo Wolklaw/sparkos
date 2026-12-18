@@ -127,7 +127,7 @@ fi
 
 if [ "$DEPS" = 1 ]; then
   missing=()
-  for pkg in python3 python3-tkinter flatpak udisks2 util-linux xdg-user-dirs xdg-utils \
+  for pkg in python3 python3-tkinter python3-gobject flatpak udisks2 util-linux xdg-user-dirs xdg-utils \
              cascadia-mono-fonts; do
     rpm -q --whatprovides "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
   done
