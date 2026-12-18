@@ -115,6 +115,7 @@ def test_old_wine_jagex_record_is_not_run_natively(self):
     self.assertTrue(os.path.isfile(old))          # left alone, not deleted
 ```
 
+```python
 def test_jagex_appimage_already_in_applications_gets_a_tile(self):
     mine = os.path.join(self.home, 'Applications', 'jagex-launcher-beta-linux-x86_64.AppImage')
     os.makedirs(os.path.dirname(mine)); open(mine, 'wb').write(b'\x7fELF'); os.chmod(mine, 0o755)
