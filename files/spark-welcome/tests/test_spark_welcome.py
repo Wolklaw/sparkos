@@ -1718,6 +1718,45 @@ class UITests(unittest.TestCase):
             self.assertTrue(self.pump(10, until=lambda: not page.adding and not self.app._busy))
         self.assertEqual(added, [('sdb1', '/var/mnt/photos')])
 
+    def test_buttons_name_their_action(self):
+        def text(btn):
+            return btn.label.cget('text')
+        other = [drives.OtherDrive('sdb1', '/dev/sdb1', 'exfat', 'Photos', 'AB-12', '', 2 ** 40, ()),
+                 drives.OtherDrive('sdb2', '/dev/sdb2', 'ext4', 'Music', 'u', '', 2 ** 30, ())]
+        with mock.patch.object(drives, 'windows_drives', return_value=[]), \
+                mock.patch.object(drives, 'list_other_drives', return_value=(other, '')), \
+                mock.patch.object(drives, 'taken_names', return_value=set()):
+            self.app = self.App('drives')
+            page = self.app.pages['drives']
+            self.assertTrue(self.pump(10, until=lambda: page.ticks and not self.app._busy))
+            self.assertEqual(text(page.add_btn), strings.t('drives.add', n=2).upper())
+            page.ticks['/dev/sdb2'].set(False, fire=True)
+            self.assertEqual(text(page.add_btn), strings.t('drives.add_one').upper())
+            page.ticks['/dev/sdb1'].set(False, fire=True)
+            self.assertEqual(text(page.add_btn), strings.t('drives.add_none').upper())
+        root = tempfile.mkdtemp()
+        for folder in ('Documents', 'Pictures', 'Downloads'):
+            touch(os.path.join(root, 'Users', 'Ann', folder, 'a.txt'), b'x')
+        os.makedirs(os.path.join(root, 'Windows', 'System32', 'config'))
+        part = windows.Partition('sdz1', '/dev/sdz1', 'ntfs', 'Windows', root, 10 ** 9)
+        with mock.patch.object(windows, 'list_partitions', return_value=([part], '')):
+            self.app.go('windows')
+            page = self.app.pages['windows']
+            self.assertTrue(self.pump(10, until=lambda: page.drives.winfo_children()
+                                      and not self.app._busy))
+            page.mount(part)
+            self.assertTrue(self.pump(10, until=lambda: page.user is not None
+                                      and not self.app._busy))
+            self.assertFalse(page.ticks['Downloads'].value)
+            self.assertEqual(text(page.copy_btn), strings.t('win.copy', n=2).upper())
+            page.ticks['Downloads'].set(True, fire=True)
+            self.assertEqual(text(page.copy_btn), strings.t('win.copy', n=3).upper())
+            page.ticks['Documents'].set(False, fire=True)
+            page.ticks['Pictures'].set(False, fire=True)
+            self.assertEqual(text(page.copy_btn), strings.t('win.copy_one').upper())
+            page.ticks['Downloads'].set(False, fire=True)
+            self.assertEqual(text(page.copy_btn), strings.t('win.copy_none').upper())
+
     def test_erase_page_lists_what_stays(self):
         found = [drives.WindowsDrive('C', '', '/dev/x1', '/var/mnt/c', 'rw', ''),
                  drives.WindowsDrive('E', 'Games', '/dev/x2', '/var/mnt/e', 'rw', '')]

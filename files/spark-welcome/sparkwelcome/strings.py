@@ -91,7 +91,9 @@ EN: Dict[str, str] = {
     'win.measuring': "measuring…",
     'win.size': "{size} · {files} files",
     'win.size.one': "{size} · 1 file",
-    'win.copy': "Copy ticked",
+    'win.copy': "Copy {n} folders",
+    'win.copy_one': "Copy 1 folder",
+    'win.copy_none': "Copy folders",
     'win.cancel': "Stop",
     'win.tick_one': "TICK A FOLDER FIRST",
     'win.planning': "WORKING OUT WHAT TO COPY…",
@@ -511,8 +513,9 @@ EN: Dict[str, str] = {
     'drives.looking': "Looking for drives…",
     'drives.lsblk_failed': "Couldn't list the drives: {error}",
     'drives.added': "ADDED",
-    'drives.add': "Add ticked ({n})",
-    'drives.add_none': "Add ticked",
+    'drives.add': "Add {n} drives",
+    'drives.add_one': "Add 1 drive",
+    'drives.add_none': "Add drives",
     'drives.again': "Look again",
     'drives.adding': "Adding. If a password window appears, it's SparkOS asking to change "
                      "its list of drives.",
@@ -526,7 +529,7 @@ EN: Dict[str, str] = {
     'drives.added_next_start': "It's added, but couldn't be opened now. It opens at the next "
                                "start.",
 
-    'win.todo': "Pick the Windows drive, tick the folders you want, then click Copy ticked. "
+    'win.todo': "Pick the Windows drive, tick the folders you want, then click Copy. "
                 "Your other drives (D:, E: and so on) don't need copying: they stay after "
                 "Windows is erased.",
 
@@ -646,7 +649,9 @@ FR: Dict[str, str] = {
     'win.measuring': "calcul de la taille…",
     'win.size': "{size} · {files} fichiers",
     'win.size.one': "{size} · 1 fichier",
-    'win.copy': "Copier la sélection",
+    'win.copy': "Copier {n} dossiers",
+    'win.copy_one': "Copier 1 dossier",
+    'win.copy_none': "Copier des dossiers",
     'win.cancel': "Arrêter",
     'win.tick_one': "COCHEZ D'ABORD UN DOSSIER",
     'win.planning': "PRÉPARATION DE LA COPIE…",
@@ -1105,8 +1110,9 @@ FR: Dict[str, str] = {
     'drives.looking': "Recherche des disques…",
     'drives.lsblk_failed': "Impossible de lister les disques : {error}",
     'drives.added': "AJOUTÉ",
-    'drives.add': "Ajouter les cochés ({n})",
-    'drives.add_none': "Ajouter les cochés",
+    'drives.add': "Ajouter {n} disques",
+    'drives.add_one': "Ajouter 1 disque",
+    'drives.add_none': "Ajouter des disques",
     'drives.again': "Chercher de nouveau",
     'drives.adding': "Ajout en cours. Si une fenêtre de mot de passe apparaît, c'est SparkOS "
                      "qui demande à changer sa liste de disques.",
@@ -1123,7 +1129,7 @@ FR: Dict[str, str] = {
                                "s'ouvrira au prochain démarrage.",
 
     'win.todo': "Choisissez le disque Windows, cochez les dossiers voulus, puis cliquez sur "
-                "Copier les cochés. Vos autres disques (D:, E: et ainsi de suite) n'ont pas "
+                "Copier. Vos autres disques (D:, E: et ainsi de suite) n'ont pas "
                 "besoin d'être copiés : ils restent après l'effacement de Windows.",
 
     'erase.title': "Avant d'effacer Windows",

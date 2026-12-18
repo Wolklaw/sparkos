@@ -422,7 +422,8 @@ class DrivesPage(Page):
 
     def update_add(self):
         n = sum(1 for tick in self.ticks.values() if tick.value)
-        self.add_btn.set_text(t('drives.add', n=n) if n else t('drives.add_none'))
+        self.add_btn.set_text(t('drives.add', n=n) if n > 1 else
+                              t('drives.add_one') if n else t('drives.add_none'))
         self.add_btn.set_enabled(bool(n) and not self.adding)
 
     def add(self):
@@ -773,8 +774,8 @@ class WindowsPage(Page):
             box = self.panel(self.folders, pady=(0, 6))
             line = tk.Frame(box.inner, bg=T["panel"])
             line.pack(fill="x", padx=self.px(12), pady=self.px(7))
-            tick = Toggle(line, folder.key, folder.key != 'Downloads', lambda _v: None,
-                          self.app.font(9))
+            tick = Toggle(line, folder.key, folder.key != 'Downloads',
+                          lambda _v: self.update_copy(), self.app.font(9))
             tick.pack(side="left")
             self.ticks[folder.key] = tick
             size = tk.Label(line, text=t('win.measuring'), bg=T["panel"], fg=T["dim"],
@@ -788,7 +789,8 @@ class WindowsPage(Page):
                          font=self.app.font(8, False), anchor="w").pack(
                     fill="x", padx=self.px(12), pady=(0, self.px(6)))
         bar = self.row(self.folders, pady=(10, 0))
-        self.copy_btn = self.button(bar, t('win.copy'), self.copy, "primary")
+        self.copy_btn = self.button(bar, '', self.copy, "primary")
+        self.update_copy()
         self.cancel_btn = WolkButton(bar, t('win.cancel'), self.cancel.set, self.app.font(9),
                                      "danger")
         self.progress_label = tk.Label(self.folders, text="", bg=T["bg"], fg=T["muted"],
@@ -806,6 +808,11 @@ class WindowsPage(Page):
                 self.app.post(self._measured, user, folder)
 
         self.app.bg(work)
+
+    def update_copy(self):
+        n = sum(1 for tick in self.ticks.values() if tick.value)
+        self.copy_btn.set_text(t('win.copy', n=n) if n > 1 else
+                               t('win.copy_one') if n else t('win.copy_none'))
 
     def _measured(self, user, folder):
         label = self.sizes.get(folder.key)

@@ -12,7 +12,7 @@ APP_NAME = "Spark Welcome"
 APP_SLUG = "spark-welcome"       # command, folders, log names
 APP_CLASS = "SparkWelcome"       # X11 window class, matched by the desktop file
 APP_ID = "dev.wolklaw.SparkWelcome"
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 
 PAGES = ("welcome", "different", "familiar", "drives", "windows", "games", "apps", "checks",
          "erase", "done")
