@@ -45,6 +45,28 @@ def run_cmd(key: str, spark_run: Sequence[str] = ('spark-run',)) -> List[str]:
     return [*spark_run, '--get', key, '--no-window']
 
 
+def games_cmd(slug: str, spark_games: Sequence[str] = ('spark-games',)) -> List[str]:
+    """A launcher Spark Games adds; it waits until the launcher is there."""
+    return [*spark_games, '--add-launcher', slug]
+
+
+def games_installed(slugs: Sequence[str], spark_games: Sequence[str] = ('spark-games',),
+                    timeout: int = 10) -> Set[str]:
+    """games.<slug> for each launcher Spark Games has. No Spark Games, or no answer in time,
+    counts as not added."""
+    found = set()
+    for slug in slugs:
+        try:
+            done = subprocess.run([*spark_games, '--has-launcher', slug], stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  timeout=timeout)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if done.returncode == 0:
+            found.add(f'games.{slug}')
+    return found
+
+
 def spark_cmd(source: str) -> List[str]:
     """An optional Spark app installs itself for this user from its source folder on this PC,
     as Spark Store's Install button does: no download, no password."""
@@ -166,6 +188,7 @@ class Job:
     url: str = ''        # a web app: its address (no Flathub install)
     run: str = ''        # a Windows app: its key in Spark Run's catalogue
     source: str = ''     # an optional Spark app: its source folder (install.sh --user)
+    games: str = ''      # a launcher Spark Games adds (spark-games --add-launcher)
 
 
 class Installer:
@@ -174,9 +197,11 @@ class Installer:
 
     def __init__(self, flatpak: Sequence[str] = ('flatpak',),
                  on_change: Optional[Callable[[Job], None]] = None,
-                 spark_run: Sequence[str] = ('spark-run',)):
+                 spark_run: Sequence[str] = ('spark-run',),
+                 spark_games: Sequence[str] = ('spark-games',)):
         self.flatpak = list(flatpak)
         self.spark_run = list(spark_run)
+        self.spark_games = list(spark_games)
         self.on_change = on_change
         self.jobs: Dict[str, Job] = {}
         self._todo: 'queue.Queue[str]' = queue.Queue()
@@ -189,12 +214,12 @@ class Installer:
 
     # called from the window
     def add(self, app_id: str, name: str, url: str = '', run: str = '',
-            source: str = '') -> Job:
+            source: str = '', games: str = '') -> Job:
         with self._lock:
             job = self.jobs.get(app_id)
             if job and job.state in (QUEUED, WORKING, DONE):
                 return job
-            job = Job(app_id, name, url=url, run=run, source=source)
+            job = Job(app_id, name, url=url, run=run, source=source, games=games)
             self.jobs[app_id] = job
         self._todo.put(app_id)
         self._events.put(Job(**job.__dict__))
@@ -204,7 +229,7 @@ class Installer:
     def retry(self, app_id: str) -> Optional[Job]:
         job = self.jobs.get(app_id)
         if job and job.state in (FAILED, CANCELLED):
-            return self.add(app_id, job.name, job.url, job.run, job.source)
+            return self.add(app_id, job.name, job.url, job.run, job.source, job.games)
         return job
 
     def busy(self) -> bool:
@@ -291,7 +316,7 @@ class Installer:
                 self._set(job, state=FAILED if problem else DONE, error=problem,
                           percent=None if problem else 100)
                 continue
-            problem = '' if (job.run or job.source) else self._ensure_remote()
+            problem = '' if (job.run or job.source or job.games) else self._ensure_remote()
             if problem:
                 self._set(job, state=FAILED, error=problem)
                 continue
@@ -314,7 +339,9 @@ class Installer:
         return ''
 
     def _install(self, job: Job) -> None:
-        if job.source:
+        if job.games:
+            cmd = games_cmd(job.games, self.spark_games)
+        elif job.source:
             cmd = spark_cmd(job.source)
         elif job.run:
             cmd = run_cmd(job.run, self.spark_run)

@@ -109,8 +109,9 @@ class App:
         self.go(start_page if start_page in PAGES else 'welcome')
         self.root.deiconify()
         self.glitch.add(self.title, self.mark, self.strip)
-        self.bg(lambda: flatpak.installed_ids() | switch.optional_installed(self.optional),
-                self._got_installed)
+        games = [e.games for e in self.catalog.all() if e.games]
+        self.bg(lambda: flatpak.installed_ids() | switch.optional_installed(self.optional)
+                | flatpak.games_installed(games), self._got_installed)
 
     # look helpers
     def px(self, value: float) -> int:
@@ -349,7 +350,8 @@ class App:
     def install(self, entries: List[Any]) -> None:
         for entry in entries:
             self.installer.add(entry.id, entry.label(), getattr(entry, "web", ""),
-                               getattr(entry, "run", ""), getattr(entry, "source", ""))
+                               getattr(entry, "run", ""), getattr(entry, "source", ""),
+                               getattr(entry, "games", ""))
         log.info("queued %s", ', '.join(e.id for e in entries))
         self.event()
         self._ensure_pump()

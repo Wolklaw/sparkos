@@ -179,14 +179,16 @@ class CatalogTests(unittest.TestCase):
     def test_the_list_loads(self):
         cat = catalog.load()
         ids = [e.id for e in cat.launchers]
-        # Spark Games does the other launchers: Steam is the only one offered
-        self.assertEqual(ids, ['com.valvesoftware.Steam'])
+        # Spark Games does the other launchers: Steam, and RuneLite through Spark Games' Jagex Launcher
+        self.assertEqual(ids, ['com.valvesoftware.Steam', 'games.jagex'])
         names = {e.name for e in cat.all()}
         for wanted in ('Discord', 'Signal', 'Telegram', 'Spotify', 'OBS Studio', 'Zoom', 'GIMP',
                        'Krita', 'Kdenlive', 'Blender', 'Bitwarden', 'WhatsApp (web)'):
             self.assertIn(wanted, names)
         for entry in cat.all():
-            if entry.run:
+            if entry.games:
+                self.assertEqual(entry.id, f'games.{entry.games}')
+            elif entry.run:
                 self.assertEqual(entry.id, f'run.{entry.run}')
                 self.assertIn(entry.run, flatpak.RUN_KEYS)
             elif entry.web:
@@ -274,7 +276,67 @@ open(os.path.join(base, 'applications', 'dev.wolklaw.SparkRun.app-' + key + '.de
 '''
 
 
+FAKE_SPARK_GAMES = '''
+import os, sys, time
+with open(os.environ['FAKE_SPARK_GAMES_LOG'], 'a') as f:
+    f.write(' '.join(sys.argv[1:]) + '\\n')
+flag, slug = sys.argv[1], sys.argv[2]
+if slug == 'slow':
+    time.sleep(5)
+if flag == '--has-launcher':
+    sys.exit(0 if slug == 'jagex' else 1)
+if slug == 'fail':
+    sys.stderr.write("The installer that was downloaded isn't the right file.\\n")
+    sys.exit(1)
+'''
+
+RUNELITE = {'id': 'games.jagex', 'games': 'jagex', 'name': 'Old School RuneScape (RuneLite)',
+            'by': 'Jagex', 'blurb': 'x'}
+
+
 class FlatpakTests(unittest.TestCase):
+    def test_games_entries(self):
+        entry = catalog.parse({'launchers': [RUNELITE]}).launchers[0]
+        self.assertEqual((entry.id, entry.games), ('games.jagex', 'jagex'))
+        for bad in (dict(RUNELITE, games='other'), dict(RUNELITE, id='com.a.b'),
+                    dict(RUNELITE, web='https://x.example')):
+            with self.assertRaises(catalog.CatalogError, msg=bad):
+                catalog.parse({'launchers': [bad]})
+        shipped = [e.id for e in catalog.load().launchers]
+        self.assertEqual(shipped[:2], ['com.valvesoftware.Steam', 'games.jagex'])
+
+    def fake_spark_games(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        fake = touch(os.path.join(folder, 'fake_spark_games.py'), FAKE_SPARK_GAMES.encode('utf-8'))
+        log_file = os.path.join(folder, 'calls.log')
+        env = mock.patch.dict(os.environ, {'FAKE_SPARK_GAMES_LOG': log_file})
+        env.start()
+        self.addCleanup(env.stop)
+        return [sys.executable, fake], log_file
+
+    def test_games_installs_through_spark_games(self):
+        cmd, log_file = self.fake_spark_games()
+        self.assertEqual(flatpak.games_cmd('jagex'), ['spark-games', '--add-launcher', 'jagex'])
+        inst = flatpak.Installer(['no-flatpak-here'], spark_games=cmd)
+        inst.add('games.jagex', 'RuneLite', games='jagex')
+        inst.add('games.fail', 'Broken', games='fail')
+        self.assertTrue(inst.wait(30))
+        inst.poll()
+        self.assertEqual(inst.jobs['games.jagex'].state, flatpak.DONE)
+        self.assertEqual(inst.jobs['games.fail'].state, flatpak.FAILED)
+        self.assertIn("isn't the right file", inst.jobs['games.fail'].error)
+        self.assertEqual(flatpak.games_installed(['jagex', 'other'], cmd), {'games.jagex'})
+        with open(log_file) as f:
+            self.assertEqual(f.read().splitlines()[:2], ['--add-launcher jagex', '--add-launcher fail'])
+
+    def test_games_installed_without_spark_games(self):
+        self.assertEqual(flatpak.games_installed(['jagex'], ['no-such-program-here']), set())
+        cmd, _log = self.fake_spark_games()
+        start = time.time()
+        self.assertEqual(flatpak.games_installed(['slow'], cmd, timeout=1), set())
+        self.assertLess(time.time() - start, 3)
+
     def test_commands(self):
         self.assertEqual(flatpak.install_cmd('com.valvesoftware.Steam'),
                          ['flatpak', 'install', '--user', '--noninteractive', 'flathub',
@@ -1351,6 +1413,8 @@ class UITests(unittest.TestCase):
         self.report = os.path.join(self.config, 'windows-drives.json')   # missing: not sure
         self.state = mock.patch.object(drives, 'STATE', self.report)
         self.state.start()
+        self.games = mock.patch.object(flatpak, 'games_installed', return_value=set())
+        self.games.start()                                        # not this PC's Spark Games
         from sparkwelcome.app import App
         self.App = App
         self.app = None
@@ -1360,6 +1424,7 @@ class UITests(unittest.TestCase):
             self.app.close()
         self.sources.stop()
         self.state.stop()
+        self.games.stop()
         self.env.stop()
 
     def pump(self, seconds: float = 0.3, until=None):
@@ -1406,7 +1471,7 @@ class UITests(unittest.TestCase):
             self.assertIsNotNone(page.heading, name)
             self.assertGreater(len(page.col.winfo_children()), 1, name)
         rows = self.app.pages['games'].rows
-        self.assertEqual([r.entry.id for r in rows], ['com.valvesoftware.Steam'])
+        self.assertEqual([r.entry.id for r in rows], ['com.valvesoftware.Steam', 'games.jagex'])
         apps = self.app.pages['apps'].rows
         self.assertGreaterEqual(len(apps), 12)
         # the optional Spark apps come before the other companies' apps

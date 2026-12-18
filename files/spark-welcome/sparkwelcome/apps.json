@@ -8,6 +8,15 @@
       "by": "Valve",
       "blurb": "The biggest PC game store, and Spark Games needs it for your Steam games. Runs most Windows games through Proton.",
       "blurb_fr": "Le plus grand magasin de jeux PC, et Spark Games en a besoin pour vos jeux Steam. Fait fonctionner la plupart des jeux Windows grâce à Proton."
+    },
+    {
+      "id": "games.jagex",
+      "games": "jagex",
+      "name": "Old School RuneScape (RuneLite)",
+      "name_fr": "Old School RuneScape (RuneLite)",
+      "by": "Jagex",
+      "blurb": "Jagex's Linux launcher, still in beta, added through Spark Games. It installs RuneLite the first time you press Play, and signs you in with your Jagex account.",
+      "blurb_fr": "Le lanceur Linux de Jagex, encore en bêta, ajouté par Spark Games. Il installe RuneLite la première fois que vous appuyez sur Jouer, et vous connecte avec votre compte Jagex."
     }
   ],
   "categories": [
