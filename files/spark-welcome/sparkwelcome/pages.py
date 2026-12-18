@@ -619,12 +619,18 @@ class AppsPage(InstallPage):
         self.rows = []
         self.title(t('apps.title'))
         self.para(t('apps.intro'))
-        if self.app.optional:
+        spark = [e for e in self.app.optional if not switch.is_agent(e)]
+        agents = [e for e in self.app.optional if switch.is_agent(e)]
+        if spark:
             self.micro(t('apps.spark'))
             self.para(t('apps.spark.intro'), muted=True, size=9, pady=(0, 6))
             notes = {e.id: t('apps.instead', win=t(f'optional.{e.id[6:]}.win'))
-                     for e in self.app.optional if e.id[6:] in switch.OPTIONAL_WIN}
-            self.add_rows(self.app.optional, notes)
+                     for e in spark if e.id[6:] in switch.OPTIONAL_WIN}
+            self.add_rows(spark, notes)
+        if agents:
+            self.micro(t('apps.agent'), pady=(18, 6))
+            self.para(t('apps.agent.intro'), muted=True, size=9, pady=(0, 6))
+            self.add_rows(agents)
         self.micro(t('apps.others'), pady=(18, 6))
         self.para(t('apps.others.intro'), muted=True, size=9, pady=(0, 6))
         for cat in self.app.catalog.categories:
