@@ -1,5 +1,5 @@
 {
-  "_comment": "What Spark Welcome offers from other companies: only what no SparkOS app already does (Spark Games handles Epic, GOG, Amazon, Battle.net, EA, Ubisoft and Rockstar, so Steam is the only launcher here). Every id is a Flathub app id, run.<key> (a Windows app Spark Run installs) or web.<name> (a menu entry that opens a web app); nothing is installed until the user ticks it and clicks Install. 'by' is whose app it is. French: name_fr, by_fr and blurb_fr (the English is used when one is left out).",
+  "_comment": "What Spark Welcome offers from other companies: only what no SparkOS app already does (Spark Games handles Epic, GOG, Amazon, Battle.net, EA, Ubisoft and Rockstar, so Steam and the Jagex Launcher are the only launchers here). Every id is a Flathub app id, run.<key> (a Windows app Spark Run installs), web.<name> (a menu entry that opens a web app) or games.<slug> (a launcher Spark Games adds, with \"games\": \"<slug>\"); nothing is installed until the user ticks it and clicks Install. 'by' is whose app it is. French: name_fr, by_fr and blurb_fr (the English is used when one is left out).",
   "version": 1,
   "launchers": [
     {
@@ -8,6 +8,15 @@
       "by": "Valve",
       "blurb": "The biggest PC game store, and Spark Games needs it for your Steam games. Runs most Windows games through Proton.",
       "blurb_fr": "Le plus grand magasin de jeux PC, et Spark Games en a besoin pour vos jeux Steam. Fait fonctionner la plupart des jeux Windows grâce à Proton."
+    },
+    {
+      "id": "games.jagex",
+      "games": "jagex",
+      "name": "Old School RuneScape (RuneLite)",
+      "name_fr": "Old School RuneScape (RuneLite)",
+      "by": "Jagex",
+      "blurb": "Jagex's Linux launcher, still in beta, added through Spark Games. It installs RuneLite the first time you press Play, and signs you in with your Jagex account.",
+      "blurb_fr": "Le lanceur Linux de Jagex, encore en bêta, ajouté par Spark Games. Il installe RuneLite la première fois que vous appuyez sur Jouer, et vous connecte avec votre compte Jagex."
     }
   ],
   "categories": [

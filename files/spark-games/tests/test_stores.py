@@ -30,7 +30,7 @@ os.environ['SPARK_LANG'] = 'en'
 
 from sparkgames import (clients, fixtures, jobs, launch, launchers, library, minecraft,  # noqa: E402
                         proton, registry, stores, strings)
-from sparkgames.core import Game, data_dir  # noqa: E402
+from sparkgames.core import Game, data_dir, write_json  # noqa: E402
 
 TOKEN = 'fake-secret-token-123'
 ENV_NAMES = ('XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME',
@@ -1262,6 +1262,62 @@ class LauncherTests(StoreCase):
         with self.assertRaises(launch.LaunchError) as ctx:
             launch.plan(game, which=fake_which('umu-run'))
         self.assertEqual(ctx.exception.code, 'missing_file')
+
+    def launcher_job(self, state, message=''):
+        job_id = jobs.new_id()
+        write_json(jobs.state_path(job_id), {'id': job_id, 'kind': 'launcher', 'store': 'jagex',
+                                             'key': 'jagex:launcher', 'title': 'Jagex Launcher',
+                                             'state': state, 'message': message, 'pid': os.getpid(),
+                                             'started': time.time()})
+        return job_id
+
+    def set_job_state(self, job_id, state, message=''):
+        data = jobs.read_job(job_id)
+        write_json(jobs.state_path(job_id), dict(data, state=state, message=message))
+
+    def test_add_launcher_waits_for_its_job(self):
+        spawned = []
+
+        def fake_spawn(spec):
+            spawned.append(spec)
+            job_id = self.launcher_job('queued')
+            return job_id
+        with mock.patch.object(jobs, 'spawn', side_effect=fake_spawn):
+            result = jobs.add_launcher('jagex', sleep=lambda s: [self.set_job_state(j['id'], 'done')
+                                                                 for j in jobs.all_jobs()])
+        self.assertEqual(result, (0, ''))
+        self.assertEqual([(s['kind'], s['key'], s['store']) for s in spawned],
+                         [('launcher', 'jagex:launcher', 'jagex')])
+
+    def test_add_launcher_reuses_a_running_job(self):
+        job_id = self.launcher_job('running')
+        with mock.patch.object(jobs, 'spawn', side_effect=AssertionError('second job')):
+            result = jobs.add_launcher('jagex', sleep=lambda s: self.set_job_state(job_id, 'done'))
+        self.assertEqual(result, (0, ''))
+
+    def test_add_launcher_cancelled_or_failed_is_not_added(self):
+        job_id = self.launcher_job('running')
+        with mock.patch.object(jobs, 'spawn', side_effect=AssertionError('second job')):
+            self.assertEqual(jobs.add_launcher(
+                'jagex', sleep=lambda s: self.set_job_state(job_id, 'cancelled')), (1, 'cancelled'))
+        job_id = self.launcher_job('running')
+        with mock.patch.object(jobs, 'spawn', side_effect=AssertionError('second job')):
+            self.assertEqual(jobs.add_launcher(
+                'jagex', sleep=lambda s: self.set_job_state(job_id, 'failed', 'err_installer_bad')),
+                (1, 'err_installer_bad'))
+        self.assertEqual(jobs.add_launcher('nope')[0], 2)
+
+    def test_has_launcher_flag(self):
+        from sparkgames import app as app_mod
+        with mock.patch.dict(os.environ, {'SPARK_GAMES_HOME': self.home}):
+            self.assertEqual(app_mod.main(['--has-launcher', 'jagex']), 1)
+            mine = os.path.join(self.home, 'Applications', 'jagex-launcher-beta-linux-x86_64.AppImage')
+            os.makedirs(os.path.dirname(mine), exist_ok=True)
+            with open(mine, 'wb') as f:
+                f.write(b'\x7fELF')
+            os.chmod(mine, 0o755)
+            self.assertEqual(app_mod.main(['--has-launcher', 'jagex']), 0)
+            self.assertEqual(app_mod.main(['--has-launcher', 'nope']), 2)
 
     def test_ea_app_found_in_its_version_folder(self):
         base = os.path.join(launchers.prefix_dir('ea'), 'drive_c', 'Program Files', 'Electronic Arts',

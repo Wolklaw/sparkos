@@ -796,9 +796,26 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="open fullscreen in the couch layout (Esc or B leaves it)")
     parser.add_argument('--track', metavar='JSON', help=argparse.SUPPRESS)
     parser.add_argument('--job', metavar='JSON', help=argparse.SUPPRESS)
+    parser.add_argument('--add-launcher', metavar='SLUG',
+                        help="add a launcher (for Spark Welcome) and wait: exit 0 when added")
+    parser.add_argument('--has-launcher', metavar='SLUG',
+                        help="exit 0 when this launcher is added, 1 when not")
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
+    if args.has_launcher:
+        from . import launchers as launchers_mod
+        if args.has_launcher not in launchers_mod.LAUNCHERS:
+            return 2
+        home = os.environ.get('SPARK_GAMES_HOME') or os.path.expanduser('~')
+        return 0 if launchers_mod.known(args.has_launcher, home) else 1
+    if args.add_launcher:
+        setup_logging()
+        code, message = jobs.add_launcher(args.add_launcher)
+        if message:                      # Spark Welcome shows this line
+            from .strings import tr
+            print(tr('job_cancelled' if message == 'cancelled' else message), file=sys.stderr)
+        return code
     if args.track:
         return launch.track_main(args.track)
     setup_logging()

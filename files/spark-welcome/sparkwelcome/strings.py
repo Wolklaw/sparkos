@@ -30,7 +30,13 @@ EN: Dict[str, str] = {
     'work.starting': "STARTING THE INSTALL…",
     'work.done': "INSTALLS FINISHED ({total})",
     'work.done_failed': "{failed} OF {total} INSTALLS FAILED. SEE GAMES AND APPS.",
-    'close.installing': "Apps are still installing. Close anyway and stop them?",
+    'close.installing': "Apps are still installing. Close anyway?",
+    'close.stops': "Closing stops the installs that are running or waiting.",
+    'close.stops_jagex': "Closing stops the other installs. The Jagex Launcher install already "
+                         "running carries on in Spark Games.",
+    'close.install': "Install",
+    'close.close': "Close",
+    'close.cancel': "Cancel",
 
     # 1. welcome
     'welcome.title': "Welcome to SparkOS",
@@ -54,8 +60,8 @@ EN: Dict[str, str] = {
     # 3. apps
     'apps.title': "Apps",
     'apps.by': "by {who}",
-    'apps.install': "Install ticked ({n})",
-    'apps.install_none': "Install ticked",
+    'list.count': "{n} to install",
+    'list.install_now': "Install now",
     'apps.retry': "Retry",
     'apps.store': "Find more in the Store",
     'apps.flathub': "These come from Flathub, the same place the Store installs from. They "
@@ -91,7 +97,9 @@ EN: Dict[str, str] = {
     'win.measuring': "measuring…",
     'win.size': "{size} · {files} files",
     'win.size.one': "{size} · 1 file",
-    'win.copy': "Copy ticked",
+    'win.copy': "Copy {n} folders",
+    'win.copy_one': "Copy 1 folder",
+    'win.copy_none': "Copy folders",
     'win.cancel': "Stop",
     'win.tick_one': "TICK A FOLDER FIRST",
     'win.planning': "WORKING OUT WHAT TO COPY…",
@@ -202,15 +210,18 @@ EN: Dict[str, str] = {
     'fix.bluetooth_settings': "Bluetooth settings",
 
     # 6. done
-    'done.title': "You're set",
+    'done.title': "Before you go",
     'done.store.title': "Installing apps",
     'done.store.button': "Open the Store",
     'done.settings.title': "Settings",
     'done.settings.button': "Open Settings",
     'done.show_again': "Show Spark Welcome at login",
     'done.menu': "{name} stays in the app menu.",
-    'done.still_installing': "Apps are still installing. Leave this window open until they "
-                             "finish; closing it stops them.",
+    'done.list.title': "Ready to install ({n})",
+    'done.list.install': "Install {n}",
+    'done.list.busy': "Installing {done} of {total}. Leave this window open until it's done.",
+    'done.list.failed': "{name} didn't install.",
+    'close.list': "Ticked but not installed: {names}. Install them before closing?",
 
     # moving from Windows (1.1)
     'open': "Open",
@@ -268,8 +279,9 @@ EN: Dict[str, str] = {
                       "this PC. Pairs with Soot on Android.",
     'swap.controller.win': "Armoury Crate, iCUE-style RGB tools and fan control",
     'swap.controller.what': "Fans, RGB lighting and firmware updates for this PC.",
-    'games.intro': "Spark Games is your game library on SparkOS. Steam is the one launcher you "
-                   "install yourself.",
+    'games.intro': "Spark Games is your game library on SparkOS. Steam and the Jagex Launcher "
+                   "are the launchers you add here. Ticks go on one list. Install it from the "
+                   "bar below, now or at the end.",
     'games.spark': "One library for Steam, Epic, GOG and Amazon games, with covers, play time "
                    "and a Play button. Sign in to Epic, GOG and Amazon inside Spark Games: no "
                    "other launcher needed.",
@@ -278,12 +290,13 @@ EN: Dict[str, str] = {
                           "Wine and lists its games. The Jagex and Minecraft launchers are their "
                           "Linux versions.",
     'games.open': "Open Spark Games",
-    'games.launchers': "Install Steam",
+    'games.launchers': "Launchers to add",
     'games.steam_move': "Steam games on the Windows drive don't have to download again: the "
                         "Move from Windows page shows them and how to copy them.",
     'games.later': "Other launchers, like Minecraft's, are in Spark Games and the Store.",
     'apps.intro': "SparkOS apps first, then apps from other companies for what SparkOS doesn't "
-                  "do itself. Nothing is ticked: pick what you use.",
+                  "do itself. Nothing is ticked: pick what you use. Ticks go on one list. "
+                  "Install it from the bar below, now or at the end.",
     'apps.spark': "Spark apps you can add",
     'apps.spark.intro': "Made for SparkOS and already on this PC, not installed yet. They "
                         "install for your account, no download.",
@@ -503,8 +516,9 @@ EN: Dict[str, str] = {
     'drives.looking': "Looking for drives…",
     'drives.lsblk_failed': "Couldn't list the drives: {error}",
     'drives.added': "ADDED",
-    'drives.add': "Add ticked ({n})",
-    'drives.add_none': "Add ticked",
+    'drives.add': "Add {n} drives",
+    'drives.add_one': "Add 1 drive",
+    'drives.add_none': "Add drives",
     'drives.again': "Look again",
     'drives.adding': "Adding. If a password window appears, it's SparkOS asking to change "
                      "its list of drives.",
@@ -518,7 +532,7 @@ EN: Dict[str, str] = {
     'drives.added_next_start': "It's added, but couldn't be opened now. It opens at the next "
                                "start.",
 
-    'win.todo': "Pick the Windows drive, tick the folders you want, then click Copy ticked. "
+    'win.todo': "Pick the Windows drive, tick the folders you want, then click Copy. "
                 "Your other drives (D:, E: and so on) don't need copying: they stay after "
                 "Windows is erased.",
 
@@ -571,8 +585,13 @@ FR: Dict[str, str] = {
     'work.done': "INSTALLATIONS TERMINÉES ({total})",
     'work.done_failed': "{failed} INSTALLATIONS SUR {total} ONT ÉCHOUÉ. VOYEZ JEUX ET "
                         "APPLICATIONS.",
-    'close.installing': "Des applications s'installent encore. Fermer quand même et les "
-                        "arrêter?",
+    'close.installing': "Des applications s'installent encore. Fermer quand même ?",
+    'close.stops': "Fermer arrête les installations en cours ou en attente.",
+    'close.stops_jagex': "Fermer arrête les autres installations. Celle du lanceur Jagex, déjà "
+                         "commencée, continue dans Spark Games.",
+    'close.install': "Installer",
+    'close.close': "Fermer",
+    'close.cancel': "Annuler",
 
     # 1. welcome
     'welcome.title': "Bienvenue dans SparkOS",
@@ -599,8 +618,8 @@ FR: Dict[str, str] = {
     # 3. apps
     'apps.title': "Applications",
     'apps.by': "par {who}",
-    'apps.install': "Installer la sélection ({n})",
-    'apps.install_none': "Installer la sélection",
+    'list.count': "{n} à installer",
+    'list.install_now': "Installer maintenant",
     'apps.retry': "Réessayer",
     'apps.store': "En trouver d'autres dans le magasin",
     'apps.flathub': "Elles viennent de Flathub, la même source que le magasin. Elles se "
@@ -638,7 +657,9 @@ FR: Dict[str, str] = {
     'win.measuring': "calcul de la taille…",
     'win.size': "{size} · {files} fichiers",
     'win.size.one': "{size} · 1 fichier",
-    'win.copy': "Copier la sélection",
+    'win.copy': "Copier {n} dossiers",
+    'win.copy_one': "Copier 1 dossier",
+    'win.copy_none': "Copier des dossiers",
     'win.cancel': "Arrêter",
     'win.tick_one': "COCHEZ D'ABORD UN DOSSIER",
     'win.planning': "PRÉPARATION DE LA COPIE…",
@@ -760,15 +781,19 @@ FR: Dict[str, str] = {
     'fix.bluetooth_settings': "Réglages Bluetooth",
 
     # 6. done
-    'done.title': "C'est prêt",
+    'done.title': "Avant de partir",
     'done.store.title': "Installer des applications",
     'done.store.button': "Ouvrir le magasin",
     'done.settings.title': "Réglages",
     'done.settings.button': "Ouvrir les réglages",
     'done.show_again': "Afficher Spark Welcome à la connexion",
     'done.menu': "{name} reste dans le menu des applications.",
-    'done.still_installing': "Des applications s'installent encore. Laissez cette fenêtre "
-                             "ouverte jusqu'à la fin; la fermer les arrête.",
+    'done.list.title': "Prêt à installer ({n})",
+    'done.list.install': "Installer {n}",
+    'done.list.busy': "Installation {done} sur {total}. Laissez cette fenêtre ouverte jusqu'à "
+                      "la fin.",
+    'done.list.failed': "Échec de l'installation : {name}.",
+    'close.list': "Cochés mais pas installés : {names}. Les installer avant de fermer ?",
 
     # moving from Windows (1.1)
     'open': "Ouvrir",
@@ -829,8 +854,9 @@ FR: Dict[str, str] = {
     'swap.controller.win': "Armoury Crate, les outils RGB et le contrôle des ventilateurs",
     'swap.controller.what': "Ventilateurs, éclairage RGB et mises à jour du micrologiciel de "
                             "ce PC.",
-    'games.intro': "Spark Games est votre bibliothèque de jeux sur SparkOS. Steam est le seul "
-                   "lanceur à installer vous-même.",
+    'games.intro': "Spark Games est votre bibliothèque de jeux sur SparkOS. Steam et le "
+                   "lanceur Jagex sont les lanceurs à ajouter ici. Les cases cochées vont sur "
+                   "une seule liste. Installez-la depuis la barre du bas, maintenant ou à la fin.",
     'games.spark': "Une bibliothèque pour les jeux Steam, Epic, GOG et Amazon, avec les "
                    "pochettes, le temps de jeu et un bouton Jouer. Connectez-vous à Epic, GOG "
                    "et Amazon dans Spark Games : aucun autre lanceur n'est nécessaire.",
@@ -839,7 +865,7 @@ FR: Dict[str, str] = {
                           "installe chacun avec Wine et liste ses jeux. Les lanceurs de Jagex et "
                           "de Minecraft sont leurs versions Linux.",
     'games.open': "Ouvrir Spark Games",
-    'games.launchers': "Installer Steam",
+    'games.launchers': "Lanceurs à ajouter",
     'games.steam_move': "Les jeux Steam du disque Windows n'ont pas à être téléchargés de "
                         "nouveau : la page Quitter Windows les montre et explique comment les "
                         "copier.",
@@ -847,7 +873,8 @@ FR: Dict[str, str] = {
                    "magasin.",
     'apps.intro': "Les applications SparkOS d'abord, puis celles d'autres entreprises pour ce "
                   "que SparkOS ne fait pas lui-même. Rien n'est coché : choisissez ce que vous "
-                  "utilisez.",
+                  "utilisez. Les cases cochées vont sur une seule liste. Installez-la depuis la "
+                  "barre du bas, maintenant ou à la fin.",
     'apps.spark': "Applications Spark à ajouter",
     'apps.spark.intro': "Faites pour SparkOS et déjà sur ce PC, pas encore installées. Elles "
                         "s'installent pour votre compte, sans téléchargement.",
@@ -1087,8 +1114,9 @@ FR: Dict[str, str] = {
     'drives.looking': "Recherche des disques…",
     'drives.lsblk_failed': "Impossible de lister les disques : {error}",
     'drives.added': "AJOUTÉ",
-    'drives.add': "Ajouter les cochés ({n})",
-    'drives.add_none': "Ajouter les cochés",
+    'drives.add': "Ajouter {n} disques",
+    'drives.add_one': "Ajouter 1 disque",
+    'drives.add_none': "Ajouter des disques",
     'drives.again': "Chercher de nouveau",
     'drives.adding': "Ajout en cours. Si une fenêtre de mot de passe apparaît, c'est SparkOS "
                      "qui demande à changer sa liste de disques.",
@@ -1105,7 +1133,7 @@ FR: Dict[str, str] = {
                                "s'ouvrira au prochain démarrage.",
 
     'win.todo': "Choisissez le disque Windows, cochez les dossiers voulus, puis cliquez sur "
-                "Copier les cochés. Vos autres disques (D:, E: et ainsi de suite) n'ont pas "
+                "Copier. Vos autres disques (D:, E: et ainsi de suite) n'ont pas "
                 "besoin d'être copiés : ils restent après l'effacement de Windows.",
 
     'erase.title': "Avant d'effacer Windows",

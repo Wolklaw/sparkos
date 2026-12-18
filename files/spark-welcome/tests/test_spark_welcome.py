@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import tkinter as tk
 import unittest
 from typing import Optional
 from unittest import mock
@@ -179,14 +180,16 @@ class CatalogTests(unittest.TestCase):
     def test_the_list_loads(self):
         cat = catalog.load()
         ids = [e.id for e in cat.launchers]
-        # Spark Games does the other launchers: Steam is the only one offered
-        self.assertEqual(ids, ['com.valvesoftware.Steam'])
+        # Spark Games does the other launchers: Steam, and RuneLite through Spark Games' Jagex Launcher
+        self.assertEqual(ids, ['com.valvesoftware.Steam', 'games.jagex'])
         names = {e.name for e in cat.all()}
         for wanted in ('Discord', 'Signal', 'Telegram', 'Spotify', 'OBS Studio', 'Zoom', 'GIMP',
                        'Krita', 'Kdenlive', 'Blender', 'Bitwarden', 'WhatsApp (web)'):
             self.assertIn(wanted, names)
         for entry in cat.all():
-            if entry.run:
+            if entry.games:
+                self.assertEqual(entry.id, f'games.{entry.games}')
+            elif entry.run:
                 self.assertEqual(entry.id, f'run.{entry.run}')
                 self.assertIn(entry.run, flatpak.RUN_KEYS)
             elif entry.web:
@@ -274,7 +277,67 @@ open(os.path.join(base, 'applications', 'dev.wolklaw.SparkRun.app-' + key + '.de
 '''
 
 
+FAKE_SPARK_GAMES = '''
+import os, sys, time
+with open(os.environ['FAKE_SPARK_GAMES_LOG'], 'a') as f:
+    f.write(' '.join(sys.argv[1:]) + '\\n')
+flag, slug = sys.argv[1], sys.argv[2]
+if slug == 'slow':
+    time.sleep(5)
+if flag == '--has-launcher':
+    sys.exit(0 if slug == 'jagex' else 1)
+if slug == 'fail':
+    sys.stderr.write("The installer that was downloaded isn't the right file.\\n")
+    sys.exit(1)
+'''
+
+RUNELITE = {'id': 'games.jagex', 'games': 'jagex', 'name': 'Old School RuneScape (RuneLite)',
+            'by': 'Jagex', 'blurb': 'x'}
+
+
 class FlatpakTests(unittest.TestCase):
+    def test_games_entries(self):
+        entry = catalog.parse({'launchers': [RUNELITE]}).launchers[0]
+        self.assertEqual((entry.id, entry.games), ('games.jagex', 'jagex'))
+        for bad in (dict(RUNELITE, games='other'), dict(RUNELITE, id='com.a.b'),
+                    dict(RUNELITE, web='https://x.example')):
+            with self.assertRaises(catalog.CatalogError, msg=bad):
+                catalog.parse({'launchers': [bad]})
+        shipped = [e.id for e in catalog.load().launchers]
+        self.assertEqual(shipped[:2], ['com.valvesoftware.Steam', 'games.jagex'])
+
+    def fake_spark_games(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        fake = touch(os.path.join(folder, 'fake_spark_games.py'), FAKE_SPARK_GAMES.encode('utf-8'))
+        log_file = os.path.join(folder, 'calls.log')
+        env = mock.patch.dict(os.environ, {'FAKE_SPARK_GAMES_LOG': log_file})
+        env.start()
+        self.addCleanup(env.stop)
+        return [sys.executable, fake], log_file
+
+    def test_games_installs_through_spark_games(self):
+        cmd, log_file = self.fake_spark_games()
+        self.assertEqual(flatpak.games_cmd('jagex'), ['spark-games', '--add-launcher', 'jagex'])
+        inst = flatpak.Installer(['no-flatpak-here'], spark_games=cmd)
+        inst.add('games.jagex', 'RuneLite', games='jagex')
+        inst.add('games.fail', 'Broken', games='fail')
+        self.assertTrue(inst.wait(30))
+        inst.poll()
+        self.assertEqual(inst.jobs['games.jagex'].state, flatpak.DONE)
+        self.assertEqual(inst.jobs['games.fail'].state, flatpak.FAILED)
+        self.assertIn("isn't the right file", inst.jobs['games.fail'].error)
+        self.assertEqual(flatpak.games_installed(['jagex', 'other'], cmd), {'games.jagex'})
+        with open(log_file) as f:
+            self.assertEqual(f.read().splitlines()[:2], ['--add-launcher jagex', '--add-launcher fail'])
+
+    def test_games_installed_without_spark_games(self):
+        self.assertEqual(flatpak.games_installed(['jagex'], ['no-such-program-here']), set())
+        cmd, _log = self.fake_spark_games()
+        start = time.time()
+        self.assertEqual(flatpak.games_installed(['slow'], cmd, timeout=1), set())
+        self.assertLess(time.time() - start, 3)
+
     def test_commands(self):
         self.assertEqual(flatpak.install_cmd('com.valvesoftware.Steam'),
                          ['flatpak', 'install', '--user', '--noninteractive', 'flathub',
@@ -1351,15 +1414,19 @@ class UITests(unittest.TestCase):
         self.report = os.path.join(self.config, 'windows-drives.json')   # missing: not sure
         self.state = mock.patch.object(drives, 'STATE', self.report)
         self.state.start()
+        self.games = mock.patch.object(flatpak, 'games_installed', return_value=set())
+        self.games.start()                                        # not this PC's Spark Games
         from sparkwelcome.app import App
         self.App = App
         self.app = None
 
     def tearDown(self):
         if self.app is not None and not self.app.closing:
+            self.app.ask = False                      # no real question left on screen
             self.app.close()
         self.sources.stop()
         self.state.stop()
+        self.games.stop()
         self.env.stop()
 
     def pump(self, seconds: float = 0.3, until=None):
@@ -1406,7 +1473,7 @@ class UITests(unittest.TestCase):
             self.assertIsNotNone(page.heading, name)
             self.assertGreater(len(page.col.winfo_children()), 1, name)
         rows = self.app.pages['games'].rows
-        self.assertEqual([r.entry.id for r in rows], ['com.valvesoftware.Steam'])
+        self.assertEqual([r.entry.id for r in rows], ['com.valvesoftware.Steam', 'games.jagex'])
         apps = self.app.pages['apps'].rows
         self.assertGreaterEqual(len(apps), 12)
         # the optional Spark apps come before the other companies' apps
@@ -1449,11 +1516,11 @@ class UITests(unittest.TestCase):
         self.app = self.App('apps')
         self.pump()
         page = self.app.pages['apps']
-        self.assertFalse(page.install_btn.enabled)
+        self.assertEqual(self.app.footer_text(), '')
         row = page.rows[0]
         row.tick.set(True, fire=True)
-        self.assertTrue(page.install_btn.enabled)
-        self.assertIn('(1)', page.install_btn.label.cget('text'))
+        self.assertEqual(list(self.app.chosen), [row.entry.id])
+        self.assertEqual(self.app.footer_text(), strings.t('list.count', n=1))
         # what the installer reports shows on the row
         job = flatpak.Job(row.entry.id, row.entry.name, flatpak.WORKING, 40)
         self.app.install_changed(job)
@@ -1469,6 +1536,201 @@ class UITests(unittest.TestCase):
         self.pump(0.1)
         self.assertTrue(row.tick.locked)
         self.assertFalse(row.retry_btn.winfo_ismapped())
+
+    def row_for(self, page: str, app_id: str):
+        return next(r for r in self.app.pages[page].rows if r.entry.id == app_id)
+
+    def test_ticks_follow_you_across_pages(self):
+        self.app = self.App('games')
+        self.pump()
+        self.row_for('games', 'com.valvesoftware.Steam').tick.set(True, fire=True)
+        self.app.go('apps')
+        self.pump(0.1)
+        first = self.app.pages['apps'].rows[0]
+        first.tick.set(True, fire=True)
+        self.pump(0.1)
+        self.assertEqual(list(self.app.chosen), ['com.valvesoftware.Steam', first.entry.id])
+        self.assertEqual(self.app.footer_text(), strings.t('list.count', n=2))
+        self.assertTrue(self.app.install_now_btn.winfo_ismapped())
+        self.app.go('games')
+        self.pump(0.1)
+        self.assertTrue(self.row_for('games', 'com.valvesoftware.Steam').tick.value)
+        # untick drops it from the list
+        self.row_for('games', 'com.valvesoftware.Steam').tick.set(False, fire=True)
+        self.assertEqual(list(self.app.chosen), [first.entry.id])
+
+    def test_install_now_queues_the_list(self):
+        self.app = self.App('apps')
+        self.pump()
+        rows = self.app.pages['apps'].rows
+        for row in rows[:2]:
+            row.tick.set(True, fire=True)
+        queued = []
+        with mock.patch.object(self.app.installer, 'add',
+                               side_effect=lambda app_id, *_a, **_k: queued.append(app_id)):
+            self.app.install_now_btn.command()
+        self.pump(0.1)
+        self.assertEqual(queued, [r.entry.id for r in rows[:2]])
+        self.assertEqual(self.app.chosen, {})
+        self.assertEqual(self.app.footer_text(), '')
+        self.assertFalse(self.app.install_now_btn.winfo_ismapped())
+
+    def test_an_app_installed_elsewhere_leaves_the_list(self):
+        self.app = self.App('apps')
+        self.pump()
+        discord = self.row_for('apps', 'com.discordapp.Discord')
+        discord.tick.set(True, fire=True)
+        self.assertIn('com.discordapp.Discord', self.app.chosen)
+        with mock.patch.object(self.app.installer, 'add'):
+            self.app.install([discord.entry])            # the Your files page's Install button
+        self.assertNotIn('com.discordapp.Discord', self.app.chosen)
+        self.app.go('games')
+        self.pump(0.1)
+        self.row_for('games', 'com.valvesoftware.Steam').tick.set(True, fire=True)
+        self.assertIn('com.valvesoftware.Steam', self.app.chosen)
+        self.app._got_installed({'com.valvesoftware.Steam'})
+        self.assertNotIn('com.valvesoftware.Steam', self.app.chosen)
+        self.assertEqual(self.app.footer_text(), '')
+
+    def labels_in(self, widget) -> list:
+        out = []
+        for child in widget.winfo_children():
+            if isinstance(child, tk.Label):
+                out.append(child.cget('text'))
+            out += self.labels_in(child)
+        return out
+
+    def test_done_lists_what_is_left(self):
+        self.app = self.App('games')
+        self.pump()
+        steam = self.row_for('games', 'com.valvesoftware.Steam')
+        self.app.choose(steam.entry, True)                 # Steam may be on this PC already
+        self.app.go('apps')
+        self.pump(0.1)
+        self.row_for('apps', 'com.discordapp.Discord').tick.set(True, fire=True)
+        self.app.go('done')
+        self.pump(0.1)
+        page = self.app.pages['done']
+        self.assertEqual(page.panel_state(), 'list')
+        texts = self.labels_in(page.top)
+        self.assertTrue(any('Steam' in x for x in texts), texts)
+        self.assertTrue(any('Discord' in x for x in texts), texts)
+        self.assertEqual(page.install_btn.label.cget('text'),
+                         strings.t('done.list.install', n=2).upper())
+        self.assertFalse(self.app.install_now_btn.winfo_ismapped())
+        queued = []
+        with mock.patch.object(self.app.installer, 'add',
+                               side_effect=lambda app_id, *_a, **_k: queued.append(app_id)), \
+                mock.patch.object(self.app.installer, 'busy', return_value=True):
+            page.install_btn.command()
+            self.assertEqual(queued, ['com.valvesoftware.Steam', 'com.discordapp.Discord'])
+            self.assertEqual(page.panel_state(), 'busy')
+            self.pump(0.1)
+            self.assertTrue(page.top.winfo_ismapped())
+
+    def test_done_offers_retry_for_a_failed_install(self):
+        self.app = self.App('done')
+        self.pump()
+        page = self.app.pages['done']
+        self.assertEqual(page.panel_state(), '')
+        self.assertFalse(page.top.winfo_manager())
+        job = flatpak.Job('com.discordapp.Discord', 'Discord', flatpak.FAILED, error='no network')
+        self.app.installer.jobs[job.app_id] = job
+        self.app.install_changed(job)
+        self.pump(0.1)
+        self.assertEqual(page.panel_state(), 'failed')
+        self.assertIn(strings.t('done.list.failed', name='Discord'), self.labels_in(page.top))
+        with mock.patch.object(self.app, 'retry') as retry:
+            page.retry_btns['com.discordapp.Discord'].command()
+        retry.assert_called_once_with('com.discordapp.Discord')
+
+    def test_done_panel_keeps_still_through_percent_updates(self):
+        self.app = self.App('done')
+        self.pump()
+        page = self.app.pages['done']
+        job = flatpak.Job('com.discordapp.Discord', 'Discord', flatpak.WORKING, 10)
+        with mock.patch.object(self.app.installer, 'busy', return_value=True), \
+                mock.patch.object(self.app.installer, 'counts', return_value=(0, 2)):
+            self.app.install_changed(job)
+            before = page.top.winfo_children()
+            self.assertTrue(before)
+            self.app.install_changed(flatpak.Job('com.discordapp.Discord', 'Discord',
+                                                 flatpak.WORKING, 55))
+            self.assertEqual(page.top.winfo_children(), before)       # not rebuilt
+        with mock.patch.object(self.app.installer, 'busy', return_value=True), \
+                mock.patch.object(self.app.installer, 'counts', return_value=(1, 2)):
+            self.app.install_changed(job)
+            self.assertIn(strings.t('done.list.busy', done=2, total=2), self.labels_in(page.top))
+
+    def test_close_with_a_list_asks(self):
+        self.app = self.App('apps')
+        self.pump()
+        self.assertEqual(self.app.close_question(), '')
+        discord = self.row_for('apps', 'com.discordapp.Discord')
+        discord.tick.set(True, fire=True)
+        self.assertEqual(self.app.close_question(), 'list')
+        self.app.ask = True
+        from sparkwelcome import app as app_mod
+        with mock.patch.object(app_mod.messagebox, 'askbuttons', return_value=None) as q:
+            self.app.close()
+        self.assertIn('Discord', q.call_args[0][1])
+        labels = [b[0] for b in q.call_args[0][2]]
+        self.assertEqual(labels, [strings.t('close.cancel'), strings.t('close.close'),
+                                  strings.t('close.install')])
+        self.assertFalse(self.app.closing)
+        with mock.patch.object(app_mod.messagebox, 'askbuttons', return_value=True), \
+                mock.patch.object(self.app.installer, 'add') as add:
+            self.app.close()
+        add.assert_called_once()
+        self.assertFalse(self.app.closing)
+        self.assertEqual(self.app.chosen, {})
+        discord.tick.set(True, fire=True)
+        with mock.patch.object(self.app.installer, 'busy', return_value=True):
+            self.assertEqual(self.app.close_question(), 'both')
+        with mock.patch.object(app_mod.messagebox, 'askbuttons', return_value=False):
+            self.app.close()
+        self.assertTrue(self.app.closing)
+
+    def close_text(self, jobs) -> str:
+        """What the Close question says with these installer jobs running or waiting."""
+        from sparkwelcome import app as app_mod
+        self.app.installer.jobs.update({j.app_id: j for j in jobs})
+        self.app.ask = True
+        with mock.patch.object(app_mod.messagebox, 'askbuttons', return_value=None) as q, \
+                mock.patch.object(app_mod.messagebox, 'askyesno', return_value=False) as yn:
+            self.app.close()
+        self.assertFalse(self.app.closing)
+        return (q.call_args or yn.call_args)[0][1]
+
+    def test_close_says_what_stops(self):
+        self.app = self.App('apps')
+        self.pump()
+        steam = flatpak.Job('com.valvesoftware.Steam', 'Steam', flatpak.WORKING)
+        jagex_waiting = flatpak.Job('games.jagex', 'RuneLite', flatpak.QUEUED, games='jagex')
+        text = self.close_text([steam, jagex_waiting])          # busy only
+        self.assertIn(strings.t('close.stops'), text)
+        self.assertNotIn('Spark Games', text)                   # the waiting one stops too
+        self.row_for('apps', 'com.discordapp.Discord').tick.set(True, fire=True)
+        text = self.close_text([])                              # list and busy
+        self.assertIn('Discord', text)
+        self.assertIn(strings.t('close.stops'), text)
+        self.app.installer.jobs.clear()
+        jagex = flatpak.Job('games.jagex', 'RuneLite', flatpak.WORKING, games='jagex')
+        text = self.close_text([jagex])
+        self.assertIn(strings.t('close.stops_jagex'), text)
+
+    def test_copy_matches_the_rows(self):
+        # the Games heading covers both launcher rows; the last page doesn't claim all is done
+        self.assertNotIn('Steam', strings.t('games.launchers'))
+        self.assertNotIn(strings.t('done.title').lower(), ("you're set", "c'est prêt"))
+
+    def test_installs_use_the_window_language(self):
+        self.app = self.App('apps')
+        self.pump()
+        entry = self.app.entry('run.amazon-music')
+        with mock.patch.object(self.app.installer, 'add') as add:
+            self.app.install([entry])
+        self.assertEqual(add.call_args[0][1], entry.label(strings.LANG))
 
     def test_drives_page(self):
         found = [drives.WindowsDrive('C', '', '/dev/x1', '/var/mnt/c', 'rw', ''),
@@ -1500,6 +1762,45 @@ class UITests(unittest.TestCase):
             page.add()
             self.assertTrue(self.pump(10, until=lambda: not page.adding and not self.app._busy))
         self.assertEqual(added, [('sdb1', '/var/mnt/photos')])
+
+    def test_buttons_name_their_action(self):
+        def text(btn):
+            return btn.label.cget('text')
+        other = [drives.OtherDrive('sdb1', '/dev/sdb1', 'exfat', 'Photos', 'AB-12', '', 2 ** 40, ()),
+                 drives.OtherDrive('sdb2', '/dev/sdb2', 'ext4', 'Music', 'u', '', 2 ** 30, ())]
+        with mock.patch.object(drives, 'windows_drives', return_value=[]), \
+                mock.patch.object(drives, 'list_other_drives', return_value=(other, '')), \
+                mock.patch.object(drives, 'taken_names', return_value=set()):
+            self.app = self.App('drives')
+            page = self.app.pages['drives']
+            self.assertTrue(self.pump(10, until=lambda: page.ticks and not self.app._busy))
+            self.assertEqual(text(page.add_btn), strings.t('drives.add', n=2).upper())
+            page.ticks['/dev/sdb2'].set(False, fire=True)
+            self.assertEqual(text(page.add_btn), strings.t('drives.add_one').upper())
+            page.ticks['/dev/sdb1'].set(False, fire=True)
+            self.assertEqual(text(page.add_btn), strings.t('drives.add_none').upper())
+        root = tempfile.mkdtemp()
+        for folder in ('Documents', 'Pictures', 'Downloads'):
+            touch(os.path.join(root, 'Users', 'Ann', folder, 'a.txt'), b'x')
+        os.makedirs(os.path.join(root, 'Windows', 'System32', 'config'))
+        part = windows.Partition('sdz1', '/dev/sdz1', 'ntfs', 'Windows', root, 10 ** 9)
+        with mock.patch.object(windows, 'list_partitions', return_value=([part], '')):
+            self.app.go('windows')
+            page = self.app.pages['windows']
+            self.assertTrue(self.pump(10, until=lambda: page.drives.winfo_children()
+                                      and not self.app._busy))
+            page.mount(part)
+            self.assertTrue(self.pump(10, until=lambda: page.user is not None
+                                      and not self.app._busy))
+            self.assertFalse(page.ticks['Downloads'].value)
+            self.assertEqual(text(page.copy_btn), strings.t('win.copy', n=2).upper())
+            page.ticks['Downloads'].set(True, fire=True)
+            self.assertEqual(text(page.copy_btn), strings.t('win.copy', n=3).upper())
+            page.ticks['Documents'].set(False, fire=True)
+            page.ticks['Pictures'].set(False, fire=True)
+            self.assertEqual(text(page.copy_btn), strings.t('win.copy_one').upper())
+            page.ticks['Downloads'].set(False, fire=True)
+            self.assertEqual(text(page.copy_btn), strings.t('win.copy_none').upper())
 
     def test_erase_page_lists_what_stays(self):
         found = [drives.WindowsDrive('C', '', '/dev/x1', '/var/mnt/c', 'rw', ''),
