@@ -170,6 +170,12 @@ def try_symlink(target: str, link: str) -> bool:
 # ─── Catalog ──────────────────────────────────────────────────
 
 class CatalogTests(unittest.TestCase):
+    def test_keys_are_named_the_windows_way(self):
+        # People coming from Windows know the Windows key; "Meta" is only ever explained once
+        for table in (strings.EN, strings.FR):
+            self.assertFalse([k for k, v in table.items() if 'Meta+' in v])
+            self.assertEqual([k for k, v in table.items() if 'Meta' in v], ['swap.launcher.what'])
+
     def test_the_list_loads(self):
         cat = catalog.load()
         ids = [e.id for e in cat.launchers]

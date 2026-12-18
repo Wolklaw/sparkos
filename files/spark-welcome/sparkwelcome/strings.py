@@ -228,8 +228,8 @@ EN: Dict[str, str] = {
     'swap.files.what': "Your folders, drives and the trash. Extract and Compress are in the "
                        "right-click menu.",
     'swap.launcher.win': "the Start menu",
-    'swap.launcher.what': "Press the Windows key (Meta) and type to find an app, a file or a "
-                          "setting.",
+    'swap.launcher.what': "Press the Windows key and type to find an app, a file or a setting. "
+                          "Linux calls it the Meta key, so some settings show Meta.",
     'swap.settings.win': "Windows Settings and the Control Panel",
     'swap.settings.what': "Displays, sound, network, Bluetooth, power, default apps, language, "
                           "printers and startup apps.",
@@ -249,8 +249,8 @@ EN: Dict[str, str] = {
     'swap.run.what': "Runs Windows programs on Wine, or installs them as apps with their own "
                      "menu entry. Double-click a .exe to start.",
     'swap.snip.win': "the Snipping Tool and Xbox Game Bar recording",
-    'swap.snip.what': "Print Screen or Meta+Shift+S for a screenshot, Meta+Shift+R to record "
-                      "the screen, Meta+Shift+T to copy text from the screen.",
+    'swap.snip.what': "Print Screen or Windows+Shift+S for a screenshot, Windows+Shift+R to "
+                      "record the screen, Windows+Shift+T to copy text from the screen.",
     'swap.media.win': "Photos, Media Player and VLC",
     'swap.media.what': "Photos, videos and music.",
     'swap.edit.win': "Notepad and Notepad++",
@@ -365,7 +365,7 @@ EN: Dict[str, str] = {
                   "do with it, and Spark Run opens Windows programs.",
     'done.keys.title': "Windows keys that still work",
     'done.keys': "Windows key: Spark Launcher. Ctrl+Shift+Esc: Spark Monitor. Print Screen or "
-                 "Meta+Shift+S: Spark Snip. Ctrl+C, Ctrl+V and Alt+Tab work as usual.",
+                 "Windows+Shift+S: Spark Snip. Ctrl+C, Ctrl+V and Alt+Tab work as usual.",
     'done.settings': "Display, sound, network, Bluetooth, printers and the rest are in Spark "
                      "Settings.",
 
@@ -784,8 +784,9 @@ FR: Dict[str, str] = {
     'swap.files.what': "Vos dossiers, vos disques et la corbeille. Extraire et Compresser sont "
                        "dans le menu du clic droit.",
     'swap.launcher.win': "le menu Démarrer",
-    'swap.launcher.what': "Appuyez sur la touche Windows (Meta) et tapez pour trouver une "
-                          "application, un fichier ou un réglage.",
+    'swap.launcher.what': "Appuyez sur la touche Windows et tapez pour trouver une application, "
+                          "un fichier ou un réglage. Linux l'appelle la touche Meta, alors "
+                          "certains réglages affichent Meta.",
     'swap.settings.win': "les Paramètres de Windows et le Panneau de configuration",
     'swap.settings.what': "Écrans, son, réseau, Bluetooth, alimentation, applications par "
                           "défaut, langue, imprimantes et démarrage.",
@@ -806,8 +807,8 @@ FR: Dict[str, str] = {
                      "applications avec leur entrée dans le menu. Double-cliquez sur un .exe "
                      "pour commencer.",
     'swap.snip.win': "l'Outil Capture et l'enregistrement de la Xbox Game Bar",
-    'swap.snip.what': "Impr. écran ou Meta+Maj+S pour une capture, Meta+Maj+R pour enregistrer "
-                      "l'écran, Meta+Maj+T pour copier le texte à l'écran.",
+    'swap.snip.what': "Impr. écran ou Windows+Maj+S pour une capture, Windows+Maj+R pour "
+                      "enregistrer l'écran, Windows+Maj+T pour copier le texte à l'écran.",
     'swap.media.win': "Photos, le Lecteur multimédia et VLC",
     'swap.media.what': "Photos, vidéos et musique.",
     'swap.edit.win': "le Bloc-notes et Notepad++",
@@ -937,7 +938,7 @@ FR: Dict[str, str] = {
                   "programmes Windows.",
     'done.keys.title': "Les touches de Windows qui marchent encore",
     'done.keys': "Touche Windows : Spark Launcher. Ctrl+Maj+Échap : Spark Monitor. Impr. écran "
-                 "ou Meta+Maj+S : Spark Snip. Ctrl+C, Ctrl+V et Alt+Tab marchent comme "
+                 "ou Windows+Maj+S : Spark Snip. Ctrl+C, Ctrl+V et Alt+Tab marchent comme "
                  "d'habitude.",
     'done.settings': "L'affichage, le son, le réseau, le Bluetooth, les imprimantes et le "
                      "reste sont dans Spark Settings.",
