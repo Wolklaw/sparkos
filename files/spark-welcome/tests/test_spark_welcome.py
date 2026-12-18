@@ -850,6 +850,23 @@ class DrivesTests(unittest.TestCase):
         self.assertEqual(photos.title, 'Photos')
         self.assertEqual(drives.parse_other_drives('not json'), [])
 
+    def test_another_systems_partitions_are_not_offered(self):
+        esp = 'C12A7328-F81F-11D2-BA4B-00A0C93EC93B'
+        lsblk = json.dumps({'blockdevices': [
+            {'name': 'nvme1n1', 'path': '/dev/nvme1n1', 'type': 'disk', 'children': [
+                {'name': 'nvme1n1p1', 'path': '/dev/nvme1n1p1', 'type': 'part', 'fstype': 'ntfs',
+                 'label': 'Games', 'mountpoints': ['/var/mnt/e'], 'size': 2 ** 40},
+                {'name': 'nvme1n1p2', 'path': '/dev/nvme1n1p2', 'type': 'part', 'fstype': 'vfat',
+                 'parttype': esp, 'mountpoints': [None], 'size': 2 ** 30},
+                {'name': 'nvme1n1p3', 'path': '/dev/nvme1n1p3', 'type': 'part', 'fstype': 'ext4',
+                 'label': 'bazzite_xboot', 'uuid': 'b1', 'mountpoints': [None], 'size': 2 ** 30},
+                {'name': 'nvme1n1p4', 'path': '/dev/nvme1n1p4', 'type': 'part', 'fstype': 'btrfs',
+                 'label': 'sparkos', 'uuid': 'b2', 'mountpoints': [None], 'size': 2 ** 38}]},
+            {'name': 'sdb', 'path': '/dev/sdb', 'type': 'disk', 'children': [
+                {'name': 'sdb1', 'path': '/dev/sdb1', 'type': 'part', 'fstype': 'ext4',
+                 'label': 'Data', 'uuid': 'd1', 'mountpoints': [None], 'size': 2 ** 40}]}]})
+        self.assertEqual([d.name for d in drives.parse_other_drives(lsblk)], ['sdb1'])
+
     def test_fstab_matches_every_way_of_naming_a_drive(self):
         d = drives.OtherDrive('sdb1', '/dev/sdb1', 'exfat', 'Photos', 'ABCD-1234', '1-2', 1, ())
         for line in ('UUID=ABCD-1234 /x exfat d 0 0', '/dev/disk/by-uuid/ABCD-1234 /x e d 0 0',

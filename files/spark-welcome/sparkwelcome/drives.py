@@ -26,8 +26,12 @@ LSBLK_CMD = ['lsblk', '-J', '-b', '-o',
 
 DATA_FS = {'exfat', 'vfat', 'ext4', 'ext3', 'ext2', 'btrfs', 'xfs', 'f2fs'}
 OWNER_FS = {'exfat', 'vfat'}          # no owners on disk: mounted as the user
+ESP_TYPE = 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b'
+# A disk with its own EFI System Partition holds an operating system: its Linux partitions are that
+# system's (another SparkOS, Bazzite...), not drives to open. Its NTFS ones are Windows drives.
+LINUX_FS = {'ext2', 'ext3', 'ext4', 'btrfs', 'xfs', 'f2fs'}
 SKIP_PARTTYPES = {
-    'c12a7328-f81f-11d2-ba4b-00a0c93ec93b',   # EFI system
+    ESP_TYPE,                                  # EFI system
     'e3c9e316-0b5c-4db8-817d-f92df00215ae',   # Microsoft reserved
     'de94bba4-06d1-4d40-a16a-bfd50179d6ac',   # Windows Recovery
     '21686148-6449-6e6f-744e-656564454649',   # BIOS boot
@@ -147,9 +151,9 @@ def parse_other_drives(lsblk_json: str, fstab_text: str = '') -> List[OtherDrive
     out: List[OtherDrive] = []
 
     def walk(devs: Iterable[dict], hotplug: bool) -> None:
-        for d in devs or []:
-            if not isinstance(d, dict):
-                continue
+        devs = [d for d in devs or [] if isinstance(d, dict)]
+        system_disk = any((d.get('parttype') or '').lower() == ESP_TYPE for d in devs)
+        for d in devs:
             plugged = hotplug or bool(d.get('hotplug'))
             name = d.get('name') or ''
             kind = (d.get('type') or '').lower()
@@ -157,7 +161,7 @@ def parse_other_drives(lsblk_json: str, fstab_text: str = '') -> List[OtherDrive
                 continue
             walk(d.get('children'), plugged)
             fstype = (d.get('fstype') or '').lower()
-            if plugged or fstype not in DATA_FS:
+            if plugged or fstype not in DATA_FS or (system_disk and fstype in LINUX_FS):
                 continue
             if (d.get('parttype') or '').lower() in SKIP_PARTTYPES:
                 continue
