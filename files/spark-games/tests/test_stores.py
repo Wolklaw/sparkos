@@ -5,6 +5,7 @@ network, no accounts. The real legendary, gogdl and nile were never run in these
     python -m unittest discover -s files/spark-games/tests -v
 """
 
+import base64
 import hashlib
 import importlib
 import io
@@ -1024,13 +1025,79 @@ class LauncherTests(StoreCase):
         def __exit__(self, *a):
             return False
 
-    def download(self, slug, data, url=None):
+    def download(self, slug, data, url=None, **kw):
         class Opener:
             def open(_s, request, timeout=0):
                 return self.Response(data)
 
         with mock.patch('urllib.request.build_opener', lambda *a: Opener()):
-            return launchers.download_installer(slug, os.path.join(self.tmp, 'dl'), url=url)
+            return launchers.download_installer(slug, os.path.join(self.tmp, 'dl'), url=url, **kw)
+
+    RSI_FEED = (b"version: 2.19.3\nfiles:\n  - url: RSI Launcher-Setup-2.19.3.exe\n    sha512: c2hh\n"
+                b"    size: 411505512\npath: RSI Launcher-Setup-2.19.3.exe\nsha512: c2hh\n"
+                b"releaseDate: '2026-12-17T16:22:17.435Z'\n")
+
+    def test_rsi_feed_names_the_installer(self):
+        self.assertEqual(launchers.latest_installer('rsi', fetch=lambda url: self.RSI_FEED),
+                         ('https://install.robertsspaceindustries.com/rel/2/'
+                          'RSI%20Launcher-Setup-2.19.3.exe', 411505512, 'c2hh'))
+        with self.assertRaises(launchers.InstallerError):
+            launchers.latest_installer('rsi', fetch=lambda url: b"version: 2\n")
+
+    def test_rsi_download_checked_against_its_sha512(self):
+        data = b'MZ' + b'\0' * (launchers.MIN_SIZE + 10)
+        good = base64.b64encode(hashlib.sha512(data).digest()).decode()
+        self.assertTrue(os.path.isfile(self.download('rsi', data, sha512=good, size=len(data))))
+        with self.assertRaises(launchers.InstallerError) as ctx:
+            self.download('rsi', data, sha512=base64.b64encode(b'x' * 64).decode(), size=len(data))
+        self.assertEqual(ctx.exception.kind, 'header')   # mapped to err_installer_bad
+        with self.assertRaises(launchers.InstallerError) as ctx:
+            self.download('rsi', data, sha512=good, size=len(data) + 1)
+        self.assertEqual(ctx.exception.kind, 'size')
+        self.assertFalse([n for n in os.listdir(os.path.join(self.tmp, 'dl'))
+                          if n.startswith('rsi') and n.endswith('.part')])
+
+    def test_rsi_runs_with_star_citizen_fixes(self):
+        env = launchers.umu_env('rsi', '/p')
+        self.assertEqual(env['GAMEID'], 'umu-starcitizen')
+        self.assertEqual(launchers.umu_env('ea', '/p')['GAMEID'], 'umu-ea')
+        self.assertGreaterEqual(launchers.LAUNCHERS['rsi']['max_size'], 411505512)
+
+    def test_rsi_install_job_reads_the_feed_and_runs_silently(self):
+        script = os.path.join(self.tmp, 'bin', 'umu-run')
+        exe_rel = launchers.LAUNCHERS['rsi']['exes'][0]
+        with open(script, 'w') as f:
+            f.write(f'#!/bin/sh\nmkdir -p "$WINEPREFIX/$(dirname "{exe_rel}")"\n'
+                    f'echo "$@" > "$WINEPREFIX/args"\n: > "$WINEPREFIX/{exe_rel}"\n')
+        os.chmod(script, 0o755)
+        asked = {}
+
+        def fake_download(slug, dest, progress=None, cancel=None, url=None, **kw):
+            asked.update(kw, url=url)
+            os.makedirs(dest, exist_ok=True)
+            path = os.path.join(dest, 'i.exe')
+            open(path, 'w').write('MZ')
+            return path
+
+        feed = ('https://install.robertsspaceindustries.com/rel/2/x.exe', 1234567, 'c2hh')
+        with mock.patch.object(launchers, 'real_which', lambda n: script), \
+                mock.patch.object(launchers, 'latest_installer', lambda slug: feed), \
+                mock.patch.object(launchers, 'download_installer', fake_download):
+            job_id, code = self.run_job(kind='launcher', store='rsi', key='rsi:launcher',
+                                        title='RSI Launcher', path=launchers.prefix_dir('rsi'))
+        self.assertEqual((code, jobs.read_job(job_id)['state']), (0, 'done'))
+        self.assertEqual(asked, {'url': feed[0], 'size': feed[1], 'sha512': feed[2]})
+        args = open(os.path.join(launchers.prefix_dir('rsi'), 'args')).read().split()
+        self.assertEqual(args[-1], '/S')
+
+    def test_rsi_feed_failure_says_the_installer_is_bad(self):
+        def broken(slug):
+            raise launchers.InstallerError('header', 'no path')
+        with mock.patch.object(launchers, 'real_which', lambda n: '/bin/true'), \
+                mock.patch.object(launchers, 'latest_installer', broken):
+            job_id, code = self.run_job(kind='launcher', store='rsi', key='rsi:launcher',
+                                        title='RSI Launcher', path=launchers.prefix_dir('rsi'))
+        self.assertEqual(jobs.read_job(job_id)['message'], 'err_installer_bad')
 
     def test_installer_checks(self):
         good = b'MZ' + b'\0' * (launchers.MIN_SIZE + 10)
@@ -1064,15 +1131,160 @@ class LauncherTests(StoreCase):
             self.assertTrue(launchers.host_allowed(slug, info['url']), slug)
             self.assertTrue(info['exes'])
 
-    def test_jagex_launcher_found_in_its_prefix(self):
-        self.assertTrue(launchers.host_allowed('jagex', 'https://cdn.jagex.com/x.exe'))
-        self.assertFalse(launchers.host_allowed('jagex', 'https://jagex.com.evil.example/x.exe'))
-        exe = self.fake_install('jagex')
-        self.assertEqual(launchers.detect_exe('jagex', launchers.prefix_dir('jagex')), exe)
-        tiles = [g for g in launchers.scan(self.tmp, []) if g.source == 'jagex']
-        self.assertEqual([g.key for g in tiles], ['jagex:launcher'])
-        self.assertEqual(tiles[0].title, 'Jagex Launcher')
-        self.assertEqual(tiles[0].launch['exe'], exe)
+    def test_jagex_is_the_native_appimage(self):
+        info = launchers.LAUNCHERS['jagex']
+        self.assertEqual(info['url'], 'https://rs-launcher-updates.runescape.com/production/linux/x64/'
+                                      'latest/jagex-launcher-beta-linux-x86_64.AppImage')
+        self.assertTrue(launchers.native('jagex'))
+        self.assertTrue(launchers.host_allowed('jagex', info['url']))
+        self.assertFalse(launchers.host_allowed('jagex', 'https://runescape.com.evil.example/x'))
+        with self.assertRaises(launchers.InstallerError) as ctx:      # a Windows program is refused
+            self.download('jagex', b'MZ' + b'\0' * launchers.MIN_SIZE)
+        self.assertEqual(ctx.exception.kind, 'header')
+        self.assertTrue(os.path.isfile(self.download('jagex', b'\x7fELF' + b'\0' * launchers.MIN_SIZE)))
+
+    def test_jagex_install_tile_and_launch(self):
+        def fake_download(slug, dest, progress=None, cancel=None, url=None, **kw):
+            os.makedirs(dest, exist_ok=True)
+            path = os.path.join(dest, 'jagex-installer.AppImage')
+            with open(path, 'wb') as f:
+                f.write(b'\x7fELF' + b'\0' * 64)
+            return path
+
+        with mock.patch.object(launchers, 'real_which', lambda n: None), \
+                mock.patch.object(launchers, 'download_installer', fake_download):
+            job_id, code = self.run_job(kind='launcher', store='jagex', key='jagex:launcher',
+                                        title='Jagex Launcher', path=launchers.prefix_dir('jagex'))
+        self.assertEqual((code, jobs.read_job(job_id)['state']), (0, 'done'))   # no umu needed
+        exe = os.path.join(launchers.prefix_dir('jagex'), 'jagex-launcher.AppImage')
+        self.assertTrue(os.access(exe, os.X_OK))
+        tiles = [g for g in launchers.scan(self.home, []) if g.source == 'jagex']
+        self.assertEqual([(g.key, g.title, g.launch['exe']) for g in tiles],
+                         [('jagex:launcher', 'Jagex Launcher', exe)])
+        self.assertEqual(launch.plan(tiles[0], which=fake_which()).argv, [exe])   # no umu-run
+
+    def fake_wine_jagex(self):
+        old = os.path.join(data_dir(), 'prefixes', 'jagex', 'drive_c', 'Program Files (x86)',
+                           'Jagex Launcher', 'JagexLauncher.exe')
+        os.makedirs(os.path.dirname(old))
+        open(old, 'w').close()
+        registry.add_launcher('jagex', {'prefix': os.path.dirname(old), 'exe': old, 'via': 'spark'})
+        return old
+
+    def test_old_wine_jagex_record_is_not_run_natively(self):
+        old = self.fake_wine_jagex()
+        self.assertIsNone(launchers.known('jagex', self.home))
+        self.assertEqual([g for g in launchers.scan(self.home, []) if g.source == 'jagex'], [])
+        self.assertTrue(os.path.isfile(old))          # left alone, not deleted
+
+    def test_jagex_appimage_already_in_applications_gets_a_tile(self):
+        mine = os.path.join(self.home, 'Applications', 'jagex-launcher-beta-linux-x86_64.AppImage')
+        os.makedirs(os.path.dirname(mine), exist_ok=True)
+        with open(mine, 'wb') as f:
+            f.write(b'\x7fELF')
+        os.chmod(mine, 0o755)
+        rec = launchers.known('jagex', self.home)
+        self.assertEqual((rec['exe'], rec['via']), (mine, 'user'))
+        launchers.remove('jagex')
+        self.assertTrue(os.path.isfile(mine))          # the user's own copy is never deleted
+
+    def test_native_launchers_confirm_with_their_own_words(self):
+        for slug in ('jagex', 'minecraft'):
+            for what in ('add', 'remove'):
+                key = launchers.confirm_key(slug, what)
+                for table in (strings.EN, strings.FR):
+                    text = table[key].format(name='X')
+                    self.assertEqual('minecraft' in text.lower(), slug == 'minecraft', (slug, key))
+        self.assertEqual(launchers.confirm_key('ea', 'add'), 'launcher_add_confirm')
+
+    def test_lutris_wine_jagex_is_not_offered_for_the_native_launcher(self):
+        prefix = os.path.join(self.home, 'Games', 'jagex')
+        exe = os.path.join(prefix, 'drive_c', 'JagexLauncher.exe')
+        os.makedirs(os.path.dirname(exe))
+        open(exe, 'w').close()
+        with mock.patch.object(launchers.lutris, 'roots', lambda base: [(self.home, '', False)]), \
+                mock.patch.object(launchers, '_rows', lambda db: [{'slug': 'jagex-launcher',
+                                                                   'configpath': 'jagex'}]), \
+                mock.patch.object(launchers, 'read_game_yml', lambda p: {'prefix': prefix, 'exe': exe}):
+            self.assertEqual(launchers.lutris_launchers(self.home), [])
+
+    def test_silent_installer_says_so_and_no_window_is_promised(self):
+        class Helper:
+            cancelled, proc = False, None
+
+            def __init__(self):
+                self.messages = []
+
+            def save(self, *a, **kw):
+                self.messages.append(kw.get('message'))
+
+            def finish(self, state, message='', detail=''):
+                return state
+
+        def fake_download(slug, dest, progress=None, cancel=None, url=None, **kw):
+            os.makedirs(dest, exist_ok=True)
+            path = os.path.join(dest, 'i.exe')
+            open(path, 'w').write('MZ')
+            return path
+        helper = Helper()
+        with mock.patch.object(launchers, 'real_which', lambda n: '/bin/true'), \
+                mock.patch.object(launchers, 'latest_installer', lambda slug: ('https://x', 1, 'c2hh')), \
+                mock.patch.object(launchers, 'download_installer', fake_download):
+            launchers.perform(helper, {'store': 'rsi'})
+        self.assertIn('installer_silent', helper.messages)
+        self.assertNotIn('installer_open', helper.messages)
+        from sparkgames.storeviews import job_line
+        self.assertEqual(job_line({'state': 'running', 'message': 'installer_silent'}),
+                         strings.tr('job_installer_silent'))
+        for table in (strings.EN, strings.FR):
+            ask = table[launchers.confirm_key('rsi', 'add')]
+            self.assertNotIn('opens its own window', ask)         # what the Wine installers say
+            self.assertNotIn('ouvre sa propre fenêtre', ask)
+
+    def test_ea_tile_follows_an_update_to_a_new_version_folder(self):
+        base = os.path.join(launchers.prefix_dir('ea'), 'drive_c', 'Program Files', 'Electronic Arts',
+                            'EA Desktop')
+        old = os.path.join(base, '13.9.0.1', 'EA Desktop', 'EADesktop.exe')
+        os.makedirs(os.path.dirname(old))
+        open(old, 'w').close()
+        self.assertEqual(launchers.known('ea')['exe'], old)
+        new = os.path.join(base, '13.10.0.1', 'EA Desktop', 'EADesktop.exe')
+        os.makedirs(os.path.dirname(new))
+        open(new, 'w').close()                      # the update left the old folder behind
+        self.assertEqual(launchers.known('ea')['exe'], new)
+
+    def test_old_wine_jagex_tile_from_the_cache_is_not_started(self):
+        old = self.fake_wine_jagex()
+        game = Game(key='jagex:launcher', title='Jagex Launcher', source='jagex',
+                    install_dir=os.path.dirname(old), store_id='jagex',
+                    launch={'spark': True, 'store': 'jagex', 'launcher': True, 'exe': old,
+                            'prefix': os.path.dirname(old), 'via': 'spark'})
+        with self.assertRaises(launch.LaunchError) as ctx:
+            launch.plan(game, which=fake_which('umu-run'))
+        self.assertEqual(ctx.exception.code, 'missing_file')
+
+    def test_ea_app_found_in_its_version_folder(self):
+        base = os.path.join(launchers.prefix_dir('ea'), 'drive_c', 'Program Files', 'Electronic Arts',
+                            'EA Desktop')
+        for v in ('13.9.0.1', '13.847.2.6362'):
+            exe = os.path.join(base, v, 'EA Desktop', 'EADesktop.exe')
+            os.makedirs(os.path.dirname(exe), exist_ok=True)
+            open(exe, 'w').close()
+        self.assertEqual(launchers.detect_exe('ea', launchers.prefix_dir('ea')),
+                         os.path.join(base, '13.847.2.6362', 'EA Desktop', 'EADesktop.exe'))
+
+    def test_ea_app_old_layout_still_found(self):
+        exe = os.path.join(launchers.prefix_dir('ea'), 'drive_c', 'Program Files', 'Electronic Arts',
+                           'EA Desktop', 'EA Desktop', 'EADesktop.exe')
+        os.makedirs(os.path.dirname(exe))
+        open(exe, 'w').close()
+        self.assertEqual(launchers.detect_exe('ea', launchers.prefix_dir('ea')), exe)
+
+    def test_stale_record_is_found_again(self):
+        registry.add_launcher('ea', {'prefix': launchers.prefix_dir('ea'), 'exe': '/gone/EADesktop.exe',
+                                     'via': 'spark'})
+        self.test_ea_app_found_in_its_version_folder()
+        self.assertTrue(launchers.known('ea')['exe'].endswith('13.847.2.6362/EA Desktop/EADesktop.exe'))
 
     def test_own_frames_set_once_and_user_choice_kept(self):
         prefix = os.path.join(self.tmp, 'pfx')
@@ -1331,6 +1543,20 @@ class StoreUITests(StoreCase):
         self.pump(0.3)
         self.assertEqual(app.view.__class__.__name__, 'GamePage')
         self.assertTrue(app.view.store_panel.is_launcher)
+
+    def test_users_own_jagex_appimage_page_has_no_store_buttons(self):
+        mine = os.path.join(self.home, 'Applications', 'jagex-launcher-beta-linux-x86_64.AppImage')
+        os.makedirs(os.path.dirname(mine), exist_ok=True)
+        with open(mine, 'wb') as f:
+            f.write(b'\x7fELF')
+        os.chmod(mine, 0o755)
+        app = self.start()
+        tile = [g for g in app.library.games if g.key == 'jagex:launcher']
+        self.assertEqual(len(tile), 1)
+        app.show_game(tile[0])
+        self.pump(0.3)
+        panel = app.view.store_panel
+        self.assertEqual(panel.buttons.winfo_children(), [])     # not Verify / Uninstall / Remove
 
 
 class StringTests(unittest.TestCase):

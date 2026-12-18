@@ -4,7 +4,7 @@ Windows drives (NTFS, BitLocker) are opened by SparkOS itself at every boot
 (sparkos-windows-drives.service, /run/sparkos/windows-drives.json): this only reads its report.
 
 Other drives with files on them (exFAT, FAT32, ext4, Btrfs, XFS) get an /etc/fstab line through
-udisks (Block.AddConfigurationItem, called with gdbus so the desktop asks for the password),
+udisks (Block.AddConfigurationItem, called through Gio so the desktop asks for the password),
 then are mounted. Only ever adds a line and mounts: never formats, never removes anything.
 No window code."""
 
@@ -12,7 +12,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from .core import log, run
 from .strings import t
@@ -26,8 +26,12 @@ LSBLK_CMD = ['lsblk', '-J', '-b', '-o',
 
 DATA_FS = {'exfat', 'vfat', 'ext4', 'ext3', 'ext2', 'btrfs', 'xfs', 'f2fs'}
 OWNER_FS = {'exfat', 'vfat'}          # no owners on disk: mounted as the user
+ESP_TYPE = 'c12a7328-f81f-11d2-ba4b-00a0c93ec93b'
+# A disk with its own EFI System Partition holds an operating system: its Linux partitions are that
+# system's (another SparkOS, Bazzite...), not drives to open. Its NTFS ones are Windows drives.
+LINUX_FS = {'ext2', 'ext3', 'ext4', 'btrfs', 'xfs', 'f2fs'}
 SKIP_PARTTYPES = {
-    'c12a7328-f81f-11d2-ba4b-00a0c93ec93b',   # EFI system
+    ESP_TYPE,                                  # EFI system
     'e3c9e316-0b5c-4db8-817d-f92df00215ae',   # Microsoft reserved
     'de94bba4-06d1-4d40-a16a-bfd50179d6ac',   # Windows Recovery
     '21686148-6449-6e6f-744e-656564454649',   # BIOS boot
@@ -84,12 +88,15 @@ def parse_windows_drives(text: str) -> List[WindowsDrive]:
 
 
 def windows_drives(path: Optional[str] = None) -> Optional[List[WindowsDrive]]:
-    """None when SparkOS hasn't reported (the service isn't there or hasn't run)."""
+    """None when SparkOS hasn't reported (the service isn't there or hasn't run) or the report
+    can't be read."""
     try:
         with open(path or STATE, encoding='utf-8') as f:
-            return parse_windows_drives(f.read())
-    except OSError:
+            text = f.read()
+        json.loads(text)
+    except (OSError, ValueError):          # ValueError: not JSON, or not UTF-8
         return None
+    return parse_windows_drives(text)
 
 
 # ─── Other drives (added to /etc/fstab here) ─────────────────
@@ -125,8 +132,7 @@ def _fstab_sources(text: str) -> Set[str]:
     return out
 
 
-def in_fstab(drive: OtherDrive, fstab_text: str) -> bool:
-    sources = _fstab_sources(fstab_text)
+def _source_keys(drive: OtherDrive) -> Set[str]:
     keys = {drive.path}
     if drive.uuid:
         keys |= {f'UUID={drive.uuid}', f'/dev/disk/by-uuid/{drive.uuid}'}
@@ -134,7 +140,21 @@ def in_fstab(drive: OtherDrive, fstab_text: str) -> bool:
         keys |= {f'PARTUUID={drive.partuuid}', f'/dev/disk/by-partuuid/{drive.partuuid}'}
     if drive.label:
         keys |= {f'LABEL={drive.label}', f'/dev/disk/by-label/{drive.label}'}
-    return bool(sources & keys)
+    return keys
+
+
+def in_fstab(drive: OtherDrive, fstab_text: str) -> bool:
+    return bool(_fstab_sources(fstab_text) & _source_keys(drive))
+
+
+def fstab_has(drive: OtherDrive, point: str, fstab_text: str) -> bool:
+    """A line for this drive that opens it at this folder (fstab writes a space as \\040)."""
+    keys = _source_keys(drive)
+    for line in fstab_text.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[0] in keys and fields[1].replace('\\040', ' ') == point:
+            return True
+    return False
 
 
 def parse_other_drives(lsblk_json: str, fstab_text: str = '') -> List[OtherDrive]:
@@ -147,9 +167,9 @@ def parse_other_drives(lsblk_json: str, fstab_text: str = '') -> List[OtherDrive
     out: List[OtherDrive] = []
 
     def walk(devs: Iterable[dict], hotplug: bool) -> None:
-        for d in devs or []:
-            if not isinstance(d, dict):
-                continue
+        devs = [d for d in devs or [] if isinstance(d, dict)]
+        system_disk = any((d.get('parttype') or '').lower() == ESP_TYPE for d in devs)
+        for d in devs:
             plugged = hotplug or bool(d.get('hotplug'))
             name = d.get('name') or ''
             kind = (d.get('type') or '').lower()
@@ -157,7 +177,7 @@ def parse_other_drives(lsblk_json: str, fstab_text: str = '') -> List[OtherDrive
                 continue
             walk(d.get('children'), plugged)
             fstype = (d.get('fstype') or '').lower()
-            if plugged or fstype not in DATA_FS:
+            if plugged or fstype not in DATA_FS or (system_disk and fstype in LINUX_FS):
                 continue
             if (d.get('parttype') or '').lower() in SKIP_PARTTYPES:
                 continue
@@ -178,12 +198,16 @@ def list_other_drives() -> Tuple[List[OtherDrive], str]:
     code, out, err = run(LSBLK_CMD, timeout=15)
     if code != 0:
         return [], err.strip() or out.strip()
+    return parse_other_drives(out, read_fstab()), ''
+
+
+def read_fstab() -> str:
+    """/etc/fstab as text. A damaged line (bytes that aren't UTF-8) never stops the page."""
     try:
-        with open(FSTAB, encoding='utf-8') as f:
-            fstab = f.read()
+        with open(FSTAB, encoding='utf-8', errors='replace') as f:
+            return f.read()
     except OSError:
-        fstab = ''
-    return parse_other_drives(out, fstab), ''
+        return ''
 
 
 def safe_name(text: str) -> str:
@@ -223,22 +247,32 @@ def source_for(drive: OtherDrive) -> str:
     return drive.path
 
 
-def _bytes(text: str) -> str:
-    """A GVariant bytestring literal for gdbus."""
-    return "b'" + text.replace('\\', '\\\\').replace("'", "\\'") + "'"
+def fstab_details(drive: OtherDrive, point: str, opts: str) -> Dict[str, Any]:
+    """The fstab item UDisks writes: its text fields are NUL-terminated byte strings ("ay")."""
+    def z(text: str) -> bytes:
+        return text.encode('utf-8') + b'\0'
+    return {'fsname': z(source_for(drive)), 'dir': z(point), 'type': z(drive.fstype),
+            'opts': z(opts), 'freq': 0, 'passno': 0}
 
 
-def add_command(drive: OtherDrive, point: str, opts: str) -> List[str]:
-    item = ("('fstab', {"
-            f"'fsname': <{_bytes(source_for(drive))}>, "
-            f"'dir': <{_bytes(point)}>, "
-            f"'type': <{_bytes(drive.fstype)}>, "
-            f"'opts': <{_bytes(opts)}>, "
-            "'freq': <0>, 'passno': <0>})")
-    return ['gdbus', 'call', '--system', '--interactive', '--timeout', '300',
-            '--dest', 'org.freedesktop.UDisks2',
-            '--object-path', f'/org/freedesktop/UDisks2/block_devices/{drive.name}',
-            '--method', 'org.freedesktop.UDisks2.Block.AddConfigurationItem', item, '{}']
+# Through Gio, not the gdbus command-line tool: GLib 2.90.2's gdbus corrupts <b'...'> arguments
+# (UDisks received fragments of gdbus's own argv as fsname and dir, and wrote them to /etc/fstab).
+# Gio sends the bytes as they are. See docs/superpowers/specs/2026-12-18-post-migration-fixes-design.md.
+def _udisks_add(block_name: str, details: Dict[str, Any]) -> None:
+    """Ask UDisks to add the line to /etc/fstab (it asks for the password). Raises RuntimeError."""
+    import gi
+    gi.require_version('Gio', '2.0')
+    from gi.repository import Gio, GLib
+    item = {k: GLib.Variant('ay', v) if isinstance(v, bytes) else GLib.Variant('i', v)
+            for k, v in details.items()}
+    params = GLib.Variant('((sa{sv})a{sv})', (('fstab', item), {}))
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+        bus.call_sync('org.freedesktop.UDisks2', f'/org/freedesktop/UDisks2/block_devices/{block_name}',
+                      'org.freedesktop.UDisks2.Block', 'AddConfigurationItem', params, None,
+                      Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, 300000, None)
+    except GLib.Error as exc:
+        raise RuntimeError(exc.message) from exc
 
 
 def explain_error(text: str) -> str:
@@ -255,10 +289,14 @@ def add_drive(drive: OtherDrive, point: str) -> Tuple[str, str]:
     """(where it is open now or '', problem or ''). Adds the line, then opens it there."""
     opts = mount_options(drive.fstype, os.getuid(), os.getgid())
     if not drive.added:
-        code, out, err = run(add_command(drive, point, opts), timeout=310)
-        if code != 0:
-            log.warning("fstab add for %s failed (%s): %s %s", drive.path, code, out.strip(), err.strip())
-            return '', explain_error(err + '\n' + out)
+        try:
+            _udisks_add(drive.name, fstab_details(drive, point, opts))
+        except RuntimeError as exc:
+            log.warning("fstab add for %s failed: %s", drive.path, exc)
+            return '', explain_error(str(exc))
+        if not fstab_has(drive, point, read_fstab()):
+            log.warning("fstab add for %s reported success but the line isn't there", drive.path)
+            return '', t('drives.err.not_written')
         log.info("added %s to fstab at %s (%s)", drive.path, point, opts)
         drive.added = True
     if drive.open_now and drive.open_now != point:

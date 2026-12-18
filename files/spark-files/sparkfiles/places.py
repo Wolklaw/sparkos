@@ -1,6 +1,7 @@
-"""The sidebar's places: your folders, the Windows drives SparkOS mounts at /var/mnt/<letter>,
+"""The sidebar's places: your folders, the Windows drives SparkOS mounts in /var/mnt,
 removable drives, the Trash and the folders you pinned."""
 
+import json
 import os
 import re
 import shutil
@@ -93,15 +94,51 @@ def _labels() -> Dict[str, str]:
     return out
 
 
-def windows_drives(t, mounts_root: str = '/var/mnt') -> List[Place]:
-    """C:, D:... : one-letter folders in /var/mnt (SparkOS mounts every Windows partition
-    there at boot). Shown while mounted."""
+STATE = os.environ.get('SPARKOS_WINDOWS_DRIVES_STATE', '/run/sparkos/windows-drives.json')
+
+
+def _reported_drives(t, state: str, mounted: Dict[str, str]) -> Optional[List[Place]]:
+    """The drives the Windows drives service mounted, from its report: "D: Scrap" for a
+    lettered drive; one with no known letter (letter "", mounted as /var/mnt/<label>) shows its
+    label, or its folder's name. None when there is no readable report."""
+    try:
+        with open(state, encoding='utf-8') as f:
+            entries = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(entries, list):
+        return None
+    out = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        path = str(entry.get('mountpoint') or '')
+        letter = str(entry.get('letter') or '')
+        if not path or (path not in mounted and not os.path.ismount(path)):
+            continue
+        label = str(entry.get('label') or '')
+        folder = os.path.basename(path.rstrip('/'))
+        if re.fullmatch(r'[A-Za-z]', letter):
+            text = t('place.drive', letter=letter.upper()) + (f' {label}' if label else '')
+        else:
+            text = label or folder
+        out.append(Place(f'drive-{(letter or folder).lower()}', text, path, 'drive',
+                         device=str(entry.get('device') or mounted.get(path, ''))))
+    return out
+
+
+def windows_drives(t, mounts_root: str = '/var/mnt', state: str = STATE) -> List[Place]:
+    """Every Windows partition SparkOS mounted at boot, from the Windows drives service's report.
+    Without one: one-letter folders in /var/mnt. Shown while mounted."""
+    mounted = {m[1]: m[0] for m in _mounts()}
+    reported = _reported_drives(t, state, mounted)
+    if reported is not None:
+        return reported
     out = []
     try:
         names = sorted(os.listdir(mounts_root))
     except OSError:
         return out
-    mounted = {m[1]: m[0] for m in _mounts()}
     labels = _labels()
     for name in names:
         if not re.fullmatch(r'[a-z]', name):

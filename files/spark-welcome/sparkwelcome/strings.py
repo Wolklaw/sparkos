@@ -228,8 +228,8 @@ EN: Dict[str, str] = {
     'swap.files.what': "Your folders, drives and the trash. Extract and Compress are in the "
                        "right-click menu.",
     'swap.launcher.win': "the Start menu",
-    'swap.launcher.what': "Press the Windows key (Meta) and type to find an app, a file or a "
-                          "setting.",
+    'swap.launcher.what': "Press the Windows key and type to find an app, a file or a setting. "
+                          "Linux calls it the Meta key, so some settings show Meta.",
     'swap.settings.win': "Windows Settings and the Control Panel",
     'swap.settings.what': "Displays, sound, network, Bluetooth, power, default apps, language, "
                           "printers and startup apps.",
@@ -249,8 +249,8 @@ EN: Dict[str, str] = {
     'swap.run.what': "Runs Windows programs on Wine, or installs them as apps with their own "
                      "menu entry. Double-click a .exe to start.",
     'swap.snip.win': "the Snipping Tool and Xbox Game Bar recording",
-    'swap.snip.what': "Print Screen or Meta+Shift+S for a screenshot, Meta+Shift+R to record "
-                      "the screen, Meta+Shift+T to copy text from the screen.",
+    'swap.snip.what': "Print Screen or Windows+Shift+S for a screenshot, Windows+Shift+R to "
+                      "record the screen, Windows+Shift+T to copy text from the screen.",
     'swap.media.win': "Photos, Media Player and VLC",
     'swap.media.what': "Photos, videos and music.",
     'swap.edit.win': "Notepad and Notepad++",
@@ -273,8 +273,10 @@ EN: Dict[str, str] = {
     'games.spark': "One library for Steam, Epic, GOG and Amazon games, with covers, play time "
                    "and a Play button. Sign in to Epic, GOG and Amazon inside Spark Games: no "
                    "other launcher needed.",
-    'games.spark.stores': "Battle.net, the EA app, Ubisoft Connect and Rockstar are added from "
-                          "Spark Games too: it installs each one on Wine and lists its games.",
+    'games.spark.stores': "Battle.net, the EA app, Ubisoft Connect, Rockstar and the RSI Launcher "
+                          "(Star Citizen) are added from Spark Games too: it installs each one on "
+                          "Wine and lists its games. The Jagex and Minecraft launchers are their "
+                          "Linux versions.",
     'games.open': "Open Spark Games",
     'games.launchers': "Install Steam",
     'games.steam_move': "Steam games on the Windows drive don't have to download again: the "
@@ -365,7 +367,7 @@ EN: Dict[str, str] = {
                   "do with it, and Spark Run opens Windows programs.",
     'done.keys.title': "Windows keys that still work",
     'done.keys': "Windows key: Spark Launcher. Ctrl+Shift+Esc: Spark Monitor. Print Screen or "
-                 "Meta+Shift+S: Spark Snip. Ctrl+C, Ctrl+V and Alt+Tab work as usual.",
+                 "Windows+Shift+S: Spark Snip. Ctrl+C, Ctrl+V and Alt+Tab work as usual.",
     'done.settings': "Display, sound, network, Bluetooth, printers and the rest are in Spark "
                      "Settings.",
 
@@ -510,6 +512,7 @@ EN: Dict[str, str] = {
     'drives.err.password': "Adding a drive needs your password, and it wasn't given.",
     'drives.err.damaged': "The drive's file system looks damaged, so it can't be opened.",
     'drives.err.generic': "The drive couldn't be added.",
+    'drives.err.not_written': "The system said yes, but /etc/fstab has no line opening this drive at its folder. Try again, or add it in Spark Disks.",
     'drives.not_writable': "It opened, but you can't write to it: its files belong to "
                            "another user.",
     'drives.added_next_start': "It's added, but couldn't be opened now. It opens at the next "
@@ -783,8 +786,9 @@ FR: Dict[str, str] = {
     'swap.files.what': "Vos dossiers, vos disques et la corbeille. Extraire et Compresser sont "
                        "dans le menu du clic droit.",
     'swap.launcher.win': "le menu Démarrer",
-    'swap.launcher.what': "Appuyez sur la touche Windows (Meta) et tapez pour trouver une "
-                          "application, un fichier ou un réglage.",
+    'swap.launcher.what': "Appuyez sur la touche Windows et tapez pour trouver une application, "
+                          "un fichier ou un réglage. Linux l'appelle la touche Meta, alors "
+                          "certains réglages affichent Meta.",
     'swap.settings.win': "les Paramètres de Windows et le Panneau de configuration",
     'swap.settings.what': "Écrans, son, réseau, Bluetooth, alimentation, applications par "
                           "défaut, langue, imprimantes et démarrage.",
@@ -805,8 +809,8 @@ FR: Dict[str, str] = {
                      "applications avec leur entrée dans le menu. Double-cliquez sur un .exe "
                      "pour commencer.",
     'swap.snip.win': "l'Outil Capture et l'enregistrement de la Xbox Game Bar",
-    'swap.snip.what': "Impr. écran ou Meta+Maj+S pour une capture, Meta+Maj+R pour enregistrer "
-                      "l'écran, Meta+Maj+T pour copier le texte à l'écran.",
+    'swap.snip.what': "Impr. écran ou Windows+Maj+S pour une capture, Windows+Maj+R pour "
+                      "enregistrer l'écran, Windows+Maj+T pour copier le texte à l'écran.",
     'swap.media.win': "Photos, le Lecteur multimédia et VLC",
     'swap.media.what': "Photos, vidéos et musique.",
     'swap.edit.win': "le Bloc-notes et Notepad++",
@@ -830,9 +834,10 @@ FR: Dict[str, str] = {
     'games.spark': "Une bibliothèque pour les jeux Steam, Epic, GOG et Amazon, avec les "
                    "pochettes, le temps de jeu et un bouton Jouer. Connectez-vous à Epic, GOG "
                    "et Amazon dans Spark Games : aucun autre lanceur n'est nécessaire.",
-    'games.spark.stores': "Battle.net, l'application EA, Ubisoft Connect et Rockstar "
-                          "s'ajoutent aussi depuis Spark Games : il installe chacun avec Wine "
-                          "et liste ses jeux.",
+    'games.spark.stores': "Battle.net, l'application EA, Ubisoft Connect, Rockstar et le RSI "
+                          "Launcher (Star Citizen) s'ajoutent aussi depuis Spark Games : il "
+                          "installe chacun avec Wine et liste ses jeux. Les lanceurs de Jagex et "
+                          "de Minecraft sont leurs versions Linux.",
     'games.open': "Ouvrir Spark Games",
     'games.launchers': "Installer Steam",
     'games.steam_move': "Les jeux Steam du disque Windows n'ont pas à être téléchargés de "
@@ -936,7 +941,7 @@ FR: Dict[str, str] = {
                   "programmes Windows.",
     'done.keys.title': "Les touches de Windows qui marchent encore",
     'done.keys': "Touche Windows : Spark Launcher. Ctrl+Maj+Échap : Spark Monitor. Impr. écran "
-                 "ou Meta+Maj+S : Spark Snip. Ctrl+C, Ctrl+V et Alt+Tab marchent comme "
+                 "ou Windows+Maj+S : Spark Snip. Ctrl+C, Ctrl+V et Alt+Tab marchent comme "
                  "d'habitude.",
     'done.settings': "L'affichage, le son, le réseau, le Bluetooth, les imprimantes et le "
                      "reste sont dans Spark Settings.",
@@ -1093,6 +1098,7 @@ FR: Dict[str, str] = {
     'drives.err.damaged': "Le système de fichiers du disque semble endommagé, il ne peut pas "
                           "être ouvert.",
     'drives.err.generic': "Le disque n'a pas pu être ajouté.",
+    'drives.err.not_written': "Le système a dit oui, mais /etc/fstab n'a aucune ligne qui ouvre ce disque dans son dossier. Réessayez, ou ajoutez-le dans Spark Disks.",
     'drives.not_writable': "Il s'est ouvert, mais vous ne pouvez pas y écrire : ses fichiers "
                            "appartiennent à un autre utilisateur.",
     'drives.added_next_start': "Il est ajouté, mais n'a pas pu être ouvert maintenant. Il "

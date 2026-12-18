@@ -4,11 +4,11 @@
   "name": "Spark Welcome",
   "description": "Moving from Windows: the Spark app for each Windows program, your files, fonts and Steam games, apps to add, and a check of this PC.",
   "description_fr": "Quitter Windows : l'application Spark pour chaque programme, vos fichiers, polices et jeux Steam, des applications à ajouter, et une vérification de ce PC.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "size_kb": 200,
   "needs": {
     "python": ">=3.9",
-    "python_modules": ["tkinter"],
+    "python_modules": ["tkinter", "gi"],
     "programs": ["flatpak", "udisksctl", "lsblk"],
     "optional_programs": ["xdg-user-dir", "xdg-open", "vulkaninfo", "wpctl", "pw-play", "lpstat", "scanimage", "nmcli", "bluetoothctl", "rpm-ostree", "spark-settings"],
     "network": "only to install apps the user picks, from Flathub",

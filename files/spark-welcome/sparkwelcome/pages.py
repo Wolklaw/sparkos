@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 
 import tkinter as tk
 
-from . import APP_NAME, PAGES, catalog as catalog_mod, checks, core, drives, flatpak, switch, windows
+from . import APP_NAME, catalog as catalog_mod, checks, core, drives, flatpak, switch, windows
 from .strings import LANG, t
 from .widgets import T, GlitchPanel, GlitchText, Segmented, Strip, Toggle, WolkButton
 
@@ -79,8 +79,8 @@ class Page(tk.Frame):
         self.col = tk.Frame(self.scroller.inner, bg=T["bg"])
         self.col.pack(fill="both", expand=True, padx=self.px(28), pady=(self.px(22), self.px(28)))
         self.wrap = self.px(660)
-        if self.key in PAGES:
-            self.micro(t('nav.step', n=PAGES.index(self.key) + 1, total=len(PAGES)),
+        if self.key in self.app.order:
+            self.micro(t('nav.step', n=self.app.order.index(self.key) + 1, total=len(self.app.order)),
                        colour=T["accent"], pady=(0, 4))
         self.build()
 
@@ -200,7 +200,7 @@ class WelcomePage(Page):
         self.para(t('welcome.intro'), text, wrap=wrap)
         self.para(t('welcome.guide'), text, wrap=wrap)
         self.micro(t('welcome.steps'))
-        for i, name in enumerate(PAGES[1:], 2):
+        for i, name in enumerate(self.app.order[1:], 2):
             line = tk.Frame(self.col, bg=T["bg"])
             line.pack(fill="x", pady=(0, px(4)))
             tk.Label(line, text=f"{i:02d}", bg=T["bg"], fg=T["accent"], font=self.app.font(9),

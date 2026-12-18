@@ -170,6 +170,12 @@ def try_symlink(target: str, link: str) -> bool:
 # ─── Catalog ──────────────────────────────────────────────────
 
 class CatalogTests(unittest.TestCase):
+    def test_keys_are_named_the_windows_way(self):
+        # People coming from Windows know the Windows key; "Meta" is only ever explained once
+        for table in (strings.EN, strings.FR):
+            self.assertFalse([k for k, v in table.items() if 'Meta+' in v])
+            self.assertEqual([k for k, v in table.items() if 'Meta' in v], ['swap.launcher.what'])
+
     def test_the_list_loads(self):
         cat = catalog.load()
         ids = [e.id for e in cat.launchers]
@@ -805,7 +811,60 @@ class FirstLoginTests(unittest.TestCase):
         self.assertEqual(probe.stdout.strip(), 'False', probe.stderr)
 
 
+class InstalledTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='welcome-installed-')
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
+    def report(self, *entries):
+        path = os.path.join(self.tmp, 'report.json')
+        with open(path, 'w') as f:
+            json.dump([dict({'label': '', 'device': '/dev/x', 'mode': 'rw', 'problem': ''}, **e)
+                       for e in entries], f)
+        return path
+
+    def test_windows_is_found_on_a_drive(self):
+        c_dir = os.path.join(self.tmp, 'c')
+        os.makedirs(os.path.join(c_dir, 'WINDOWS', 'system32'))
+        self.assertTrue(windows.installed(self.report({'letter': 'C', 'mountpoint': c_dir})))
+
+    def test_data_drives_only_mean_no_windows(self):
+        d_dir = os.path.join(self.tmp, 'd')
+        os.makedirs(os.path.join(d_dir, 'Windows'))            # a folder named Windows, no System32
+        self.assertFalse(windows.installed(self.report({'letter': 'D', 'mountpoint': d_dir})))
+        self.assertFalse(windows.installed(self.report()))
+
+    def test_a_damaged_report_keeps_the_steps(self):
+        for data in (b'{not json', b'\xff\xfe[]'):
+            path = os.path.join(self.tmp, 'damaged.json')
+            with open(path, 'wb') as f:
+                f.write(data)
+            self.assertIsNone(drives.windows_drives(path), data)
+            self.assertTrue(windows.installed(path), data)
+
+    def test_needs_gi_for_adding_drives(self):
+        with open(os.path.join(APP_DIR, 'spark-app.json'), encoding='utf-8') as f:
+            needs = json.load(f)['needs']['python_modules']
+        self.assertIn('gi', needs)
+
+    def test_install_deps_bring_gi(self):
+        # install.sh --deps installs from its own list: gi (adding a drive) must be on it
+        with open(os.path.join(APP_DIR, 'install.sh'), encoding='utf-8') as f:
+            self.assertIn('python3-gobject', f.read())
+
+    def test_unsure_keeps_the_steps(self):
+        self.assertTrue(windows.installed(os.path.join(self.tmp, 'missing.json')))
+        self.assertTrue(windows.installed(self.report({'letter': 'C', 'mountpoint': '/nowhere',
+                                                       'mode': 'off', 'problem': 'bitlocker'})))
+        self.assertTrue(windows.installed(self.report({'letter': 'C', 'mountpoint': '',
+                                                       'mode': 'off'})))
+
+
 class DrivesTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='welcome-drives-')
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+
     LSBLK = json.dumps({'blockdevices': [
         {'name': 'nvme0n1', 'path': '/dev/nvme0n1', 'type': 'disk', 'hotplug': False, 'children': [
             {'name': 'nvme0n1p1', 'path': '/dev/nvme0n1p1', 'type': 'part', 'fstype': 'vfat',
@@ -840,6 +899,23 @@ class DrivesTests(unittest.TestCase):
         self.assertEqual(photos.title, 'Photos')
         self.assertEqual(drives.parse_other_drives('not json'), [])
 
+    def test_another_systems_partitions_are_not_offered(self):
+        esp = 'C12A7328-F81F-11D2-BA4B-00A0C93EC93B'
+        lsblk = json.dumps({'blockdevices': [
+            {'name': 'nvme1n1', 'path': '/dev/nvme1n1', 'type': 'disk', 'children': [
+                {'name': 'nvme1n1p1', 'path': '/dev/nvme1n1p1', 'type': 'part', 'fstype': 'ntfs',
+                 'label': 'Games', 'mountpoints': ['/var/mnt/e'], 'size': 2 ** 40},
+                {'name': 'nvme1n1p2', 'path': '/dev/nvme1n1p2', 'type': 'part', 'fstype': 'vfat',
+                 'parttype': esp, 'mountpoints': [None], 'size': 2 ** 30},
+                {'name': 'nvme1n1p3', 'path': '/dev/nvme1n1p3', 'type': 'part', 'fstype': 'ext4',
+                 'label': 'bazzite_xboot', 'uuid': 'b1', 'mountpoints': [None], 'size': 2 ** 30},
+                {'name': 'nvme1n1p4', 'path': '/dev/nvme1n1p4', 'type': 'part', 'fstype': 'btrfs',
+                 'label': 'sparkos', 'uuid': 'b2', 'mountpoints': [None], 'size': 2 ** 38}]},
+            {'name': 'sdb', 'path': '/dev/sdb', 'type': 'disk', 'children': [
+                {'name': 'sdb1', 'path': '/dev/sdb1', 'type': 'part', 'fstype': 'ext4',
+                 'label': 'Data', 'uuid': 'd1', 'mountpoints': [None], 'size': 2 ** 40}]}]})
+        self.assertEqual([d.name for d in drives.parse_other_drives(lsblk)], ['sdb1'])
+
     def test_fstab_matches_every_way_of_naming_a_drive(self):
         d = drives.OtherDrive('sdb1', '/dev/sdb1', 'exfat', 'Photos', 'ABCD-1234', '1-2', 1, ())
         for line in ('UUID=ABCD-1234 /x exfat d 0 0', '/dev/disk/by-uuid/ABCD-1234 /x e d 0 0',
@@ -860,42 +936,110 @@ class DrivesTests(unittest.TestCase):
         self.assertIn('umask=077', opts)   # only the PC's own user reads it, not other accounts
         self.assertNotIn('uid=', drives.mount_options('ext4', 1000, 1000))
 
-    def test_add_command(self):
+    def test_fstab_details_are_nul_terminated_bytes(self):
         d = drives.OtherDrive('sdb1', '/dev/sdb1', 'exfat', '', 'ABCD-1234', '', 1, ())
-        cmd = drives.add_command(d, '/var/mnt/photos', 'nofail')
-        self.assertEqual(cmd[:4], ['gdbus', 'call', '--system', '--interactive'])
-        self.assertIn('/org/freedesktop/UDisks2/block_devices/sdb1', cmd)
-        self.assertIn('org.freedesktop.UDisks2.Block.AddConfigurationItem', cmd)
-        item = cmd[-2]
-        self.assertIn("'fsname': <b'UUID=ABCD-1234'>", item)
-        self.assertIn("'dir': <b'/var/mnt/photos'>", item)
-        self.assertIn("'type': <b'exfat'>", item)
-        self.assertEqual(cmd[-1], '{}')
+        details = drives.fstab_details(d, '/var/mnt/photos', 'nosuid,nodev')
+        self.assertEqual(details['fsname'], b'UUID=ABCD-1234\0')
+        self.assertEqual(details['dir'], b'/var/mnt/photos\0')
+        self.assertEqual(details['type'], b'exfat\0')
+        self.assertEqual(details['opts'], b'nosuid,nodev\0')
+        self.assertEqual((details['freq'], details['passno']), (0, 0))
         d.uuid = ''
         self.assertEqual(drives.source_for(d), '/dev/sdb1')
 
+    def test_udisks_gets_the_bytes_through_gio(self):
+        from gi.repository import Gio
+        sent = {}
+
+        class Bus:
+            def call_sync(self, *args):
+                sent['args'] = args
+        d = drives.OtherDrive('sdb1', '/dev/sdb1', 'exfat', '', 'ABCD-1234', '', 1, ())
+        with mock.patch.object(Gio, 'bus_get_sync', return_value=Bus()):
+            drives._udisks_add('sdb1', drives.fstab_details(d, "/var/mnt/it's", 'nofail'))
+        name, path, iface, method, params = sent['args'][:5]
+        self.assertEqual((name, path, iface, method),
+                         ('org.freedesktop.UDisks2', '/org/freedesktop/UDisks2/block_devices/sdb1',
+                          'org.freedesktop.UDisks2.Block', 'AddConfigurationItem'))
+        self.assertEqual(params.get_type_string(), '((sa{sv})a{sv})')
+        (kind, item), options = params.unpack()
+        self.assertEqual(kind, 'fstab')
+        self.assertEqual(bytes(item['fsname']), b'UUID=ABCD-1234\0')
+        self.assertEqual(bytes(item['dir']), b"/var/mnt/it's\0")
+        self.assertEqual((item['freq'], item['passno'], options), (0, 0, {}))
+        self.assertTrue(sent['args'][6] & Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION)
+        self.assertEqual(sent['args'][7], 300000)
+
+    def fstab_file(self, text=b''):
+        path = os.path.join(self.tmp, 'fstab')
+        with open(path, 'wb') as f:
+            f.write(text)
+        return mock.patch.object(drives, 'FSTAB', path), path
+
     def test_add_drive_never_formats(self):
         d = drives.OtherDrive('sdb1', '/dev/sdb1', 'exfat', 'Photos', 'ABCD-1234', '', 1, ())
-        calls = []
+        calls, added = [], []
+        patch_fstab, path = self.fstab_file()
+
+        def fake_add(name, details):
+            added.append((name, details))
+            with open(path, 'ab') as f:
+                f.write(b' '.join(details[k].rstrip(b'\0') for k in ('fsname', 'dir', 'type', 'opts'))
+                        + b' 0 0\n')
 
         def fake_run(cmd, timeout=0):
             calls.append(cmd)
             return 0, 'Mounted /dev/sdb1 at /var/mnt/photos', ''
-        with mock.patch.object(drives, 'run', side_effect=fake_run), \
+        with patch_fstab, mock.patch.object(drives, 'run', side_effect=fake_run), \
+                mock.patch.object(drives, '_udisks_add', side_effect=fake_add), \
                 mock.patch.object(drives.os, 'access', return_value=True):
             where, problem = drives.add_drive(d, '/var/mnt/photos')
         self.assertEqual((where, problem), ('/var/mnt/photos', ''))
         self.assertTrue(d.added)
-        self.assertEqual([c[0] for c in calls], ['gdbus', 'udisksctl'])
+        self.assertEqual([n for n, _ in added], ['sdb1'])
+        self.assertEqual([c[0] for c in calls], ['udisksctl'])
         self.assertFalse(any('format' in ' '.join(c).lower() for c in calls))
         # a refused password stops before mounting
         d2 = drives.OtherDrive('sdb2', '/dev/sdb2', 'ext4', '', 'u', '', 1, ())
-        with mock.patch.object(drives, 'run', return_value=(1, '', 'GDBus.Error:org.freedesktop.'
-                                                                    'UDisks2.Error.NotAuthorized')):
+        refused = RuntimeError('GDBus.Error:org.freedesktop.UDisks2.Error.NotAuthorized')
+        with patch_fstab, mock.patch.object(drives, '_udisks_add', side_effect=refused), \
+                mock.patch.object(drives, 'run') as run:
             where, problem = drives.add_drive(d2, '/var/mnt/u')
         self.assertEqual(where, '')
         self.assertEqual(problem, strings.t('drives.err.password'))
         self.assertFalse(d2.added)
+        run.assert_not_called()
+
+    def test_add_drive_checks_the_line_landed(self):
+        d = drives.OtherDrive('sdb1', '/dev/sdb1', 'exfat', 'Photos', 'ABCD-1234', '', 1, ())
+        patch_fstab, _path = self.fstab_file(b'UUID=other / btrfs defaults 0 0\n')
+        with patch_fstab, mock.patch.object(drives, '_udisks_add'), \
+                mock.patch.object(drives, 'run') as run:
+            where, problem = drives.add_drive(d, '/var/mnt/photos')
+        self.assertEqual((where, problem), ('', strings.t('drives.err.not_written')))
+        self.assertFalse(d.added)
+        run.assert_not_called()
+
+    def test_add_drive_checks_the_folder_too(self):
+        d = drives.OtherDrive('sdb1', '/dev/sdb1', 'exfat', 'Photos', 'ABCD-1234', '', 1, ())
+        patch_fstab, path = self.fstab_file()
+
+        def wrong_line(name, details):
+            with open(path, 'ab') as f:
+                f.write(b'UUID=ABCD-1234 /var/mnt/elsewhere exfat nofail 0 0\n')
+        with patch_fstab, mock.patch.object(drives, '_udisks_add', side_effect=wrong_line), \
+                mock.patch.object(drives, 'run') as run:
+            where, problem = drives.add_drive(d, '/var/mnt/photos')
+        self.assertEqual((where, problem), ('', strings.t('drives.err.not_written')))
+        run.assert_not_called()
+
+    def test_damaged_fstab_still_lists_drives(self):
+        damaged = (b'UUID=x / btrfs defaults 0 0\n'
+                   b'\xd0\x27\xf7S\xddU \xd0\x27\xf7S btrfs nosuid,nodev,nofail 0 0\n')
+        patch_fstab, _path = self.fstab_file(damaged)
+        with patch_fstab, mock.patch.object(drives, 'run', return_value=(0, self.LSBLK, '')):
+            found, err = drives.list_other_drives()
+        self.assertEqual(([d.name for d in found], err), (['sdb1', 'sdb2'], ''))
 
     def test_windows_report(self):
         text = json.dumps([
@@ -1204,6 +1348,9 @@ class UITests(unittest.TestCase):
         make_source(sources, 'spark-fake', name='Spark Fake')
         self.sources = mock.patch.object(switch, 'source_dirs', return_value=[sources])
         self.sources.start()
+        self.report = os.path.join(self.config, 'windows-drives.json')   # missing: not sure
+        self.state = mock.patch.object(drives, 'STATE', self.report)
+        self.state.start()
         from sparkwelcome.app import App
         self.App = App
         self.app = None
@@ -1212,6 +1359,7 @@ class UITests(unittest.TestCase):
         if self.app is not None and not self.app.closing:
             self.app.close()
         self.sources.stop()
+        self.state.stop()
         self.env.stop()
 
     def pump(self, seconds: float = 0.3, until=None):
@@ -1225,6 +1373,27 @@ class UITests(unittest.TestCase):
 
     def done_file(self) -> str:
         return os.path.join(self.config, 'spark-welcome', 'done')
+
+    def test_no_windows_steps_without_windows(self):
+        d_dir = os.path.join(self.config, 'd')
+        os.makedirs(os.path.join(d_dir, 'Games'))
+        with open(self.report, 'w') as f:
+            json.dump([{'letter': 'D', 'label': 'Scrap', 'device': '/dev/sda2', 'mountpoint': d_dir,
+                        'mode': 'rw', 'problem': ''}], f)
+        self.assertFalse(windows.installed())
+        self.app = self.App(start_page='drives')
+        self.pump()
+        self.assertNotIn('windows', self.app.order)
+        self.assertNotIn('erase', self.app.order)
+        self.assertNotIn('windows', self.app.steps)
+        self.app.next()
+        self.assertEqual(self.app.page, 'games')
+        self.app.back()
+        self.assertEqual(self.app.page, 'drives')
+        self.app.go('windows')                       # --page windows still opens it
+        self.assertEqual(self.app.page, 'windows')
+        self.app.next()
+        self.assertEqual(self.app.page, 'games')
 
     def test_every_page_renders(self):
         self.app = self.App()

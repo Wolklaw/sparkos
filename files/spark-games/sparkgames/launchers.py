@@ -1,5 +1,5 @@
-"""Battle.net, EA, Ubisoft Connect, Rockstar and Jagex launchers, run by Spark Games through umu-run,
-and Mojang's own Linux Minecraft Launcher.
+"""Battle.net, EA, Ubisoft Connect and Rockstar launchers, run by Spark Games through umu-run,
+and two native Linux launchers: Jagex's (an AppImage) and Mojang's Minecraft Launcher.
 
 "Add a launcher" downloads the vendor's installer, runs it in its own Wine prefix under
 ~/.local/share/spark-games/prefixes/<launcher>, and when the launcher's program shows up there
@@ -15,6 +15,11 @@ program, unpacked into ~/.local/share/spark-games/minecraft-launcher. No Wine, n
 It gets no tile of its own: minecraft.py shows "Minecraft: Java Edition" and starts this program.
 Its worlds and settings stay in ~/.minecraft, as with any copy of the launcher.
 
+The Jagex Launcher is native too ("appimage": True): its download is the program itself, saved as
+~/.local/share/spark-games/jagex-launcher/jagex-launcher.AppImage and started directly. It has a
+tile ("tile": True). A copy the user already has in ~/Applications ("user_copies") is used and
+never deleted.
+
 umu-protonfixes has no entry for these launchers, so they run with a placeholder GAMEID
 (umu-<launcher>), which means no launcher-specific fixes.
 
@@ -23,6 +28,8 @@ Reforged needs to sign in. Its installer still runs on plain UMU-Proton, and the
 back to plain UMU-Proton if Spark Proton can't be made. The GE-Proton option wins over both.
 """
 
+import base64
+import glob
 import hashlib
 import os
 import re
@@ -33,7 +40,7 @@ import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import ADDED_LAUNCHERS, APP_SLUG, VERSION, lutris, proton, registry
 from .clients import ClientError
@@ -58,7 +65,8 @@ LAUNCHERS: Dict[str, Dict[str, Any]] = {
         'url': 'https://origin-a.akamaihd.net/EA-Desktop-Client-Download/installer-releases/'
                'EAappInstaller.exe',
         'hosts': ('ea.com', 'akamaihd.net'),
-        'exes': ('drive_c/Program Files/Electronic Arts/EA Desktop/EA Desktop/EADesktop.exe',),
+        'exes': ('drive_c/Program Files/Electronic Arts/EA Desktop/*/EA Desktop/EADesktop.exe',
+                 'drive_c/Program Files/Electronic Arts/EA Desktop/EA Desktop/EADesktop.exe'),
         'lutris': ('ea-app', 'ea-desktop', 'electronic-arts', 'origin')},
     'ubisoft': {
         'name': 'Ubisoft Connect',
@@ -74,20 +82,41 @@ LAUNCHERS: Dict[str, Dict[str, Any]] = {
         'hosts': ('rockstargames.com',),
         'exes': ('drive_c/Program Files/Rockstar Games/Launcher/Launcher.exe',),
         'lutris': ('rockstar-games-launcher', 'rockstar-launcher', 'rockstar')},
-    # Old School RuneScape and RuneScape. The launcher installs RuneLite (or the official
-    # client) into the same prefix, under %LOCALAPPDATA%, and starts it there.
+    # Old School RuneScape and RuneScape: Jagex's own Linux launcher (beta), one AppImage at a
+    # fixed "latest" address. It installs RuneLite itself the first time you press Play. The
+    # Windows installer stops under Proton on "this version of Internet Explorer is not supported".
+    # An AppImage the user already added (Spark's "Add to app menu" puts it in ~/Applications)
+    # is used as it is.
     'jagex': {
         'name': 'Jagex Launcher',
-        'url': 'https://cdn.jagex.com/Jagex%20Launcher%20Installer.exe',
-        'hosts': ('jagex.com',),
-        'exes': ('drive_c/Program Files (x86)/Jagex Launcher/JagexLauncher.exe',),
+        'url': 'https://rs-launcher-updates.runescape.com/production/linux/x64/latest/'
+               'jagex-launcher-beta-linux-x86_64.AppImage',
+        'hosts': ('runescape.com', 'jagex.com'),
+        'native': True, 'appimage': True, 'tile': True, 'header': b'\x7fELF', 'ext': '.AppImage',
+        'exes': ('jagex-launcher.AppImage',),
+        'user_copies': ('Applications/jagex-launcher*.AppImage',),
+        'confirm_add': 'launcher_add_confirm_jagex', 'confirm_remove': 'launcher_remove_confirm_jagex',
         'lutris': ('jagex-launcher', 'jagex')},
+    # Star Citizen. RSI's update feed names the current installer and gives its size and SHA-512,
+    # so this one download is checked against a published checksum. The installer runs silently
+    # (/S) under umu's Star Citizen fixes (umu-starcitizen: powershell, vcrun2022, dotnet48, and
+    # the DLL overrides that keep the installer from hanging). Untested on a real PC so far.
+    'rsi': {
+        'name': 'RSI Launcher',
+        'url': 'https://install.robertsspaceindustries.com/rel/2/latest.yml',
+        'feed': 'https://install.robertsspaceindustries.com/rel/2/latest.yml',
+        'hosts': ('robertsspaceindustries.com',),
+        'gameid': 'umu-starcitizen', 'silent': ('/S',), 'max_size': 1024 * 1024 * 1024,
+        'confirm_add': 'launcher_add_confirm_rsi',
+        'exes': ('drive_c/Program Files/Roberts Space Industries/RSI Launcher/RSI Launcher.exe',),
+        'lutris': ('star-citizen', 'rsi-launcher')},
     'minecraft': {
         'name': 'Minecraft Launcher',
         'url': 'https://launcher.mojang.com/download/Minecraft.tar.gz',
         'hosts': ('mojang.com', 'minecraft.net'),
         'native': True, 'header': b'\x1f\x8b', 'ext': '.tar.gz',
         'exes': ('minecraft-launcher/minecraft-launcher',),
+        'confirm_add': 'launcher_add_confirm_native', 'confirm_remove': 'launcher_remove_native_confirm',
         'lutris': ()},
 }
 assert tuple(LAUNCHERS) == ADDED_LAUNCHERS
@@ -134,12 +163,43 @@ def prefix_dir(slug: str) -> str:
     return os.path.join(data_dir(), 'prefixes', slug)
 
 
+def _fetch_feed(slug: str, url: str) -> bytes:
+    if not host_allowed(slug, url):
+        raise InstallerError('host', urllib.parse.urlsplit(url).hostname or '')
+    opener = urllib.request.build_opener(_Redirects(slug))
+    request = urllib.request.Request(url, headers={'User-Agent': f'{APP_SLUG}/{VERSION}'})
+    try:
+        with opener.open(request, timeout=30) as response:
+            return response.read(64 * 1024)
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise InstallerError('network', str(getattr(exc, 'reason', exc))) from exc
+
+
+def latest_installer(slug: str, fetch: Optional[Callable[[str], bytes]] = None) -> Tuple[str, int, str]:
+    """(address, size, base64 SHA-512) of the installer the launcher's update feed (an
+    electron-builder latest.yml) names. Read as plain lines: PyYAML isn't in the image."""
+    feed = LAUNCHERS[slug]['feed']
+    text = (fetch or (lambda u: _fetch_feed(slug, u)))(feed).decode('utf-8', 'replace')
+    path = re.search(r'^path:[ \t]*(.+?)[ \t]*$', text, re.M)
+    sha512 = re.search(r'^sha512:[ \t]*(\S+)[ \t]*$', text, re.M)
+    size = re.search(r'^[ \t-]*size:[ \t]*(\d+)[ \t]*$', text, re.M)
+    if not (path and sha512 and size):
+        raise InstallerError('header', 'feed has no path, sha512 or size')
+    name = path.group(1).strip('\'"')
+    url = feed.rsplit('/', 1)[0] + '/' + urllib.parse.quote(name)
+    if '/' in name or not host_allowed(slug, url):
+        raise InstallerError('host', url)
+    return url, int(size.group(1)), sha512.group(1).strip('\'"')
+
+
 def download_installer(slug: str, dest_dir: str,
                       progress: Optional[Callable[[int, int], None]] = None,
                       cancel: Optional[Callable[[], bool]] = None,
-                      url: Optional[str] = None) -> str:
-    """Download the installer into dest_dir and check it. Returns its path."""
+                      url: Optional[str] = None, size: int = 0, sha512: str = '') -> str:
+    """Download the installer into dest_dir and check it. Returns its path. With size and
+    sha512 (base64, as an update feed gives them) the file must match both exactly."""
     url = url or LAUNCHERS[slug]['url']
+    max_size = LAUNCHERS[slug].get('max_size', MAX_SIZE)
     if not host_allowed(slug, url):
         raise InstallerError('host', urllib.parse.urlsplit(url).hostname or '')
     private_dir(dest_dir)
@@ -147,11 +207,11 @@ def download_installer(slug: str, dest_dir: str,
     part = target + '.part'
     opener = urllib.request.build_opener(_Redirects(slug))
     request = urllib.request.Request(url, headers={'User-Agent': f'{APP_SLUG}/{VERSION}'})
-    digest, done, first = hashlib.sha256(), 0, b''
+    digest, digest512, done, first = hashlib.sha256(), hashlib.sha512(), 0, b''
     try:
         with opener.open(request, timeout=30) as response, open(part, 'wb') as out:
             total = int(response.headers.get('Content-Length') or 0)
-            if total and not MIN_SIZE <= total <= MAX_SIZE:
+            if total and not MIN_SIZE <= total <= max_size:
                 raise InstallerError('size', str(total))
             while True:
                 if cancel and cancel():
@@ -159,18 +219,22 @@ def download_installer(slug: str, dest_dir: str,
                 block = response.read(CHUNK)
                 if not block:
                     break
-                if not first:
-                    first = block[:2]
+                if len(first) < 8:
+                    first += block[:8 - len(first)]
                 done += len(block)
-                if done > MAX_SIZE:
+                if done > max_size:
                     raise InstallerError('size', str(done))
                 digest.update(block)
+                digest512.update(block)
                 out.write(block)
                 if progress:
                     progress(done, total or done)
-        if done < MIN_SIZE:
+        if done < MIN_SIZE or (size and done != size):
             raise InstallerError('size', str(done))
-        if first != LAUNCHERS[slug].get('header', b'MZ'):
+        if sha512 and base64.b64encode(digest512.digest()).decode() != sha512:
+            raise InstallerError('header', 'sha512 does not match the feed')
+        header = LAUNCHERS[slug].get('header', b'MZ')
+        if first[:len(header)] != header:
             raise InstallerError('header')
         os.replace(part, target)
     except InstallerError:
@@ -179,7 +243,8 @@ def download_installer(slug: str, dest_dir: str,
     except (urllib.error.URLError, OSError, ValueError) as exc:
         _unlink(part)
         raise InstallerError('network', str(getattr(exc, 'reason', exc))) from exc
-    log.info("%s installer: %d bytes, sha256 %s", slug, done, digest.hexdigest())
+    log.info("%s installer: %d bytes, sha256 %s, sha512 %s", slug, done, digest.hexdigest(),
+             base64.b64encode(digest512.digest()).decode())
     return target
 
 
@@ -191,7 +256,7 @@ def _unlink(path: str) -> None:
 
 
 def umu_env(slug: str, prefix: str, options: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
-    env = {'WINEPREFIX': prefix, 'GAMEID': f'umu-{slug}'}
+    env = {'WINEPREFIX': prefix, 'GAMEID': LAUNCHERS.get(slug, {}).get('gameid') or f'umu-{slug}'}
     options = options or {}
     if options.get('ge_proton'):
         env['PROTONPATH'] = 'GE-Proton'
@@ -222,10 +287,20 @@ def own_frames(prefix: str) -> None:
         log.info("could not set Wine frames in %s: %s", prefix, exc)
 
 
+def _natural(path: str) -> List[Any]:
+    """Sort key where digit runs count as numbers: 13.847.2 after 13.9.0."""
+    return [int(part) if part.isdigit() else part for part in re.split(r'(\d+)', path)]
+
+
 def detect_exe(slug: str, prefix: str) -> str:
+    """The launcher's program in its prefix. An `exes` entry may hold a `*` for a folder whose
+    name changes (the EA app installs into a folder named after its version): the newest wins."""
     for rel in LAUNCHERS[slug]['exes']:
         path = os.path.join(prefix, *rel.split('/'))
-        if os.path.isfile(path):
+        if '*' in rel:
+            found = glob.glob(os.path.join(glob.escape(prefix), *rel.split('/')))
+            path = next((p for p in sorted(found, key=_natural, reverse=True) if os.path.isfile(p)), '')
+        if path and os.path.isfile(path):
             return path
     return ''
 
@@ -263,8 +338,11 @@ def perform(helper: Any, spec: Dict[str, Any]) -> str:
     try:
         def got(done: int, total: int) -> None:
             helper.save(False, percent=100.0 * done / max(total, 1), message='fetching_installer')
+        fixed: Dict[str, Any] = {}
+        if LAUNCHERS[slug].get('feed'):
+            fixed = dict(zip(('url', 'size', 'sha512'), latest_installer(slug)))
         installer = download_installer(slug, os.path.join(data_dir(), 'launchers', slug), got,
-                                       lambda: helper.cancelled)
+                                       lambda: helper.cancelled, **fixed)
     except InstallerError as exc:
         if exc.kind == 'cancelled':
             return helper.finish('cancelled')
@@ -274,18 +352,24 @@ def perform(helper: Any, spec: Dict[str, Any]) -> str:
     if native(slug):
         try:
             shutil.rmtree(prefix, ignore_errors=True)
-            unpack(installer, prefix)
+            if LAUNCHERS[slug].get('appimage'):
+                os.makedirs(prefix)
+                exe = os.path.join(prefix, *LAUNCHERS[slug]['exes'][0].split('/'))
+                shutil.move(installer, exe)
+                os.chmod(exe, 0o755)
+            else:
+                unpack(installer, prefix)
         except (InstallerError, tarfile.TarError, OSError) as exc:
             log.warning("%s: could not unpack %s: %s", slug, installer, exc)
             shutil.rmtree(prefix, ignore_errors=True)
             return helper.finish('failed', 'err_installer_bad')
         return _found(helper, slug, prefix, installer)
     os.makedirs(prefix, exist_ok=True)
-    helper.save(percent=0.0, message='installer_open')
+    helper.save(percent=0.0, message='installer_silent' if LAUNCHERS[slug].get('silent') else 'installer_open')
     env = dict(os.environ)
     env.update(umu_env(slug, prefix))
     try:
-        helper.proc = subprocess.Popen([umu, installer], env=env, cwd=os.path.dirname(installer),
+        helper.proc = subprocess.Popen([umu, installer, *LAUNCHERS[slug].get('silent', ())], env=env, cwd=os.path.dirname(installer),
                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, start_new_session=True)
         helper.proc.wait()
@@ -322,24 +406,49 @@ def _found(helper: Any, slug: str, prefix: str, installer: str) -> str:
 
 # ─── Library ──────────────────────────────────────────────────
 
-def known(slug: str) -> Optional[Dict[str, Any]]:
-    """The launcher's record, from the registry, or found in its prefix (then recorded)."""
+def _inside(path: str, folder: str) -> bool:
+    return os.path.realpath(path).startswith(os.path.realpath(folder) + os.sep)
+
+
+def known(slug: str, base: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """The launcher's record, from the registry, or found in its prefix (then recorded). A native
+    launcher also takes a copy the user added themselves (its "user_copies" under the home folder,
+    base); a record of the old Wine Jagex Launcher is not one to run natively."""
     rec = registry.load()['launchers'].get(slug)
-    if isinstance(rec, dict) and rec.get('exe') and os.path.isfile(rec['exe']):
+    if isinstance(rec, dict) and rec.get('exe') and os.path.isfile(rec['exe']) and (
+            not native(slug) or rec.get('via') == 'user' or _inside(rec['exe'], prefix_dir(slug))):
+        if rec.get('via') == 'spark' and rec.get('prefix') == prefix_dir(slug):
+            newest = detect_exe(slug, prefix_dir(slug))    # an update may add a version folder
+            if newest and newest != rec['exe']:
+                rec = dict(rec, exe=newest)
+                registry.add_launcher(slug, rec)
         return rec
     exe = detect_exe(slug, prefix_dir(slug))
     if exe:
         rec = {'prefix': prefix_dir(slug), 'exe': exe, 'via': 'spark'}
         registry.add_launcher(slug, rec)
         return rec
+    home = base or os.path.expanduser('~')
+    for pattern in LAUNCHERS[slug].get('user_copies', ()):
+        for path in sorted(glob.glob(os.path.join(glob.escape(home), *pattern.split('/'))),
+                           key=_natural, reverse=True):
+            if os.path.isfile(path) and os.access(path, os.X_OK):
+                rec = {'prefix': os.path.dirname(path), 'exe': path, 'via': 'user'}
+                registry.add_launcher(slug, rec)
+                return rec
     return None
 
 
-def scan(_base: str, watch: List[str]) -> List[Game]:
+def confirm_key(slug: str, what: str) -> str:
+    """The string asked before adding or removing a launcher ("add" or "remove")."""
+    return LAUNCHERS[slug].get(f'confirm_{what}', f'launcher_{what}_confirm')
+
+
+def scan(base: str, watch: List[str]) -> List[Game]:
     watch.append(registry.path())
     games = []
     for slug, info in LAUNCHERS.items():
-        rec = None if native(slug) else known(slug)
+        rec = known(slug, base) if not native(slug) or info.get('tile') else None
         if rec:
             games.append(Game(key=f'{slug}:launcher', title=info['name'], source=slug,
                               install_dir=rec['prefix'], store_id=slug,
@@ -362,10 +471,16 @@ def plan(game: Game, options: Dict[str, Any], which: Callable[[str], Optional[st
     exe = info.get('exe') or ''
     if not exe or not os.path.isfile(exe):
         raise LaunchError('missing_file', exe)
+    slug = info.get('store') or game.source
+    gamemode = ['gamemoderun'] if options.get('gamemode') and which('gamemoderun') else []
+    if slug in LAUNCHERS and native(slug):          # a Linux program: started as it is
+        if info.get('via') != 'user' and not _inside(exe, prefix_dir(slug)):
+            raise LaunchError('missing_file', exe)    # e.g. the old Wine Jagex, from the cache
+        return Plan(gamemode + [exe], env={'MANGOHUD': '1'} if options.get('mangohud') else {},
+                    cwd=os.path.dirname(exe))
     umu = which('umu-run')
     if not umu:
         raise LaunchError('no_umu')
-    slug = info.get('store') or game.source
     prefix = info.get('prefix') or game.install_dir
     env = umu_env(slug, prefix, options)
     if slug in PROTON_FIX and 'PROTONPATH' not in env:
@@ -374,9 +489,8 @@ def plan(game: Game, options: Dict[str, Any], which: Callable[[str], Optional[st
             env['PROTONPATH'] = runner
     if slug in LAUNCHERS and slug not in XALIA_RULES:
         env['PROTON_USE_XALIA'] = '0'
-    if slug in LAUNCHERS and not native(slug) and prefix:
+    if slug in LAUNCHERS and prefix:
         own_frames(prefix)
-    gamemode = ['gamemoderun'] if options.get('gamemode') and which('gamemoderun') else []
     return Plan(gamemode + [umu, exe], env=env, cwd=os.path.dirname(exe),
                 session=session(info.get('store') or game.source,
                                 info.get('prefix') or game.install_dir, exe))
@@ -437,7 +551,8 @@ def lutris_launchers(base: str) -> List[Dict[str, str]]:
             continue
         for row in rows:
             slug = next((s for s, i in LAUNCHERS.items() if row.get('slug') in i['lutris']), '')
-            if not slug or slug in mine or any(f['slug'] == slug for f in found):
+            # Lutris has the Windows program; a native launcher is a different one
+            if not slug or native(slug) or slug in mine or any(f['slug'] == slug for f in found):
                 continue
             rel = row.get('configpath') or ''
             values = read_game_yml(os.path.join(config, rel + '.yml')) if rel else {}

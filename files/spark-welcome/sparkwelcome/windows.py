@@ -353,6 +353,22 @@ def _walk_ci(base: str, rest: str) -> Optional[str]:
     return path
 
 
+def installed(state: Optional[str] = None) -> bool:
+    """Is Windows still on this PC? From the Windows drives report: a mounted drive with a
+    Windows\\System32 folder. When it can't tell (no report, a drive locked, hibernated or not
+    mounted) it says yes, so the Windows and erase steps stay."""
+    from . import drives
+    found = drives.windows_drives(state or drives.STATE)
+    if found is None:
+        return True
+    for drive in found:
+        if drive.problem or drive.mode == 'off' or not drive.mountpoint:
+            return True
+        if _walk_ci(drive.mountpoint, 'Windows/System32'):
+            return True
+    return False
+
+
 def _skipped(entry: os.DirEntry) -> bool:
     return entry.name.lower() in IGNORED or entry.is_symlink()
 
