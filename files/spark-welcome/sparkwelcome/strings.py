@@ -209,8 +209,14 @@ EN: Dict[str, str] = {
     'done.settings.button': "Open Settings",
     'done.show_again': "Show Spark Welcome at login",
     'done.menu': "{name} stays in the app menu.",
-    'done.still_installing': "Apps are still installing. Leave this window open until they "
-                             "finish; closing it stops them.",
+    'done.list.title': "Ready to install ({n})",
+    'done.list.install': "Install {n}",
+    'done.list.busy': "Installing {done} of {total}. Leave this window open until it's done.",
+    'done.list.failed': "{name} didn't install.",
+    'close.list': "Ticked but not installed: {names}. Install them now? No closes without them.",
+    'close.both': "Ticked but not installed: {names}. Install them now? No closes without them. "
+                  "Installs already running stop when Spark Welcome closes; a Jagex Launcher "
+                  "install carries on in Spark Games.",
 
     # moving from Windows (1.1)
     'open': "Open",
@@ -769,8 +775,16 @@ FR: Dict[str, str] = {
     'done.settings.button': "Ouvrir les réglages",
     'done.show_again': "Afficher Spark Welcome à la connexion",
     'done.menu': "{name} reste dans le menu des applications.",
-    'done.still_installing': "Des applications s'installent encore. Laissez cette fenêtre "
-                             "ouverte jusqu'à la fin; la fermer les arrête.",
+    'done.list.title': "Prêt à installer ({n})",
+    'done.list.install': "Installer {n}",
+    'done.list.busy': "Installation {done} sur {total}. Laissez cette fenêtre ouverte jusqu'à "
+                      "la fin.",
+    'done.list.failed': "L'installation de {name} a échoué.",
+    'close.list': "Cochés mais pas installés : {names}. Les installer maintenant ? Non ferme "
+                  "sans eux.",
+    'close.both': "Cochés mais pas installés : {names}. Les installer maintenant ? Non ferme "
+                  "sans eux. Les installations en cours s'arrêtent quand Spark Welcome se ferme; "
+                  "celle du lanceur Jagex continue dans Spark Games.",
 
     # moving from Windows (1.1)
     'open': "Ouvrir",

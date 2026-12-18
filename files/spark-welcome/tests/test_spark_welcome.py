@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+import tkinter as tk
 import unittest
 from typing import Optional
 from unittest import mock
@@ -1589,6 +1590,102 @@ class UITests(unittest.TestCase):
         self.app._got_installed({'com.valvesoftware.Steam'})
         self.assertNotIn('com.valvesoftware.Steam', self.app.chosen)
         self.assertEqual(self.app.footer_text(), '')
+
+    def labels_in(self, widget) -> list:
+        out = []
+        for child in widget.winfo_children():
+            if isinstance(child, tk.Label):
+                out.append(child.cget('text'))
+            out += self.labels_in(child)
+        return out
+
+    def test_done_lists_what_is_left(self):
+        self.app = self.App('games')
+        self.pump()
+        steam = self.row_for('games', 'com.valvesoftware.Steam')
+        self.app.choose(steam.entry, True)                 # Steam may be on this PC already
+        self.app.go('apps')
+        self.pump(0.1)
+        self.row_for('apps', 'com.discordapp.Discord').tick.set(True, fire=True)
+        self.app.go('done')
+        self.pump(0.1)
+        page = self.app.pages['done']
+        self.assertEqual(page.panel_state(), 'list')
+        texts = self.labels_in(page.top)
+        self.assertTrue(any('Steam' in x for x in texts), texts)
+        self.assertTrue(any('Discord' in x for x in texts), texts)
+        self.assertEqual(page.install_btn.label.cget('text'),
+                         strings.t('done.list.install', n=2).upper())
+        self.assertFalse(self.app.install_now_btn.winfo_ismapped())
+        queued = []
+        with mock.patch.object(self.app.installer, 'add',
+                               side_effect=lambda app_id, *_a, **_k: queued.append(app_id)), \
+                mock.patch.object(self.app.installer, 'busy', return_value=True):
+            page.install_btn.command()
+            self.assertEqual(queued, ['com.valvesoftware.Steam', 'com.discordapp.Discord'])
+            self.assertEqual(page.panel_state(), 'busy')
+            self.pump(0.1)
+            self.assertTrue(page.top.winfo_ismapped())
+
+    def test_done_offers_retry_for_a_failed_install(self):
+        self.app = self.App('done')
+        self.pump()
+        page = self.app.pages['done']
+        self.assertEqual(page.panel_state(), '')
+        self.assertFalse(page.top.winfo_manager())
+        job = flatpak.Job('com.discordapp.Discord', 'Discord', flatpak.FAILED, error='no network')
+        self.app.installer.jobs[job.app_id] = job
+        self.app.install_changed(job)
+        self.pump(0.1)
+        self.assertEqual(page.panel_state(), 'failed')
+        self.assertIn(strings.t('done.list.failed', name='Discord'), self.labels_in(page.top))
+        with mock.patch.object(self.app, 'retry') as retry:
+            page.retry_btns['com.discordapp.Discord'].command()
+        retry.assert_called_once_with('com.discordapp.Discord')
+
+    def test_done_panel_keeps_still_through_percent_updates(self):
+        self.app = self.App('done')
+        self.pump()
+        page = self.app.pages['done']
+        job = flatpak.Job('com.discordapp.Discord', 'Discord', flatpak.WORKING, 10)
+        with mock.patch.object(self.app.installer, 'busy', return_value=True), \
+                mock.patch.object(self.app.installer, 'counts', return_value=(0, 2)):
+            self.app.install_changed(job)
+            before = page.top.winfo_children()
+            self.assertTrue(before)
+            self.app.install_changed(flatpak.Job('com.discordapp.Discord', 'Discord',
+                                                 flatpak.WORKING, 55))
+            self.assertEqual(page.top.winfo_children(), before)       # not rebuilt
+        with mock.patch.object(self.app.installer, 'busy', return_value=True), \
+                mock.patch.object(self.app.installer, 'counts', return_value=(1, 2)):
+            self.app.install_changed(job)
+            self.assertIn(strings.t('done.list.busy', done=2, total=2), self.labels_in(page.top))
+
+    def test_close_with_a_list_asks(self):
+        self.app = self.App('apps')
+        self.pump()
+        self.assertEqual(self.app.close_question(), '')
+        discord = self.row_for('apps', 'com.discordapp.Discord')
+        discord.tick.set(True, fire=True)
+        self.assertEqual(self.app.close_question(), 'list')
+        self.app.ask = True
+        from sparkwelcome import app as app_mod
+        with mock.patch.object(app_mod.messagebox, 'askyesnocancel', return_value=None) as q:
+            self.app.close()
+        self.assertIn('Discord', q.call_args[0][1])
+        self.assertFalse(self.app.closing)
+        with mock.patch.object(app_mod.messagebox, 'askyesnocancel', return_value=True), \
+                mock.patch.object(self.app.installer, 'add') as add:
+            self.app.close()
+        add.assert_called_once()
+        self.assertFalse(self.app.closing)
+        self.assertEqual(self.app.chosen, {})
+        discord.tick.set(True, fire=True)
+        with mock.patch.object(self.app.installer, 'busy', return_value=True):
+            self.assertEqual(self.app.close_question(), 'both')
+        with mock.patch.object(app_mod.messagebox, 'askyesnocancel', return_value=False):
+            self.app.close()
+        self.assertTrue(self.app.closing)
 
     def test_drives_page(self):
         found = [drives.WindowsDrive('C', '', '/dev/x1', '/var/mnt/c', 'rw', ''),

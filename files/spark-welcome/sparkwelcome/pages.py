@@ -1142,7 +1142,11 @@ class DonePage(Page):
 
     def build(self):
         self.title(t('done.title'))
-        self.para(t('done.intro'))
+        self.top = tk.Frame(self.col, bg=T["bg"])     # what's left to install; packed when any
+        self.intro = self.para(t('done.intro'))
+        self.retry_btns: Dict[str, WolkButton] = {}
+        self.install_btn: Optional[WolkButton] = None
+        self.drawn: Optional[tuple] = None             # what the panel shows now
         for key, action in (('store', 'store'), ('keys', ''), ('settings', 'settings')):
             box = self.panel(pady=(0, 8))
             inner = tk.Frame(box.inner, bg=T["panel"])
@@ -1158,13 +1162,63 @@ class DonePage(Page):
                                  self.app.set_show_again, self.app.font(9))
         self.show_again.pack(side="left")
         self.para(t('done.menu', name=APP_NAME), muted=True, pady=(12, 0))
-        self.busy = self.para('', colour=T["gold"], pady=(8, 0))
+
+    def failed(self) -> List[flatpak.Job]:
+        return [j for j in self.app.installer.jobs.values() if j.state == flatpak.FAILED]
+
+    def panel_state(self) -> str:
+        if self.app.chosen:
+            return 'list'
+        if self.app.installer.busy():
+            return 'busy'
+        return 'failed' if self.failed() else ''
 
     def shown(self):
-        if self.app.installer.busy():
-            self.busy.config(text=t('done.still_installing'))
+        self.refresh()
+
+    def refresh(self):
+        """Rebuild the panel at the top: what's ticked and not installed, or how installs are
+        going, or which failed. Nothing when there's nothing to say."""
+        state = self.panel_state()
+        finished, total = self.app.installer.counts()
+        drawn = (state, tuple(self.app.chosen) if state == 'list' else
+                 (finished, total) if state == 'busy' else
+                 tuple(j.app_id for j in self.failed()) if state == 'failed' else ())
+        if drawn == self.drawn:                        # a percent tick: nothing new to show
+            return
+        self.drawn = drawn
+        self.clear(self.top)
+        self.retry_btns, self.install_btn = {}, None
+        if not state:
+            self.top.pack_forget()
+            return
+        self.top.pack(fill="x", pady=(0, self.px(10)), before=self.intro)
+        box = self.panel(self.top, pady=(0, 0))
+        inner = tk.Frame(box.inner, bg=T["panel"])
+        inner.pack(fill="x", padx=self.px(12), pady=self.px(10))
+        if state == 'list':
+            chosen = list(self.app.chosen.values())
+            self.micro(t('done.list.title', n=len(chosen)), inner, colour=T["accent"],
+                       pady=(0, 4))
+            for entry in chosen:
+                self.para(f"■ {entry.label(LANG)}", inner, size=9, pady=(0, 2), wrap=self.px(620))
+            self.install_btn = WolkButton(inner, t('done.list.install', n=len(chosen)),
+                                          self.app.install_chosen, self.app.font(9), "primary")
+            self.install_btn.pack(anchor="w", pady=(self.px(8), 0))
+        elif state == 'busy':
+            self.para(t('done.list.busy', done=min(finished + 1, total), total=total), inner,
+                      size=9, pady=(0, 0), colour=T["gold"], wrap=self.px(620))
         else:
-            self.busy.config(text='')
+            for job in self.failed():
+                line = tk.Frame(inner, bg=T["panel"])
+                line.pack(fill="x", pady=(0, self.px(4)))
+                btn = WolkButton(line, t('apps.retry'),
+                                 lambda a=job.app_id: self.app.retry(a), self.app.font(8),
+                                 "danger", padx=8, pady=2)
+                btn.pack(side="right")
+                self.retry_btns[job.app_id] = btn
+                self.para(t('done.list.failed', name=job.name), line, size=9, pady=(0, 0),
+                          colour=T["pink"], wrap=self.px(480))
 
 
 PAGE_CLASSES: Dict[str, Any] = {

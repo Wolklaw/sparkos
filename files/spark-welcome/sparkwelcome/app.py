@@ -19,7 +19,7 @@ from . import APP_CLASS, APP_ID, APP_NAME, APP_SLUG, PAGES, VERSION, windows
 from . import catalog as catalog_mod
 from . import checks, core, flatpak, switch
 from .core import log
-from .strings import t
+from .strings import LANG, t
 from .widgets import T, Glitch, GlitchText, Mark, Strip, WolkButton, pick_mono
 
 
@@ -106,6 +106,7 @@ class App:
         self.order: Tuple[str, ...] = PAGES if windows.installed() else tuple(
             p for p in PAGES if p not in ('windows', 'erase'))
         self.closing = False
+        self.ask = not os.environ.get('SPARK_WELCOME_TEST')   # tests skip the Close question
         self._build()
         self.go(start_page if start_page in PAGES else 'welcome')
         self.root.deiconify()
@@ -382,6 +383,12 @@ class App:
                 self.list_box.pack(side="right", padx=(0, self.px(16)), before=self.back_btn)
         elif self.list_box.winfo_manager():
             self.list_box.pack_forget()
+        self._refresh_done()
+
+    def _refresh_done(self) -> None:
+        done = self.pages.get('done')
+        if done is not None and self.page == 'done':
+            done.refresh()
 
     def entry(self, app_id: str) -> Optional[Any]:
         """An app Spark Welcome can install: from apps.json, or an optional Spark app."""
@@ -411,6 +418,7 @@ class App:
             row.set_job(job)
         if job.state in (flatpak.QUEUED, flatpak.WORKING, flatpak.DONE):
             self._unchoose([job.app_id])
+        self._refresh_done()
         if job.state == flatpak.DONE:
             self.installed.add(job.app_id)
             self.set_status(t('status.installed', name=job.name.upper()))
@@ -469,10 +477,26 @@ class App:
         core.mark_done(value)
 
     # closing
+    def close_question(self) -> str:
+        """What Close asks: '' nothing, 'list' ticked and not installed, 'busy' installs
+        running, 'both'."""
+        ticked, busy = bool(self.chosen), self.installer.busy()
+        return 'both' if ticked and busy else 'list' if ticked else 'busy' if busy else ''
+
     def close(self):
         if self.closing:
             return
-        if self.installer.busy() and not os.environ.get('SPARK_WELCOME_TEST'):
+        question = self.close_question() if self.ask else ''
+        if question in ('list', 'both'):
+            names = ', '.join(e.label(LANG) for e in self.chosen.values())
+            answer = messagebox.askyesnocancel(APP_NAME, t(f'close.{question}', names=names),
+                                               parent=self.root)
+            if answer is None:
+                return
+            if answer:
+                self.install_chosen()
+                return
+        elif question == 'busy':
             if not messagebox.askyesno(APP_NAME, t('close.installing'), parent=self.root):
                 return
         self.closing = True
