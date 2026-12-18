@@ -1,4 +1,4 @@
-"""The sidebar's places: your folders, the Windows drives SparkOS mounts at /var/mnt/<letter>,
+"""The sidebar's places: your folders, the Windows drives SparkOS mounts in /var/mnt,
 removable drives, the Trash and the folders you pinned."""
 
 import json
@@ -99,8 +99,8 @@ STATE = os.environ.get('SPARKOS_WINDOWS_DRIVES_STATE', '/run/sparkos/windows-dri
 
 def _reported_drives(t, state: str, mounted: Dict[str, str]) -> Optional[List[Place]]:
     """The drives the Windows drives service mounted, from its report: "D: Scrap" for a
-    lettered drive, the label alone for one with no known letter (mounted as /var/mnt/<label>).
-    None when there is no readable report."""
+    lettered drive; one with no known letter (letter "", mounted as /var/mnt/<label>) shows its
+    label, or its folder's name. None when there is no readable report."""
     try:
         with open(state, encoding='utf-8') as f:
             entries = json.load(f)
@@ -114,14 +114,15 @@ def _reported_drives(t, state: str, mounted: Dict[str, str]) -> Optional[List[Pl
             continue
         path = str(entry.get('mountpoint') or '')
         letter = str(entry.get('letter') or '')
-        if not path or not letter or (path not in mounted and not os.path.ismount(path)):
+        if not path or (path not in mounted and not os.path.ismount(path)):
             continue
         label = str(entry.get('label') or '')
+        folder = os.path.basename(path.rstrip('/'))
         if re.fullmatch(r'[A-Za-z]', letter):
             text = t('place.drive', letter=letter.upper()) + (f' {label}' if label else '')
         else:
-            text = label or letter
-        out.append(Place(f'drive-{letter.lower()}', text, path, 'drive',
+            text = label or folder
+        out.append(Place(f'drive-{(letter or folder).lower()}', text, path, 'drive',
                          device=str(entry.get('device') or mounted.get(path, ''))))
     return out
 

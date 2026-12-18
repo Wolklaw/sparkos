@@ -947,7 +947,6 @@ class Window(TempDir):
         self.assertIn(t('menu.properties'), labels)
 
 
-@unittest.skipUnless(BUS and DISPLAY, "needs a session bus and a display")
 class WindowsDrives(TempDir):
     """The sidebar's drives come from the Windows drives service's report."""
 
@@ -959,17 +958,22 @@ class WindowsDrives(TempDir):
     def test_drives_come_from_the_service_report(self):
         from sparkfiles import places
         d_dir, games_dir, f_dir = self.path('d'), self.path('games'), self.path('f')
+        unnamed_dir = self.path('a43e6027')
         state = self.write('windows-drives.json', json.dumps([
             {"letter": "D", "label": "Scrap", "device": "/dev/sda2", "mountpoint": d_dir,
              "mode": "rw", "problem": ""},
-            {"letter": "games", "label": "Games", "device": "/dev/nvme1n1p1",
+            {"letter": "", "label": "Games", "device": "/dev/nvme1n1p1",
              "mountpoint": games_dir, "mode": "rw", "problem": ""},
+            {"letter": "", "label": "", "device": "/dev/nvme1n1p2",
+             "mountpoint": unnamed_dir, "mode": "rw", "problem": ""},
             {"letter": "F", "label": "Off", "device": "/dev/sdc1", "mountpoint": f_dir,
              "mode": "off", "problem": ""}]).encode())
-        with self.mounted(d_dir, games_dir):
+        with self.mounted(d_dir, games_dir, unnamed_dir):
             found = places.windows_drives(t, state=state)
-        self.assertEqual([(p.key, p.path) for p in found],
-                         [('drive-d', d_dir), ('drive-games', games_dir)])
+        self.assertEqual([(p.key, p.path) for p in found],     # the service writes letter "" for these
+                         [('drive-d', d_dir), ('drive-games', games_dir),
+                          ('drive-a43e6027', unnamed_dir)])
+        self.assertEqual(found[2].label, 'a43e6027')
         self.assertEqual(found[0].label, t('place.drive', letter='D') + ' Scrap')
         self.assertEqual(found[1].label, 'Games')
         self.assertEqual(found[0].device, '/dev/sda2')
@@ -987,6 +991,7 @@ class WindowsDrives(TempDir):
                 t, mounts_root=self.path('mnt'), state=broken)], ['drive-e'])
 
 
+@unittest.skipUnless(BUS and DISPLAY, "needs a session bus and a display")
 class DBus(unittest.TestCase):
     """spark-files hands over to the running copy, and FileManager1.ShowItems opens a window
     on the file's folder with the file selected."""
