@@ -188,6 +188,7 @@ RUN --mount=type=bind,source=files,target=/tmp/files,rw \
         spark-run.sh \
         spark-link.sh \
         spark-store.sh \
+        nova.sh \
         spark-files.sh \
         spark-settings.sh \
         spark-terminal.sh \

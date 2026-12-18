@@ -120,3 +120,22 @@ class NovaStep(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ImageWiring(unittest.TestCase):
+    """The image ships a pin nova.sh can use, and the build runs nova.sh after spark-store.sh."""
+    REPO = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
+
+    def test_the_pin_names_a_published_release(self):
+        with open(os.path.join(self.REPO, 'files', 'nova', 'release.json'), encoding='utf-8') as f:
+            pin = json.load(f)
+        self.assertRegex(pin['version'], r'^\d+\.\d+\.\d+$')
+        self.assertEqual(pin['url'], 'https://github.com/Wolklaw/nova-releases/releases/download/'
+                         f'v{pin["version"]}/nova-linux-{pin["version"]}.tar.gz')
+        self.assertRegex(pin['sha256'], r'^[0-9a-f]{64}$')
+
+    def test_the_build_runs_nova_after_spark_store(self):
+        with open(os.path.join(self.REPO, 'Containerfile'), encoding='utf-8') as f:
+            steps = [line.strip().rstrip('\\').strip() for line in f]
+        self.assertIn('nova.sh', steps)
+        self.assertLess(steps.index('spark-store.sh'), steps.index('nova.sh'))
