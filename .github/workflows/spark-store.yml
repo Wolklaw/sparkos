@@ -29,6 +29,8 @@ on:
       - "files/spark-*/install.sh"
       - "files/spark-*/spark-app.json"
       - "files/system/usr/lib/systemd/user/spark-store-update-apps.service"
+      - "files/scripts/nova.sh"                # SuperNova: an optional app from a release
+      - "files/nova/**"
       - ".github/workflows/spark-store.yml"
   pull_request:
     paths:
@@ -38,6 +40,8 @@ on:
       - "files/spark-*/install.sh"
       - "files/spark-*/spark-app.json"
       - "files/system/usr/lib/systemd/user/spark-store-update-apps.service"
+      - "files/scripts/nova.sh"                # SuperNova: an optional app from a release
+      - "files/nova/**"
       - ".github/workflows/spark-store.yml"
   workflow_dispatch:
 
@@ -90,6 +94,9 @@ jobs:
 
       - name: Self-test
         run: spark-store --self-test
+
+      - name: SuperNova's build step (files/scripts/nova.sh) against local tarballs in a temporary root
+        run: python3 -m unittest discover -s files/nova/tests -v
 
       - name: Tests (Xvfb)
         run: |
