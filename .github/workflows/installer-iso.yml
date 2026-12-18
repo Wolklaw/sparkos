@@ -230,8 +230,8 @@ jobs:
           fi
           if [ "$(gh release view "$RELEASE" --json isDraft --jq .isDraft)" = false ]; then
             gh release edit "$RELEASE" --draft=true
-            # Only the main installer is marked as the repository's latest release
-            if [ "$NVIDIA" = true ]; then gh release edit "$RELEASE" --draft=false
+            # Only the main installer is the repository's latest release: publishing again makes a release latest unless told not to
+            if [ "$NVIDIA" = true ]; then gh release edit "$RELEASE" --draft=false --latest=false
             else gh release edit "$RELEASE" --draft=false --latest; fi
           fi
           # Remove parts left over from an older, larger ISO
