@@ -1061,14 +1061,22 @@ class AllDrives(TempDir):
     def test_free_space_on_the_read_only_root_measures_the_system_disk(self):
         from sparkfiles import places
         asked = []
+        # the test says where the mounts are: on a CI runner /tmp isn't one, so the temp folder
+        # would really be on / there
+        own_mount = self.path()
         with self.mounts(('composefs', '/', 'overlay', 'ro'),
-                         ('/dev/nvme0n1p3', '/sysroot', 'btrfs', 'ro')), \
+                         ('/dev/nvme0n1p3', '/sysroot', 'btrfs', 'ro'),
+                         ('tmpfs', own_mount, 'tmpfs', 'rw')), \
+                mock.patch.object(places, 'mount_point',
+                                  lambda p: own_mount if p.startswith(own_mount) else '/'), \
                 mock.patch.object(places.shutil, 'disk_usage',
                                   lambda p: asked.append(p) or mock.Mock(free=5, total=9)):
             self.assertEqual(places.free_space('/'), (5, 9))
             self.assertEqual(asked, ['/sysroot'])
-            places.free_space(self.path())                       # an ordinary folder: itself
-            self.assertEqual(asked[-1], self.path())
+            places.free_space('/usr/share')                      # on the image: the system disk
+            self.assertEqual(asked[-1], '/sysroot')
+            places.free_space(own_mount)                         # a folder on its own drive: itself
+            self.assertEqual(asked[-1], own_mount)
 
 @unittest.skipUnless(BUS and DISPLAY, "needs a session bus and a display")
 class DBus(unittest.TestCase):
