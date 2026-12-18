@@ -397,7 +397,7 @@ class App:
 
     def install(self, entries: List[Any]) -> None:
         for entry in entries:
-            self.installer.add(entry.id, entry.label(), getattr(entry, "web", ""),
+            self.installer.add(entry.id, entry.label(LANG), getattr(entry, "web", ""),
                                getattr(entry, "run", ""), getattr(entry, "source", ""),
                                getattr(entry, "games", ""))
             row = self.rows.get(entry.id)
@@ -487,17 +487,25 @@ class App:
         if self.closing:
             return
         question = self.close_question() if self.ask else ''
+        stops = ''
+        if question in ('busy', 'both'):            # a running Jagex job is Spark Games' own
+            jagex = any(j.games and j.state == flatpak.WORKING
+                        for j in list(self.installer.jobs.values()))
+            stops = ' ' + t('close.stops_jagex' if jagex else 'close.stops')
         if question in ('list', 'both'):
             names = ', '.join(e.label(LANG) for e in self.chosen.values())
-            answer = messagebox.askyesnocancel(APP_NAME, t(f'close.{question}', names=names),
-                                               parent=self.root)
+            answer = messagebox.askbuttons(
+                APP_NAME, t('close.list', names=names) + stops,
+                [(t('close.cancel'), None, False), (t('close.close'), False, False),
+                 (t('close.install'), True, True)], parent=self.root)
             if answer is None:
                 return
             if answer:
                 self.install_chosen()
                 return
         elif question == 'busy':
-            if not messagebox.askyesno(APP_NAME, t('close.installing'), parent=self.root):
+            if not messagebox.askyesno(APP_NAME, t('close.installing') + stops,
+                                       parent=self.root):
                 return
         self.closing = True
         for page in self.pages.values():

@@ -1422,6 +1422,7 @@ class UITests(unittest.TestCase):
 
     def tearDown(self):
         if self.app is not None and not self.app.closing:
+            self.app.ask = False                      # no real question left on screen
             self.app.close()
         self.sources.stop()
         self.state.stop()
@@ -1670,11 +1671,14 @@ class UITests(unittest.TestCase):
         self.assertEqual(self.app.close_question(), 'list')
         self.app.ask = True
         from sparkwelcome import app as app_mod
-        with mock.patch.object(app_mod.messagebox, 'askyesnocancel', return_value=None) as q:
+        with mock.patch.object(app_mod.messagebox, 'askbuttons', return_value=None) as q:
             self.app.close()
         self.assertIn('Discord', q.call_args[0][1])
+        labels = [b[0] for b in q.call_args[0][2]]
+        self.assertEqual(labels, [strings.t('close.cancel'), strings.t('close.close'),
+                                  strings.t('close.install')])
         self.assertFalse(self.app.closing)
-        with mock.patch.object(app_mod.messagebox, 'askyesnocancel', return_value=True), \
+        with mock.patch.object(app_mod.messagebox, 'askbuttons', return_value=True), \
                 mock.patch.object(self.app.installer, 'add') as add:
             self.app.close()
         add.assert_called_once()
@@ -1683,9 +1687,50 @@ class UITests(unittest.TestCase):
         discord.tick.set(True, fire=True)
         with mock.patch.object(self.app.installer, 'busy', return_value=True):
             self.assertEqual(self.app.close_question(), 'both')
-        with mock.patch.object(app_mod.messagebox, 'askyesnocancel', return_value=False):
+        with mock.patch.object(app_mod.messagebox, 'askbuttons', return_value=False):
             self.app.close()
         self.assertTrue(self.app.closing)
+
+    def close_text(self, jobs) -> str:
+        """What the Close question says with these installer jobs running or waiting."""
+        from sparkwelcome import app as app_mod
+        self.app.installer.jobs.update({j.app_id: j for j in jobs})
+        self.app.ask = True
+        with mock.patch.object(app_mod.messagebox, 'askbuttons', return_value=None) as q, \
+                mock.patch.object(app_mod.messagebox, 'askyesno', return_value=False) as yn:
+            self.app.close()
+        self.assertFalse(self.app.closing)
+        return (q.call_args or yn.call_args)[0][1]
+
+    def test_close_says_what_stops(self):
+        self.app = self.App('apps')
+        self.pump()
+        steam = flatpak.Job('com.valvesoftware.Steam', 'Steam', flatpak.WORKING)
+        jagex_waiting = flatpak.Job('games.jagex', 'RuneLite', flatpak.QUEUED, games='jagex')
+        text = self.close_text([steam, jagex_waiting])          # busy only
+        self.assertIn(strings.t('close.stops'), text)
+        self.assertNotIn('Spark Games', text)                   # the waiting one stops too
+        self.row_for('apps', 'com.discordapp.Discord').tick.set(True, fire=True)
+        text = self.close_text([])                              # list and busy
+        self.assertIn('Discord', text)
+        self.assertIn(strings.t('close.stops'), text)
+        self.app.installer.jobs.clear()
+        jagex = flatpak.Job('games.jagex', 'RuneLite', flatpak.WORKING, games='jagex')
+        text = self.close_text([jagex])
+        self.assertIn(strings.t('close.stops_jagex'), text)
+
+    def test_copy_matches_the_rows(self):
+        # the Games heading covers both launcher rows; the last page doesn't claim all is done
+        self.assertNotIn('Steam', strings.t('games.launchers'))
+        self.assertNotIn(strings.t('done.title').lower(), ("you're set", "c'est prêt"))
+
+    def test_installs_use_the_window_language(self):
+        self.app = self.App('apps')
+        self.pump()
+        entry = self.app.entry('run.amazon-music')
+        with mock.patch.object(self.app.installer, 'add') as add:
+            self.app.install([entry])
+        self.assertEqual(add.call_args[0][1], entry.label(strings.LANG))
 
     def test_drives_page(self):
         found = [drives.WindowsDrive('C', '', '/dev/x1', '/var/mnt/c', 'rw', ''),

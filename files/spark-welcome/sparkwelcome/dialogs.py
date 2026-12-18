@@ -6,7 +6,7 @@ askyesno, askokcancel, with title, message, detail and parent), so a module only
 import:  from . import dialogs as messagebox
 
 The same file is in every Spark app that shows message boxes; keep the copies in step. Spark
-Welcome adds askyesnocancel (Yes, No, Cancel) to it."""
+Welcome adds askbuttons (buttons the caller names) to it."""
 
 import os
 import tkinter as tk
@@ -190,12 +190,12 @@ def askyesno(title: str = '', message: str = '', **kw) -> bool:
                       kw.get('parent'), kw.get('detail', ''), False))
 
 
-def askyesnocancel(title: str = '', message: str = '', **kw) -> Optional[bool]:
-    """True for Yes, False for No, None for Cancel or Escape."""
-    value = _show('question', title, message,
-                  [(_word('cancel'), None, False), (_word('no'), False, False),
-                   (_word('yes'), True, True)], kw.get('parent'), kw.get('detail', ''), None)
-    return None if value is None else bool(value)
+def askbuttons(title: str = '', message: str = '', buttons: List[Tuple[str, object, bool]] = (),
+               cancel_value: object = None, **kw) -> object:
+    """A question whose buttons say what they do: (label, value, primary) each. Escape gives
+    cancel_value."""
+    return _show('question', title, message, list(buttons), kw.get('parent'),
+                 kw.get('detail', ''), cancel_value)
 
 
 def askokcancel(title: str = '', message: str = '', **kw) -> bool:

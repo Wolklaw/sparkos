@@ -1,5 +1,5 @@
 {
-  "_comment": "What Spark Welcome offers from other companies: only what no SparkOS app already does (Spark Games handles Epic, GOG, Amazon, Battle.net, EA, Ubisoft and Rockstar, so Steam is the only launcher here). Every id is a Flathub app id, run.<key> (a Windows app Spark Run installs) or web.<name> (a menu entry that opens a web app); nothing is installed until the user ticks it and clicks Install. 'by' is whose app it is. French: name_fr, by_fr and blurb_fr (the English is used when one is left out).",
+  "_comment": "What Spark Welcome offers from other companies: only what no SparkOS app already does (Spark Games handles Epic, GOG, Amazon, Battle.net, EA, Ubisoft and Rockstar, so Steam and the Jagex Launcher are the only launchers here). Every id is a Flathub app id, run.<key> (a Windows app Spark Run installs), web.<name> (a menu entry that opens a web app) or games.<slug> (a launcher Spark Games adds, with \"games\": \"<slug>\"); nothing is installed until the user ticks it and clicks Install. 'by' is whose app it is. French: name_fr, by_fr and blurb_fr (the English is used when one is left out).",
   "version": 1,
   "launchers": [
     {

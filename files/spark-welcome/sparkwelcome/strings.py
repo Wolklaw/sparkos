@@ -30,7 +30,13 @@ EN: Dict[str, str] = {
     'work.starting': "STARTING THE INSTALL…",
     'work.done': "INSTALLS FINISHED ({total})",
     'work.done_failed': "{failed} OF {total} INSTALLS FAILED. SEE GAMES AND APPS.",
-    'close.installing': "Apps are still installing. Close anyway and stop them?",
+    'close.installing': "Apps are still installing. Close anyway?",
+    'close.stops': "Closing stops the installs that are running or waiting.",
+    'close.stops_jagex': "Closing stops the other installs. The Jagex Launcher install already "
+                         "running carries on in Spark Games.",
+    'close.install': "Install",
+    'close.close': "Close",
+    'close.cancel': "Cancel",
 
     # 1. welcome
     'welcome.title': "Welcome to SparkOS",
@@ -204,7 +210,7 @@ EN: Dict[str, str] = {
     'fix.bluetooth_settings': "Bluetooth settings",
 
     # 6. done
-    'done.title': "You're set",
+    'done.title': "Before you go",
     'done.store.title': "Installing apps",
     'done.store.button': "Open the Store",
     'done.settings.title': "Settings",
@@ -215,10 +221,7 @@ EN: Dict[str, str] = {
     'done.list.install': "Install {n}",
     'done.list.busy': "Installing {done} of {total}. Leave this window open until it's done.",
     'done.list.failed': "{name} didn't install.",
-    'close.list': "Ticked but not installed: {names}. Install them now? No closes without them.",
-    'close.both': "Ticked but not installed: {names}. Install them now? No closes without them. "
-                  "Installs already running stop when Spark Welcome closes; a Jagex Launcher "
-                  "install carries on in Spark Games.",
+    'close.list': "Ticked but not installed: {names}. Install them before closing?",
 
     # moving from Windows (1.1)
     'open': "Open",
@@ -287,7 +290,7 @@ EN: Dict[str, str] = {
                           "Wine and lists its games. The Jagex and Minecraft launchers are their "
                           "Linux versions.",
     'games.open': "Open Spark Games",
-    'games.launchers': "Install Steam",
+    'games.launchers': "Launchers to add",
     'games.steam_move': "Steam games on the Windows drive don't have to download again: the "
                         "Move from Windows page shows them and how to copy them.",
     'games.later': "Other launchers, like Minecraft's, are in Spark Games and the Store.",
@@ -582,8 +585,13 @@ FR: Dict[str, str] = {
     'work.done': "INSTALLATIONS TERMINÉES ({total})",
     'work.done_failed': "{failed} INSTALLATIONS SUR {total} ONT ÉCHOUÉ. VOYEZ JEUX ET "
                         "APPLICATIONS.",
-    'close.installing': "Des applications s'installent encore. Fermer quand même et les "
-                        "arrêter?",
+    'close.installing': "Des applications s'installent encore. Fermer quand même ?",
+    'close.stops': "Fermer arrête les installations en cours ou en attente.",
+    'close.stops_jagex': "Fermer arrête les autres installations. Celle du lanceur Jagex, déjà "
+                         "commencée, continue dans Spark Games.",
+    'close.install': "Installer",
+    'close.close': "Fermer",
+    'close.cancel': "Annuler",
 
     # 1. welcome
     'welcome.title': "Bienvenue dans SparkOS",
@@ -773,7 +781,7 @@ FR: Dict[str, str] = {
     'fix.bluetooth_settings': "Réglages Bluetooth",
 
     # 6. done
-    'done.title': "C'est prêt",
+    'done.title': "Avant de partir",
     'done.store.title': "Installer des applications",
     'done.store.button': "Ouvrir le magasin",
     'done.settings.title': "Réglages",
@@ -784,12 +792,8 @@ FR: Dict[str, str] = {
     'done.list.install': "Installer {n}",
     'done.list.busy': "Installation {done} sur {total}. Laissez cette fenêtre ouverte jusqu'à "
                       "la fin.",
-    'done.list.failed': "L'installation de {name} a échoué.",
-    'close.list': "Cochés mais pas installés : {names}. Les installer maintenant ? Non ferme "
-                  "sans eux.",
-    'close.both': "Cochés mais pas installés : {names}. Les installer maintenant ? Non ferme "
-                  "sans eux. Les installations en cours s'arrêtent quand Spark Welcome se ferme; "
-                  "celle du lanceur Jagex continue dans Spark Games.",
+    'done.list.failed': "Échec de l'installation : {name}.",
+    'close.list': "Cochés mais pas installés : {names}. Les installer avant de fermer ?",
 
     # moving from Windows (1.1)
     'open': "Ouvrir",
@@ -861,7 +865,7 @@ FR: Dict[str, str] = {
                           "installe chacun avec Wine et liste ses jeux. Les lanceurs de Jagex et "
                           "de Minecraft sont leurs versions Linux.",
     'games.open': "Ouvrir Spark Games",
-    'games.launchers': "Installer Steam",
+    'games.launchers': "Lanceurs à ajouter",
     'games.steam_move': "Les jeux Steam du disque Windows n'ont pas à être téléchargés de "
                         "nouveau : la page Quitter Windows les montre et explique comment les "
                         "copier.",
