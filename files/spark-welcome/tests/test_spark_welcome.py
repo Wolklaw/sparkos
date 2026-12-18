@@ -834,6 +834,19 @@ class InstalledTests(unittest.TestCase):
         self.assertFalse(windows.installed(self.report({'letter': 'D', 'mountpoint': d_dir})))
         self.assertFalse(windows.installed(self.report()))
 
+    def test_a_damaged_report_keeps_the_steps(self):
+        for data in (b'{not json', b'\xff\xfe[]'):
+            path = os.path.join(self.tmp, 'damaged.json')
+            with open(path, 'wb') as f:
+                f.write(data)
+            self.assertIsNone(drives.windows_drives(path), data)
+            self.assertTrue(windows.installed(path), data)
+
+    def test_needs_gi_for_adding_drives(self):
+        with open(os.path.join(APP_DIR, 'spark-app.json'), encoding='utf-8') as f:
+            needs = json.load(f)['needs']['python_modules']
+        self.assertIn('gi', needs)
+
     def test_unsure_keeps_the_steps(self):
         self.assertTrue(windows.installed(os.path.join(self.tmp, 'missing.json')))
         self.assertTrue(windows.installed(self.report({'letter': 'C', 'mountpoint': '/nowhere',
@@ -1000,6 +1013,19 @@ class DrivesTests(unittest.TestCase):
             where, problem = drives.add_drive(d, '/var/mnt/photos')
         self.assertEqual((where, problem), ('', strings.t('drives.err.not_written')))
         self.assertFalse(d.added)
+        run.assert_not_called()
+
+    def test_add_drive_checks_the_folder_too(self):
+        d = drives.OtherDrive('sdb1', '/dev/sdb1', 'exfat', 'Photos', 'ABCD-1234', '', 1, ())
+        patch_fstab, path = self.fstab_file()
+
+        def wrong_line(name, details):
+            with open(path, 'ab') as f:
+                f.write(b'UUID=ABCD-1234 /var/mnt/elsewhere exfat nofail 0 0\n')
+        with patch_fstab, mock.patch.object(drives, '_udisks_add', side_effect=wrong_line), \
+                mock.patch.object(drives, 'run') as run:
+            where, problem = drives.add_drive(d, '/var/mnt/photos')
+        self.assertEqual((where, problem), ('', strings.t('drives.err.not_written')))
         run.assert_not_called()
 
     def test_damaged_fstab_still_lists_drives(self):

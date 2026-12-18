@@ -88,12 +88,15 @@ def parse_windows_drives(text: str) -> List[WindowsDrive]:
 
 
 def windows_drives(path: Optional[str] = None) -> Optional[List[WindowsDrive]]:
-    """None when SparkOS hasn't reported (the service isn't there or hasn't run)."""
+    """None when SparkOS hasn't reported (the service isn't there or hasn't run) or the report
+    can't be read."""
     try:
         with open(path or STATE, encoding='utf-8') as f:
-            return parse_windows_drives(f.read())
-    except OSError:
+            text = f.read()
+        json.loads(text)
+    except (OSError, ValueError):          # ValueError: not JSON, or not UTF-8
         return None
+    return parse_windows_drives(text)
 
 
 # ─── Other drives (added to /etc/fstab here) ─────────────────
@@ -129,8 +132,7 @@ def _fstab_sources(text: str) -> Set[str]:
     return out
 
 
-def in_fstab(drive: OtherDrive, fstab_text: str) -> bool:
-    sources = _fstab_sources(fstab_text)
+def _source_keys(drive: OtherDrive) -> Set[str]:
     keys = {drive.path}
     if drive.uuid:
         keys |= {f'UUID={drive.uuid}', f'/dev/disk/by-uuid/{drive.uuid}'}
@@ -138,7 +140,21 @@ def in_fstab(drive: OtherDrive, fstab_text: str) -> bool:
         keys |= {f'PARTUUID={drive.partuuid}', f'/dev/disk/by-partuuid/{drive.partuuid}'}
     if drive.label:
         keys |= {f'LABEL={drive.label}', f'/dev/disk/by-label/{drive.label}'}
-    return bool(sources & keys)
+    return keys
+
+
+def in_fstab(drive: OtherDrive, fstab_text: str) -> bool:
+    return bool(_fstab_sources(fstab_text) & _source_keys(drive))
+
+
+def fstab_has(drive: OtherDrive, point: str, fstab_text: str) -> bool:
+    """A line for this drive that opens it at this folder (fstab writes a space as \\040)."""
+    keys = _source_keys(drive)
+    for line in fstab_text.splitlines():
+        fields = line.split()
+        if len(fields) >= 2 and fields[0] in keys and fields[1].replace('\\040', ' ') == point:
+            return True
+    return False
 
 
 def parse_other_drives(lsblk_json: str, fstab_text: str = '') -> List[OtherDrive]:
@@ -278,7 +294,7 @@ def add_drive(drive: OtherDrive, point: str) -> Tuple[str, str]:
         except RuntimeError as exc:
             log.warning("fstab add for %s failed: %s", drive.path, exc)
             return '', explain_error(str(exc))
-        if not in_fstab(drive, read_fstab()):
+        if not fstab_has(drive, point, read_fstab()):
             log.warning("fstab add for %s reported success but the line isn't there", drive.path)
             return '', t('drives.err.not_written')
         log.info("added %s to fstab at %s (%s)", drive.path, point, opts)

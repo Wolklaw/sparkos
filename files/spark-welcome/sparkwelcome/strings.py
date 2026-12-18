@@ -273,8 +273,10 @@ EN: Dict[str, str] = {
     'games.spark': "One library for Steam, Epic, GOG and Amazon games, with covers, play time "
                    "and a Play button. Sign in to Epic, GOG and Amazon inside Spark Games: no "
                    "other launcher needed.",
-    'games.spark.stores': "Battle.net, the EA app, Ubisoft Connect and Rockstar are added from "
-                          "Spark Games too: it installs each one on Wine and lists its games.",
+    'games.spark.stores': "Battle.net, the EA app, Ubisoft Connect, Rockstar and the RSI Launcher "
+                          "(Star Citizen) are added from Spark Games too: it installs each one on "
+                          "Wine and lists its games. The Jagex and Minecraft launchers are their "
+                          "Linux versions.",
     'games.open': "Open Spark Games",
     'games.launchers': "Install Steam",
     'games.steam_move': "Steam games on the Windows drive don't have to download again: the "
@@ -510,7 +512,7 @@ EN: Dict[str, str] = {
     'drives.err.password': "Adding a drive needs your password, and it wasn't given.",
     'drives.err.damaged': "The drive's file system looks damaged, so it can't be opened.",
     'drives.err.generic': "The drive couldn't be added.",
-    'drives.err.not_written': "The system said yes, but the line for this drive isn't in /etc/fstab. Nothing was changed. Try again, or add it in Spark Disks.",
+    'drives.err.not_written': "The system said yes, but /etc/fstab has no line opening this drive at its folder. Try again, or add it in Spark Disks.",
     'drives.not_writable': "It opened, but you can't write to it: its files belong to "
                            "another user.",
     'drives.added_next_start': "It's added, but couldn't be opened now. It opens at the next "
@@ -832,9 +834,10 @@ FR: Dict[str, str] = {
     'games.spark': "Une bibliothèque pour les jeux Steam, Epic, GOG et Amazon, avec les "
                    "pochettes, le temps de jeu et un bouton Jouer. Connectez-vous à Epic, GOG "
                    "et Amazon dans Spark Games : aucun autre lanceur n'est nécessaire.",
-    'games.spark.stores': "Battle.net, l'application EA, Ubisoft Connect et Rockstar "
-                          "s'ajoutent aussi depuis Spark Games : il installe chacun avec Wine "
-                          "et liste ses jeux.",
+    'games.spark.stores': "Battle.net, l'application EA, Ubisoft Connect, Rockstar et le RSI "
+                          "Launcher (Star Citizen) s'ajoutent aussi depuis Spark Games : il "
+                          "installe chacun avec Wine et liste ses jeux. Les lanceurs de Jagex et "
+                          "de Minecraft sont leurs versions Linux.",
     'games.open': "Ouvrir Spark Games",
     'games.launchers': "Installer Steam",
     'games.steam_move': "Les jeux Steam du disque Windows n'ont pas à être téléchargés de "
@@ -1095,7 +1098,7 @@ FR: Dict[str, str] = {
     'drives.err.damaged': "Le système de fichiers du disque semble endommagé, il ne peut pas "
                           "être ouvert.",
     'drives.err.generic': "Le disque n'a pas pu être ajouté.",
-    'drives.err.not_written': "Le système a dit oui, mais la ligne de ce disque n'est pas dans /etc/fstab. Rien n'a été changé. Réessayez, ou ajoutez-le dans Spark Disks.",
+    'drives.err.not_written': "Le système a dit oui, mais /etc/fstab n'a aucune ligne qui ouvre ce disque dans son dossier. Réessayez, ou ajoutez-le dans Spark Disks.",
     'drives.not_writable': "Il s'est ouvert, mais vous ne pouvez pas y écrire : ses fichiers "
                            "appartiennent à un autre utilisateur.",
     'drives.added_next_start': "Il est ajouté, mais n'a pas pu être ouvert maintenant. Il "

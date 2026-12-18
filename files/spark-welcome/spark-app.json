@@ -8,7 +8,7 @@
   "size_kb": 200,
   "needs": {
     "python": ">=3.9",
-    "python_modules": ["tkinter"],
+    "python_modules": ["tkinter", "gi"],
     "programs": ["flatpak", "udisksctl", "lsblk"],
     "optional_programs": ["xdg-user-dir", "xdg-open", "vulkaninfo", "wpctl", "pw-play", "lpstat", "scanimage", "nmcli", "bluetoothctl", "rpm-ostree", "spark-settings"],
     "network": "only to install apps the user picks, from Flathub",
