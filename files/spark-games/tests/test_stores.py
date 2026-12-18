@@ -5,6 +5,7 @@ network, no accounts. The real legendary, gogdl and nile were never run in these
     python -m unittest discover -s files/spark-games/tests -v
 """
 
+import base64
 import hashlib
 import importlib
 import io
@@ -1024,13 +1025,79 @@ class LauncherTests(StoreCase):
         def __exit__(self, *a):
             return False
 
-    def download(self, slug, data, url=None):
+    def download(self, slug, data, url=None, **kw):
         class Opener:
             def open(_s, request, timeout=0):
                 return self.Response(data)
 
         with mock.patch('urllib.request.build_opener', lambda *a: Opener()):
-            return launchers.download_installer(slug, os.path.join(self.tmp, 'dl'), url=url)
+            return launchers.download_installer(slug, os.path.join(self.tmp, 'dl'), url=url, **kw)
+
+    RSI_FEED = (b"version: 2.19.3\nfiles:\n  - url: RSI Launcher-Setup-2.19.3.exe\n    sha512: c2hh\n"
+                b"    size: 411505512\npath: RSI Launcher-Setup-2.19.3.exe\nsha512: c2hh\n"
+                b"releaseDate: '2026-12-17T16:22:17.435Z'\n")
+
+    def test_rsi_feed_names_the_installer(self):
+        self.assertEqual(launchers.latest_installer('rsi', fetch=lambda url: self.RSI_FEED),
+                         ('https://install.robertsspaceindustries.com/rel/2/'
+                          'RSI%20Launcher-Setup-2.19.3.exe', 411505512, 'c2hh'))
+        with self.assertRaises(launchers.InstallerError):
+            launchers.latest_installer('rsi', fetch=lambda url: b"version: 2\n")
+
+    def test_rsi_download_checked_against_its_sha512(self):
+        data = b'MZ' + b'\0' * (launchers.MIN_SIZE + 10)
+        good = base64.b64encode(hashlib.sha512(data).digest()).decode()
+        self.assertTrue(os.path.isfile(self.download('rsi', data, sha512=good, size=len(data))))
+        with self.assertRaises(launchers.InstallerError) as ctx:
+            self.download('rsi', data, sha512=base64.b64encode(b'x' * 64).decode(), size=len(data))
+        self.assertEqual(ctx.exception.kind, 'header')   # mapped to err_installer_bad
+        with self.assertRaises(launchers.InstallerError) as ctx:
+            self.download('rsi', data, sha512=good, size=len(data) + 1)
+        self.assertEqual(ctx.exception.kind, 'size')
+        self.assertFalse([n for n in os.listdir(os.path.join(self.tmp, 'dl'))
+                          if n.startswith('rsi') and n.endswith('.part')])
+
+    def test_rsi_runs_with_star_citizen_fixes(self):
+        env = launchers.umu_env('rsi', '/p')
+        self.assertEqual(env['GAMEID'], 'umu-starcitizen')
+        self.assertEqual(launchers.umu_env('ea', '/p')['GAMEID'], 'umu-ea')
+        self.assertGreaterEqual(launchers.LAUNCHERS['rsi']['max_size'], 411505512)
+
+    def test_rsi_install_job_reads_the_feed_and_runs_silently(self):
+        script = os.path.join(self.tmp, 'bin', 'umu-run')
+        exe_rel = launchers.LAUNCHERS['rsi']['exes'][0]
+        with open(script, 'w') as f:
+            f.write(f'#!/bin/sh\nmkdir -p "$WINEPREFIX/$(dirname "{exe_rel}")"\n'
+                    f'echo "$@" > "$WINEPREFIX/args"\n: > "$WINEPREFIX/{exe_rel}"\n')
+        os.chmod(script, 0o755)
+        asked = {}
+
+        def fake_download(slug, dest, progress=None, cancel=None, url=None, **kw):
+            asked.update(kw, url=url)
+            os.makedirs(dest, exist_ok=True)
+            path = os.path.join(dest, 'i.exe')
+            open(path, 'w').write('MZ')
+            return path
+
+        feed = ('https://install.robertsspaceindustries.com/rel/2/x.exe', 1234567, 'c2hh')
+        with mock.patch.object(launchers, 'real_which', lambda n: script), \
+                mock.patch.object(launchers, 'latest_installer', lambda slug: feed), \
+                mock.patch.object(launchers, 'download_installer', fake_download):
+            job_id, code = self.run_job(kind='launcher', store='rsi', key='rsi:launcher',
+                                        title='RSI Launcher', path=launchers.prefix_dir('rsi'))
+        self.assertEqual((code, jobs.read_job(job_id)['state']), (0, 'done'))
+        self.assertEqual(asked, {'url': feed[0], 'size': feed[1], 'sha512': feed[2]})
+        args = open(os.path.join(launchers.prefix_dir('rsi'), 'args')).read().split()
+        self.assertEqual(args[-1], '/S')
+
+    def test_rsi_feed_failure_says_the_installer_is_bad(self):
+        def broken(slug):
+            raise launchers.InstallerError('header', 'no path')
+        with mock.patch.object(launchers, 'real_which', lambda n: '/bin/true'), \
+                mock.patch.object(launchers, 'latest_installer', broken):
+            job_id, code = self.run_job(kind='launcher', store='rsi', key='rsi:launcher',
+                                        title='RSI Launcher', path=launchers.prefix_dir('rsi'))
+        self.assertEqual(jobs.read_job(job_id)['message'], 'err_installer_bad')
 
     def test_installer_checks(self):
         good = b'MZ' + b'\0' * (launchers.MIN_SIZE + 10)

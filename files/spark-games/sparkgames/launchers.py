@@ -28,6 +28,7 @@ Reforged needs to sign in. Its installer still runs on plain UMU-Proton, and the
 back to plain UMU-Proton if Spark Proton can't be made. The GE-Proton option wins over both.
 """
 
+import base64
 import glob
 import hashlib
 import os
@@ -39,7 +40,7 @@ import tarfile
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import ADDED_LAUNCHERS, APP_SLUG, VERSION, lutris, proton, registry
 from .clients import ClientError
@@ -96,6 +97,18 @@ LAUNCHERS: Dict[str, Dict[str, Any]] = {
         'user_copies': ('Applications/jagex-launcher*.AppImage',),
         'confirm_add': 'launcher_add_confirm_jagex', 'confirm_remove': 'launcher_remove_confirm_jagex',
         'lutris': ('jagex-launcher', 'jagex')},
+    # Star Citizen. RSI's update feed names the current installer and gives its size and SHA-512,
+    # so this one download is checked against a published checksum. The installer runs silently
+    # (/S) under umu's Star Citizen fixes (umu-starcitizen: powershell, vcrun2022, dotnet48, and
+    # the DLL overrides that keep the installer from hanging). Untested on a real PC so far.
+    'rsi': {
+        'name': 'RSI Launcher',
+        'url': 'https://install.robertsspaceindustries.com/rel/2/latest.yml',
+        'feed': 'https://install.robertsspaceindustries.com/rel/2/latest.yml',
+        'hosts': ('robertsspaceindustries.com',),
+        'gameid': 'umu-starcitizen', 'silent': ('/S',), 'max_size': 1024 * 1024 * 1024,
+        'exes': ('drive_c/Program Files/Roberts Space Industries/RSI Launcher/RSI Launcher.exe',),
+        'lutris': ('star-citizen', 'rsi-launcher')},
     'minecraft': {
         'name': 'Minecraft Launcher',
         'url': 'https://launcher.mojang.com/download/Minecraft.tar.gz',
@@ -149,12 +162,43 @@ def prefix_dir(slug: str) -> str:
     return os.path.join(data_dir(), 'prefixes', slug)
 
 
+def _fetch_feed(slug: str, url: str) -> bytes:
+    if not host_allowed(slug, url):
+        raise InstallerError('host', urllib.parse.urlsplit(url).hostname or '')
+    opener = urllib.request.build_opener(_Redirects(slug))
+    request = urllib.request.Request(url, headers={'User-Agent': f'{APP_SLUG}/{VERSION}'})
+    try:
+        with opener.open(request, timeout=30) as response:
+            return response.read(64 * 1024)
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise InstallerError('network', str(getattr(exc, 'reason', exc))) from exc
+
+
+def latest_installer(slug: str, fetch: Optional[Callable[[str], bytes]] = None) -> Tuple[str, int, str]:
+    """(address, size, base64 SHA-512) of the installer the launcher's update feed (an
+    electron-builder latest.yml) names. Read as plain lines: PyYAML isn't in the image."""
+    feed = LAUNCHERS[slug]['feed']
+    text = (fetch or (lambda u: _fetch_feed(slug, u)))(feed).decode('utf-8', 'replace')
+    path = re.search(r'^path:[ \t]*(.+?)[ \t]*$', text, re.M)
+    sha512 = re.search(r'^sha512:[ \t]*(\S+)[ \t]*$', text, re.M)
+    size = re.search(r'^[ \t-]*size:[ \t]*(\d+)[ \t]*$', text, re.M)
+    if not (path and sha512 and size):
+        raise InstallerError('header', 'feed has no path, sha512 or size')
+    name = path.group(1).strip('\'"')
+    url = feed.rsplit('/', 1)[0] + '/' + urllib.parse.quote(name)
+    if '/' in name or not host_allowed(slug, url):
+        raise InstallerError('host', url)
+    return url, int(size.group(1)), sha512.group(1).strip('\'"')
+
+
 def download_installer(slug: str, dest_dir: str,
                       progress: Optional[Callable[[int, int], None]] = None,
                       cancel: Optional[Callable[[], bool]] = None,
-                      url: Optional[str] = None) -> str:
-    """Download the installer into dest_dir and check it. Returns its path."""
+                      url: Optional[str] = None, size: int = 0, sha512: str = '') -> str:
+    """Download the installer into dest_dir and check it. Returns its path. With size and
+    sha512 (base64, as an update feed gives them) the file must match both exactly."""
     url = url or LAUNCHERS[slug]['url']
+    max_size = LAUNCHERS[slug].get('max_size', MAX_SIZE)
     if not host_allowed(slug, url):
         raise InstallerError('host', urllib.parse.urlsplit(url).hostname or '')
     private_dir(dest_dir)
@@ -162,11 +206,11 @@ def download_installer(slug: str, dest_dir: str,
     part = target + '.part'
     opener = urllib.request.build_opener(_Redirects(slug))
     request = urllib.request.Request(url, headers={'User-Agent': f'{APP_SLUG}/{VERSION}'})
-    digest, done, first = hashlib.sha256(), 0, b''
+    digest, digest512, done, first = hashlib.sha256(), hashlib.sha512(), 0, b''
     try:
         with opener.open(request, timeout=30) as response, open(part, 'wb') as out:
             total = int(response.headers.get('Content-Length') or 0)
-            if total and not MIN_SIZE <= total <= MAX_SIZE:
+            if total and not MIN_SIZE <= total <= max_size:
                 raise InstallerError('size', str(total))
             while True:
                 if cancel and cancel():
@@ -177,14 +221,17 @@ def download_installer(slug: str, dest_dir: str,
                 if len(first) < 8:
                     first += block[:8 - len(first)]
                 done += len(block)
-                if done > MAX_SIZE:
+                if done > max_size:
                     raise InstallerError('size', str(done))
                 digest.update(block)
+                digest512.update(block)
                 out.write(block)
                 if progress:
                     progress(done, total or done)
-        if done < MIN_SIZE:
+        if done < MIN_SIZE or (size and done != size):
             raise InstallerError('size', str(done))
+        if sha512 and base64.b64encode(digest512.digest()).decode() != sha512:
+            raise InstallerError('header', 'sha512 does not match the feed')
         header = LAUNCHERS[slug].get('header', b'MZ')
         if first[:len(header)] != header:
             raise InstallerError('header')
@@ -195,7 +242,8 @@ def download_installer(slug: str, dest_dir: str,
     except (urllib.error.URLError, OSError, ValueError) as exc:
         _unlink(part)
         raise InstallerError('network', str(getattr(exc, 'reason', exc))) from exc
-    log.info("%s installer: %d bytes, sha256 %s", slug, done, digest.hexdigest())
+    log.info("%s installer: %d bytes, sha256 %s, sha512 %s", slug, done, digest.hexdigest(),
+             base64.b64encode(digest512.digest()).decode())
     return target
 
 
@@ -207,7 +255,7 @@ def _unlink(path: str) -> None:
 
 
 def umu_env(slug: str, prefix: str, options: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
-    env = {'WINEPREFIX': prefix, 'GAMEID': f'umu-{slug}'}
+    env = {'WINEPREFIX': prefix, 'GAMEID': LAUNCHERS.get(slug, {}).get('gameid') or f'umu-{slug}'}
     options = options or {}
     if options.get('ge_proton'):
         env['PROTONPATH'] = 'GE-Proton'
@@ -289,8 +337,11 @@ def perform(helper: Any, spec: Dict[str, Any]) -> str:
     try:
         def got(done: int, total: int) -> None:
             helper.save(False, percent=100.0 * done / max(total, 1), message='fetching_installer')
+        fixed: Dict[str, Any] = {}
+        if LAUNCHERS[slug].get('feed'):
+            fixed = dict(zip(('url', 'size', 'sha512'), latest_installer(slug)))
         installer = download_installer(slug, os.path.join(data_dir(), 'launchers', slug), got,
-                                       lambda: helper.cancelled)
+                                       lambda: helper.cancelled, **fixed)
     except InstallerError as exc:
         if exc.kind == 'cancelled':
             return helper.finish('cancelled')
@@ -317,7 +368,7 @@ def perform(helper: Any, spec: Dict[str, Any]) -> str:
     env = dict(os.environ)
     env.update(umu_env(slug, prefix))
     try:
-        helper.proc = subprocess.Popen([umu, installer], env=env, cwd=os.path.dirname(installer),
+        helper.proc = subprocess.Popen([umu, installer, *LAUNCHERS[slug].get('silent', ())], env=env, cwd=os.path.dirname(installer),
                                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                        stderr=subprocess.DEVNULL, start_new_session=True)
         helper.proc.wait()
