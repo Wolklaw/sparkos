@@ -161,6 +161,71 @@ try:
             fx.terminate(); fx.wait(10); time.sleep(2)
             check(comp.poll() is None, "compositor survives a clicked X11 menu closing, then the active window closing")
         menu.terminate(); menu.wait(10); time.sleep(1)
+        # a confined pointer (Wine's ClipCursor: an X11 pointer grab with confine_to, which
+        # XWayland turns into zwp_confined_pointer) still moves, inside the window. It was
+        # handled like a lock: the cursor froze and Star Citizen's menu clicks landed where it stopped.
+        cf_out = os.path.join(work, "confine.txt")
+        cf = start(["python3", "-c",
+            "import ctypes, ctypes.util, sys, time\n"
+            "X = ctypes.CDLL(ctypes.util.find_library('X11'))\n"
+            "X.XOpenDisplay.restype = ctypes.c_void_p\n"
+            "X.XDefaultRootWindow.restype = ctypes.c_ulong; X.XDefaultRootWindow.argtypes = [ctypes.c_void_p]\n"
+            "X.XCreateSimpleWindow.restype = ctypes.c_ulong\n"
+            "X.XCreateSimpleWindow.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.c_int] * 2 + [ctypes.c_uint] * 3 + [ctypes.c_ulong] * 2\n"
+            "for f in ('XMapWindow', 'XStoreName', 'XFlush', 'XQueryPointer', 'XTranslateCoordinates', 'XGrabPointer'):\n"
+            "    getattr(X, f).argtypes = None\n"
+            "d = X.XOpenDisplay(None); root = X.XDefaultRootWindow(d)\n"
+            "w = X.XCreateSimpleWindow(d, root, 0, 0, 400, 300, 0, 0, 0xffffff)\n"
+            "X.XStoreName(ctypes.c_void_p(d), ctypes.c_ulong(w), b'x11-confine')\n"
+            "X.XMapWindow(ctypes.c_void_p(d), ctypes.c_ulong(w)); X.XFlush(ctypes.c_void_p(d))\n"
+            "i = [ctypes.c_int() for _ in range(5)]; u = [ctypes.c_ulong() for _ in range(2)]; m = ctypes.c_uint()\n"
+            "def ptr():\n"
+            "    X.XQueryPointer(ctypes.c_void_p(d), ctypes.c_ulong(w), ctypes.byref(u[0]), ctypes.byref(u[1]),\n"
+            "        ctypes.byref(i[0]), ctypes.byref(i[1]), ctypes.byref(i[2]), ctypes.byref(i[3]), ctypes.byref(m))\n"
+            "    return i[2].value, i[3].value\n"
+            "out = open(sys.argv[1], 'w', buffering=1)\n"
+            "time.sleep(2)\n"
+            "X.XTranslateCoordinates(ctypes.c_void_p(d), ctypes.c_ulong(w), ctypes.c_ulong(root), 0, 0,\n"
+            "    ctypes.byref(i[0]), ctypes.byref(i[1]), ctypes.byref(u[0]))\n"
+            "out.write('pos %d %d\\n' % (i[0].value, i[1].value))\n"
+            "while not (0 <= ptr()[0] < 400 and 0 <= ptr()[1] < 300): time.sleep(0.1)\n"
+            "X.XGrabPointer(ctypes.c_void_p(d), ctypes.c_ulong(w), 1, ctypes.c_uint(0x40), 1, 1,\n"
+            "    ctypes.c_ulong(w), ctypes.c_ulong(0), ctypes.c_ulong(0))\n"
+            "X.XFlush(ctypes.c_void_p(d)); out.write('grabbed\\n')\n"
+            "while True:\n"
+            "    out.write('at %d %d\\n' % ptr()); time.sleep(0.1)\n", cf_out])
+        check(wait_log(r"mapped x11 window app_id=\S* title=x11-confine", 40), "X11 client for the confined pointer mapped")
+
+        def cf_lines():
+            return open(cf_out).read().split("\n")[:-1] if os.path.exists(cf_out) else []
+        def cf_at():
+            at = [l for l in cf_lines() if l.startswith("at ")]
+            return tuple(int(n) for n in at[-1].split()[1:]) if at else None
+        end = time.time() + 15
+        while time.time() < end and not any(l.startswith("pos ") for l in cf_lines()):
+            time.sleep(0.2)
+        pos = [l for l in cf_lines() if l.startswith("pos ")]
+        if pos:
+            wx, wy = (int(n) for n in pos[0].split()[1:])
+            run(["wlrctl", "pointer", "move", "-9000", "-9000"])
+            run(["wlrctl", "pointer", "move", str(wx + 200), str(wy + 150)])
+            check(wait_log(r"pointer confined", 15), "an X11 pointer grab with confine_to confines the pointer")
+            time.sleep(0.5)
+            before = cf_at()
+            run(["wlrctl", "pointer", "move", "60", "40"])
+            time.sleep(0.6)
+            after = cf_at()
+            check(before is not None and after is not None and after != before,
+                  f"a confined pointer still moves ({before} -> {after})")
+            run(["wlrctl", "pointer", "move", "9000", "9000"])
+            time.sleep(0.6)
+            edge = cf_at()
+            check(edge is not None and 0 <= edge[0] < 400 and 0 <= edge[1] < 300,
+                  f"a confined pointer stays inside the window ({edge})")
+        else:
+            check(False, "X11 client for the confined pointer reported its position")
+        cf.terminate(); cf.wait(10); time.sleep(1)
+        check(comp.poll() is None, "compositor survives a confined pointer's window closing")
         # one left open: at logout the compositor stops with X11 windows still up, and their
         # surfaces go before the X11 side (it crashed in xw_dissociate on every logout)
         left = subprocess.Popen(["xterm", "-T", "x11-left", "-e", "sleep", "120"], env=cenv,

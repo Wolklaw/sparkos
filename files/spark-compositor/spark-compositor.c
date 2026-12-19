@@ -104,6 +104,7 @@
 #include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
+#include <wlr/util/region.h>
 #include <drm_fourcc.h>
 #include <wlr/xwayland.h>
 #include <xkbcommon/xkbcommon.h>
@@ -2967,11 +2968,52 @@ static void set_cursor_name(struct server *s, const char *name) {
 	wlr_cursor_set_xcursor(s->cursor, s->xcursor, name);
 }
 
+/* A locked pointer can say where the client drew its cursor while locked (Xwayland does, for a
+ * game that warps the pointer): put ours there when the lock ends, or the next motion jumps the
+ * game's pointer back to where the lock started and the click lands somewhere else. */
+static void warp_to_cursor_hint(struct server *s, struct wlr_pointer_constraint_v1 *c) {
+	if (c->type != WLR_POINTER_CONSTRAINT_V1_LOCKED || !c->current.cursor_hint.enabled) return;
+	struct wlr_seat_pointer_state *ps = &s->seat->pointer_state;
+	if (ps->focused_surface != c->surface) return;
+	double ox = s->cursor->x - ps->sx, oy = s->cursor->y - ps->sy;   /* the surface's origin */
+	double hx = c->current.cursor_hint.x, hy = c->current.cursor_hint.y;
+	wlr_cursor_warp(s->cursor, NULL, ox + hx, oy + hy);
+	wlr_seat_pointer_warp(s->seat, hx, hy);
+}
+
+/* Where a confined pointer may go, in surface coordinates. wlroots works out the region at the
+ * surface's next commit, so until the window draws again (a static X11 window may not) it is
+ * empty: then it is the whole surface, as a constraint with no region asks. */
+static const pixman_region32_t *confine_region(struct wlr_pointer_constraint_v1 *c, pixman_region32_t *whole) {
+	if (pixman_region32_not_empty(&c->region)) return &c->region;
+	pixman_region32_init_rect(whole, 0, 0, c->surface->current.width, c->surface->current.height);
+	return whole;
+}
+
+/* A confined pointer that starts outside its region (a game clipping the cursor to its window
+ * while the pointer is on another screen) is moved inside it first. */
+static void warp_into_region(struct server *s, struct wlr_pointer_constraint_v1 *c) {
+	struct wlr_seat_pointer_state *ps = &s->seat->pointer_state;
+	if (ps->focused_surface != c->surface) return;
+	pixman_region32_t whole; pixman_region32_init(&whole);
+	const pixman_region32_t *region = confine_region(c, &whole);
+	int n = 0;
+	const pixman_box32_t *r = pixman_region32_rectangles((pixman_region32_t *)region, &n);
+	if (n > 0 && !pixman_region32_contains_point((pixman_region32_t *)region, floor(ps->sx), floor(ps->sy), NULL)) {
+		double ox = s->cursor->x - ps->sx, oy = s->cursor->y - ps->sy;
+		double sx = (r[0].x1 + r[0].x2) / 2.0, sy = (r[0].y1 + r[0].y2) / 2.0;
+		wlr_cursor_warp(s->cursor, NULL, ox + sx, oy + sy);
+		wlr_seat_pointer_warp(s->seat, sx, sy);
+	}
+	pixman_region32_fini(&whole);
+}
+
 static void active_constraint_destroyed(struct wl_listener *l, void *data) {
 	/* a game unlocks the mouse or closes its window: forget the constraint before it is freed,
 	 * or the next motion sends "deactivated" to a dead resource and the compositor crashes */
 	struct server *s = wl_container_of(l, s, active_constraint_destroy);
 	(void)data;
+	if (s->active_constraint) warp_to_cursor_hint(s, s->active_constraint);
 	wl_list_remove(&s->active_constraint_destroy.link);
 	wl_list_init(&s->active_constraint_destroy.link);
 	s->active_constraint = NULL;
@@ -2983,12 +3025,16 @@ static void check_constraint(struct server *s, struct wlr_surface *focus) {
 	if (s->active_constraint) {
 		wl_list_remove(&s->active_constraint_destroy.link);
 		wl_list_init(&s->active_constraint_destroy.link);
+		if (!c) warp_to_cursor_hint(s, s->active_constraint);
 		wlr_pointer_constraint_v1_send_deactivated(s->active_constraint);
+		if (!c) wlr_log(WLR_INFO, "pointer constraint released");
 	}
 	s->active_constraint = c;
 	if (c) {
+		wlr_log(WLR_INFO, "pointer %s", c->type == WLR_POINTER_CONSTRAINT_V1_LOCKED ? "locked" : "confined");
 		s->active_constraint_destroy.notify = active_constraint_destroyed;
 		wl_signal_add(&c->events.destroy, &s->active_constraint_destroy);
+		if (c->type == WLR_POINTER_CONSTRAINT_V1_CONFINED) warp_into_region(s, c);
 		wlr_pointer_constraint_v1_send_activated(c);
 	}
 }
@@ -3053,9 +3099,19 @@ static void process_motion(struct server *s, uint32_t time, struct wlr_input_dev
 		double dx, double dy, double dx_u, double dy_u) {
 	notify_activity(s);
 	wlr_relative_pointer_manager_v1_send_relative_motion(s->relative, s->seat, (uint64_t)time * 1000, dx, dy, dx_u, dy_u);
-	if (s->active_constraint && s->active_constraint->surface == s->seat->pointer_state.focused_surface) {
-		/* a locked or confined pointer (games, remote desktop): relative motion only */
-		return;
+	struct wlr_pointer_constraint_v1 *c = s->active_constraint;
+	if (c && c->surface == s->seat->pointer_state.focused_surface) {
+		/* a locked pointer (mouse look in games, remote desktop): relative motion only */
+		if (c->type == WLR_POINTER_CONSTRAINT_V1_LOCKED) return;
+		/* a confined one still moves, inside its region. Wine confines the pointer whenever a
+		 * game clips the cursor to its window (Star Citizen's menus); treating that as a lock
+		 * froze the cursor there and clicks landed where it had stopped. */
+		double sx = s->seat->pointer_state.sx, sy = s->seat->pointer_state.sy, cx, cy;
+		pixman_region32_t whole; pixman_region32_init(&whole);
+		bool inside = wlr_region_confine(confine_region(c, &whole), sx, sy, sx + dx, sy + dy, &cx, &cy);
+		pixman_region32_fini(&whole);
+		if (!inside) return;
+		dx = cx - sx; dy = cy - sy;
 	}
 	if (dev) wlr_cursor_move(s->cursor, dev, dx, dy);
 	update_cursor_focus(s, time);
