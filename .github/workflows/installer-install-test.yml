@@ -2,9 +2,8 @@ name: installer-install-test
 # Installs SparkOS from the installer ISO next to Windows-style partitions, in a VM, and
 # checks that nothing that was on the disks changed and that the installed system boots.
 #
-# The ISO is the one in the "installer" release, or "installer-nvidia" when that is the release
-# asked for or the build that triggered this was the Nvidia one (both built by installer-iso.yml),
-# joined and checked with its own join-iso.sh, then booted from a USB stick in QEMU with UEFI.
+# The ISO is the one in the "installer" release (built by installer-iso.yml), joined and checked
+# with its own join-iso.sh, then booted from a USB stick in QEMU with UEFI.
 # GRUB gets one test-only kernel argument (a root shell on the serial port); from there
 # Anaconda runs in command-line mode with a kickstart that starts from the ISO's own
 # interactive-defaults.ks (the WebUI's defaults: same scripts, same payload) and answers
@@ -15,6 +14,9 @@ name: installer-install-test
 #   shared-esp             one disk: Windows EFI partition + NTFS (half the disk) + free space
 #   two-disks              the owner's PC: a Windows disk, and a data disk with NTFS + free space
 #   two-disks-secure-boot  the same with Secure Boot on (Microsoft keys, like a Windows 11 PC)
+# The ISO carries both images and picks one from the graphics card. The VM has no Nvidia card, so
+# those legs install sparkos; the nvidia-image leg forces sparkos-nvidia at GRUB
+# (sparkos.image=sparkos-nvidia) and checks that image is the one installed and booted.
 on:
   workflow_dispatch:
     inputs:
@@ -24,6 +26,10 @@ on:
       iso_run:
         description: Or an installer-iso run ID whose installer-iso artifact to test
         default: ""
+      spike:
+        description: Run the Spark Install D-Bus spike on shared-esp instead of the normal matrix
+        type: boolean
+        default: false
   workflow_run:
     workflows: [installer-iso]
     types: [completed]
@@ -41,8 +47,8 @@ permissions:
   actions: read # an installer-iso run's artifact (a private repo's artifacts need it)
 
 concurrency:
-  # One group per tested build, so a main and an Nvidia test don't replace each other
-  group: installer-install-test-${{ github.ref }}-${{ github.event.workflow_run.id || inputs.iso_run || inputs.release || 'installer' }}
+  # One group per tested build
+  group: installer-install-test-${{ github.ref }}-${{ github.event.workflow_run.id || inputs.iso_run || inputs.release || 'installer' }}${{ inputs.spike && '-spike' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -54,14 +60,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { leg: shared-esp, layout: shared-esp, sb: false }
-          - { leg: two-disks, layout: two-disks, sb: false }
-          - { leg: two-disks-secure-boot, layout: two-disks, sb: true }
+        include: ${{ inputs.spike && fromJSON('[{"leg":"spike","layout":"shared-esp","sb":false,"spike":true}]') || fromJSON('[{"leg":"shared-esp","layout":"shared-esp","sb":false},{"leg":"two-disks","layout":"two-disks","sb":false},{"leg":"two-disks-secure-boot","layout":"two-disks","sb":true},{"leg":"nvidia-image","layout":"shared-esp","sb":false,"image":"sparkos-nvidia"}]') }}
     env:
       RELEASE: ${{ inputs.release || 'installer' }}
       LAYOUT: ${{ matrix.layout }}
       SB: ${{ matrix.sb && '--sb' || '' }}
+      IMAGE_NAME: ${{ matrix.image || 'sparkos' }}
+      SPIKE: ${{ matrix.spike && 'true' || 'false' }}
       T: .github/scripts/install-test
     steps:
       - uses: actions/checkout@v7
@@ -102,16 +107,11 @@ jobs:
           mkdir -p "$W/iso" && cd "$W/iso"
           # Which ISO: an installer-iso run's artifact (asked for, the run that triggered this,
           # or the newest successful build of this branch when it isn't main), else the release
-          # The Nvidia build has its own artifact, release and ISO name
           artifact=installer-iso
           iso_name=SparkOS-installer.iso
-          nvidia() { artifact=installer-iso-nvidia; iso_name=SparkOS-Nvidia-installer.iso; RELEASE=installer-nvidia; }
-          artifact_of() { [ -n "$1" ] && gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts" --jq '.artifacts[] | select(.expired==false) | .name' | grep -xE 'installer-iso(-nvidia)?' | head -1; }
           has_iso() { [ -n "$1" ] && gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1/artifacts" --jq '.artifacts[] | select(.name=="'"$artifact"'" and .expired==false) | .id' | grep -q .; }
-          [ "$RELEASE" = installer-nvidia ] && nvidia
           run="${{ inputs.iso_run }}"
           [ -z "$run" ] && [ "$GITHUB_EVENT_NAME" = workflow_run ] && run="${{ github.event.workflow_run.id }}"
-          [ -n "$run" ] && [ "$(artifact_of "$run")" = installer-iso-nvidia ] && nvidia
           if [ -z "$run" ] && [ "$GITHUB_REF_NAME" != main ]; then
             run=$(gh run list -R "$GITHUB_REPOSITORY" -w installer-iso -b "$GITHUB_REF_NAME" -s success -L 1 --json databaseId --jq '.[0].databaseId // empty')
           fi
@@ -142,13 +142,15 @@ jobs:
           grep -q "$sha" join-iso.cmd && printf 'PASS\tjoin-iso.cmd checks the same SHA-256\t%s\n' "${sha:0:16}..." >>"$W/results.tsv"
           test -s $iso_name
           rm -f $iso_name.part*
+          # Both list the main image's digest first, then the Nvidia image's
+          nth=1; [ "$IMAGE_NAME" = sparkos-nvidia ] && nth=2
           if [ -n "$run" ]; then
             echo "From installer-iso run $run" | tee "$W/release-notes.md"
-            grep -oE 'sha256:[0-9a-f]{64}' image-digest.txt | head -1 >"$W/expected-digest" || true
+            grep -oE 'sha256:[0-9a-f]{64}' image-digest.txt | sed -n "${nth}p" >"$W/expected-digest" || true
             name="installer-iso run $run ($(gh run view "$run" -R "$GITHUB_REPOSITORY" --json headBranch,createdAt --jq '.headBranch + ", " + .createdAt'))"
           else
             gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json body --jq .body | tee "$W/release-notes.md"
-            grep -oE 'sha256:[0-9a-f]{64}' "$W/release-notes.md" | head -1 >"$W/expected-digest" || true
+            grep -oE 'sha256:[0-9a-f]{64}' "$W/release-notes.md" | sed -n "${nth}p" >"$W/expected-digest" || true
             name="release: $(gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json name --jq .name)"
           fi
           echo "ISO=$W/iso/$iso_name" >>"$GITHUB_ENV"
@@ -172,10 +174,16 @@ jobs:
           truncate -s 512M "$W/kstest.img"
           mkfs.vfat -n KSTEST "$W/kstest.img" >/dev/null
           mcopy -i "$W/kstest.img" "$T/ks.cfg" "$T/run-in-live.sh" ::/
+          if [ "$SPIKE" = true ]; then
+            mcopy -i "$W/kstest.img" "$T/spike-in-live.sh" installer/spark-install/spike/anaconda_spike.py ::/
+          fi
           if [ -n "$SB" ]; then cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$W/vars.fd"; else cp /usr/share/OVMF/OVMF_VARS_4M.fd "$W/vars.fd"; fi
 
       - name: Install SparkOS from the ISO
-        run: /usr/bin/python3 "$T/vm.py" install --work "$W" --layout "$LAYOUT" --iso "$ISO" $SB --timeout 120
+        run: |
+          force=(); [ "$IMAGE_NAME" = sparkos ] || force=(--image "$IMAGE_NAME")
+          script=(); [ "$SPIKE" = true ] && script=(--live-script spike-in-live.sh)
+          /usr/bin/python3 "$T/vm.py" install --work "$W" --layout "$LAYOUT" --iso "$ISO" $SB "${force[@]}" "${script[@]}" --timeout 120
 
       - name: Collect the installer logs
         if: always()
@@ -185,18 +193,38 @@ jobs:
           ls -la "$W/install-logs" || true
           grep -E "KSTEST-STAGE|KSTEST-RESULT" "$W/serial-install.log" | tr -d '\r' || true
           tail -40 "$W/install-logs/anaconda.log" 2>/dev/null || true
+          if [ "$SPIKE" = true ]; then
+            if [ -f "$W/install-logs/spike-result.json" ]; then
+              cp "$W/install-logs/spike-result.json" "$W/spike-result.json"
+              echo "=== spike-result.json ==="
+              cat "$W/spike-result.json"
+              if grep -q '"FAIL' "$W/spike-result.json"; then
+                printf 'FAIL\tSpark Install D-Bus spike: every Anaconda call passed\tsee spike-result.json\n' >>"$W/results.tsv"
+              else
+                printf 'PASS\tSpark Install D-Bus spike: every Anaconda call passed\t%s calls PASS\n' "$(jq 'length' "$W/spike-result.json")" >>"$W/results.tsv"
+              fi
+            else
+              printf 'FAIL\tSpark Install D-Bus spike: spike-result.json produced\tmissing from KSTEST disk\n' >>"$W/results.tsv"
+            fi
+            if [ -d "$W/install-logs/fixtures" ]; then
+              cp -r "$W/install-logs/fixtures" "$W/fixtures"
+              ls -la "$W/fixtures"
+            fi
+          fi
 
       - name: Boot the installed disk without the ISO
         run: |
-          /usr/bin/python3 "$T/vm.py" boot --work "$W" --layout "$LAYOUT" $SB \
-            --expect-digest "$(cat "$W/expected-digest" 2>/dev/null)"
+          look=(); [ "$SPIKE" = true ] && look=(--check-look light)
+          /usr/bin/python3 "$T/vm.py" boot --work "$W" --layout "$LAYOUT" $SB --image "$IMAGE_NAME" \
+            --expect-digest "$(cat "$W/expected-digest" 2>/dev/null)" "${look[@]}"
           cat "$W/installed-check.txt" | tr -d '\r' || true
 
       - name: Check nothing that was on the disks changed
         if: always()
         run: |
           [ -f "$W/disk-before/data-table.txt" ] || exit 0
-          "$T/disks.sh" verify "$LAYOUT" "$W"
+          extra=(); [ "$SPIKE" = true ] && extra=(shrunk)
+          "$T/disks.sh" verify "$LAYOUT" "$W" "${extra[@]}"
 
       - name: Summary
         if: always()
@@ -227,4 +255,6 @@ jobs:
             ${{ env.W }}/results.tsv
             ${{ env.W }}/release-notes.md
             ${{ env.W }}/iso_*.cfg
+            ${{ env.W }}/spike-result.json
+            ${{ env.W }}/fixtures/
           retention-days: 14

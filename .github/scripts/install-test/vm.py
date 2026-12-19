@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Test-only VM driver for installer-install-test.yml.
 
-  vm.py install --work W --layout L --iso ISO [--sb]
+  vm.py install --work W --layout L --iso ISO [--sb] [--image sparkos-nvidia] [--live-script NAME]
       Boots the installer ISO from a USB stick, types test-only kernel arguments at GRUB
-      (a root shell on ttyS0), runs run-in-live.sh from the KSTEST disk, waits for it.
-  vm.py boot --work W --layout L [--sb] [--expect-digest sha256:...]
+      (a root shell on ttyS0, and sparkos.image= when --image is given, since the VM has no
+      Nvidia card), runs --live-script (default run-in-live.sh) from the KSTEST disk, waits for it.
+  vm.py boot --work W --layout L [--sb] [--expect-digest sha256:...] [--image NAME] [--check-look THEME]
       Boots the installed disks without the ISO and waits for the installed system's report.
       SparkOS runs Fedora's kernel, signed by Fedora, so Secure Boot needs no key enrollment;
       a MokManager screen is a failure (the MokManager driver below stays for that check).
@@ -292,7 +293,8 @@ def install(a):
             vm.keys("c", delay=1.5)
             lines = [
                 "search --no-floppy --set=root --file /images/pxeboot/vmlinuz",
-                "linux /images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=SparkOS-Live enforcing=0 rd.live.image systemd.debug_shell=ttyS0",
+                "linux /images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=SparkOS-Live enforcing=0 rd.live.image systemd.debug_shell=ttyS0"
+                + (f" sparkos.image={a.image}" if a.image else ""),
                 "initrd /images/pxeboot/initrd.img",
             ]
             for ln in lines:
@@ -311,8 +313,9 @@ def install(a):
         vm.qmp.cmd("system_reset")
     result(a.work, "PASS", f"ISO boots from a USB stick ({fw})", "SparkOS GRUB menu on screen")
     vm.type("boot\n")
-    # Wait for the root shell, then start the install from the KSTEST disk
-    start_cmd = "mkdir -p /run/kst; until mount -L KSTEST /run/kst; do sleep 2; done; cp /run/kst/run-in-live.sh /tmp/; bash /tmp/run-in-live.sh\n"
+    # Wait for the root shell, then start the live script from the KSTEST disk
+    script = a.live_script
+    start_cmd = f"mkdir -p /run/kst; until mount -L KSTEST /run/kst; do sleep 2; done; cp /run/kst/{script} /tmp/; bash /tmp/{script}\n"
     deadline = time.time() + 420
     shell = False
     while time.time() < deadline and vm.alive():
@@ -433,6 +436,10 @@ def boot(a):
     img, dig = c.get("booted_image", ""), c.get("booted_digest", "")
     result(W, "PASS" if img.startswith("ghcr.io/wolklaw/sparkos") else "FAIL",
            "bootc follows the signed SparkOS image", f"{c.get('booted_transport')}:{img}")
+    if a.image:
+        # The image the installer picked: sparkos in a VM, or the one forced with sparkos.image=
+        result(W, "PASS" if img.split("@")[0].split(":")[0] == f"ghcr.io/wolklaw/{a.image}" else "FAIL",
+               f"Installed the {a.image} image", img)
     if a.expect_digest:
         result(W, "PASS" if dig == a.expect_digest else "FAIL", "Booted image is the one the ISO was built from",
                f"{dig[:19]}... (release notes: {a.expect_digest[:19]}...)")
@@ -461,6 +468,21 @@ def boot(a):
            "Spark Update's Check now works on the installed system", f"exit {c.get('update_code')}: {up}")
     bc = c.get("bootc_check", "")
     result(W, "PASS" if bc.startswith("0") else "FAIL", "bootc upgrade --check accepts the signed image", bc)
+    if a.check_look:
+        u = c.get("user_sparktest", "").strip()
+        result(W, "PASS" if u.startswith("sparktest:") else "FAIL",
+               "User sparktest exists on the installed system", u or "not found")
+        for key, label in (
+            ("appearance_sys", "System default /etc/spark/appearance.json has the picked look"),
+            ("appearance_user", "User ~/.config/spark/appearance.json has the picked look"),
+        ):
+            raw = c.get(key, "").strip()
+            try:
+                parsed = json.loads(raw) if raw else {}
+            except ValueError:
+                parsed = {}
+            ok_look = parsed.get("theme") == a.check_look and parsed.get("glitch") is False
+            result(W, "PASS" if ok_look else "FAIL", label, raw or "missing")
     failed = c.get("failed_units", "").strip()
     result(W, "INFO" if not failed else "WARN", "Failed units on the installed system", failed or "none")
     return 0
@@ -474,6 +496,12 @@ def main():
     ap.add_argument("--iso")
     ap.add_argument("--sb", action="store_true")
     ap.add_argument("--expect-digest", default="")
+    ap.add_argument("--image", default="", choices=["", "sparkos", "sparkos-nvidia"],
+                    help="install: force this image (sparkos.image= at GRUB); boot: expect it")
+    ap.add_argument("--live-script", default="run-in-live.sh",
+                    help="install: script name on the KSTEST disk to run in the live session")
+    ap.add_argument("--check-look", default="",
+                    help="boot: verify user sparktest and appearance.json theme (e.g. light)")
     ap.add_argument("--timeout", type=int, default=120, help="install minutes")
     a = ap.parse_args()
     sys.exit(install(a) if a.phase == "install" else boot(a))

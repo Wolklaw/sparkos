@@ -3,7 +3,7 @@
 # install, and checks afterwards that nothing that was there changed.
 #
 #   disks.sh prepare <layout> <workdir>
-#   disks.sh verify  <layout> <workdir>     (appends PASS/FAIL/WARN lines to results.tsv)
+#   disks.sh verify  <layout> <workdir> [shrunk] (appends PASS/FAIL/WARN lines to results.tsv)
 #
 # Layouts:
 #   shared-esp  one 80 GiB disk (SPARKDATA): EFI system partition (100 MiB, with Windows
@@ -14,7 +14,7 @@
 #               SparkOS goes into SPARKDATA's free space only.
 set -euo pipefail
 export LC_ALL=C
-cmd=$1 layout=$2 W=$3
+cmd=$1 layout=$2 W=$3 mode=${4:-}
 mkdir -p "$W/disk-before" "$W/disk-after"
 RES="$W/results.tsv"
 touch "$RES"
@@ -177,12 +177,44 @@ cmp_part() { # kind label
     fi
 }
 
+cmp_part_shrunk() { # kind label (NTFS partition expected to be shrunk in place)
+    local kind=$1 what=$2 b=$W/disk-before a=$W/disk-after
+    local b_meta a_meta b_sz a_sz
+    b_meta=$(jq -c 'del(.size, .name)' "$b/$kind-entry.json")
+    a_meta=$(jq -c 'del(.size, .name)' "$a/$kind-entry.json")
+    b_sz=$(jq -r '.size' "$b/$kind-entry.json")
+    a_sz=$(jq -r '.size' "$a/$kind-entry.json")
+    if [ "$b_meta" = "$a_meta" ] && [ "$a_sz" -lt "$b_sz" ]; then
+        result PASS "$what: shrunk in place" "start unchanged; size $b_sz -> $a_sz sectors"
+    else
+        result FAIL "$what: did not shrink cleanly in place" "before $(cat "$b/$kind-entry.json") after $(cat "$a/$kind-entry.json")"
+    fi
+    if cmp -s "$b/$kind-files.sha256" "$a/$kind-files.sha256"; then
+        result PASS "$what: files unchanged after shrink" "$(wc -l <"$a/$kind-files.sha256") files, same SHA-256"
+    else
+        local gone changed added
+        gone=$(join -1 2 -2 2 -v1 <(sort -k2 "$b/$kind-files.sha256") <(sort -k2 "$a/$kind-files.sha256") | wc -l)
+        changed=$(join -1 2 -2 2 <(sort -k2 "$b/$kind-files.sha256") <(sort -k2 "$a/$kind-files.sha256") | awk '$2!=$3{print $1}' | tr '\n' ' ')
+        added=$(join -1 2 -2 2 -v2 <(sort -k2 "$b/$kind-files.sha256") <(sort -k2 "$a/$kind-files.sha256") | awk '{print $1}' | tr '\n' ' ')
+        result FAIL "$what: files changed after shrink" "removed: $gone, changed: ${changed:-none}, added: ${added:-none}"
+    fi
+}
+
 verify() {
     record_all "$W/disk-after"
     case $layout in
     shared-esp)
         cmp_part esp-data "EFI partition (shared with Windows)"
-        cmp_part ntfs-data "NTFS data partition"
+        if [ "$mode" = shrunk ]; then
+            cmp_part_shrunk ntfs-data "NTFS data partition"
+            if grep -q SPIKESCRATCH "$W/disk-after/data-parts.txt"; then
+                result FAIL "Scratch partition removed" "SPIKESCRATCH still present in data-parts.txt"
+            else
+                result PASS "Scratch partition removed" "SPIKESCRATCH no longer present"
+            fi
+        else
+            cmp_part ntfs-data "NTFS data partition"
+        fi
         ;;
     two-disks)
         if cmp -s "$W/disk-before/win-whole.sha256" "$W/disk-after/win-whole.sha256"; then
