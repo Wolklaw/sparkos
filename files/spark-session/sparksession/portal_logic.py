@@ -9,6 +9,7 @@ import os
 import pwd
 import subprocess
 import tempfile
+import threading
 from urllib.parse import quote
 
 from gi.repository import Gio, GLib
@@ -142,8 +143,6 @@ def mirror(environ=None, runner=subprocess.run) -> None:
         try:
             runner(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                    timeout=5, env=environ)
-        except TypeError:
-            runner(cmd)
         except (OSError, subprocess.SubprocessError):
             pass
     try:
@@ -186,12 +185,43 @@ class SettingsStore:
         self.environ, self.source = environ, source
         self.changed = changed or (lambda ns, key, value: None)
         self._mirror_runner = mirror_runner
+        self._mirror_lock = threading.Lock()
+        self._mirror_pending, self._mirror_thread = False, None
         self._settings, self._monitor, self._last = {}, None, {}
         self._last_mirror = self._mirror_key(_settings(self.environ))
 
     @staticmethod
     def _mirror_key(s: a11y.Settings):
         return (s.theme, s.glitch, s.high_contrast)
+
+    def _mirror_async(self) -> None:
+        """Run mirror() on a worker thread: gsettings can hang on a stuck dconf and must not stall
+        the portal's main loop. One worker at a time; a change that arrives while it runs makes it
+        run once more, and mirror() always reads the current settings."""
+        with self._mirror_lock:
+            self._mirror_pending = True
+            if self._mirror_thread is not None and self._mirror_thread.is_alive():
+                return
+            self._mirror_thread = threading.Thread(target=self._mirror_worker, daemon=True)
+            self._mirror_thread.start()
+
+    def _mirror_worker(self) -> None:
+        while True:
+            with self._mirror_lock:
+                if not self._mirror_pending:
+                    self._mirror_thread = None
+                    return
+                self._mirror_pending = False
+            try:
+                mirror(self.environ, runner=self._mirror_runner)
+            except Exception:  # never let a mirror failure end the worker with work pending
+                pass
+
+    def wait_mirror(self, timeout: float = 10.0) -> None:
+        """Wait for the mirror worker to finish (tests)."""
+        t = self._mirror_thread
+        if t is not None:
+            t.join(timeout)
 
     def values(self) -> dict:
         out = {APPEARANCE: appearance_values(self.environ)}
@@ -215,7 +245,7 @@ class SettingsStore:
 
     def watch(self) -> None:
         """Start telling `changed` about changes (needs a GLib main loop)."""
-        mirror(self.environ, runner=self._mirror_runner)
+        self._mirror_async()
         self._last_mirror = self._mirror_key(_settings(self.environ))
         for schema_id, keys in GSETTINGS_KEYS.items():
             schema = gsettings_schema(schema_id, self.source)
@@ -256,7 +286,7 @@ class SettingsStore:
         mk = self._mirror_key(s)
         if mk != self._last_mirror:
             self._last_mirror = mk
-            mirror(self.environ, runner=self._mirror_runner)
+            self._mirror_async()
 
 
 # ─── Inhibit ─────────────────────────────────────────────────

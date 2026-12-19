@@ -139,6 +139,7 @@ class Settings(unittest.TestCase):
         with open(path, 'w') as f:
             f.write('{"high_contrast": true, "animations": false}')
         store._file_changed()
+        store.wait_mirror()
         keys = dict(seen)
         self.assertEqual(keys['contrast'], 1)
         self.assertEqual(keys['reduced-motion'], 1)
@@ -152,6 +153,7 @@ class Settings(unittest.TestCase):
         with open(path, 'w') as f:
             f.write('{"theme": "light", "high_contrast": true, "animations": false}')
         store._file_changed()
+        store.wait_mirror()
         keys = dict(seen)
         self.assertEqual(keys['color-scheme'], 2)
         self.assertIn('accent-color', keys)

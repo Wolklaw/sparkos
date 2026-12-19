@@ -50,32 +50,34 @@ gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 
 # --- wallpapers: dark and light fields, with and without the slipped magenta/cyan scan line
 # (positions from the approved 1440x900 mockup, scaled by height: x2.4)
+BOT_CALM="$SRC/sparkos-bot-calm.svg"
+test -f "$BOT_CALM" || { echo "missing $BOT_CALM"; exit 1; }
+# Glitch Off removes the channel slip everywhere: the calm bot must not hold either channel colour
+if grep -qiE '#ff2e88|#22d8ff|filter=' "$BOT_CALM"; then echo "$BOT_CALM still has the channel slip"; exit 1; fi
 render "$BOT" 1488 "$WORK/bot-wall.png"
+render "$BOT_CALM" 1488 "$WORK/bot-wall-calm.png"
+# make_wall NAME FIELD BOT_PNG BOT_ALPHA SCAN_LINE(1|0)
 make_wall() {
-  local name="$1" bg="$2" glitch="$3"
+  local name="$1" bg="$2" botpng="$3" alpha="$4" line="$5"
   local dir="/usr/share/wallpapers/$name"
   local imgs="$dir/contents/images"
   mkdir -p "$imgs"
-  if [ "$glitch" = "1" ]; then
-    magick -size 3840x2160 "xc:$bg" \
-      \( "$WORK/bot-wall.png" -alpha on -channel A -evaluate multiply 0.13 +channel \) \
-      -gravity southeast -geometry +144+96 -composite -gravity northwest \
-      -fill 'rgba(255,46,136,0.35)' -draw 'rectangle 0,1469 3839,1471' \
-      -fill 'rgba(34,216,255,0.35)' -draw 'rectangle 0,1476 3839,1478' \
-      "$imgs/3840x2160.png"
-  else
-    magick -size 3840x2160 "xc:$bg" \
-      \( "$WORK/bot-wall.png" -alpha on -channel A -evaluate multiply 0.13 +channel \) \
-      -gravity southeast -geometry +144+96 -composite \
-      "$imgs/3840x2160.png"
+  local draw=()
+  if [ "$line" = "1" ]; then
+    draw=(-fill 'rgba(255,46,136,0.35)' -draw 'rectangle 0,1469 3839,1471'
+          -fill 'rgba(34,216,255,0.35)' -draw 'rectangle 0,1476 3839,1478')
   fi
+  magick -size 3840x2160 "xc:$bg" \
+    \( "$botpng" -alpha on -channel A -evaluate multiply "$alpha" +channel \) \
+    -gravity southeast -geometry +144+96 -composite -gravity northwest \
+    "${draw[@]}" "$imgs/3840x2160.png"
   magick "$imgs/3840x2160.png" -resize 1920x1080 "$imgs/1920x1080.png"
   magick "$imgs/3840x2160.png" -resize 400x225 "$dir/contents/screenshot.png"
 }
-make_wall SparkOS '#0a0919' 1
-make_wall SparkOS-Calm '#0a0919' 0
-make_wall SparkOS-Light '#f3f5f7' 1
-make_wall SparkOS-Light-Calm '#f3f5f7' 0
+make_wall SparkOS '#0a0919' "$WORK/bot-wall.png" 0.13 1
+make_wall SparkOS-Calm '#0a0919' "$WORK/bot-wall-calm.png" 0.13 0
+make_wall SparkOS-Light '#f3f5f7' "$WORK/bot-wall.png" 0.13 1
+make_wall SparkOS-Light-Calm '#f3f5f7' "$WORK/bot-wall-calm.png" 0.13 0
 
 # --- boot splash (Plymouth): the bot hammering the anvil over the spaced wordmark, with the
 # magenta/cyan slip, on every screen

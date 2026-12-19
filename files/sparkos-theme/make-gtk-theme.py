@@ -101,7 +101,7 @@ def make_tables(light):
     line, line2 = pal["LINE"], pal["LINE2"]
     text, muted, dim = pal["TEXT"], pal["MUTED"], pal["DIM"]
     accent, pink, gold = pal["ACCENT"], pal["PINK"], pal["GOLD"]
-    green = "#1a7f4e" if light else "#52e8a4"
+    green = "#17703f" if light else "#52e8a4"
 
     if light:
         bg_exact = {
@@ -175,7 +175,7 @@ def map_colour(c, alpha, role, tbl):
     if alpha < 1 and max(c) < 8:  # black veils (dimming, overlays) stay black
         return c, alpha
     if alpha < 1 and min(c) > 200:  # white veils (hover tints)
-        return ((255, 255, 255) if light else rgb(pal["TEXT"])), alpha
+        return rgb(pal["TEXT"]), alpha  # a veil of the text colour: dark on light, light on dark
     exact = tbl["bg_exact"].get(hexc(c))
     return (rgb(exact) if exact else ramp(tbl["bg_ramp"], l)), alpha
 

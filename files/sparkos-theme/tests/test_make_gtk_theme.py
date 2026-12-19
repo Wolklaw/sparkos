@@ -12,7 +12,20 @@ REPO_ROOT = os.path.abspath(os.path.join(THEME_DIR, '..', '..'))
 MAKER = os.path.join(THEME_DIR, 'make-gtk-theme.py')
 
 sys.path.insert(0, os.path.join(REPO_ROOT, 'files', 'spark-common'))
+import a11y  # noqa: E402
 import palettes  # noqa: E402
+
+
+def _gtk_available():
+    for major in (3, 4):
+        code = "import gi; gi.require_version('Gtk', '%d.0'); from gi.repository import Gtk" % major
+        r = subprocess.run([sys.executable, '-I', '-c', code], capture_output=True)
+        if r.returncode != 0:
+            return False
+    return True
+
+
+GTK_OK = _gtk_available()
 
 
 def read_text(path):
@@ -29,6 +42,7 @@ def run_maker(out_dir, *flags):
     }
 
 
+@unittest.skipUnless(GTK_OK, "GTK 3 and GTK 4 are not importable here")
 class MakeGtkTheme(unittest.TestCase):
     def test_default_dark(self):
         with tempfile.TemporaryDirectory() as d:
@@ -98,3 +112,40 @@ class ColorSchemes(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class LightContrast(unittest.TestCase):
+    """The colours the maker writes for the light theme meet the spec's contrast floors."""
+
+    def test_green_and_palette_pairs(self):
+        sys.path.insert(0, THEME_DIR)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('make_gtk_theme', MAKER)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        tbl = mod.make_tables(True)
+        pal = tbl['pal']
+        colours = {k: pal[k] for k in a11y.TEXT_ON_SURFACE}
+        colours['GREEN'] = [c for _, c in tbl['text_hues'] if c.startswith('#') and c not in pal.values()][0]
+        for name, fg in colours.items():
+            for surface in a11y.SURFACES:
+                self.assertGreaterEqual(a11y.contrast(fg, pal[surface]), 4.5, '%s on %s' % (name, surface))
+        for surface in a11y.SURFACES:
+            self.assertGreaterEqual(a11y.contrast(pal['LINE2'], pal[surface]), 3.0, 'LINE2 on ' + surface)
+        self.assertGreaterEqual(a11y.contrast(pal['ON_ACCENT'], pal['ACCENT']), 4.5)
+
+    def test_hover_veil_is_dark_on_light(self):
+        spec = __import__('importlib.util').util.spec_from_file_location('make_gtk_theme2', MAKER)
+        mod = __import__('importlib.util').util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        c, a = mod.map_colour((255, 255, 255), 0.2, 'bg', mod.make_tables(True))
+        self.assertEqual(c, mod.rgb(palettes.LIGHT['TEXT']))
+        self.assertEqual(a, 0.2)
+
+
+class CalmBot(unittest.TestCase):
+    def test_calm_bot_has_no_channel_slip(self):
+        svg = read_text(os.path.join(THEME_DIR, 'sparkos-bot-calm.svg')).lower()
+        for needle in ('#ff2e88', '#22d8ff', 'filter'):
+            self.assertNotIn(needle, svg)
+        self.assertIn('#9be8b8', svg)  # still the bot
