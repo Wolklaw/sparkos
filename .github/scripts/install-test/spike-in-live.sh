@@ -48,17 +48,42 @@ else
     echo "--- sparkos-pick-image.service not present (main ISO); using rendered interactive-defaults.ks as-is"
 fi
 
-# Add a small scratch partition to SPARKDATA so the spike can test DeviceTree RemoveDevice
-# without changing the shared-esp layout used by the normal install-test legs.
-echo "KSTEST-STAGE add-scratch-part $(date -u +%T)"
-sgdisk -n 4:0:+256M -t 4:8300 -c 4:"Spike scratch" "/dev/$data"
-partprobe "/dev/$data" || true
-udevadm settle || true
-scratch_part="/dev/${data}p4"
-[ -b "$scratch_part" ] || scratch_part="/dev/${data}4"
-mkfs.ext4 -q -F -L SPIKESCRATCH "$scratch_part"
-udevadm settle || true
+# disks.sh prepare ... spike put a partition labelled SPIKESCRATCH on SPARKDATA (the ISO has no
+# sgdisk) for the spike's DeviceTree RemoveDevice
+echo "KSTEST-STAGE scratch-part $(date -u +%T)"
 lsblk -o NAME,SIZE,TYPE,FSTYPE,LABEL,PARTLABEL,SERIAL "/dev/$data"
+if ! lsblk -rno LABEL "/dev/$data" | grep -qx SPIKESCRATCH; then
+    echo "KSTEST-RESULT rc=93 (no SPIKESCRATCH partition on SPARKDATA)"
+    exit 93
+fi
+
+# The Firefox question (plan Task 8 removes Firefox from the ISO): what needs it at the package
+# level, what the launcher runs, and whether liveinst and Anaconda's backend run without it.
+# Firefox is removed from the live RAM overlay here, before liveinst starts; the spike then
+# drives the whole install with no Firefox on the system.
+{
+    echo "== rpm -q firefox"
+    rpm -q firefox
+    echo "== packages that require firefox (rpm -q --whatrequires firefox)"
+    rpm -q --whatrequires firefox
+    for cap in $(rpm -q --provides firefox 2>/dev/null | awk '{print $1}' | sort -u); do
+        rpm -q --whatrequires "$cap" 2>/dev/null | grep -v '^no package' | sed "s|^|  via $cap: |"
+    done
+    echo "== anaconda packages' requirements that name a browser"
+    rpm -q --requires anaconda-webui anaconda-live anaconda-core 2>&1 | grep -iE 'firefox|browser|webkit|epiphany|chrom' || echo "(none)"
+    echo "== rpm -e --test firefox (what a normal removal would break)"
+    rpm -e --test firefox 2>&1 && echo "(nothing: a plain rpm -e works)"
+    echo "== /usr/libexec/anaconda/webui-desktop lines that name a browser"
+    grep -nE 'firefox|FIREFOX|browser|BROWSER' /usr/libexec/anaconda/webui-desktop || echo "(none)"
+    echo "== liveinst lines that name a browser or webui-desktop"
+    grep -nE 'firefox|browser|webui-desktop' "$(command -v liveinst)" || echo "(none)"
+    echo "== rpm -e --nodeps firefox (on the live RAM overlay)"
+    rpm -e --nodeps firefox && echo "removed: rc=0" || echo "rpm -e failed: rc=$?"
+    echo "== after removal"
+    rpm -q firefox
+    command -v firefox || echo "no firefox in PATH"
+} >"$W/out/firefox-question.txt" 2>&1
+cat "$W/out/firefox-question.txt"
 
 # Append the look hand-off (%post --nochroot / %post, Task 7) and the install-test boot-check
 # service to the rendered interactive-defaults.ks on the live RAM overlay so liveinst runs them.
@@ -192,7 +217,7 @@ env | grep -E '^(DBUS_SESSION|WAYLAND|DISPLAY|XDG_RUNTIME|HOME|PKEXEC_UID)' || t
 setenforce 0
 
 # Replace /usr/libexec/anaconda/webui-desktop on the RAM overlay so liveinst starts Anaconda's
-# backend without launching Firefox, and record the exact invocation args for later tasks.
+# backend without a browser window, and record the exact invocation args for later tasks.
 cat >/usr/libexec/anaconda/webui-desktop <<'STUB'
 #!/bin/sh
 printf '%s\n' "$0 $*" >/tmp/webui-desktop-cmd.txt

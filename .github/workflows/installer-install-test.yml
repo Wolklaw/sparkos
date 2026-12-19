@@ -169,7 +169,8 @@ jobs:
       - name: Make the Windows-style disks
         run: |
           chmod +x "$T/disks.sh"
-          "$T/disks.sh" prepare "$LAYOUT" "$W"
+          mode=(); [ "$SPIKE" = true ] && mode=(spike)
+          "$T/disks.sh" prepare "$LAYOUT" "$W" "${mode[@]}"
           # The disk the installer reads its instructions from (test only)
           truncate -s 512M "$W/kstest.img"
           mkfs.vfat -n KSTEST "$W/kstest.img" >/dev/null

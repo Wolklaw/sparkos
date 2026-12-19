@@ -2,13 +2,16 @@
 # Test-only (installer-install-test.yml): makes the Windows-style test disks before the
 # install, and checks afterwards that nothing that was there changed.
 #
-#   disks.sh prepare <layout> <workdir>
+#   disks.sh prepare <layout> <workdir> [spike]
 #   disks.sh verify  <layout> <workdir> [shrunk] (appends PASS/FAIL/WARN lines to results.tsv)
 #
 # Layouts:
 #   shared-esp  one 80 GiB disk (SPARKDATA): EFI system partition (100 MiB, with Windows
 #               boot files), MSR, NTFS "Data" filling half the disk, the rest free.
 #               SparkOS goes into the free space and shares the EFI partition.
+#               With "spike" (the Spark Install D-Bus spike), a 512 MiB ext4 partition labelled
+#               SPIKESCRATCH follows the NTFS one, for the spike's DeviceTree RemoveDevice; the
+#               spike shrinks the NTFS partition, and verify ... shrunk checks both.
 #   two-disks   the owner's layout. SPARKWIN (32 GiB): EFI, MSR, NTFS "Windows".
 #               SPARKDATA (80 GiB): NTFS "Data" on the first half, the rest free.
 #               SparkOS goes into SPARKDATA's free space only.
@@ -112,9 +115,16 @@ prepare() {
         sgdisk -o -n 1:1M:+100M -t 1:EF00 -c 1:"EFI system partition" \
             -n 2:0:+16M -t 2:0C01 -c 2:"Microsoft reserved partition" \
             -n 3:0:+40G -t 3:0700 -c 3:"Basic data partition" "$W/data.img" >/dev/null
+        if [ "$mode" = spike ]; then
+            sgdisk -n 4:0:+512M -t 4:8300 -c 4:"Spike scratch" "$W/data.img" >/dev/null
+        fi
         L=$(attach "$W/data.img")
         fill_esp "${L}p1"
         fill_ntfs "${L}p3" Data
+        if [ "$mode" = spike ]; then
+            for _ in $(seq 1 20); do [ -e "${L}p4" ] && break; sleep 0.5; done
+            sudo mkfs.ext4 -q -F -L SPIKESCRATCH "${L}p4"
+        fi
         detach "$L"
         ;;
     two-disks)
@@ -207,7 +217,9 @@ verify() {
         cmp_part esp-data "EFI partition (shared with Windows)"
         if [ "$mode" = shrunk ]; then
             cmp_part_shrunk ntfs-data "NTFS data partition"
-            if grep -q SPIKESCRATCH "$W/disk-after/data-parts.txt"; then
+            if ! grep -q SPIKESCRATCH "$W/disk-before/data-parts.txt"; then
+                result FAIL "Scratch partition removed" "SPIKESCRATCH was not on the disk before the install"
+            elif grep -q SPIKESCRATCH "$W/disk-after/data-parts.txt"; then
                 result FAIL "Scratch partition removed" "SPIKESCRATCH still present in data-parts.txt"
             else
                 result PASS "Scratch partition removed" "SPIKESCRATCH no longer present"

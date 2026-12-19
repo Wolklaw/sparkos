@@ -47,6 +47,9 @@ IFACE_TREE_RESIZABLE = "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Re
 IFACE_TREE_HANDLER = "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Handler"
 
 CLEAR_PARTITIONS_NONE = 0
+# Automatic partitioning scheme numbers in Request["partitioning-scheme"] (anaconda-webui's
+# configurationSchemeToDBus; pykickstart AUTOPART_TYPE_*)
+SCHEME_IDS = {"PLAIN": 0, "BTRFS": 1, "LVM": 2, "LVM_THINP": 3, "STRATIS": 4}
 TIMEZONE_PRIORITY_USER = 90
 MIB = 1024 * 1024
 GIB = 1024 * 1024 * 1024
@@ -155,6 +158,18 @@ class Spike:
             json.dump(payload, f, indent=2, ensure_ascii=False)
             f.write("\n")
         self.flush_results()
+        log(f"{name}: {status}")
+
+    def note(self, name, args, reply, status, meta=None):
+        """Write a fixture for a call that is not part of the PASS/FAIL gate (e.g. a method this
+        Anaconda does not have, recorded so later tasks know)."""
+        payload = {"call": name, "status": status, "args": to_jsonable(args), "reply": to_jsonable(reply)}
+        if meta:
+            payload["meta"] = to_jsonable(meta)
+        fpath = os.path.join(self.fixtures_dir, f"{sanitize_filename(name)}.json")
+        with open(fpath, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+            f.write("\n")
         log(f"{name}: {status}")
 
     def introspect(self, bus_name, path, label):
@@ -327,8 +342,14 @@ class Spike:
             )
             return False, None
 
-    def run_task(self, bus_name, task_path, label, timeout_s=600):
-        """Run an org.fedoraproject.Anaconda.Task and capture signals + Finish + optional GetResult."""
+    def run_task(self, bus_name, task_path, label, timeout_s=600, want_result=False):
+        """Run an org.fedoraproject.Anaconda.Task: Start, wait for Stopped, Finish.
+
+        GetResult is called only when want_result is set. Every Anaconda task has the method,
+        but tasks that return nothing (ScanDevices, ConfigurePartitioning) raise
+        org.fedoraproject.Anaconda.NoResultError from it. anaconda-webui reads the result of
+        ValidateWithTask only, and so does this spike.
+        """
         info = self.introspect(bus_name, task_path, f"task_{label}")
         task_iface = IFACE_TASK
         for iname in info:
@@ -382,7 +403,6 @@ class Spike:
         timeout_id = GLib.timeout_add_seconds(timeout_s, on_timeout)
         finish_err = None
         result_val = None
-        has_get_result = self.find_method(bus_name, task_path, task_iface, "GetResult") is not None
         try:
             self.call_raw(bus_name, task_path, task_iface, "Start", None)
             # In case the task completed synchronously before loop.run()
@@ -397,7 +417,7 @@ class Spike:
         except Exception as e:  # noqa: BLE001
             finish_err = str(e)
 
-        if finish_err is None and has_get_result:
+        if finish_err is None and want_result:
             try:
                 r = self.call_raw(bus_name, task_path, task_iface, "GetResult", None)
                 result_val = variant_unwrap_one(r)
@@ -760,7 +780,7 @@ class Spike:
             "GetExistingSystems",
         )
 
-        # Locate the NTFS partition (p3) and the SPIKESCRATCH partition (p4)
+        # Locate the NTFS partition and the partition labelled SPIKESCRATCH
         ntfs_part = None
         scratch_part = None
         for d in disk_devs:
@@ -779,11 +799,8 @@ class Spike:
                 if cand in dev_data_map:
                     ntfs_part = cand
                     break
-        if scratch_part is None:
-            for cand in (f"{target_disk}p4", f"{target_disk}4"):
-                if cand in dev_data_map:
-                    scratch_part = cand
-                    break
+        # The scratch partition is found by its file system label only (disks.sh prepare ... spike
+        # makes it): guessing a partition number could delete the wrong partition.
         log(f"Identified partitions: ntfs={ntfs_part!r}, scratch={scratch_part!r}")
 
         # 6g. Resizable: IsDeviceShrinkable, ShrinkDevice, RemoveDevice
@@ -840,20 +857,30 @@ class Spike:
         else:
             self.record("storage_remove_device", [], None, "FAIL: no SPIKESCRATCH partition found on target disk")
 
-        # 6h. GetDefaultPartitioningScheme + Automatic Request
-        scheme_path = PATH_STORAGE
-        scheme_iface = BUS_STORAGE
-        if not self.find_method(BUS_STORAGE, PATH_STORAGE, BUS_STORAGE, "GetDefaultPartitioningScheme"):
-            if self.find_method(BUS_STORAGE, part_path, IFACE_PART_AUTO, "GetDefaultPartitioningScheme"):
-                scheme_path = part_path
-                scheme_iface = IFACE_PART_AUTO
-        ok_scheme, default_scheme = self.call_checked(
-            "storage_get_default_partitioning_scheme",
-            BUS_STORAGE,
-            scheme_path,
-            scheme_iface,
-            "GetDefaultPartitioningScheme",
-        )
+        # 6h. Default partitioning scheme + Automatic Request
+        # The plan names Storage.GetDefaultPartitioningScheme, which upstream anaconda-webui (main)
+        # calls. Record whether this Anaconda has it. Where it is absent, the default scheme is the
+        # value Anaconda puts in a new AUTOMATIC partitioning's Request["partitioning-scheme"]
+        # (from the profile's [Storage] default_scheme; sparkos.conf says BTRFS), which is where
+        # anaconda-webui 90, the version Fedora 45 ships, takes it from.
+        default_scheme = None
+        if self.find_method(BUS_STORAGE, PATH_STORAGE, BUS_STORAGE, "GetDefaultPartitioningScheme"):
+            ok_scheme, default_scheme = self.call_checked(
+                "storage_get_default_partitioning_scheme",
+                BUS_STORAGE,
+                PATH_STORAGE,
+                BUS_STORAGE,
+                "GetDefaultPartitioningScheme",
+            )
+        else:
+            self.note(
+                "storage_get_default_partitioning_scheme",
+                [],
+                None,
+                "ABSENT: Storage has no GetDefaultPartitioningScheme in this Anaconda; "
+                "see storage_default_partitioning_scheme",
+                meta={"available": self.describe_object(BUS_STORAGE, PATH_STORAGE)},
+            )
 
         # Read Automatic.Request preserving exact GVariant types per key
         req_map = {}
@@ -864,14 +891,30 @@ class Spike:
                 k = entry.get_child_value(0).get_string()
                 v = entry.get_child_value(1).get_variant()
                 req_map[k] = v
-            if ok_scheme and default_scheme is not None and "scheme" in req_map:
-                scheme_type = req_map["scheme"].get_type_string()
-                req_map["scheme"] = GLib.Variant(scheme_type, default_scheme)
+            req_scheme = req_map["partitioning-scheme"].unpack() if "partitioning-scheme" in req_map else None
+            if default_scheme is not None:
+                # The method returns a scheme id string ("BTRFS"); the Request holds its number
+                want = SCHEME_IDS.get(str(default_scheme))
+                ok_def = want is not None and req_scheme == want
+                why = f"GetDefaultPartitioningScheme={default_scheme!r}, Request partitioning-scheme={req_scheme!r}"
+            else:
+                ok_def = req_scheme == SCHEME_IDS["BTRFS"]
+                why = f"Request partitioning-scheme={req_scheme!r}, expected {SCHEME_IDS['BTRFS']} (BTRFS, sparkos.conf default_scheme)"
+            self.record(
+                "storage_default_partitioning_scheme",
+                {"source": "GetDefaultPartitioningScheme" if default_scheme is not None else "Automatic.Request default"},
+                {"partitioning-scheme": req_scheme, "default_scheme": default_scheme},
+                "PASS" if ok_def else f"FAIL: {why}",
+                meta={"bus": BUS_STORAGE, "path": part_path, "interface": IFACE_PART_AUTO, "property": "Request",
+                      "scheme_ids": SCHEME_IDS},
+            )
+            if req_scheme is not None:
+                req_map["partitioning-scheme"] = GLib.Variant(req_map["partitioning-scheme"].get_type_string(), req_scheme)
             self.set_prop_raw(BUS_STORAGE, part_path, IFACE_PART_AUTO, "Request", GLib.Variant("a{sv}", req_map))
             got_req = self.get_prop_raw(BUS_STORAGE, part_path, IFACE_PART_AUTO, "Request")
             self.record(
                 "storage_automatic_request",
-                {"scheme": default_scheme, "keys": sorted(req_map.keys())},
+                {"partitioning-scheme": req_scheme, "keys": sorted(req_map.keys())},
                 to_jsonable(got_req),
                 "PASS",
                 meta={"bus": BUS_STORAGE, "path": part_path, "interface": IFACE_PART_AUTO, "property": "Request"},
@@ -879,7 +922,7 @@ class Spike:
         except Exception as e:  # noqa: BLE001
             self.record(
                 "storage_automatic_request",
-                {"scheme": default_scheme},
+                {"default_scheme": default_scheme},
                 None,
                 f"FAIL: {e}",
                 meta={"available": self.describe_object(BUS_STORAGE, part_path)},
@@ -1018,7 +1061,7 @@ class Spike:
             "ValidateWithTask",
         )
         if ok_val and val_task:
-            res = self.run_task(BUS_STORAGE, val_task, "validate_partitioning", timeout_s=300)
+            res = self.run_task(BUS_STORAGE, val_task, "validate_partitioning", timeout_s=300, want_result=True)
             report = res["result"] or {}
             errs = report.get("error-messages", []) if isinstance(report, dict) else []
             val_ok = (
@@ -1032,36 +1075,40 @@ class Spike:
             self.record("storage_validate_task_run", {"task": val_task}, {"events": res["events"], "report": report}, status)
             storage_ready = cfg_ok and ok_apply and val_ok
 
-        # 6k. DeviceTree GetActions (must list the shrink and the delete)
-        act_path = tree_path
-        act_iface = IFACE_TREE_VIEWER
-        if not self.find_method(BUS_STORAGE, tree_path, IFACE_TREE_VIEWER, "GetActions"):
-            act_path = PATH_GLOBAL_TREE
+        # 6k. DeviceTree GetActions on the partitioning's device tree (where the shrink and the
+        # delete were scheduled, and what ApplyPartitioning made the storage to install). It must
+        # list a resize of the NTFS partition and a destroy of the scratch partition, matched on
+        # the action fields, not on text (the new partitions can reuse the scratch one's name).
         ok_act, actions = self.call_checked(
             "storage_get_actions",
             BUS_STORAGE,
-            act_path,
-            act_iface,
+            tree_path,
+            IFACE_TREE_VIEWER,
             "GetActions",
         )
-        if ok_act and isinstance(actions, list):
-            if not actions and act_path != PATH_GLOBAL_TREE:
-                ok_act, actions = self.call_checked(
-                    "storage_get_actions",
-                    BUS_STORAGE,
-                    PATH_GLOBAL_TREE,
-                    IFACE_TREE_VIEWER,
-                    "GetActions",
+        if ok_act:
+            actions = actions if isinstance(actions, list) else []
+
+            def has_action(kinds, device):
+                return any(
+                    isinstance(a, dict)
+                    and a.get("action-type") in kinds
+                    and a.get("object-type") == "device"
+                    and device is not None
+                    and a.get("device-name") == device
+                    for a in actions
                 )
-            actions_text = json.dumps(actions).lower()
-            has_shrink = bool(ntfs_part and ntfs_part.lower() in actions_text and ("resize" in actions_text or "shrink" in actions_text))
-            has_remove = bool(scratch_part and scratch_part.lower() in actions_text and ("destroy" in actions_text or "remove" in actions_text))
+
+            has_shrink = has_action(("resize",), ntfs_part)
+            has_remove = has_action(("destroy", "remove", "delete"), scratch_part)
             if not (has_shrink and has_remove):
                 self.record(
                     "storage_get_actions",
                     [],
                     actions,
-                    f"FAIL: expected shrink({ntfs_part})={has_shrink} and remove({scratch_part})={has_remove} in actions",
+                    f"FAIL: expected a device resize of {ntfs_part} ({has_shrink}) and a device destroy "
+                    f"of {scratch_part} ({has_remove}) among {len(actions)} actions",
+                    meta={"bus": BUS_STORAGE, "path": tree_path, "interface": IFACE_TREE_VIEWER, "method": "GetActions"},
                 )
 
         # 7. Look hand-off: write /run/spark-install/appearance.json before InstallWithTasks
