@@ -6,20 +6,292 @@ package as shared_widgets.py (git-ignored there), so each app still ships on its
 own widgets.py imports from it, adds its Mark (a MarkBase subclass with the glyph) and whatever
 else only it uses, and may override IconButton._shape_extra for icons only it draws."""
 
+import json
+import os
 import random
-from typing import Any, Callable, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import tkinter as tk
 import tkinter.font as tkfont
 
+try:
+    from . import palettes
+except ImportError:
+    import palettes
 
-T = {
-    "bg": "#04090b", "panel": "#0a1517", "panel2": "#0e1f22", "hover": "#12292c",
-    "line": "#143a3d", "line2": "#1f6a66", "text": "#d4f1ec", "muted": "#6f9f98",
-    "dim": "#3b6460", "accent": "#3de8c8", "accent_hov": "#8cf5e2", "on_accent": "#02130f",
-    "pink": "#ff4d8d", "gold": "#f4c95d", "ch_a": "#ff2e88", "ch_b": "#22d8ff",
-    "out_bg": "#020807", "tile": "#0b1a1c",
-}
+
+SYSTEM_PATH = '/etc/spark/appearance.json'
+_BAD = object()
+_SURFACE_KEYS = ('bg', 'panel', 'panel2', 'hover', 'out_bg', 'tile')
+_TEXT_KEYS = ('text', 'muted', 'dim', 'accent', 'pink', 'gold', 'sky', 'lilac', 'on_accent')
+_LEGACY_KEYS = {'#1f6a66': 'line2', '#6f9f98': 'muted', '#3b6460': 'dim'}
+
+
+def _appearance_path(environ=None) -> str:
+    env = os.environ if environ is None else environ
+    base = env.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config')
+    return os.path.join(base, 'spark', 'appearance.json')
+
+
+def _system_path(environ=None) -> str:
+    env = os.environ if environ is None else environ
+    return env.get('SPARK_APPEARANCE_SYSTEM') or SYSTEM_PATH
+
+
+def _read_json(path: str):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return _BAD
+
+
+def _parse(data, base: Tuple[str, bool, bool]) -> Tuple[str, bool, bool]:
+    if not isinstance(data, dict):
+        return base
+    theme_raw = data.get('theme')
+    theme = theme_raw if theme_raw in ('dark', 'light') else base[0]
+    hc_raw = data.get('high_contrast')
+    high_contrast = hc_raw if isinstance(hc_raw, bool) else base[1]
+    gl_raw = data.get('glitch')
+    glitch = gl_raw if isinstance(gl_raw, bool) else base[2]
+    return (theme, high_contrast, glitch)
+
+
+def _load(environ=None) -> Tuple[str, bool, bool]:
+    """Read (theme, high_contrast, glitch) from user file over system default."""
+    default = ('dark', False, True)
+    sys_data = _read_json(_system_path(environ))
+    base = default if sys_data is _BAD else _parse(sys_data, default)
+    user_data = _read_json(_appearance_path(environ))
+    if user_data is _BAD:
+        return base
+    return _parse(user_data, base)
+
+
+def _load_strict(environ=None) -> Optional[Tuple[str, bool, bool]]:
+    """Like _load(), but returns None when an existing file cannot be parsed as JSON."""
+    default = ('dark', False, True)
+    sys_data = _read_json(_system_path(environ))
+    if sys_data is _BAD:
+        return None
+    user_data = _read_json(_appearance_path(environ))
+    if user_data is _BAD:
+        return None
+    return _parse(user_data, _parse(sys_data, default))
+
+
+def _stat_sig(path: str) -> Optional[Tuple[int, int]]:
+    try:
+        st = os.stat(path)
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+class Palette:
+    """Live Tk palette backed by palettes.pick() and ~/.config/spark/appearance.json."""
+
+    def __init__(self, environ=None):
+        theme, high_contrast, glitch = _load(environ)
+        self._theme = theme
+        self._high_contrast = high_contrast
+        self._glitch = glitch
+        self._data: Dict[str, str] = self._build(theme, high_contrast, glitch)
+        self._callbacks: List[Callable[[], None]] = []
+        self._watch_root: Optional[tk.Misc] = None
+        self._watch_after: Optional[str] = None
+
+    @staticmethod
+    def _build(theme: str, high_contrast: bool, glitch: bool) -> Dict[str, str]:
+        return {k.lower(): v for k, v in palettes.pick(theme, high_contrast, glitch).items()}
+
+    def __getitem__(self, key: str) -> str:
+        return self._data[key.lower()]
+
+    def __contains__(self, key: object) -> bool:
+        return isinstance(key, str) and key.lower() in self._data
+
+    def __iter__(self):
+        return iter(self._data)
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+    def keys(self):
+        return self._data.keys()
+
+    def values(self):
+        return self._data.values()
+
+    def items(self):
+        return self._data.items()
+
+    def get(self, key: str, default=None):
+        return self._data.get(key.lower(), default)
+
+    @property
+    def theme(self) -> str:
+        return self._theme
+
+    @property
+    def high_contrast(self) -> bool:
+        return self._high_contrast
+
+    @property
+    def glitch(self) -> bool:
+        return bool(self._glitch and not self._high_contrast)
+
+    def key_for(self, colour: Optional[str], prefer: Tuple[str, ...] = ()) -> Optional[str]:
+        """Reverse-lookup a hex colour to its palette key (checking `prefer` keys first)."""
+        if not isinstance(colour, str) or not colour:
+            return None
+        needle = colour.lower()
+        for k in prefer:
+            if k in self._data and self._data[k].lower() == needle:
+                return k
+        for k, v in self._data.items():
+            if v.lower() == needle:
+                return k
+        return _LEGACY_KEYS.get(needle)
+
+    def on_change(self, callback: Callable[[], None]) -> Callable[[], None]:
+        if callback not in self._callbacks:
+            self._callbacks.append(callback)
+        return callback
+
+    def off_change(self, callback: Callable[[], None]) -> None:
+        try:
+            self._callbacks.remove(callback)
+        except ValueError:
+            pass
+
+    def _notify(self) -> None:
+        for cb in list(self._callbacks):
+            try:
+                cb()
+            except tk.TclError:
+                self.off_change(cb)
+
+    def _apply(self, theme: str, high_contrast: bool, glitch: bool, force: bool = False) -> bool:
+        norm_theme = 'light' if theme == 'light' else 'dark'
+        hc = bool(high_contrast)
+        gl = bool(glitch)
+        if not force and (norm_theme, hc, gl) == (self._theme, self._high_contrast, self._glitch):
+            return False
+        self._theme, self._high_contrast, self._glitch = norm_theme, hc, gl
+        self._data = self._build(norm_theme, hc, gl)
+        self._notify()
+        return True
+
+    def set_for_test(self, theme: str, high_contrast: bool, glitch: bool) -> None:
+        """Swap palette immediately and notify listeners without touching files."""
+        self._apply(theme, high_contrast, glitch, force=True)
+
+    def _stop_watch(self) -> None:
+        if self._watch_root is not None and self._watch_after is not None:
+            try:
+                self._watch_root.after_cancel(self._watch_after)
+            except tk.TclError:
+                pass
+        self._watch_root = None
+        self._watch_after = None
+
+    def watch(self, root: tk.Misc, environ=None) -> None:
+        """Poll user and system appearance.json every 250 ms and restyle on changes."""
+        self._stop_watch()
+        self._watch_root = root
+        state = {'sig': (_stat_sig(_appearance_path(environ)), _stat_sig(_system_path(environ)))}
+        initial = _load_strict(environ)
+        if initial is not None:
+            self._apply(*initial)
+
+        def poll():
+            if self._watch_root is not root:
+                return
+            try:
+                if not root.winfo_exists():
+                    self._stop_watch()
+                    return
+            except tk.TclError:
+                self._stop_watch()
+                return
+            sig = (_stat_sig(_appearance_path(environ)), _stat_sig(_system_path(environ)))
+            if sig != state['sig']:
+                loaded = _load_strict(environ)
+                if loaded is not None:
+                    state['sig'] = sig
+                    self._apply(*loaded)
+            try:
+                self._watch_after = root.after(250, poll)
+            except tk.TclError:
+                self._stop_watch()
+
+        try:
+            self._watch_after = root.after(250, poll)
+            root.bind('<Destroy>', lambda e: self._stop_watch() if e.widget is root else None,
+                      add='+')
+        except tk.TclError:
+            self._stop_watch()
+
+
+T = Palette()
+
+
+def _register_widget(widget: tk.Misc, callback: Callable[[], None]) -> None:
+    T.on_change(callback)
+    try:
+        widget.bind('<Destroy>', lambda e: T.off_change(callback) if e.widget is widget else None,
+                    add='+')
+    except tk.TclError:
+        pass
+
+
+def style(widget: tk.Misc, **keys: str) -> None:
+    """Configure `widget` with option->palette-key pairs now and on every palette change.
+    Registration is dropped when the widget is destroyed."""
+    stored: Optional[Dict[str, str]] = getattr(widget, '_spark_style_keys', None)
+    is_new = stored is None
+    if stored is None:
+        stored = {}
+        setattr(widget, '_spark_style_keys', stored)
+    for opt, key in keys.items():
+        stored[opt] = key.lower()
+
+    if is_new:
+        def apply():
+            try:
+                if not widget.winfo_exists():
+                    T.off_change(apply)
+                    return
+                widget.configure(**{opt: T[key] for opt, key in stored.items()})
+            except tk.TclError:
+                T.off_change(apply)
+
+        setattr(widget, '_spark_style_cb', apply)
+        _register_widget(widget, apply)
+    getattr(widget, '_spark_style_cb')()
+
+
+def _parent_bg_key(parent: tk.Misc) -> Optional[str]:
+    stored = getattr(parent, '_spark_style_keys', None)
+    if isinstance(stored, dict):
+        for opt in ('bg', 'background'):
+            if opt in stored:
+                return stored[opt]
+    try:
+        return T.key_for(parent.cget('bg'), prefer=_SURFACE_KEYS)
+    except tk.TclError:
+        return None
+
+
+def _bg_key_for(parent: tk.Misc, bg: str) -> Optional[str]:
+    pkey = _parent_bg_key(parent)
+    if pkey and T[pkey].lower() == bg.lower():
+        return pkey
+    return T.key_for(bg, prefer=_SURFACE_KEYS)
 
 
 MONO_FAMILIES = ("Cascadia Mono", "Cascadia Code", "JetBrains Mono", "Hack", "Noto Sans Mono",
@@ -42,7 +314,7 @@ def mix(c1: str, c2: str, t: float) -> str:
 
 class Glitch:
     """The house fault: a tear 450 ms after a window opens, again every 7-12 s, and on
-    every event. Off when the desktop asks for no animation; the static split stays."""
+    every event. Off when the desktop asks for no animation or glitch is off."""
 
     def __init__(self, root: tk.Misc, enabled: bool):
         self.root, self.enabled = root, enabled
@@ -56,7 +328,10 @@ class Glitch:
 
     def _tick(self) -> None:
         self.now()
-        self._loop = self.root.after(random.randint(7000, 12000), self._tick)
+        try:
+            self._loop = self.root.after(random.randint(7000, 12000), self._tick)
+        except tk.TclError:
+            self._loop = None
 
     def stop(self) -> None:
         self.enabled = False
@@ -68,7 +343,7 @@ class Glitch:
             self._loop = None
 
     def now(self, *targets, strong: bool = False) -> None:
-        if not self.enabled:
+        if not self.enabled or not T.glitch:
             return
         for target in (targets or tuple(self.targets)):
             try:
@@ -86,10 +361,22 @@ class MarkBase(tk.Canvas):
     glyph, in the 32-unit grid of its make_icons.py) and may set a docstring."""
 
     def __init__(self, parent: tk.Misc, size: int, bg: str):
+        self._bg_key = _bg_key_for(parent, bg)
         super().__init__(parent, width=size, height=size, bg=bg, highlightthickness=0, bd=0)
         self.size = size
         self.running = False
         self.bind("<Enter>", lambda _e: self.micro())
+        _register_widget(self, self._restyle)
+        self.draw()
+
+    def _restyle(self):
+        if not self.winfo_exists():
+            T.off_change(self._restyle)
+            return
+        if self._bg_key:
+            self.configure(bg=T[self._bg_key])
+        if not T.glitch:
+            self.running = False
         self.draw()
 
     def draw(self, a=(-1.0, 0.0), b=(1.0, 0.0), c=(0.0, 0.0), bars=()):
@@ -103,22 +390,31 @@ class MarkBase(tk.Canvas):
         def shape(offset, colour):
             self.shape(offset, colour, k, width)
 
-        shape(a, T["ch_a"])
-        shape(b, T["ch_b"])
-        shape(c, T["accent"])
-        for y0, h, colour in bars:
-            self.create_rectangle(1, y0, s - 1, y0 + h, fill=colour, stipple="gray50", width=0)
+        if T.glitch:
+            shape(a, T["ch_a"])
+            shape(b, T["ch_b"])
+        shape(c if T.glitch else (0.0, 0.0), T["accent"])
+        if T.glitch:
+            for y0, h, colour in bars:
+                self.create_rectangle(1, y0, s - 1, y0 + h, fill=colour, stipple="gray50", width=0)
 
     def shape(self, offset, colour, k, width):
         """Draw the glyph in one channel colour, shifted by offset (units of the 32 grid)."""
         raise NotImplementedError
 
     def micro(self):
+        if not T.glitch:
+            return
         if not self.running:
             self.draw(a=(-2.6, 0.4), b=(2.6, -0.4))
-            self._root().after(130, lambda: None if self.running else self.draw())
+            self._root().after(130, lambda: None if (self.running or not self.winfo_exists()) else self.draw())
 
     def burst(self, strong: bool = False):
+        if not T.glitch:
+            if self.winfo_exists():
+                self.running = False
+                self.draw()
+            return
         if self.running:
             return
         self.running = True
@@ -131,6 +427,10 @@ class MarkBase(tk.Canvas):
 
         def step(i=0):
             if not self.winfo_exists():
+                return
+            if not T.glitch:
+                self.running = False
+                self.draw()
                 return
             if i < len(frames):
                 self.draw(*frames[i])
@@ -146,16 +446,36 @@ class GlitchText(tk.Canvas):
     """Text with the magenta/cyan ghosts always slightly out of register; tears on burst."""
 
     def __init__(self, parent: tk.Misc, text: str, font: tkfont.Font, bg: str,
-                 fg: str = T["text"], split: int = 2):
+                 fg: Optional[str] = None, split: int = 2):
+        self._bg_key = _bg_key_for(parent, bg)
+        if fg is None:
+            self._fg_key: Optional[str] = 'text'
+            fg = T['text']
+        else:
+            self._fg_key = T.key_for(fg, prefer=_TEXT_KEYS)
         self.font, self.text, self.fg, self.split = font, text, fg, split
         self.pad = 4 + split
         super().__init__(parent, bg=bg, highlightthickness=0, bd=0)
         self.running = False
+        _register_widget(self, self._restyle)
         self.set_text(text, fg)
+
+    def _restyle(self):
+        if not self.winfo_exists():
+            T.off_change(self._restyle)
+            return
+        if self._bg_key:
+            self.configure(bg=T[self._bg_key])
+        if self._fg_key:
+            self.fg = T[self._fg_key]
+        if not T.glitch:
+            self.running = False
+        self.draw()
 
     def set_text(self, text: str, fg: Optional[str] = None):
         self.text = text
-        if fg:
+        if fg is not None:
+            self._fg_key = T.key_for(fg, prefer=_TEXT_KEYS)
             self.fg = fg
         self.w = self.font.measure(text) + 2 * self.pad + 6
         self.h = self.font.metrics("linespace") + 6
@@ -164,16 +484,26 @@ class GlitchText(tk.Canvas):
 
     def draw(self, jitter: float = 0.0, bars=(), dy: int = 0):
         self.delete("all")
-        d = self.split + abs(jitter)
-        for colour, sign in ((T["ch_a"], -1), (T["ch_b"], 1)):
-            self.create_text(self.pad + sign * d, self.h / 2 + dy, text=self.text, anchor="w",
-                             font=self.font, fill=colour)
-        self.create_text(self.pad + jitter, self.h / 2 + dy, text=self.text, anchor="w",
-                         font=self.font, fill=self.fg)
-        for y0, hh, colour, x0, x1 in bars:
-            self.create_rectangle(x0, y0, x1, y0 + hh, fill=colour, stipple="gray25", width=0)
+        fg = T[self._fg_key] if self._fg_key else self.fg
+        if T.glitch:
+            d = self.split + abs(jitter)
+            for colour, sign in ((T["ch_a"], -1), (T["ch_b"], 1)):
+                self.create_text(self.pad + sign * d, self.h / 2 + dy, text=self.text, anchor="w",
+                                 font=self.font, fill=colour)
+            self.create_text(self.pad + jitter, self.h / 2 + dy, text=self.text, anchor="w",
+                             font=self.font, fill=fg)
+            for y0, hh, colour, x0, x1 in bars:
+                self.create_rectangle(x0, y0, x1, y0 + hh, fill=colour, stipple="gray25", width=0)
+        else:
+            self.create_text(self.pad, self.h / 2, text=self.text, anchor="w",
+                             font=self.font, fill=fg)
 
     def burst(self, strong: bool = False):
+        if not T.glitch:
+            if self.winfo_exists():
+                self.running = False
+                self.draw()
+            return
         if self.running or not self.winfo_exists():
             return
         self.running = True
@@ -181,6 +511,10 @@ class GlitchText(tk.Canvas):
 
         def step(i=0):
             if not self.winfo_exists():
+                return
+            if not T.glitch:
+                self.running = False
+                self.draw()
                 return
             if i < count:
                 bars = [(random.randint(2, max(3, self.h - 6)), random.randint(2, 5),
@@ -196,21 +530,46 @@ class GlitchText(tk.Canvas):
         step()
 
 
+def _button_style(variant: str) -> Tuple[str, str, str, str]:
+    """Return (idle bg, fg, border, hover bg) for a WolkButton variant in the current palette."""
+    if variant == "primary":
+        return (T["accent"], T["on_accent"], T["accent"], T["accent_hov"])
+    if variant == "ghost":
+        return (T["panel2"], T["text"], T["line2"], T["hover"])
+    if variant == "danger":
+        if T.high_contrast:
+            return (T["panel"], T["pink"], T["pink"], T["hover"])
+        if T.theme == "light":
+            return (mix(T["panel"], T["pink"], 0.06), T["pink"],
+                    mix(T["panel"], T["pink"], 0.45), mix(T["panel"], T["pink"], 0.14))
+        return ("#1a0a12", T["pink"], "#4b1c34", "#2a0f1c")
+    raise KeyError(variant)
+
+
+class _ButtonStyles:
+    """Live mapping for WolkButton.STYLES[variant]."""
+
+    def __getitem__(self, variant: str) -> Tuple[str, str, str, str]:
+        return _button_style(variant)
+
+    def keys(self):
+        return ("primary", "ghost", "danger")
+
+
 class WolkButton(tk.Frame):
     """Sharp button; on hover and focus its edges split into the magenta/cyan channels."""
 
-    STYLES = {   # idle bg, fg, border, hover bg
-        "primary": (T["accent"], T["on_accent"], T["accent"], T["accent_hov"]),
-        "ghost": (T["panel2"], T["text"], T["line2"], T["hover"]),
-        "danger": ("#1a0a12", T["pink"], "#4b1c34", "#2a0f1c"),
-    }
+    STYLES = _ButtonStyles()
 
     def __init__(self, parent: tk.Misc, text: str, command: Callable[[], None], font,
                  variant: str = "ghost", padx: int = 14, pady: int = 6):
-        self.pbg = parent.cget("bg")
+        self._pbg_key = _parent_bg_key(parent)
+        self._fixed_pbg = parent.cget("bg")
+        self.pbg = self._resolve_pbg()
         super().__init__(parent, bg=self.pbg)
         self.command, self.enabled, self.variant = command, True, variant
-        self.bg_idle, self.fg_idle, self.border_idle, self.bg_hover = self.STYLES[variant]
+        self._hovered = False
+        self.bg_idle, self.fg_idle, self.border_idle, self.bg_hover = _button_style(variant)
         self.lbar = tk.Frame(self, bg=self.pbg, width=3)
         self.rbar = tk.Frame(self, bg=self.pbg, width=3)
         self.lbar.pack(side="left", fill="y")
@@ -229,20 +588,46 @@ class WolkButton(tk.Frame):
         self.label.bind("<FocusOut>", self._leave)
         self.label.bind("<Return>", self._click)
         self.label.bind("<space>", self._click)
+        _register_widget(self, self._restyle)
+
+    def _resolve_pbg(self) -> str:
+        return T[self._pbg_key] if self._pbg_key else self._fixed_pbg
+
+    def _apply_state(self):
+        self.configure(bg=self.pbg)
+        if self.enabled and self._hovered:
+            self.lbar.config(bg=T["ch_a"] if T.glitch else self.pbg)
+            self.rbar.config(bg=T["ch_b"] if T.glitch else self.pbg)
+            self.box.config(bg=T["pink"] if self.variant == "danger" else T["accent"])
+            self.label.config(bg=self.bg_hover, fg=self.fg_idle)
+        else:
+            self.lbar.config(bg=self.pbg)
+            self.rbar.config(bg=self.pbg)
+            self.box.config(bg=self.border_idle if self.enabled else T["line"])
+            self.label.config(bg=self.bg_idle if self.enabled else T["panel"],
+                              fg=self.fg_idle if self.enabled else T["dim"])
+
+    def _restyle(self):
+        if not self.winfo_exists():
+            T.off_change(self._restyle)
+            return
+        self.pbg = self._resolve_pbg()
+        self.bg_idle, self.fg_idle, self.border_idle, self.bg_hover = _button_style(self.variant)
+        self._apply_state()
+
+    def set_variant(self, variant: str):
+        self.variant = variant
+        self._restyle()
 
     def _enter(self, _e=None):
         if not self.enabled:
             return
-        self.lbar.config(bg=T["ch_a"])
-        self.rbar.config(bg=T["ch_b"])
-        self.box.config(bg=T["pink"] if self.variant == "danger" else T["accent"])
-        self.label.config(bg=self.bg_hover)
+        self._hovered = True
+        self._apply_state()
 
     def _leave(self, _e=None):
-        self.lbar.config(bg=self.pbg)
-        self.rbar.config(bg=self.pbg)
-        self.box.config(bg=self.border_idle if self.enabled else T["line"])
-        self.label.config(bg=self.bg_idle if self.enabled else T["panel"])
+        self._hovered = False
+        self._apply_state()
 
     def _click(self, event=None):
         if event is not None and str(event.type) == 'ButtonRelease':
@@ -258,13 +643,10 @@ class WolkButton(tk.Frame):
 
     def set_enabled(self, on: bool):
         self.enabled = on
-        self.label.config(bg=self.bg_idle if on else T["panel"],
-                          fg=self.fg_idle if on else T["dim"],
-                          cursor="hand2" if on else "arrow", takefocus=1 if on else 0)
-        self.box.config(bg=self.border_idle if on else T["line"])
         if not on:
-            self.lbar.config(bg=self.pbg)
-            self.rbar.config(bg=self.pbg)
+            self._hovered = False
+        self.label.config(cursor="hand2" if on else "arrow", takefocus=1 if on else 0)
+        self._apply_state()
 
 
 class Segmented(tk.Frame):
@@ -274,6 +656,7 @@ class Segmented(tk.Frame):
                  command: Callable[[str], None], font):
         super().__init__(parent, bg=T["line2"], padx=1, pady=1)
         self.value, self.command, self.labels = value, command, {}
+        self._hovered: Optional[str] = None
         for i, (text, val) in enumerate(options):
             label = tk.Label(self, text=text, font=font, padx=10, pady=4, cursor="hand2")
             label.grid(row=0, column=i, padx=(0 if i == 0 else 1, 0))
@@ -281,17 +664,30 @@ class Segmented(tk.Frame):
             label.bind("<Enter>", lambda _e, v=val: self._hover(v, True))
             label.bind("<Leave>", lambda _e, v=val: self._hover(v, False))
             self.labels[val] = label
+        _register_widget(self, self._restyle)
+        self._paint()
+
+    def _restyle(self):
+        if not self.winfo_exists():
+            T.off_change(self._restyle)
+            return
+        self.configure(bg=T["line2"])
         self._paint()
 
     def _hover(self, val: str, on: bool):
-        if val != self.value:
-            self.labels[val].config(bg=T["hover"] if on else T["panel"])
+        self._hovered = val if on else (None if self._hovered == val else self._hovered)
+        self._paint()
 
     def _paint(self):
         for val, label in self.labels.items():
             on = val == self.value
-            label.config(bg=T["accent"] if on else T["panel"],
-                         fg=T["on_accent"] if on else T["muted"])
+            if on:
+                bg, fg = T["accent"], T["on_accent"]
+            elif val == self._hovered:
+                bg, fg = T["hover"], T["muted"]
+            else:
+                bg, fg = T["panel"], T["muted"]
+            label.config(bg=bg, fg=fg)
 
     def set(self, val: str, fire: bool = False):
         self.value = val
@@ -307,21 +703,36 @@ class Strip(tk.Canvas):
         super().__init__(parent, height=height, bg=T["bg"], highlightthickness=0, bd=0)
         self.fraction, self.shift = 1.0, 0
         self.bind("<Configure>", lambda _e: self.draw())
+        _register_widget(self, self._restyle)
+
+    def _restyle(self):
+        if not self.winfo_exists():
+            T.off_change(self._restyle)
+            return
+        self.configure(bg=T["bg"])
+        if not T.glitch:
+            self.shift = 0
+        self.draw()
 
     def draw(self, fraction: Optional[float] = None, shift: Optional[int] = None):
         if fraction is not None:
             self.fraction = fraction
         if shift is not None:
-            self.shift = shift
+            self.shift = shift if T.glitch else 0
         self.delete("all")
         width = max(1, self.winfo_width())
         end = int(width * max(0.0, min(1.0, self.fraction)))
         height = int(self.cget("height"))
+        effective_shift = self.shift if T.glitch else 0
         for x in range(0, end, 4):
-            colour = mix(T["accent"], T["pink"], ((x + self.shift) % width) / width)
+            colour = mix(T["accent"], T["pink"], ((x + effective_shift) % width) / width)
             self.create_rectangle(x, 0, min(end, x + 4), height, fill=colour, width=0)
 
     def burst(self, strong: bool = False):
+        if not T.glitch:
+            if self.winfo_exists():
+                self.draw(shift=0)
+            return
         self.draw(shift=random.randint(0, 400))
         self._root().after(160, lambda: self.draw(shift=0) if self.winfo_exists() else None)
 
@@ -330,7 +741,11 @@ class GlitchPanel(tk.Frame):
     """A flat panel with a 1px edge that tears into the two channels on events."""
 
     def __init__(self, parent: tk.Misc, bg: str):
-        self.pbg = parent.cget("bg")
+        self._pbg_key = _parent_bg_key(parent)
+        self._fixed_pbg = parent.cget("bg")
+        self._inner_bg_key = _bg_key_for(parent, bg)
+        self._fixed_inner_bg = bg
+        self.pbg = self._resolve_pbg()
         super().__init__(parent, bg=self.pbg)
         self.lbar = tk.Frame(self, bg=self.pbg, width=2)
         self.rbar = tk.Frame(self, bg=self.pbg, width=2)
@@ -342,6 +757,22 @@ class GlitchPanel(tk.Frame):
         self.inner.pack(fill="both", expand=True)
         self.running = False
         self.slipped = False
+        _register_widget(self, self._restyle)
+
+    def _resolve_pbg(self) -> str:
+        return T[self._pbg_key] if self._pbg_key else self._fixed_pbg
+
+    def _restyle(self):
+        if not self.winfo_exists():
+            T.off_change(self._restyle)
+            return
+        self.pbg = self._resolve_pbg()
+        self.configure(bg=self.pbg)
+        if self._inner_bg_key:
+            self.inner.configure(bg=T[self._inner_bg_key])
+        if not self.running or not T.glitch:
+            self.running = False
+            self._rest()
 
     def set_slip(self, on: bool):
         """Trouble: the edges stay out of register (magenta left, cyan right) until it's fixed.
@@ -351,11 +782,17 @@ class GlitchPanel(tk.Frame):
             self._rest()
 
     def _rest(self):
-        self.lbar.config(bg=T["ch_a"] if self.slipped else self.pbg)
-        self.rbar.config(bg=T["ch_b"] if self.slipped else self.pbg)
+        slip = self.slipped and T.glitch
+        self.lbar.config(bg=T["ch_a"] if slip else self.pbg)
+        self.rbar.config(bg=T["ch_b"] if slip else self.pbg)
         self.edge.config(bg=T["pink"] if self.slipped else T["line"])
 
     def burst(self, strong: bool = False):
+        if not T.glitch:
+            if self.winfo_exists():
+                self.running = False
+                self._rest()
+            return
         if self.running or not self.winfo_exists():
             return
         self.running = True
@@ -363,6 +800,10 @@ class GlitchPanel(tk.Frame):
 
         def step(i=0):
             if not self.winfo_exists():
+                return
+            if not T.glitch:
+                self.running = False
+                self._rest()
                 return
             if i < count:
                 self.lbar.config(bg=random.choice([T["ch_a"], self.pbg, T["ch_a"]]))
@@ -384,19 +825,30 @@ class Toggle(tk.Label):
         super().__init__(parent, font=font, padx=8, pady=3, cursor="hand2",
                          highlightthickness=1, takefocus=1)
         self.text, self.value, self.command = text, value, command
+        self._hovered = False
         self.bind("<ButtonRelease-1>", lambda _e: self.set(not self.value, fire=True))
         self.bind("<Return>", lambda _e: self.set(not self.value, fire=True))
         self.bind("<space>", lambda _e: self.set(not self.value, fire=True))
         self.bind("<Enter>", lambda _e: self._paint(hover=True))
-        self.bind("<Leave>", lambda _e: self._paint())
+        self.bind("<Leave>", lambda _e: self._paint(hover=False))
+        _register_widget(self, self._restyle)
         self._paint()
 
-    def _paint(self, hover: bool = False):
+    def _restyle(self):
+        if not self.winfo_exists():
+            T.off_change(self._restyle)
+            return
+        self._paint()
+
+    def _paint(self, hover: Optional[bool] = None):
+        if hover is not None:
+            self._hovered = hover
         on = self.value
         self.config(text=("■ " if on else "□ ") + self.text.upper(),
-                    bg=T["hover"] if hover else T["panel"],
+                    bg=T["hover"] if self._hovered else T["panel"],
                     fg=T["accent"] if on else T["muted"],
-                    highlightbackground=T["line2"] if on else T["line"])
+                    highlightbackground=T["line2"] if on else T["line"],
+                    highlightcolor=T["accent"])
 
     def set(self, value: bool, fire: bool = False):
         self.value = value
@@ -411,7 +863,9 @@ class IconButton(tk.Canvas):
 
     def __init__(self, parent: tk.Misc, icon: str, command: Callable[[], None], size: int,
                  tip: str = "", accent: bool = False):
-        self.pbg = parent.cget("bg")
+        self._pbg_key = _parent_bg_key(parent)
+        self._fixed_pbg = parent.cget("bg")
+        self.pbg = self._resolve_pbg()
         super().__init__(parent, width=size, height=size, bg=self.pbg, highlightthickness=0,
                          bd=0, cursor="hand2", takefocus=1)
         self.icon, self.command, self.size, self.accent = icon, command, size, accent
@@ -421,6 +875,18 @@ class IconButton(tk.Canvas):
                         ("<ButtonRelease-1>", self._click), ("<Return>", self._click),
                         ("<space>", self._click)):
             self.bind(seq, fn)
+        _register_widget(self, self._restyle)
+        self.draw()
+
+    def _resolve_pbg(self) -> str:
+        return T[self._pbg_key] if self._pbg_key else self._fixed_pbg
+
+    def _restyle(self):
+        if not self.winfo_exists():
+            T.off_change(self._restyle)
+            return
+        self.pbg = self._resolve_pbg()
+        self.configure(bg=self.pbg)
         self.draw()
 
     def set_icon(self, icon: str):
@@ -460,7 +926,7 @@ class IconButton(tk.Canvas):
             self.create_rectangle(0, 0, s - 1, s - 1, fill=T["hover"] if self.hover else self.pbg,
                                   outline=T["line2"] if self.hover else "")
             main = T["text"] if self.enabled else T["dim"]
-        if self.hover:
+        if self.hover and T.glitch:
             self._shape(-2, T["ch_a"])
             self._shape(2, T["ch_b"])
         self._shape(0, main)
@@ -563,7 +1029,9 @@ class Seek(tk.Canvas):
 
     def __init__(self, parent: tk.Misc, height: int, on_set: Callable[[float], None],
                  on_drag: Optional[Callable[[float], None]] = None, width: int = 100):
-        self.pbg = parent.cget("bg")
+        self._pbg_key = _parent_bg_key(parent)
+        self._fixed_pbg = parent.cget("bg")
+        self.pbg = self._resolve_pbg()
         super().__init__(parent, height=height, width=width, bg=self.pbg, highlightthickness=0,
                          bd=0, cursor="hand2", takefocus=0)
         self.on_set, self.on_drag = on_set, on_drag
@@ -574,6 +1042,18 @@ class Seek(tk.Canvas):
         self.bind("<ButtonRelease-1>", self._release)
         self.bind("<Enter>", lambda _e: self._hover(True))
         self.bind("<Leave>", lambda _e: self._hover(False))
+        _register_widget(self, self._restyle)
+
+    def _resolve_pbg(self) -> str:
+        return T[self._pbg_key] if self._pbg_key else self._fixed_pbg
+
+    def _restyle(self):
+        if not self.winfo_exists():
+            T.off_change(self._restyle)
+            return
+        self.pbg = self._resolve_pbg()
+        self.configure(bg=self.pbg)
+        self.draw()
 
     def _hover(self, on: bool):
         self.hover = on
@@ -631,7 +1111,7 @@ class Seek(tk.Canvas):
         self.create_rectangle(pad, mid - track // 2, x_end, mid + (track + 1) // 2,
                               fill=T["accent"], outline="")
         knob = max(3, h // 4)
-        if self.hover or self.dragging:
+        if (self.hover or self.dragging) and T.glitch:
             self.create_rectangle(x_end - knob - 2, mid - knob, x_end + knob - 2, mid + knob,
                                   fill=T["ch_a"], outline="")
             self.create_rectangle(x_end - knob + 2, mid - knob, x_end + knob + 2, mid + knob,

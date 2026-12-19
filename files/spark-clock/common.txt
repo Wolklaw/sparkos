@@ -1,2 +1,4 @@
 lang.py
+palettes.py
 shared_widgets.py
+dialogs.py

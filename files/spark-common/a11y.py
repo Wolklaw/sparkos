@@ -1,11 +1,14 @@
-"""Accessibility settings for the GTK 4 Spark pieces: text size, high contrast, reduced motion.
+"""Accessibility and appearance settings for the GTK 4 Spark pieces: theme, glitch, text size,
+high contrast, reduced motion.
 
 The one copy lives in files/spark-common/; spark-common/vendor.sh copies it into each app's package
-(git-ignored there). The settings are the three lines Spark Settings and `spark access` write in
-~/.config/spark/appearance.json:
+(git-ignored there). The settings are written in ~/.config/spark/appearance.json (overlaid on the
+system default in /etc/spark/appearance.json):
 
+    theme          "dark" (default) or "light"
+    glitch         true (default) for channel slip; false removes it everywhere
     text_scale     1.0 is normal; 0.75 to 2.0
-    high_contrast  true swaps the palette for white on black with solid borders and no channel slip
+    high_contrast  true swaps the palette for high-contrast with solid borders and no channel slip
     animations     false is reduced motion (no glitch timers, no GTK animations)
 
 The pure parts (reading the file, scaling CSS, contrast maths, the palettes) import nothing from
@@ -17,45 +20,39 @@ import os
 import re
 from typing import NamedTuple
 
+try:
+    from . import palettes
+except ImportError:
+    import palettes
+
 MIN_SCALE, MAX_SCALE = 0.75, 2.0
+SYSTEM_PATH = '/etc/spark/appearance.json'
 
-# The Spark palette (BotWatch's teal one) and the high-contrast one. Normal: every text pair
-# reaches 4.5:1 and every control border 3:1 on all four surfaces. High contrast: 7:1 text, white
-# borders; the two channel colours are transparent so the slip draws nothing.
-NORMAL = dict(
-    BG='#04090b', PANEL='#0a1517', PANEL2='#0e1f22', HOVER='#12292c',
-    LINE='#143a3d', LINE2='#2a8a84',
-    TEXT='#d4f1ec', MUTED='#86b6af', DIM='#659790',
-    ACCENT='#3de8c8', ON_ACCENT='#02130f', PINK='#ff4d8d', GOLD='#f4c95d',
-    CH_A='#ff2e88', CH_B='#22d8ff',
-)
-HIGH = dict(
-    BG='#000000', PANEL='#000000', PANEL2='#000000', HOVER='#1f1f1f',
-    LINE='#ffffff', LINE2='#ffffff',
-    TEXT='#ffffff', MUTED='#e6e6e6', DIM='#d0d0d0',
-    ACCENT='#7ff7e3', ON_ACCENT='#000000', PINK='#ff9cc2', GOLD='#ffe28a',
-    CH_A='transparent', CH_B='transparent',
-)
-
-SURFACES = ('BG', 'PANEL', 'PANEL2', 'HOVER')
-# Text on a surface: (foreground, surfaces). Large text only needs 3:1, but none is below 4.5 here.
-TEXT_ON_SURFACE = ('TEXT', 'MUTED', 'DIM', 'ACCENT', 'PINK', 'GOLD')
-# Control borders (WCAG 1.4.11, 3:1). LINE is only the panel edge and separators: decoration.
-BORDERS = ('LINE2',)
-# Fixed pairs: (foreground, background)
-FIXED_PAIRS = (('ON_ACCENT', 'ACCENT'),)
+NORMAL = palettes.DARK
+HIGH = palettes.DARK_HC
+SURFACES = palettes.SURFACES
+TEXT_ON_SURFACE = palettes.TEXT_ON_SURFACE
+BORDERS = palettes.BORDERS
+FIXED_PAIRS = palettes.FIXED_PAIRS
 
 
 class Settings(NamedTuple):
     scale: float = 1.0
     high_contrast: bool = False
     animations: bool = True
+    theme: str = 'dark'
+    glitch: bool = True
 
 
 def appearance_path(environ=None) -> str:
     env = os.environ if environ is None else environ
     base = env.get('XDG_CONFIG_HOME') or os.path.join(os.path.expanduser('~'), '.config')
     return os.path.join(base, 'spark', 'appearance.json')
+
+
+def system_path(environ=None) -> str:
+    env = os.environ if environ is None else environ
+    return env.get('SPARK_APPEARANCE_SYSTEM') or SYSTEM_PATH
 
 
 def clamp_scale(value) -> float:
@@ -68,25 +65,77 @@ def clamp_scale(value) -> float:
     return round(min(MAX_SCALE, max(MIN_SCALE, scale)), 2)
 
 
-def parse(data) -> Settings:
-    """Settings from the decoded JSON; anything missing or odd is the default."""
+def _parse_scale(value, fallback: float) -> float:
+    if isinstance(value, bool):
+        return fallback
+    try:
+        scale = float(value)
+    except (TypeError, ValueError):
+        return fallback
+    if scale != scale:          # NaN
+        return fallback
+    return round(min(MAX_SCALE, max(MIN_SCALE, scale)), 2)
+
+
+def parse(data, base: Settings = Settings()) -> Settings:
+    """Settings from decoded JSON overlaid on `base`; anything missing or invalid keeps `base`."""
     if not isinstance(data, dict):
+        return base
+    scale = _parse_scale(data['text_scale'], base.scale) if 'text_scale' in data else base.scale
+    hc = data.get('high_contrast')
+    high_contrast = hc if isinstance(hc, bool) else base.high_contrast
+    anim = data.get('animations')
+    animations = anim if isinstance(anim, bool) else base.animations
+    theme_raw = data.get('theme')
+    theme = theme_raw if theme_raw in ('dark', 'light') else base.theme
+    glitch_raw = data.get('glitch')
+    glitch = glitch_raw if isinstance(glitch_raw, bool) else base.glitch
+    return Settings(scale, high_contrast, animations, theme, glitch)
+
+
+_BAD = object()
+
+
+def _read_json(path: str):
+    """Decoded JSON from `path`, `{}` if missing, or `_BAD` if unreadable or invalid JSON."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return _BAD
+
+
+def load_system(path=None, environ=None) -> Settings:
+    target = system_path(environ) if path is None else path
+    data = _read_json(target)
+    if data is _BAD:
         return Settings()
-    return Settings(clamp_scale(data.get('text_scale', 1.0)),
-                    data.get('high_contrast') is True,
-                    data.get('animations', True) is not False)
+    return parse(data, Settings())
 
 
 def load(environ=None) -> Settings:
-    try:
-        with open(appearance_path(environ), encoding='utf-8') as f:
-            return parse(json.load(f))
-    except (OSError, ValueError):
-        return Settings()
+    base = load_system(environ=environ)
+    data = _read_json(appearance_path(environ))
+    if data is _BAD:
+        return base
+    return parse(data, base)
+
+
+def _load_strict(environ=None):
+    """Like load(), but returns None when an existing file cannot be parsed (e.g. mid-write)."""
+    sys_data = _read_json(system_path(environ))
+    if sys_data is _BAD:
+        return None
+    user_data = _read_json(appearance_path(environ))
+    if user_data is _BAD:
+        return None
+    return parse(user_data, parse(sys_data, Settings()))
 
 
 def palette(settings: Settings) -> dict:
-    return HIGH if settings.high_contrast else NORMAL
+    return palettes.pick(settings.theme, settings.high_contrast, settings.glitch)
 
 
 _PT = re.compile(r'(\d+(?:\.\d+)?)pt')
@@ -305,6 +354,18 @@ class Live:
             self._monitor = None
         self._target = os.path.basename(path)
 
+        sys_path = system_path(environ)
+        self._sys_target = os.path.basename(sys_path)
+        self._sys_monitor = None
+        sys_dir = os.path.dirname(sys_path)
+        if sys_dir and os.path.isdir(sys_dir):
+            try:
+                self._sys_monitor = Gio.File.new_for_path(sys_dir).monitor_directory(
+                    Gio.FileMonitorFlags.NONE, None)
+                self._sys_monitor.connect('changed', self._changed)
+            except Exception:
+                self._sys_monitor = None
+
     @property
     def animations(self) -> bool:
         return self.settings.animations
@@ -323,12 +384,18 @@ class Live:
             except Exception:
                 pass
 
-    def _changed(self, _monitor, file, other, _event) -> None:
+    def _changed(self, monitor, file, other, _event) -> None:
         names = [f.get_basename() for f in (file, other) if f is not None]
-        if self._target not in names:
+        if monitor is self._sys_monitor and self._sys_monitor is not None:
+            wanted = (self._sys_target,)
+        elif monitor is self._monitor and self._monitor is not None:
+            wanted = (self._target,)
+        else:
+            wanted = (self._target, self._sys_target)
+        if not any(t in names for t in wanted):
             return
-        new = load(self._environ)
-        if new == self.settings:
+        new = _load_strict(self._environ)
+        if new is None or new == self.settings:
             return
         old, self.settings = self.settings, new
         self._apply()

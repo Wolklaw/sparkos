@@ -1,1 +1,2 @@
+palettes.py
 shared_widgets.py

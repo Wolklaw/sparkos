@@ -1,3 +1,5 @@
 lang.py
+palettes.py
 shared_widgets.py
+dialogs.py
 report_problem.py
