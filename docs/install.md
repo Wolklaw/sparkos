@@ -13,9 +13,9 @@ There are two ways to install it:
 CI installs every installer build next to a Windows disk in a VM. The whole-drive install uses the
 installer's standard "Erase data and install" option, which CI doesn't test yet.
 
-What you need: a PC with an AMD or Intel graphics card (`SparkOS-installer.iso`), or an Nvidia GTX 16,
-RTX 20 or newer card (`SparkOS-Nvidia-installer.iso`, not yet tried on a real Nvidia PC), a
-64-bit UEFI firmware, a USB stick of 16 GB or more (it gets erased), and at least 100 GB for SparkOS: a drive of its
+What you need: `SparkOS-installer.iso` (one installer for every PC: it checks the graphics card and
+installs with Nvidia's driver on a GTX 16, RTX 20 or newer, or with the open drivers on AMD, Intel and
+older Nvidia cards; the Nvidia driver is not yet tried on a real Nvidia PC), a 64-bit UEFI firmware, a USB stick of 16 GB or more (it gets erased), and at least 100 GB for SparkOS: a drive of its
 own, or free space on a drive. 200 GB or more leaves room for games.
 
 ## Before (in Windows, about an hour)
@@ -108,6 +108,11 @@ own, or free space on a drive. 200 GB or more leaves room for games.
 - **The PC starts straight into Windows:** use the boot menu key and pick **SparkOS**, or move
   SparkOS first in the firmware's boot order.
 - **"bad shim signature" at startup:** the Secure Boot key wasn't enrolled; see step 8 of "Install".
+- **The installer picked the wrong graphics driver:** its first window says which one it will
+  install ("Graphics: ..."). To choose by hand, start from the stick again, press **e** on
+  "Install SparkOS" in the stick's boot menu, add `sparkos.image=sparkos-nvidia` (Nvidia's driver)
+  or `sparkos.image=sparkos` (open drivers) at the end of the line that starts with `linux`, and
+  press Ctrl+X. Please also open an issue with your card's name, so the check can learn it.
 - **A bad update:** at startup, pick the previous version in SparkOS's boot menu. Updates never
   remove the version you had.
 - **Windows asks for a BitLocker key:** type the recovery key from step 2 of "Before".

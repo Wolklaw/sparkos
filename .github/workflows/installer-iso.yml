@@ -3,6 +3,8 @@ name: installer-iso
 # and uploads it to the "installer" release in parts under 2 GiB (GitHub's limit per
 # release file), with a join script for Windows and Linux. The release is a draft (not
 # public) until the owner publishes it by hand; this workflow never publishes it.
+# One ISO for every PC: it carries both images (sparkos and sparkos-nvidia) and installs the one
+# for the PC's graphics (installer/system_files/shared/usr/libexec/sparkos-pick-image).
 # Adapted from Bazzite's build_iso.yml (github.com/ublue-os/bazzite, Apache-2.0).
 on:
   workflow_dispatch:
@@ -11,11 +13,6 @@ on:
         description: Publish to the installer release (main only); otherwise keep the ISO as a run artifact
         type: boolean
         default: true
-      image:
-        description: Which image the installer installs (sparkos-nvidia publishes to the installer-nvidia release)
-        type: choice
-        options: [sparkos, sparkos-nvidia]
-        default: sparkos
   schedule:
     - cron: "30 9 * * 1" # Mondays, after the daily image build
 
@@ -24,17 +21,17 @@ permissions:
   packages: read
 
 concurrency:
-  group: installer-iso-${{ inputs.image || 'sparkos' }}
+  group: installer-iso
   cancel-in-progress: false
 
 env:
-  # The Monday build is the main image's; the Nvidia one is built by hand (Run workflow, image)
-  # New installs follow the stable channel (promote-stable.yml moves it). The step "Pick the
-  # channel" falls back to latest, loudly, while stable has never been promoted.
-  IMAGE: ghcr.io/wolklaw/${{ inputs.image || 'sparkos' }}:stable
-  ISO_NAME: ${{ inputs.image == 'sparkos-nvidia' && 'SparkOS-Nvidia-installer.iso' || 'SparkOS-installer.iso' }}
-  RELEASE: ${{ inputs.image == 'sparkos-nvidia' && 'installer-nvidia' || 'installer' }}
-  NVIDIA: ${{ inputs.image == 'sparkos-nvidia' }}
+  # New installs follow the stable channel (promote-stable.yml moves both images together). The
+  # step "Pick the channel" falls back to latest, loudly, while stable has never been promoted.
+  # IMAGE is also the live session's own system.
+  IMAGE: ghcr.io/wolklaw/sparkos:stable
+  IMAGE_NVIDIA: ghcr.io/wolklaw/sparkos-nvidia:stable
+  ISO_NAME: SparkOS-installer.iso
+  RELEASE: installer
 
 jobs:
   iso:
@@ -74,19 +71,38 @@ jobs:
         run: |
           # The payload, and the image the installed PC switches to, is the stable tag. Until the
           # first promotion there is none: build from latest then, and say so.
-          if ! skopeo inspect --no-tags --format '{{.Digest}}' "docker://$IMAGE" > /dev/null 2>&1; then
-            FALLBACK="${IMAGE%:stable}:latest"
-            echo "::warning title=No stable image yet::$IMAGE does not exist (nothing has been promoted); building from $FALLBACK, so PCs installed from this ISO follow latest. Run promote-stable first."
-            echo "IMAGE=$FALLBACK" >> "$GITHUB_ENV"
-          fi
+          for var in IMAGE IMAGE_NVIDIA; do
+            ref=${!var}
+            if ! skopeo inspect --no-tags --format '{{.Digest}}' "docker://$ref" > /dev/null 2>&1; then
+              FALLBACK="${ref%:stable}:latest"
+              echo "::warning title=No stable image yet::$ref does not exist (nothing has been promoted); building from $FALLBACK, so PCs installed from this ISO follow latest. Run promote-stable first."
+              echo "$var=$FALLBACK" >> "$GITHUB_ENV"
+            fi
+          done
 
       - name: Build the installer image
         run: |
           sudo env TMPDIR=/mnt/podman-storage/tmp podman build \
             --cap-add sys_admin --security-opt label=disable \
             --build-arg BASE_IMAGE="$IMAGE" --build-arg INSTALL_IMAGE_PAYLOAD="$IMAGE" \
+            --build-arg INSTALL_IMAGE_PAYLOAD_NVIDIA="$IMAGE_NVIDIA" \
             -t localhost/payload:latest installer/
-          sudo podman image inspect "$IMAGE" --format '{{.Digest}}' | tee /tmp/image-digest
+          # Digests of the two images on the ISO, as build.sh pulled them (the Nvidia one is only in
+          # the installer image's own storage)
+          sudo podman run --rm localhost/payload:latest cat /usr/share/sparkos-installer/digests.json | tee /tmp/digests.json
+          jq -r '.sparkos' /tmp/digests.json | grep -E '^sha256:[0-9a-f]{64}$' | tee /tmp/image-digest
+          jq -r '."sparkos-nvidia"' /tmp/digests.json | grep -E '^sha256:[0-9a-f]{64}$' | tee /tmp/image-digest-nvidia
+
+      - name: Check the installer picks the image for the graphics
+        run: |
+          python3 -I -m unittest discover -s installer/tests -v
+          sudo podman run --rm localhost/payload:latest sh -c '
+            set -ex
+            cat /usr/share/sparkos-installer/payloads.json
+            systemctl is-enabled sparkos-pick-image.service
+            grep -c @SPARKOS_IMAGE@ /usr/share/anaconda/interactive-defaults.ks /usr/share/anaconda/post-scripts/install-configure-upgrade.ks
+            test -x /usr/libexec/sparkos-pick-image
+          '
 
       - name: Check every app is in the installer
         run: |
@@ -166,7 +182,7 @@ jobs:
             echo "echo '$SHA  $ISO_NAME' | sha256sum -c -"
           } > join-iso.sh
           chmod +x join-iso.sh
-          cp /tmp/image-digest image-digest.txt
+          { echo "sparkos $(cat /tmp/image-digest)"; echo "sparkos-nvidia $(cat /tmp/image-digest-nvidia)"; } > image-digest.txt
           ls -lh
 
       # Builds from other branches (and publish=false) are kept as an artifact for
@@ -175,7 +191,7 @@ jobs:
         if: github.ref != 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ inputs.image == 'sparkos-nvidia' && 'installer-iso-nvidia' || 'installer-iso' }}
+          name: installer-iso
           path: out/
           compression-level: 0
           retention-days: 3
@@ -188,7 +204,7 @@ jobs:
           cd out
           SIZE=$(awk '{s+=$1} END {printf "%.1f", s/1024/1024/1024}' < <(stat -c %s "$ISO_NAME".part*))
           {
-            echo "The SparkOS installer, built $(date -u +%Y-%m-%d) from \`$IMAGE\` (\`$(cat /tmp/image-digest)\`)."
+            echo "The SparkOS installer, built $(date -u +%Y-%m-%d) from \`$IMAGE\` (\`$(cat /tmp/image-digest)\`) and \`$IMAGE_NVIDIA\` (\`$(cat /tmp/image-digest-nvidia)\`)."
             echo
             echo "**Download all the files below**, then run \`join-iso.cmd\` (Windows) or \`join-iso.sh\` (Linux)."
             echo "It joins the parts into \`$ISO_NAME\` ($SIZE GiB) and checks its SHA-256."
@@ -203,18 +219,13 @@ jobs:
             echo
             echo "**Install guide:** [docs/install.md](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/install.md). It installs next to Windows, which stays; you pick the system at power-on. Back up first."
             echo
-            if [ "$NVIDIA" = true ]; then
-              echo "**Graphics:** this is the NVIDIA version: Nvidia's own driver, for GeForce GTX 16, RTX 20 and newer. Older Nvidia cards and AMD or Intel graphics: use the main SparkOS installer. Not yet tested on a real Nvidia PC."
-            else
-              echo "**Graphics:** AMD and Intel. For an Nvidia card (GTX 16, RTX 20 and newer), use the SparkOS NVIDIA installer."
-            fi
+            echo "**Graphics:** one installer for every PC. It checks the graphics card when it starts: with an Nvidia GeForce GTX 16, RTX 20 or newer, SparkOS installs with Nvidia's own driver; with AMD, Intel or an older Nvidia card, it installs with the open drivers. Only one of the two goes on the disk. The Nvidia driver has not been tested on a real Nvidia PC yet."
             echo
             echo "**Tested:** every installer build is installed next to a Windows disk in a VM (separate disks, a shared boot partition, and Secure Boot on), then booted. SparkOS has been installed on one real PC so far, so expect rough edges."
             echo
             echo "SparkOS is source-available, not open source: see [LICENSE](https://github.com/$GITHUB_REPOSITORY/blob/main/LICENSE)."
           } > notes.md
           TITLE="SparkOS installer"
-          [ "$NVIDIA" = true ] && TITLE="SparkOS NVIDIA installer"
           gh release view "$RELEASE" >/dev/null 2>&1 || \
             gh release create "$RELEASE" --draft --target main --title "$TITLE" --notes "Building..." --latest=false
           gh release upload "$RELEASE" "$ISO_NAME".part* join-iso.cmd join-iso.sh SHA256SUMS --clobber
@@ -230,9 +241,7 @@ jobs:
           fi
           if [ "$(gh release view "$RELEASE" --json isDraft --jq .isDraft)" = false ]; then
             gh release edit "$RELEASE" --draft=true
-            # Only the main installer is the repository's latest release: publishing again makes a release latest unless told not to
-            if [ "$NVIDIA" = true ]; then gh release edit "$RELEASE" --draft=false --latest=false
-            else gh release edit "$RELEASE" --draft=false --latest; fi
+            gh release edit "$RELEASE" --draft=false --latest
           fi
           # Remove parts left over from an older, larger ISO
           keep=$(ls "$ISO_NAME".part* join-iso.cmd join-iso.sh SHA256SUMS)

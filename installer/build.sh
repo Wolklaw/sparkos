@@ -12,6 +12,8 @@ set -exo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_IMAGE=${BASE_IMAGE:?}
 INSTALL_IMAGE_PAYLOAD=${INSTALL_IMAGE_PAYLOAD:?}
+INSTALL_IMAGE_PAYLOAD_NVIDIA=${INSTALL_IMAGE_PAYLOAD_NVIDIA:?}
+export INSTALL_IMAGE_PAYLOAD INSTALL_IMAGE_PAYLOAD_NVIDIA
 
 # Create the directory that /root is symlinked to
 mkdir -p "$(realpath /root)"
@@ -56,12 +58,15 @@ done </src/flatpaks
 [ "$missing" = 0 ]
 echo "Flatpaks in the installer: $(flatpak list --system --app | wc -l) apps"
 
-# The SparkOS image that gets installed
-if mountpoint -q /usr/lib/containers/storage; then
-    podman save --format oci-archive "$INSTALL_IMAGE_PAYLOAD" | podman load --storage-opt additionalimagestore=''
-else
-    podman pull "$INSTALL_IMAGE_PAYLOAD"
-fi
+# The SparkOS images that get installed: both are on the ISO, and the installer installs the
+# one for the PC's graphics (system_files/shared/usr/libexec/sparkos-pick-image)
+for payload in "$INSTALL_IMAGE_PAYLOAD" "$INSTALL_IMAGE_PAYLOAD_NVIDIA"; do
+    if mountpoint -q /usr/lib/containers/storage; then
+        podman save --format oci-archive "$payload" | podman load --storage-opt additionalimagestore=''
+    else
+        podman pull "$payload"
+    fi
+done
 
 echo "Copying installer system files..."
 cp -a /src/system_files/shared/. /

@@ -16,6 +16,10 @@ if [[ -n $memory_kb && $memory_kb -lt 5000000 ]]; then
     systemctl poweroff || shutdown -h now || true
 fi
 
+# Which image this PC gets (sparkos or sparkos-nvidia), picked at boot by sparkos-pick-image
+graphics=$(jq -r '.reason // empty' /run/sparkos-installer/pick.json 2>/dev/null)
+[ -n "$graphics" ] || graphics="<b>The graphics check did not run</b>: the installer can't start. Restart from the USB stick."
+
 while true; do
     yad --no-escape --on-top --text-align=center --buttons-layout=center --title="SparkOS" \
         --text="
@@ -25,7 +29,9 @@ This live session is for installing. SparkOS's own apps (Soot, FreeSuite and
 the Spark apps) are part of the system and are there on the first start.
 Everything else installs from the Store after that.
 
-Games and performance here are not representative: install first." \
+Games and performance here are not representative: install first.
+
+Graphics: $graphics" \
         --button="Install SparkOS:10" --button="Edit partitions (GParted):20" --button="Close:0"
     case $? in
         10) liveinst & disown $!; break ;;

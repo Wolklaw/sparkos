@@ -111,6 +111,7 @@ Base the palette on the wolklaw web tokens: `#0a0919` background, `#141233` surf
 
 ### Phase 4: Own installer ISO (in progress)
 - `installer/` and `.github/workflows/installer-iso.yml` build a SparkOS live installer, adapted from Bazzite's (Apache-2.0). It runs on demand and every Monday.
+- **One ISO for every PC (2026-12-19):** the installer carries both images and picks at boot from the graphics card (`installer/system_files/shared/usr/libexec/sparkos-pick-image`): Nvidia GTX 16 / RTX 20 and newer get `sparkos-nvidia`, everything else gets `sparkos`. Only the picked image goes on the disk. Replaces the separate Nvidia installer and its `installer-nvidia` release. The install test has a leg that forces `sparkos-nvidia` (`sparkos.image=` at GRUB), since the VM has no Nvidia card.
 - The installer carries SparkOS itself. It can carry Flatpaks too (`installer/flatpaks`, copied onto the new system during install), but under the app policy that list is empty.
 - After install, the system follows signed SparkOS updates (`bootc switch --enforce-container-sigpolicy`).
 - **Uploaded** to the `installer` release in parts under 2 GiB (GitHub's limit per file), with `join-iso.cmd` and `join-iso.sh`, which join the parts and check the SHA-256. **Public since 2026-11-21:** the owner installed from it on their PC (dual boot) first, then published it; wolklaw.dev links to it.

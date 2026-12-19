@@ -33,6 +33,13 @@ fi
 sed "s|@DATADISK@|$data|g" "$W/ks.cfg" >"$W/ks-final.cfg"
 echo "--- interactive-defaults.ks from the ISO"
 cat /usr/share/anaconda/interactive-defaults.ks
+echo "--- image picked for this PC's graphics (sparkos-pick-image)"
+systemctl status --no-pager sparkos-pick-image.service | head -12
+cat /run/sparkos-installer/pick.json
+if grep -q '@SPARKOS_IMAGE@' /usr/share/anaconda/interactive-defaults.ks /usr/share/anaconda/post-scripts/install-configure-upgrade.ks; then
+    echo "KSTEST-RESULT rc=95 (sparkos-pick-image did not set the image in the kickstart)"
+    exit 95
+fi
 
 # Nothing of ours stays mounted while Anaconda scans the disks
 umount "$SRC"

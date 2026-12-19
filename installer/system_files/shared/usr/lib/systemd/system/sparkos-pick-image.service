@@ -1,0 +1,14 @@
+[Unit]
+Description=SparkOS installer: pick the image for this PC's graphics
+Documentation=file:///usr/libexec/sparkos-pick-image
+# The installer opens from the live session, so the kickstart is ready before anyone signs in
+After=local-fs.target
+Before=display-manager.service greetd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/sparkos-pick-image
+
+[Install]
+WantedBy=multi-user.target

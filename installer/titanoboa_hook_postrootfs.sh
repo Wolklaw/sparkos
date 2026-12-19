@@ -17,13 +17,21 @@ dnf install -qy --enable-repo=fedora-cisco-openh264 --allowerasing firefox anaco
 mkdir -p /var/lib/rpm-state
 dnf install -qy --setopt=install_weak_deps=0 qrencode yad
 
-# The image being installed, as loaded into this image's container storage by build.sh
-imageref="$(podman images --format '{{ index .Names 0 }}\n' '*sparkos*' | head -1)"
-imageref="${imageref##*://}"
-imageref="${imageref%%:*}"
-imagetag="$(podman images --format '{{ .Tag }}\n' "$imageref" | head -1)"
-[ -n "$imageref" ] && [ -n "$imagetag" ] || { echo "SparkOS image not found in container storage"; exit 1; }
-echo "Installer will install: $imageref:$imagetag"
+# The images that can be installed, as loaded into this image's container storage by build.sh.
+# Which one a PC gets is picked at boot (/usr/libexec/sparkos-pick-image): the kickstart below
+# has @SPARKOS_IMAGE@ where its reference goes.
+for payload in "${INSTALL_IMAGE_PAYLOAD:?}" "${INSTALL_IMAGE_PAYLOAD_NVIDIA:?}"; do
+    podman image exists "$payload" || { echo "$payload not found in container storage"; exit 1; }
+done
+case "$INSTALL_IMAGE_PAYLOAD_NVIDIA" in */sparkos-nvidia:*) ;; *) echo "not the Nvidia image: $INSTALL_IMAGE_PAYLOAD_NVIDIA"; exit 1 ;; esac
+mkdir -p /usr/share/sparkos-installer
+jq -n --arg main "$INSTALL_IMAGE_PAYLOAD" --arg nvidia "$INSTALL_IMAGE_PAYLOAD_NVIDIA" \
+    '{"sparkos": $main, "sparkos-nvidia": $nvidia}' >/usr/share/sparkos-installer/payloads.json
+# Their digests, for the release notes and the install test (installer-iso.yml reads this file)
+jq -n --arg main "$(podman image inspect --format '{{.Digest}}' "$INSTALL_IMAGE_PAYLOAD")" \
+    --arg nvidia "$(podman image inspect --format '{{.Digest}}' "$INSTALL_IMAGE_PAYLOAD_NVIDIA")" \
+    '{"sparkos": $main, "sparkos-nvidia": $nvidia}' >/usr/share/sparkos-installer/digests.json
+cat /usr/share/sparkos-installer/payloads.json /usr/share/sparkos-installer/digests.json
 
 # SparkOS's os-release matches Anaconda's own Fedora Kinoite profile too; remove that one so
 # SparkOS's (installer/system_files/.../profile.d/sparkos.conf) is the only match
@@ -77,7 +85,7 @@ run0 --user=liveuser yad --timeout=0 --text-info --no-buttons --width=600 --heig
     --text="The installation failed. The log is below; please keep a copy." < /tmp/anaconda.log
 %end
 
-ostreecontainer --url=$imageref:$imagetag --transport=containers-storage --no-signature-verification
+ostreecontainer --url=@SPARKOS_IMAGE@ --transport=containers-storage --no-signature-verification
 %include /usr/share/anaconda/post-scripts/install-configure-upgrade.ks
 %include /usr/share/anaconda/post-scripts/disable-fedora-flatpak.ks
 %include /usr/share/anaconda/post-scripts/install-flatpaks.ks
@@ -88,9 +96,17 @@ EOF
 # After install, follow signed SparkOS updates from the registry
 cat <<EOF >>/usr/share/anaconda/post-scripts/install-configure-upgrade.ks
 %post --erroronfail --log=/tmp/anacoda_custom_logs/bootc-switch.log
-bootc switch --mutate-in-place --enforce-container-sigpolicy --transport registry $imageref:$imagetag
+bootc switch --mutate-in-place --enforce-container-sigpolicy --transport registry @SPARKOS_IMAGE@
 %end
 EOF
+
+# The two files above become templates; sparkos-pick-image writes them back at every boot with
+# the picked image. Until it does, they keep the placeholder, so Anaconda can't install a guess.
+for f in /usr/share/anaconda/interactive-defaults.ks /usr/share/anaconda/post-scripts/install-configure-upgrade.ks; do
+    grep -q '@SPARKOS_IMAGE@' "$f" || { echo "$f has no @SPARKOS_IMAGE@"; exit 1; }
+    cp "$f" "/usr/share/sparkos-installer/$(basename "$f").in"
+done
+systemctl enable sparkos-pick-image.service
 
 
 ### Live session only ###

@@ -1,0 +1,138 @@
+#!/usr/bin/python3
+"""Picks the SparkOS image this PC gets, on the live installer, before the installer opens.
+
+The ISO carries both images (installer/build.sh): sparkos, and sparkos-nvidia (the same system
+plus Nvidia's driver). A PC with an Nvidia card that Nvidia's open kernel modules drive (GTX 16,
+RTX 20 and newer: Turing and later) gets sparkos-nvidia; every other PC gets sparkos, so a PC
+never ends up with a driver for graphics it doesn't have. Older Nvidia cards get sparkos too:
+the open modules don't drive them, and nouveau in the main image does.
+
+The choice goes into the kickstart Anaconda reads (the ostreecontainer payload, and the image
+`bootc switch` follows for updates): the templates in /usr/share/sparkos-installer/ have
+@SPARKOS_IMAGE@ where the image reference goes. The targets keep the placeholder until this
+runs, so an installer that never picked an image fails instead of guessing.
+
+Kernel argument sparkos.image=sparkos or sparkos.image=sparkos-nvidia overrides the detection
+(press e at the boot menu). Writes /run/sparkos-installer/pick.json for the installer's UI.
+Runs from sparkos-pick-image.service."""
+
+import json
+import os
+import sys
+from typing import List, NamedTuple, Optional, Tuple
+
+MAIN, NVIDIA_IMAGE = 'sparkos', 'sparkos-nvidia'
+IMAGES = (MAIN, NVIDIA_IMAGE)
+PLACEHOLDER = '@SPARKOS_IMAGE@'
+
+NVIDIA = 0x10de
+# PCI device IDs of Nvidia GPUs rise with each generation. The first Turing chip (TU102) is
+# 0x1e02; every Pascal and Volta ID is below 0x1e00, every Turing, Ampere, Ada and Blackwell ID
+# is above. Nvidia's open kernel modules support Turing and later only.
+FIRST_OPEN_MODULE_DEVICE = 0x1e00
+DISPLAY_CLASS = 0x03        # PCI base class: VGA (0x0300) and 3D controller (0x0302, laptops)
+
+PAYLOADS = '/usr/share/sparkos-installer/payloads.json'
+TEMPLATES = (
+    ('/usr/share/sparkos-installer/interactive-defaults.ks.in',
+     '/usr/share/anaconda/interactive-defaults.ks'),
+    ('/usr/share/sparkos-installer/install-configure-upgrade.ks.in',
+     '/usr/share/anaconda/post-scripts/install-configure-upgrade.ks'),
+)
+STATE = '/run/sparkos-installer/pick.json'
+
+
+class Device(NamedTuple):
+    vendor: int
+    device: int
+    klass: int
+
+
+def read_devices(sysfs: str) -> List[Device]:
+    found = []
+    try:
+        names = sorted(os.listdir(sysfs))
+    except OSError:
+        return found
+    for name in names:
+        try:
+            values = []
+            for attr in ('vendor', 'device', 'class'):
+                with open(os.path.join(sysfs, name, attr)) as f:
+                    values.append(int(f.read().strip(), 16))
+        except (OSError, ValueError):
+            continue
+        found.append(Device(*values))
+    return found
+
+
+def cmdline_choice(cmdline: str) -> Optional[str]:
+    for word in cmdline.split():
+        if word.startswith('sparkos.image='):
+            value = word.split('=', 1)[1]
+            if value in IMAGES:
+                return value
+    return None
+
+
+def pick(devices: List[Device], cmdline: str = '') -> Tuple[str, str]:
+    """(image name, a sentence saying why)."""
+    forced = cmdline_choice(cmdline)
+    if forced:
+        return forced, f'Set at the boot menu (sparkos.image={forced}).'
+    nvidia = [d for d in devices if d.vendor == NVIDIA and d.klass >> 16 == DISPLAY_CLASS]
+    if any(d.device >= FIRST_OPEN_MODULE_DEVICE for d in nvidia):
+        return NVIDIA_IMAGE, 'Nvidia graphics found: SparkOS installs with Nvidia\'s driver.'
+    if nvidia:
+        return MAIN, ('This Nvidia card is older than the GTX 16 series, which Nvidia\'s driver for '
+                      'SparkOS needs: SparkOS installs with the open nouveau driver.')
+    return MAIN, 'SparkOS installs with the open graphics drivers (AMD, Intel).'
+
+
+def render(text: str, ref: str) -> str:
+    if PLACEHOLDER not in text:
+        raise ValueError(f'template has no {PLACEHOLDER}')
+    return text.replace(PLACEHOLDER, ref)
+
+
+def _path(root: str, path: str) -> str:
+    return os.path.join(root, path.lstrip('/'))
+
+
+def _write(path: str, text: str) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w') as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def main(root: str = '/') -> int:
+    devices = read_devices(_path(root, '/sys/bus/pci/devices'))
+    try:
+        with open(_path(root, '/proc/cmdline')) as f:
+            cmdline = f.read()
+    except OSError:
+        cmdline = ''
+    image, reason = pick(devices, cmdline)
+    try:
+        with open(_path(root, PAYLOADS)) as f:
+            ref = json.load(f)[image]
+        rendered = []
+        for template, target in TEMPLATES:
+            with open(_path(root, template)) as f:
+                rendered.append((target, render(f.read(), ref)))
+    except (OSError, ValueError, KeyError) as e:
+        print(f'sparkos-pick-image: cannot set up the installer for {image}: {e!r}', file=sys.stderr)
+        return 1
+    for target, text in rendered:
+        _write(_path(root, target), text)
+    gpus = [f'{d.vendor:04x}:{d.device:04x}' for d in devices if d.klass >> 16 == DISPLAY_CLASS]
+    _write(_path(root, STATE), json.dumps(
+        {'image': image, 'ref': ref, 'reason': reason, 'gpus': gpus}, indent=1) + '\n')
+    print(f'sparkos-pick-image: {image} ({ref}); graphics {", ".join(gpus) or "none"}. {reason}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
