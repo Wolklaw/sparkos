@@ -125,15 +125,20 @@ class Shell(Gtk.Application):
 
     def _a11y_changed(self, new, old):
         """appearance.json changed. The CSS is already reloaded; the panel is rebuilt for a new
-        text size (its height changes) and its timers follow the animation switch."""
+        text size (its height changes), its timers follow the animation switch, and the default
+        wallpaper follows theme and glitch."""
         access = getattr(self, 'access', None)
         if access is not None:
             access.refresh()
         if new.scale != old.scale:
             self.rebuild()
-        elif new.animations != old.animations:
+            return
+        if new.animations != old.animations:
             for p in self.panels:
                 p.set_motion(new.animations)
+        if new.theme != old.theme or new.glitch != old.glitch:
+            for w in self.wallpapers:
+                w.apply(self.config, new)
 
     def rebuild(self):
         """Windows for the current monitors."""
@@ -144,7 +149,7 @@ class Shell(Gtk.Application):
         screens = screen_sizes([monitors.get_item(i) for i in range(monitors.get_n_items())])
         for i in range(monitors.get_n_items()):
             monitor = monitors.get_item(i)
-            self.wallpapers.append(Wallpaper(monitor, self.config, screens))
+            self.wallpapers.append(Wallpaper(monitor, self.config, screens, self.live.settings))
             self.panels.append(Panel(self, monitor, with_tray=(i == 0)))
         for w in self.wallpapers + self.panels:
             w.present()
@@ -174,7 +179,7 @@ class Shell(Gtk.Application):
             self.rebuild()
         else:
             for w in self.wallpapers:
-                w.apply(new)
+                w.apply(new, self.live.settings)
             for p in self.panels:
                 p.tasks.refresh()
                 if p.tray is not None:

@@ -8,13 +8,16 @@ import json
 import os
 import pwd
 import subprocess
+import tempfile
 from urllib.parse import quote
 
 from gi.repository import Gio, GLib
 
+from . import a11y, palettes
+
 # ─── Settings ────────────────────────────────────────────────
 
-ACCENT = '#3de8c8'          # Spark Settings' accent
+ACCENT = palettes.DARK['ACCENT']          # Spark Settings' accent
 APPEARANCE = 'org.freedesktop.appearance'
 
 # GSettings keys that apps read through the portal, by schema (the portal namespace is the
@@ -25,10 +28,8 @@ GSETTINGS_KEYS = {
         'monospace-font-name', 'document-font-name', 'text-scaling-factor', 'clock-format',
         'color-scheme', 'enable-animations'),
 }
-# Values the session decides, whatever GSettings says: SparkOS is always dark.
-GSETTINGS_FORCED = {
-    ('org.gnome.desktop.interface', 'color-scheme'): 'prefer-dark',
-}
+# Values the session forces regardless of GSettings (none: theme and gtk-theme follow appearance.json).
+GSETTINGS_FORCED = {}
 
 
 def accent_rgb(color: str = ACCENT):
@@ -47,35 +48,109 @@ def appearance_file(environ=None) -> str:
     return os.path.join(config_home(environ), 'spark', 'appearance.json')
 
 
-def _appearance(environ=None) -> dict:
-    try:
-        with open(appearance_file(environ), encoding='utf-8') as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
+def _a11y_env(environ=None):
+    if environ is None:
+        return None
+    if 'XDG_CONFIG_HOME' in environ:
+        return environ
+    out = dict(environ)
+    out['XDG_CONFIG_HOME'] = config_home(environ)
+    return out
+
+
+def _settings(environ=None) -> a11y.Settings:
+    return a11y.load(_a11y_env(environ))
 
 
 def reduced_motion(environ=None) -> int:
     """1 when the "animations" switch of Spark Settings is off (~/.config/spark/appearance.json),
     0 otherwise."""
-    return 1 if _appearance(environ).get('animations', True) is False else 0
+    return 0 if _settings(environ).animations else 1
 
 
 def high_contrast(environ=None) -> int:
     """1 when high contrast is on ("high_contrast" in appearance.json, `spark access
     high-contrast on`), 0 otherwise."""
-    return 1 if _appearance(environ).get('high_contrast') is True else 0
+    return 1 if _settings(environ).high_contrast else 0
 
 
 def appearance_values(environ=None) -> dict:
     """The org.freedesktop.appearance namespace."""
+    s = _settings(environ)
+    pal = palettes.pick(s.theme, s.high_contrast, s.glitch)
     return {
-        'color-scheme': GLib.Variant('u', 1),
-        'accent-color': GLib.Variant('(ddd)', accent_rgb()),
-        'contrast': GLib.Variant('u', high_contrast(environ)),
-        'reduced-motion': GLib.Variant('u', reduced_motion(environ)),
+        'color-scheme': GLib.Variant('u', 2 if s.theme == 'light' else 1),
+        'accent-color': GLib.Variant('(ddd)', accent_rgb(pal['ACCENT'])),
+        'contrast': GLib.Variant('u', 1 if s.high_contrast else 0),
+        'reduced-motion': GLib.Variant('u', 0 if s.animations else 1),
     }
+
+
+def _write_kdeglobals(path: str, scheme: str) -> None:
+    """Set [General] ColorScheme=<scheme> in kdeglobals, keeping every other section and key."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            lines = f.readlines()
+    except FileNotFoundError:
+        lines = []
+    entry = f'ColorScheme={scheme}\n'
+    out = []
+    in_general = False
+    found_general = False
+    written = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith('[') and stripped.endswith(']'):
+            if in_general and not written:
+                out.append(entry)
+                written = True
+            in_general = (stripped == '[General]')
+            if in_general:
+                found_general = True
+            out.append(line)
+            continue
+        if in_general and '=' in line and line.split('=', 1)[0].strip() == 'ColorScheme':
+            if not written:
+                out.append(entry)
+                written = True
+            continue
+        out.append(line)
+    if in_general and not written:
+        out.append(entry)
+    elif not found_general:
+        if out and out[-1].strip():
+            out.append('\n')
+        out.extend(['[General]\n', entry])
+    if out == lines:
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.kdeglobals-')
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        f.writelines(out)
+    os.replace(tmp, path)
+
+
+def mirror(environ=None, runner=subprocess.run) -> None:
+    """Mirror theme, glitch and high contrast to GSettings and ~/.config/kdeglobals."""
+    s = _settings(environ)
+    light = s.theme == 'light'
+    calm = (not s.glitch) or s.high_contrast
+    gtk_theme = 'SparkOS' + ('-Light' if light else '') + ('-Calm' if calm else '')
+    scheme = 'prefer-light' if light else 'prefer-dark'
+    for key, value in (('gtk-theme', gtk_theme), ('color-scheme', scheme)):
+        cmd = ['gsettings', 'set', 'org.gnome.desktop.interface', key, value]
+        try:
+            runner(cmd, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                   timeout=5, env=environ)
+        except TypeError:
+            runner(cmd)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    try:
+        _write_kdeglobals(os.path.join(config_home(environ), 'kdeglobals'),
+                          'SparkOSLight' if light else 'SparkOS')
+    except OSError:
+        pass
 
 
 def namespace_matches(namespace: str, patterns) -> bool:
@@ -105,12 +180,18 @@ def gsettings_value(schema_id: str, key: str, source=None):
 
 class SettingsStore:
     """Every value the Settings portal answers with. changed(namespace, key, value) is called
-    when a GSettings key, the animations switch or the high contrast switch changes."""
+    when a GSettings key or appearance.json (theme, glitch, high contrast, animations) changes."""
 
-    def __init__(self, changed=None, environ=None, source=None):
+    def __init__(self, changed=None, environ=None, source=None, mirror_runner=subprocess.run):
         self.environ, self.source = environ, source
         self.changed = changed or (lambda ns, key, value: None)
+        self._mirror_runner = mirror_runner
         self._settings, self._monitor, self._last = {}, None, {}
+        self._last_mirror = self._mirror_key(_settings(self.environ))
+
+    @staticmethod
+    def _mirror_key(s: a11y.Settings):
+        return (s.theme, s.glitch, s.high_contrast)
 
     def values(self) -> dict:
         out = {APPEARANCE: appearance_values(self.environ)}
@@ -134,6 +215,8 @@ class SettingsStore:
 
     def watch(self) -> None:
         """Start telling `changed` about changes (needs a GLib main loop)."""
+        mirror(self.environ, runner=self._mirror_runner)
+        self._last_mirror = self._mirror_key(_settings(self.environ))
         for schema_id, keys in GSETTINGS_KEYS.items():
             schema = gsettings_schema(schema_id, self.source)
             if schema is None:
@@ -142,6 +225,10 @@ class SettingsStore:
             self._settings[schema_id] = gs
             gs.connect('changed', self._gsettings_changed, schema_id)
         path = appearance_file(self.environ)
+        try:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+        except OSError:
+            pass
         self._last = self._file_values()
         self._monitor = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, None)
         self._monitor.connect('changed', self._file_changed)
@@ -154,14 +241,22 @@ class SettingsStore:
             self.changed(schema_id, key, value)
 
     def _file_values(self) -> dict:
-        return {'reduced-motion': reduced_motion(self.environ), 'contrast': high_contrast(self.environ)}
+        return appearance_values(self.environ)
 
     def _file_changed(self, *_args):
+        s = a11y._load_strict(_a11y_env(self.environ))
+        if s is None:
+            return
         now = self._file_values()
         for key, value in now.items():
-            if value != self._last.get(key):
-                self.changed(APPEARANCE, key, GLib.Variant('u', value))
+            old = self._last.get(key)
+            if old is None or value.unpack() != old.unpack():
+                self.changed(APPEARANCE, key, value)
         self._last = now
+        mk = self._mirror_key(s)
+        if mk != self._last_mirror:
+            self._last_mirror = mk
+            mirror(self.environ, runner=self._mirror_runner)
 
 
 # ─── Inhibit ─────────────────────────────────────────────────

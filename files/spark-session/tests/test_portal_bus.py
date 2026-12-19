@@ -305,6 +305,43 @@ class PortalBus(unittest.TestCase):
         self.assertEqual(self.call('Settings', 'Read', ('org.freedesktop.appearance',
                                                         'reduced-motion'), '(ss)').unpack()[0], 0)
 
+    def test_04_theme_and_signal(self):
+        path = os.path.join(self.home, '.config', 'spark', 'appearance.json')
+        before = len(self.fakes.signals_named('SettingChanged'))
+        with open(path, 'w') as f:
+            json.dump({'theme': 'light'}, f)
+        self.assertEqual(self.call('Settings', 'Read', ('org.freedesktop.appearance',
+                                                        'color-scheme'), '(ss)').unpack()[0], 2)
+        got = wait_for(lambda: [s for s in self.fakes.signals_named('SettingChanged')[before:]
+                                if s[2][:2] == ('org.freedesktop.appearance', 'color-scheme')
+                                and s[2][2] == 2])
+        self.assertTrue(got, 'no SettingChanged for color-scheme=2')
+        kdeglobals = os.path.join(self.home, '.config', 'kdeglobals')
+
+        def kde_has(needle):
+            if not os.path.isfile(kdeglobals):
+                return False
+            with open(kdeglobals, encoding='utf-8') as f:
+                return needle in f.read()
+
+        self.assertTrue(wait_for(lambda: kde_has('ColorScheme=SparkOSLight')),
+                        'kdeglobals did not switch to SparkOSLight')
+        if Gio.SettingsSchemaSource.get_default().lookup('org.gnome.desktop.interface', True):
+            self.assertTrue(wait_for(lambda: self.call('Settings', 'Read',
+                                                       ('org.gnome.desktop.interface', 'color-scheme'),
+                                                       '(ss)').unpack()[0] == 'prefer-light'))
+            self.assertEqual(self.call('Settings', 'Read',
+                                       ('org.gnome.desktop.interface', 'gtk-theme'),
+                                       '(ss)').unpack()[0], 'SparkOS-Light')
+        before2 = len(self.fakes.signals_named('SettingChanged'))
+        os.unlink(path)
+        self.assertEqual(self.call('Settings', 'Read', ('org.freedesktop.appearance',
+                                                        'color-scheme'), '(ss)').unpack()[0], 1)
+        got2 = wait_for(lambda: [s for s in self.fakes.signals_named('SettingChanged')[before2:]
+                                 if s[2][:2] == ('org.freedesktop.appearance', 'color-scheme')
+                                 and s[2][2] == 1])
+        self.assertTrue(got2, 'no SettingChanged for color-scheme=1')
+
     # Inhibit
 
     def inhibit(self, handle, flags, conn=None, app='org.example.Player'):
