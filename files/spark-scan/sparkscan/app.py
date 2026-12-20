@@ -28,7 +28,7 @@ from .document import Cancelled, Page, SaveError, save_images, save_ocr_pdf, sav
 from .scanner import Caps, Device, Request, ScanError, list_devices, query_caps
 from .text import decimal, pages_word, t
 from .widgets import (T, Glitch, GlitchPanel, GlitchText, IconButton, Mark, Segmented, Slider,
-                      Strip, Toggle, WolkButton, pick_mono)
+                      Strip, Toggle, WolkButton, bg_key, follow, pick_mono, style)
 from .work import THUMB_SIZE, Session, edited_view, prepare, straighten, view_image, whiten
 
 try:
@@ -87,6 +87,7 @@ def to_photo(root: tk.Misc, image: Image.Image):
 class App:
     def __init__(self, device: Optional[str] = None):
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
         self.scale = detect_scale(self.root)
@@ -155,6 +156,7 @@ class App:
         self.glitch = Glitch(self.root, enabled=not reduced_motion()
                              and cfg.get('glitch', True) is not False)
         self._build()
+        follow(self.root, self._look)
         self.root.deiconify()
         self.glitch.add(self.title, self.mark, self.strip)
         self.root.after_idle(self._start)
@@ -175,54 +177,57 @@ class App:
         return self._fonts[key]
 
     def micro(self, parent: tk.Misc, text: str) -> tk.Label:
-        return tk.Label(parent, text=text.upper(), bg=parent.cget('bg'), fg=T["muted"],
-                        font=self.font(7), anchor='w')
+        return style(tk.Label(parent, text=text.upper(), font=self.font(7), anchor='w'),
+                     bg=bg_key(parent), fg='muted')
+
+    def _look(self):
+        """The drawn parts read T at draw time: draw them again after a theme or glitch switch."""
+        self._draw_pages()
+        self._draw_view()
 
     # ─── building the window ──────────────────────────────────
 
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self._on_close)
         root.minsize(px(860), px(560))
 
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK SCAN", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text=f"● {t('status.ready')}", bg=bg, fg=T["accent"],
-                               font=self.font(7))
+        self.status = style(tk.Label(col, text=f"● {t('status.ready')}",
+                               font=self.font(7)), bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7),
+                 padx=px(6), pady=px(2), highlightthickness=1), bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
 
-        body = tk.Frame(root, bg=bg)
+        body = style(tk.Frame(root), bg=bg)
         body.pack(fill="both", expand=True, padx=px(12), pady=px(12))
         body.grid_columnconfigure(1, weight=1)
         body.grid_rowconfigure(0, weight=1)
 
-        self.left = tk.Frame(body, bg=T["panel"], highlightthickness=1,
-                             highlightbackground=T["line"], width=px(270))
+        self.left = style(tk.Frame(body, highlightthickness=1, width=px(270)), bg='panel', highlightbackground='line')
         self.left.grid(row=0, column=0, sticky="ns")
         self.left.grid_propagate(False)
         self.left.pack_propagate(False)
         self._build_controls(self.left)
 
-        self.middle = GlitchPanel(body, T["out_bg"])
+        self.middle = GlitchPanel(body, 'out_bg')
         self.middle.grid(row=0, column=1, sticky="nsew", padx=px(10))
-        self.caption = tk.Label(self.middle.inner, text="", bg=T["out_bg"], fg=T["muted"],
-                                font=self.font(7), anchor="w")
+        self.caption = style(tk.Label(self.middle.inner, text="",
+                                font=self.font(7), anchor="w"), bg='out_bg', fg='muted')
         self.caption.pack(fill="x", padx=px(10), pady=(px(6), 0))
-        self.view = tk.Canvas(self.middle.inner, bg=T["out_bg"], highlightthickness=0, bd=0,
-                              cursor="crosshair")
+        self.view = style(tk.Canvas(self.middle.inner, highlightthickness=0, bd=0,
+                              cursor="crosshair"), bg='out_bg')
         self.view.pack(fill="both", expand=True, padx=px(8), pady=px(8))
         self._build_edit_bar(self.middle.inner)
         self.view.bind("<Configure>", self._on_view_resize)
@@ -231,8 +236,7 @@ class App:
         self.view.bind("<ButtonRelease-1>", self._release)
         self.view.bind("<Motion>", self._hover_cursor)
 
-        self.right = tk.Frame(body, bg=T["panel"], highlightthickness=1,
-                              highlightbackground=T["line"], width=px(200))
+        self.right = style(tk.Frame(body, highlightthickness=1, width=px(200)), bg='panel', highlightbackground='line')
         self.right.grid(row=0, column=2, sticky="ns")
         self.right.grid_propagate(False)
         self.right.pack_propagate(False)
@@ -248,16 +252,15 @@ class App:
             root.geometry(f"{w}x{h}")
 
     def _build_controls(self, box: tk.Frame):
-        px, pbg = self.px, T["panel"]
+        px, pbg = self.px, 'panel'
         pad = dict(padx=px(14))
 
         self.micro(box, t('label.scanner')).pack(fill="x", pady=(px(12), px(4)), **pad)
-        row = tk.Frame(box, bg=pbg)
+        row = style(tk.Frame(box), bg=pbg)
         row.pack(fill="x", **pad)
-        self.device_button = tk.Label(row, text="…", bg=T["panel2"], fg=T["text"],
+        self.device_button = style(tk.Label(row, text="…",
                                       font=self.font(9), anchor="w", padx=px(8), pady=px(5),
-                                      cursor="hand2", highlightthickness=1,
-                                      highlightbackground=T["line2"], takefocus=1)
+                                      cursor="hand2", highlightthickness=1, takefocus=1), bg='panel2', fg='text', highlightbackground='line2')
         self.device_button.pack(side="left", fill="x", expand=True)
         self.device_button.bind("<ButtonRelease-1>", lambda _e: self._device_menu())
         self.device_button.bind("<Return>", lambda _e: self._device_menu())
@@ -265,11 +268,11 @@ class App:
         self.refresh = IconButton(row, "refresh", self.look_again, px(28),
                                   tip=t('tip.look_again'))
         self.refresh.pack(side="left", padx=(px(6), 0))
-        self.device_note = tk.Label(box, text="", bg=pbg, fg=T["muted"], font=self.font(8, False),
-                                    justify="left", anchor="w", wraplength=px(238))
+        self.device_note = style(tk.Label(box, text="", font=self.font(8, False),
+                                    justify="left", anchor="w", wraplength=px(238)), bg=pbg, fg='muted')
         self.device_note.pack(fill="x", pady=(px(4), 0), **pad)
 
-        self.source_box = tk.Frame(box, bg=pbg)
+        self.source_box = style(tk.Frame(box), bg=pbg)
         self.source_box.pack(fill="x", **pad)
         self.source_switch: Optional[Segmented] = None
 
@@ -283,14 +286,14 @@ class App:
         self.mode_switch.pack(anchor="w", **pad)
 
         self.micro(box, t('label.area')).pack(fill="x", pady=(px(12), px(4)), **pad)
-        arow = tk.Frame(box, bg=pbg)
+        arow = style(tk.Frame(box), bg=pbg)
         arow.pack(fill="x", **pad)
-        self.area_label = tk.Label(arow, text=t('area.whole'), bg=pbg, fg=T["text"],
-                                   font=self.font(8), anchor="w")
+        self.area_label = style(tk.Label(arow, text=t('area.whole'),
+                                   font=self.font(8), anchor="w"), bg=pbg, fg='text')
         self.area_label.pack(side="left")
         self.whole = IconButton(arow, "crop", self.clear_crop, px(22), tip=t('button.whole'))
 
-        brow = tk.Frame(box, bg=pbg)
+        brow = style(tk.Frame(box), bg=pbg)
         brow.pack(fill="x", pady=(px(14), 0), **pad)
         self.preview_button = WolkButton(brow, t('button.preview'), self.start_preview,
                                          self.font(9), "ghost", padx=px(10))
@@ -301,56 +304,54 @@ class App:
         self.cancel_button = WolkButton(brow, t('button.cancel'), self.cancel, self.font(9),
                                         "danger", padx=px(12))
         self.progress = Strip(box, height=px(3))
-        self.progress.configure(bg=pbg)
-        self.progress_text = tk.Label(box, text="", bg=pbg, fg=T["accent"], font=self.font(8),
-                                      anchor="w")
-        self.message = tk.Label(box, text="", bg=pbg, fg=T["muted"], font=self.font(8, False),
-                                justify="left", anchor="w", wraplength=px(238))
+        style(self.progress, bg=pbg)
+        self.progress_text = style(tk.Label(box, text="", font=self.font(8),
+                                      anchor="w"), bg=pbg, fg='accent')
+        self.message = style(tk.Label(box, text="", font=self.font(8, False),
+                                justify="left", anchor="w", wraplength=px(238)), bg=pbg, fg='muted')
         self.message.pack(fill="x", pady=(px(8), 0), **pad)
 
         # saving, at the bottom
-        save = tk.Frame(box, bg=pbg)
+        save = style(tk.Frame(box), bg=pbg)
         save.pack(side="bottom", fill="x", pady=(0, px(12)), **pad)
-        tk.Frame(save, bg=T["line"], height=1).pack(fill="x", pady=(0, px(10)))
+        style(tk.Frame(save, height=1), bg='line').pack(fill="x", pady=(0, px(10)))
         self.micro(save, t('label.save_as')).pack(fill="x", pady=(0, px(4)))
         self.format_switch = Segmented(save, [(f.upper(), f) for f in FORMATS], self.fmt,
                                        self._set_format, self.font(8))
         self.format_switch.pack(anchor="w")
-        self.ocr_row = tk.Frame(save, bg=pbg)
+        self.ocr_row = style(tk.Frame(save), bg=pbg)
         self.ocr_row.pack(fill="x", pady=(px(8), 0))
         self.ocr_toggle = Toggle(self.ocr_row, t('ocr.toggle'), self.ocr_on, self._set_ocr,
                                  self.font(8))
         self.ocr_toggle.pack(side="left")
-        self.ocr_lang_box = tk.Frame(self.ocr_row, bg=pbg)
+        self.ocr_lang_box = style(tk.Frame(self.ocr_row), bg=pbg)
         self.ocr_lang_box.pack(side="left", padx=(px(6), 0))
-        self.ocr_note = tk.Label(save, text="", bg=pbg, fg=T["dim"], font=self.font(7, False),
-                                 justify="left", anchor="w", wraplength=px(238))
+        self.ocr_note = style(tk.Label(save, text="", font=self.font(7, False),
+                                 justify="left", anchor="w", wraplength=px(238)), bg=pbg, fg='dim')
         self.ocr_note.pack(fill="x")
         self.save_button = WolkButton(save, t('button.save'), self.start_save, self.font(9),
                                       "primary", padx=px(12))
         self.save_button.pack(anchor="w", pady=(px(10), px(4)))
-        folder_row = tk.Frame(save, bg=pbg)
+        folder_row = style(tk.Frame(save), bg=pbg)
         folder_row.pack(fill="x")
-        self.folder_label = tk.Label(folder_row, text=t('save.to',
-                                                        folder=short_path(scans_dir())),
-                                     bg=pbg, fg=T["muted"], font=self.font(7, False),
-                                     anchor="w", cursor="hand2")
+        self.folder_label = style(tk.Label(folder_row, text=t('save.to',
+                                                        folder=short_path(scans_dir())), font=self.font(7, False),
+                                     anchor="w", cursor="hand2"), bg=pbg, fg='muted')
         self.folder_label.pack(side="left")
         self.folder_label.bind("<ButtonRelease-1>", lambda _e: self.open_scans())
         self._refresh_ocr()
 
     def _build_pages(self, box: tk.Frame):
-        px, pbg = self.px, T["panel"]
-        top = tk.Frame(box, bg=pbg)
+        px, pbg = self.px, 'panel'
+        top = style(tk.Frame(box), bg=pbg)
         top.pack(fill="x", padx=px(12), pady=(px(12), px(6)))
         self.pages_label = self.micro(top, t('label.pages'))
         self.pages_label.pack(side="left")
-        self.clear_button = tk.Label(top, text=t('button.clear').upper(), bg=pbg,
-                                     fg=T["dim"], font=self.font(7), cursor="hand2")
+        self.clear_button = style(tk.Label(top, text=t('button.clear').upper(), font=self.font(7), cursor="hand2"), bg=pbg, fg='dim')
         self.clear_button.pack(side="right")
         self.clear_button.bind("<ButtonRelease-1>", lambda _e: self.clear_pages())
 
-        tools = tk.Frame(box, bg=pbg)
+        tools = style(tk.Frame(box), bg=pbg)
         tools.pack(side="bottom", fill="x", padx=px(10), pady=(px(6), px(10)))
         self.up_button = IconButton(tools, "up", lambda: self.move_page(-1), px(26),
                                     tip=t('tip.up'))
@@ -364,9 +365,9 @@ class App:
             b.pack(side="left", padx=(0, px(4)))
         self.rotate_all_button.pack(side="right")
 
-        wrap = tk.Frame(box, bg=pbg)
+        wrap = style(tk.Frame(box), bg=pbg)
         wrap.pack(fill="both", expand=True, padx=(px(10), px(4)))
-        self.list = tk.Canvas(wrap, bg=pbg, highlightthickness=0, bd=0)
+        self.list = style(tk.Canvas(wrap, highlightthickness=0, bd=0), bg=pbg)
         self.list.pack(side="left", fill="both", expand=True)
         self.list.bind("<Configure>", lambda _e: self._draw_pages())
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
@@ -377,10 +378,10 @@ class App:
     def _build_edit_bar(self, parent: tk.Frame):
         """Under the page: turn it, straighten it, whiten its paper, brightness and
         contrast. Shown while a page is shown."""
-        px, pbg = self.px, T["panel"]
-        bar = self.edit_bar = tk.Frame(parent, bg=pbg)
-        tk.Frame(bar, bg=T["line"], height=1).pack(fill="x")
-        row = tk.Frame(bar, bg=pbg)
+        px, pbg = self.px, 'panel'
+        bar = self.edit_bar = style(tk.Frame(parent), bg=pbg)
+        style(tk.Frame(bar, height=1), bg='line').pack(fill="x")
+        row = style(tk.Frame(bar), bg=pbg)
         row.pack(fill="x", padx=px(10), pady=(px(8), 0))
         self.turn_left_button = IconButton(row, "rotate_left", lambda: self.turn(-1), px(26),
                                            tip=t('tip.rotate_left'))
@@ -397,25 +398,25 @@ class App:
                                     self.font(8))
         self.whiten_toggle.pack(side="left", padx=(px(6), 0))
 
-        tone = tk.Frame(bar, bg=pbg)
+        tone = style(tk.Frame(bar), bg=pbg)
         tone.pack(fill="x", padx=px(10), pady=(px(8), 0))
         self.sliders: Dict[str, Slider] = {}
         for i, key in enumerate(('brightness', 'contrast')):
-            box = tk.Frame(tone, bg=pbg)
+            box = style(tk.Frame(tone), bg=pbg)
             box.pack(side="left", fill="x", expand=True, padx=(0 if i == 0 else px(14), 0))
             self.micro(box, t(f'edit.{key}')).pack(fill="x")
             slider = Slider(box, lambda v, k=key: self.set_tone(k, v), px(150), px(20),
                             self.font(8), on_release=self._edited_thumb)
             slider.pack(fill="x")
             self.sliders[key] = slider
-        foot = tk.Frame(bar, bg=pbg)
+        foot = style(tk.Frame(bar), bg=pbg)
         foot.pack(fill="x", padx=px(10), pady=(px(4), px(8)))
-        self.reset_button = tk.Label(foot, text=t('edit.reset').upper(), bg=pbg, fg=T["dim"],
-                                     font=self.font(7), cursor="hand2")
+        self.reset_button = style(tk.Label(foot, text=t('edit.reset').upper(),
+                                     font=self.font(7), cursor="hand2"), bg=pbg, fg='dim')
         self.reset_button.pack(side="right", anchor="n")
         self.reset_button.bind("<ButtonRelease-1>", lambda _e: self.reset_edits())
-        self.edit_note = tk.Label(foot, text="", bg=pbg, fg=T["muted"], font=self.font(7, False),
-                                  anchor="w", justify="left")
+        self.edit_note = style(tk.Label(foot, text="", font=self.font(7, False),
+                                  anchor="w", justify="left"), bg=pbg, fg='muted')
         self.edit_note.pack(side="left", fill="x", expand=True)
         self.edit_note.bind("<Configure>", lambda e: self.edit_note.configure(
             wraplength=max(100, e.width - 4)))
@@ -467,8 +468,10 @@ class App:
 
     # ─── status and messages ──────────────────────────────────
 
-    def set_status(self, text: str, colour: str = T["accent"], hold_ms: int = 0):
-        self.status.config(text=f"● {text}", fg=colour)
+    def set_status(self, text: str, colour: str = 'accent', hold_ms: int = 0):
+        """colour is a palette key."""
+        self.status.config(text=f"● {text}")
+        style(self.status, fg=colour)
         if self._status_id:
             self.root.after_cancel(self._status_id)
             self._status_id = None
@@ -478,14 +481,17 @@ class App:
     def _status_idle(self):
         self._status_id = None
         if not self.busy:
-            self.status.config(text=f"● {t('status.ready')}", fg=T["accent"])
+            self.status.config(text=f"● {t('status.ready')}")
+            style(self.status, fg='accent')
 
-    def say(self, text: str, colour: str = T["muted"]):
-        self.message.config(text=text, fg=colour)
+    def say(self, text: str, colour: str = 'muted'):
+        """colour is a palette key."""
+        self.message.config(text=text)
+        style(self.message, fg=colour)
 
     def show_error(self, text: str):
-        self.say(text, T["pink"])
-        self.set_status(t('status.error'), T["pink"], hold_ms=5000)
+        self.say(text, 'pink')
+        self.set_status(t('status.error'), 'pink', hold_ms=5000)
         self.glitch.now(self.title, self.middle, self.mark, strong=True)
 
     # ─── scanners ─────────────────────────────────────────────
@@ -505,7 +511,8 @@ class App:
         if not self.busy:
             self.set_status(t('status.looking'))
         if not self.device or self.device not in self.caps:
-            self.device_note.config(text=t('scanner.looking'), fg=T["muted"])
+            self.device_note.config(text=t('scanner.looking'))
+            style(self.device_note, fg='muted')
 
         def work():
             try:
@@ -526,8 +533,8 @@ class App:
             key = {'no_scanimage': 'scanner.no_sane', 'list_timeout': 'scanner.list_timeout'
                    }.get(error.kind, 'scanner.list_failed')
             if not (self.device and self.device in self.caps):
-                self.device_note.config(text=t(key, detail=error.detail or error.kind),
-                                        fg=T["pink"])
+                self.device_note.config(text=t(key, detail=error.detail or error.kind))
+                style(self.device_note, fg='pink')
                 self.glitch.now(self.title, strong=True)
             return
         names = [d.name for d in found]
@@ -541,19 +548,20 @@ class App:
         else:
             if self.device and not self.asking:
                 self.device_note.config(text=t('scanner.not_found', name=self.device_label
-                                               or self.device), fg=T["pink"])
+                                               or self.device))
+                style(self.device_note, fg='pink')
             else:
-                self.device_note.config(text=t('scanner.none'), fg=T["gold"])
+                self.device_note.config(text=t('scanner.none'))
+                style(self.device_note, fg='gold')
             if not self.device:
-                self.set_status(t('status.no_scanner'), T["gold"], hold_ms=4000)
+                self.set_status(t('status.no_scanner'), 'gold', hold_ms=4000)
             self._show_device()
             self._refresh_buttons()
             self._show_view()
 
     def _device_menu(self):
-        menu = tk.Menu(self.root, tearoff=0, bg=T["panel2"], fg=T["text"],
-                       activebackground=T["hover"], activeforeground=T["accent"],
-                       font=self.font(9, False), bd=1, relief="flat")
+        menu = style(tk.Menu(self.root, tearoff=0,
+                       font=self.font(9, False), bd=1, relief="flat"), bg='panel2', fg='text', activebackground='hover', activeforeground='accent')
         if not self.devices:
             menu.add_command(label=t('scanner.none').split('.')[0] + '.', state="disabled")
         for d in self.devices:
@@ -612,7 +620,8 @@ class App:
         if error is not None:
             if not self.listing:
                 self.device_note.config(text=t('scanner.not_found', name=self.device_label
-                                               or name), fg=T["pink"])
+                                               or name))
+                style(self.device_note, fg='pink')
                 self.glitch.now(self.title, strong=True)
             log.info("%s: %s %s", name, error.kind, error.detail)
             self._refresh_buttons()
@@ -621,7 +630,8 @@ class App:
 
     def _caps_ready(self):
         caps = self.caps.get(self.device or '')
-        self.device_note.config(text=self._device_kind(), fg=T["dim"])
+        self.device_note.config(text=self._device_kind())
+        style(self.device_note, fg='dim')
         for child in self.source_box.winfo_children():
             child.destroy()
         self.source_switch = None
@@ -747,7 +757,7 @@ class App:
         self.delete_button.set_enabled(sel)
         self.rotate_all_button.set_enabled(has_pages)
         self._sync_edit_bar()
-        self.clear_button.config(fg=T["muted"] if has_pages else T["dim"])
+        style(self.clear_button, fg='muted' if has_pages else 'dim')
         self.pages_label.config(text=(t('label.pages') + (f"  {len(self.pages)}" if self.pages
                                                           else '')).upper())
 
@@ -788,7 +798,7 @@ class App:
             self.cancel_event.set()
         self.session.cancel()
         self.cancel_button.set_enabled(False)
-        self.set_status(t('status.cancelling'), T["gold"])
+        self.set_status(t('status.cancelling'), 'gold')
 
     # ─── preview and scan ─────────────────────────────────────
 
@@ -895,7 +905,7 @@ class App:
             self._status_idle()
             return
         self.say(t('done.page', n=len(self.pages)) if len(pages) == 1
-                 else t('done.pages', n=len(pages)), T["accent"])
+                 else t('done.pages', n=len(pages)), 'accent')
         self.set_status(t('status.ready'))
         self.glitch.now(self.middle, self.strip)
 
@@ -929,10 +939,11 @@ class App:
             sel = i == self.selected and self.showing == 'page'
             x = px(22) + max(0, (width - px(26) - w) // 2)
             if sel:
-                c.create_rectangle(x - 4, top - 2, x + w + 2, top + h + 2, outline=T["ch_a"],
-                                   width=1)
-                c.create_rectangle(x - 2, top - 2, x + w + 4, top + h + 2, outline=T["ch_b"],
-                                   width=1)
+                if T.glitch:
+                    c.create_rectangle(x - 4, top - 2, x + w + 2, top + h + 2,
+                                       outline=T["ch_a"], width=1)
+                    c.create_rectangle(x - 2, top - 2, x + w + 4, top + h + 2,
+                                       outline=T["ch_b"], width=1)
                 c.create_rectangle(x - 3, top - 3, x + w + 3, top + h + 3, outline=T["accent"],
                                    width=2)
             if photo:
@@ -1054,7 +1065,7 @@ class App:
         self._draw_pages()
         if self.current_page() is not None:
             self._show_view()
-        self.say(t('done.turned_all', pages=pages_word(len(self.pages))), T["accent"])
+        self.say(t('done.turned_all', pages=pages_word(len(self.pages))), 'accent')
         self.glitch.now(self.middle)
 
     def set_straighten(self, on: bool):
@@ -1108,7 +1119,7 @@ class App:
         setattr(page.edits, key, int(value))
         self.dirty = True
         self._retone()
-        self.reset_button.config(fg=T["muted"] if page.edits.any() else T["dim"])
+        style(self.reset_button, fg='muted' if page.edits.any() else 'dim')
 
     def reset_edits(self):
         page = self.current_page()
@@ -1162,7 +1173,7 @@ class App:
         for key, slider in self.sliders.items():
             slider.set(getattr(page.edits, key))
             slider.set_enabled(editable and not bw)
-        self.reset_button.config(fg=T["muted"] if page.edits.any() and editable else T["dim"])
+        style(self.reset_button, fg='muted' if page.edits.any() and editable else 'dim')
         if id(page) in self._measuring:
             note = t('edit.measuring')
         elif page.edits.straighten and abs(page.skew or 0.0) >= 0.05:
@@ -1229,8 +1240,8 @@ class App:
                 self.shown = None
             w_mm, h_mm = page.size_mm
             self.caption.config(text=t('view.page', n=self.selected + 1, count=len(self.pages),
-                                       dpi=round(page.dpi), w=round(w_mm), h=round(h_mm)),
-                                fg=T["muted"])
+                                       dpi=round(page.dpi), w=round(w_mm), h=round(h_mm)))
+            style(self.caption, fg='muted')
             self.view.configure(cursor="arrow")
             if not self.edit_bar.winfo_ismapped():
                 self.edit_bar.pack(side="bottom", fill="x", before=self.view)
@@ -1241,7 +1252,8 @@ class App:
             self.shown = self.preview
             if self.preview is not None:
                 self.caption.config(text=t('view.preview_crop') if self.crop else
-                                    t('view.preview'), fg=T["muted"])
+                                    t('view.preview'))
+                style(self.caption, fg='muted')
             else:
                 self.caption.config(text="")
             self.view.configure(cursor="crosshair" if self.preview is not None else "arrow")
@@ -1298,6 +1310,7 @@ class App:
             c.itemconfigure(self._base, image=self._photo)
             return
         if self._dim_photo is None:
+            # the picture dims toward the window colour; redone on a switch (_look)
             dim = Image.blend(self._scaled, Image.new('RGB', self._scaled.size, T["bg"]), 0.62)
             self._dim_photo = to_photo(self.root, dim)
         c.itemconfigure(self._base, image=self._dim_photo)
@@ -1309,8 +1322,9 @@ class App:
         c.create_image(x0 + box[0], y0 + box[1], image=self._crop_photo, anchor="nw",
                        tags="crop")
         l, tp, r, b = x0 + box[0], y0 + box[1], x0 + box[2], y0 + box[3]
-        c.create_rectangle(l - 3, tp, r - 3, b, outline=T["ch_a"], width=1, tags="crop")
-        c.create_rectangle(l + 3, tp, r + 3, b, outline=T["ch_b"], width=1, tags="crop")
+        if T.glitch:
+            c.create_rectangle(l - 3, tp, r - 3, b, outline=T["ch_a"], width=1, tags="crop")
+            c.create_rectangle(l + 3, tp, r + 3, b, outline=T["ch_b"], width=1, tags="crop")
         c.create_rectangle(l, tp, r, b, outline=T["accent"], width=2, tags="crop")
         hs = self.px(HANDLE) / 2
         for cx, cy in ((l, tp), (r, tp), (l, b), (r, b)):
@@ -1456,10 +1470,11 @@ class App:
         name = os.path.basename(paths[0])
         log.info("saved %s", ', '.join(paths))
         self.say(t('done.saved', name=name) if len(paths) == 1 else
-                 t('done.saved_n', n=len(paths), name=name), T["accent"])
+                 t('done.saved_n', n=len(paths), name=name), 'accent')
         self.set_status(t('status.saved'), hold_ms=4000)
         self.folder_label.config(text=t('button.open_folder').upper() + " →  " +
-                                 short_path(os.path.dirname(paths[0])), fg=T["accent"])
+                                 short_path(os.path.dirname(paths[0])))
+        style(self.folder_label, fg='accent')
         self.glitch.now(self.title, self.middle, self.strip)
 
     def open_scans(self):

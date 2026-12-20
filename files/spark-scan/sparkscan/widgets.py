@@ -9,7 +9,8 @@ from typing import Any, Callable, List, Optional, Tuple
 import tkinter as tk
 import tkinter.font as tkfont
 from .shared_widgets import (  # noqa: F401
-    T, MONO_FAMILIES, pick_mono, mix, Glitch, GlitchText, WolkButton, Segmented, Strip,
+    T, MONO_FAMILIES, bg_key, follow, style, pick_mono, mix, Glitch, GlitchText, WolkButton,
+    Segmented, Strip,
     GlitchPanel, Toggle, MarkBase, IconButton as _IconButton,
 )
 
@@ -65,9 +66,10 @@ class Slider(tk.Canvas):
     def __init__(self, parent: tk.Misc, command: Callable[[int], None], width: int,
                  height: int, font, value: int = 0, lo: int = -100, hi: int = 100,
                  on_release: Optional[Callable[[], None]] = None):
-        self.pbg = parent.cget("bg")
-        super().__init__(parent, width=width, height=height, bg=self.pbg, highlightthickness=0,
+        self.pbg = bg_key(parent)
+        super().__init__(parent, width=width, height=height, highlightthickness=0,
                          bd=0, cursor="hand2", takefocus=1)
+        style(self, bg=self.pbg)
         self.command, self.on_release = command, on_release
         self.lo, self.hi, self.value = lo, hi, value
         self.font, self.enabled, self.hover, self.focused = font, True, False, False
@@ -85,6 +87,7 @@ class Slider(tk.Canvas):
                         ("<FocusOut>", lambda _e: self._set_focus(False)),
                         ("<Configure>", lambda _e: self.draw())):
             self.bind(seq, fn)
+        follow(self, self.draw)         # draw() reads T, so a switch redraws it
 
     def _geometry(self):
         w, h = max(1, self.winfo_width()), max(1, self.winfo_height())
@@ -157,7 +160,7 @@ class Slider(tk.Canvas):
             self.create_line(zero, y, at, y, fill=T["accent"], width=3)
         self.create_line(zero, y - 3, zero, y + 4, fill=T["dim"], width=1)
         hw, hh = 4, 7
-        if self.hover or self.focused:
+        if (self.hover or self.focused) and T.glitch:
             self.create_rectangle(at - hw - 2, y - hh, at + hw - 2, y + hh, fill=T["ch_a"],
                                   outline="")
             self.create_rectangle(at - hw + 2, y - hh, at + hw + 2, y + hh, fill=T["ch_b"],
