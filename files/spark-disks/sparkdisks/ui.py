@@ -6,7 +6,7 @@ from typing import Callable, Dict, Sequence, Tuple
 import tkinter as tk
 from tkinter import ttk
 
-from .widgets import T
+from .widgets import T, follow, style
 
 
 class TabBar(tk.Frame):
@@ -14,61 +14,79 @@ class TabBar(tk.Frame):
 
     def __init__(self, parent: tk.Misc, tabs: Sequence[Tuple[str, str]],
                  command: Callable[[str], None], font, px: Callable[[float], int]):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.command, self.current = command, None
+        self.hovered = None
         self.labels: Dict[str, Tuple[tk.Label, tk.Frame]] = {}
         for i, (key, text) in enumerate(tabs):
-            cell = tk.Frame(self, bg=T["bg"])
+            cell = style(tk.Frame(self), bg='bg')
             cell.pack(side="left", padx=(0 if i == 0 else px(2), 0))
-            label = tk.Label(cell, text=text.upper(), font=font, bg=T["bg"], fg=T["muted"],
+            label = tk.Label(cell, text=text.upper(), font=font,
                              padx=px(12), pady=px(6), cursor="hand2")
             label.pack()
-            bar = tk.Frame(cell, height=max(2, px(2)), bg=T["bg"])
+            bar = tk.Frame(cell, height=max(2, px(2)))
             bar.pack(fill="x")
             label.bind("<ButtonRelease-1>", lambda _e, k=key: self.command(k))
             label.bind("<Enter>", lambda _e, k=key: self._hover(k, True))
             label.bind("<Leave>", lambda _e, k=key: self._hover(k, False))
             self.labels[key] = (label, bar)
+        follow(self, self._paint)
 
     def _hover(self, key: str, on: bool):
-        if key != self.current:
-            self.labels[key][0].config(bg=T["hover"] if on else T["bg"],
-                                       fg=T["text"] if on else T["muted"])
+        self.hovered = key if on else None
+        self._paint()
 
     def select(self, key: str):
         self.current = key
+        self._paint()
+
+    def _paint(self):
         for k, (label, bar) in self.labels.items():
-            on = k == key
-            label.config(fg=T["accent"] if on else T["muted"], bg=T["bg"])
-            bar.config(bg=T["accent"] if on else T["bg"])
+            on = k == self.current
+            hover = k == self.hovered and not on
+            style(label, fg='accent' if on else 'text' if hover else 'muted',
+                  bg='hover' if hover else 'bg')
+            style(bar, bg='accent' if on else 'bg')
+
+
+def _table_styles(root: tk.Misc, font, heading_font, row_height: int) -> None:
+    ts = ttk.Style(root)
+    ts.configure("Spark.Treeview", background=T["panel"], fieldbackground=T["panel"],
+                    foreground=T["text"], bordercolor=T["line"], lightcolor=T["panel"],
+                    darkcolor=T["panel"], rowheight=row_height, font=font, borderwidth=0)
+    ts.map("Spark.Treeview", background=[("selected", T["hover"])],
+              foreground=[("selected", T["accent"])])
+    ts.configure("Spark.Treeview.Heading", background=T["panel2"], foreground=T["muted"],
+                    bordercolor=T["line"], lightcolor=T["panel2"], darkcolor=T["panel2"],
+                    font=heading_font, relief="flat", padding=(6, 4))
+    ts.map("Spark.Treeview.Heading", background=[("active", T["hover"])],
+              foreground=[("active", T["text"])])
+    ts.configure("Spark.Vertical.TScrollbar", background=T["panel2"], troughcolor=T["bg"],
+                    bordercolor=T["bg"], arrowcolor=T["muted"], lightcolor=T["panel2"],
+                    darkcolor=T["panel2"], gripcount=0)
+    ts.map("Spark.Vertical.TScrollbar", background=[("active", T["line2"])])
 
 
 def style_tables(root: tk.Misc, font, heading_font, row_height: int) -> None:
-    style = ttk.Style(root)
+    """Style the tables and scrollbars now, and again on every theme or glitch switch."""
+    ttk_style = ttk.Style(root)
     try:
-        style.theme_use('clam')
+        ttk_style.theme_use('clam')
     except tk.TclError:
         pass
-    style.configure("Spark.Treeview", background=T["panel"], fieldbackground=T["panel"],
-                    foreground=T["text"], bordercolor=T["line"], lightcolor=T["panel"],
-                    darkcolor=T["panel"], rowheight=row_height, font=font, borderwidth=0)
-    style.map("Spark.Treeview", background=[("selected", T["hover"])],
-              foreground=[("selected", T["accent"])])
-    style.configure("Spark.Treeview.Heading", background=T["panel2"], foreground=T["muted"],
-                    bordercolor=T["line"], lightcolor=T["panel2"], darkcolor=T["panel2"],
-                    font=heading_font, relief="flat", padding=(6, 4))
-    style.map("Spark.Treeview.Heading", background=[("active", T["hover"])],
-              foreground=[("active", T["text"])])
-    style.layout("Spark.Treeview", [("Spark.Treeview.treearea", {"sticky": "nswe"})])
-    style.configure("Spark.Vertical.TScrollbar", background=T["panel2"], troughcolor=T["bg"],
-                    bordercolor=T["bg"], arrowcolor=T["muted"], lightcolor=T["panel2"],
-                    darkcolor=T["panel2"], gripcount=0)
-    style.map("Spark.Vertical.TScrollbar", background=[("active", T["line2"])])
+    ttk_style.layout("Spark.Treeview", [("Spark.Treeview.treearea", {"sticky": "nswe"})])
+    follow(root, lambda: _table_styles(root, font, heading_font, row_height))
+
+
+TAG_KEYS = {"section": ("muted", "panel2"), "system": ("muted", None), "busy": ("gold", None),
+            "off": ("dim", None), "locked": ("gold", None), "danger": ("pink", None),
+            "free": ("dim", None)}
 
 
 def make_table(parent: tk.Misc, columns: Sequence[str], show: str = "tree headings"):
     """A styled Treeview in a frame, with a scrollbar. Returns (frame, tree)."""
-    frame = tk.Frame(parent, bg=T["line"], padx=1, pady=1)
+    frame = style(tk.Frame(parent, padx=1, pady=1), bg='line')
     tree = ttk.Treeview(frame, columns=columns, style="Spark.Treeview", show=show,
                         selectmode="browse")
     bar = ttk.Scrollbar(frame, orient="vertical", command=tree.yview,
@@ -76,13 +94,15 @@ def make_table(parent: tk.Misc, columns: Sequence[str], show: str = "tree headin
     tree.configure(yscrollcommand=bar.set)
     bar.pack(side="right", fill="y")
     tree.pack(side="left", fill="both", expand=True)
-    tree.tag_configure("section", foreground=T["muted"], background=T["panel2"])
-    tree.tag_configure("system", foreground=T["muted"])
-    tree.tag_configure("busy", foreground=T["gold"])
-    tree.tag_configure("off", foreground=T["dim"])
-    tree.tag_configure("locked", foreground=T["gold"])
-    tree.tag_configure("danger", foreground=T["pink"])
-    tree.tag_configure("free", foreground=T["dim"])
+
+    def tags():
+        for name, (fg, bg) in TAG_KEYS.items():
+            opts = {"foreground": T[fg]}
+            if bg:
+                opts["background"] = T[bg]
+            tree.tag_configure(name, **opts)
+
+    follow(tree, tags)
     return frame, tree
 
 

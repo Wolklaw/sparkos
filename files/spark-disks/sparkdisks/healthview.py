@@ -12,10 +12,9 @@ from .smart import Health, summarise
 from .text import t
 from .ui import make_table
 from .viewkit import View, error_text, size_text
-from .widgets import T
+from .widgets import style
 
-VERDICT_COLOUR = {'good': T["accent"], 'warning': T["gold"], 'failing': T["pink"],
-                  'unknown': T["dim"]}
+VERDICT_COLOUR = {'good': 'accent', 'warning': 'gold', 'failing': 'pink', 'unknown': 'dim'}
 BYTE_FACTS = ('smart.read', 'smart.written')
 PERCENT_FACTS = ('smart.life_left', 'smart.spare')
 
@@ -27,7 +26,7 @@ class HealthView(View):
         self.drives: Dict[str, Node] = {}
         self.health: Dict[str, Health] = {}
         self.busy = False
-        pad = tk.Frame(self, bg=T["bg"])
+        pad = style(tk.Frame(self), bg='bg')
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
         self.heading(pad, t("health.heading")).pack(anchor="w")
         self.note(pad, t("health.note"), px(900)).pack(anchor="w", pady=(0, px(6)))
@@ -41,15 +40,15 @@ class HealthView(View):
         self.tree.configure(height=5)
         frame.pack(fill="x")
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._picked())
-        self.verdict = self.text(pad, "", 12, True, T["dim"])
+        self.verdict = self.text(pad, "", 12, True, 'dim')
         self.verdict.pack(anchor="w", pady=(px(12), 0))
         self.summary = self.note(pad, "", px(900))
         self.summary.pack(anchor="w")
-        self.facts = tk.Frame(pad, bg=T["bg"])
+        self.facts = style(tk.Frame(pad), bg='bg')
         self.facts.pack(anchor="w", pady=(px(8), 0))
-        self.problems = self.note(pad, "", px(900), T["gold"])
+        self.problems = self.note(pad, "", px(900), 'gold')
         self.problems.pack(anchor="w", pady=(px(6), 0))
-        bar = tk.Frame(pad, bg=T["bg"])
+        bar = style(tk.Frame(pad), bg='bg')
         bar.pack(fill="x", pady=(px(10), 0))
         self.read_button = self.button(bar, t("btn.read_again"), self.read_again)
         self.read_button.pack(side="left")
@@ -116,7 +115,7 @@ class HealthView(View):
             self._buttons()
             current = self.selected()
             if error is not None:
-                self.app.set_status(error_text(error), T["pink"], hold_ms=10000)
+                self.app.set_status(error_text(error), 'pink', hold_ms=10000)
                 self.app.glitch.now(self.app.title, strong=True)
                 if current is not None and current.path == path:
                     self._show(None, t("health.failed"))
@@ -135,7 +134,7 @@ class HealthView(View):
     def read_again(self) -> None:
         node = self.selected()
         if node is not None and not self.busy:
-            self.app.set_status(t("status.reading_smart"), T["gold"])
+            self.app.set_status(t("status.reading_smart"), 'gold')
             self._load(node, update=True)
 
     def short_test(self) -> None:
@@ -145,16 +144,16 @@ class HealthView(View):
         ops, path = self.app.ops, node.path
         self.busy = True
         self._buttons()
-        self.app.set_status(t("status.testing"), T["gold"])
+        self.app.set_status(t("status.testing"), 'gold')
 
         def done(_value, error) -> None:
             self.busy = False
             self._buttons()
             if error is not None:
-                self.app.set_status(error_text(error), T["pink"], hold_ms=10000)
+                self.app.set_status(error_text(error), 'pink', hold_ms=10000)
                 self.app.glitch.now(self.app.title, strong=True)
             else:
-                self.app.set_status(t("done.test_started"), T["accent"], hold_ms=10000)
+                self.app.set_status(t("done.test_started"), 'accent', hold_ms=10000)
                 self.app.glitch.now(self.app.title)
         self.app.worker.run(lambda: ops.smart_selftest(path), done)
 
@@ -171,11 +170,12 @@ class HealthView(View):
             child.destroy()
         self.problems.config(text="")
         if health is None:
-            self.verdict.config(text=message or t("health.pick"), fg=T["dim"])
+            self.verdict.config(text=message or t("health.pick"))
+            style(self.verdict, fg='dim')
             self.summary.config(text="")
             return
-        self.verdict.config(text="● " + t(f"verdict.{health.verdict}").upper(),
-                            fg=VERDICT_COLOUR[health.verdict])
+        self.verdict.config(text="● " + t(f"verdict.{health.verdict}").upper())
+        style(self.verdict, fg=VERDICT_COLOUR[health.verdict])
         if not health.supported:
             self.summary.config(text=t("health.unsupported"))
             return
@@ -193,7 +193,7 @@ class HealthView(View):
                                                               time.localtime(health.updated))))
         self.summary.config(text="   ·   ".join(bits))
         for i, (key, value) in enumerate(health.facts):
-            self.text(self.facts, t(key), 9, False, T["muted"]).grid(
+            self.text(self.facts, t(key), 9, False, 'muted').grid(
                 row=i, column=0, sticky="w", padx=(0, self.app.px(20)))
             self.text(self.facts, self._fact_value(key, value), 9, True).grid(
                 row=i, column=1, sticky="w")

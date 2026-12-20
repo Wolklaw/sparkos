@@ -12,7 +12,7 @@ from .model import MIB, Node, drive_of, find, human_size, parse_size
 from .text import t
 from .ui import make_table
 from .viewkit import View, size_text
-from .widgets import T
+from .widgets import style
 
 FS_ORDER = ('ext4', 'btrfs', 'xfs', 'ntfs', 'exfat', 'vfat')
 FS_NAMES = {'ext4': 'ext4', 'btrfs': 'Btrfs', 'xfs': 'XFS', 'ntfs': 'NTFS', 'exfat': 'exFAT',
@@ -50,7 +50,7 @@ class DrivesView(View):
         super().__init__(app)
         px = app.px
         self.rows: Dict[str, Node] = {}
-        pad = tk.Frame(self, bg=T["bg"])
+        pad = style(tk.Frame(self), bg='bg')
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
         self.heading(pad, t("drives.heading")).pack(anchor="w")
         self.empty = self.note(pad, "", px(860))
@@ -68,9 +68,9 @@ class DrivesView(View):
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._picked())
         self.detail = self.note(pad, "", px(900))
         self.detail.pack(anchor="w", pady=(px(8), 0), fill="x")
-        self.reason = self.note(pad, "", px(900), T["gold"])
+        self.reason = self.note(pad, "", px(900), 'gold')
         self.reason.pack(anchor="w", pady=(px(2), px(6)), fill="x")
-        bar = tk.Frame(pad, bg=T["bg"])
+        bar = style(tk.Frame(pad), bg='bg')
         bar.pack(fill="x")
         self.buttons = {}
         for i, (action, key) in enumerate(ACTIONS):
@@ -88,10 +88,12 @@ class DrivesView(View):
         self.tree.delete(*self.tree.get_children())
         self.rows = {}
         if app.list_error:
-            self.empty.config(text=t("drives.list_failed", error=app.list_error), fg=T["pink"])
+            self.empty.config(text=t("drives.list_failed", error=app.list_error))
+            style(self.empty, fg='pink')
             self.empty.pack(anchor="w", before=self.tree.master)
         elif app.loaded and not app.disks:
-            self.empty.config(text=t("drives.none"), fg=T["muted"])
+            self.empty.config(text=t("drives.none"))
+            style(self.empty, fg='muted')
             self.empty.pack(anchor="w", before=self.tree.master)
         else:
             self.empty.pack_forget()
@@ -220,7 +222,7 @@ class DrivesView(View):
         # look it up again: the list may have changed since the row was picked
         verdict = safety.check(action, node, app.disks)
         if not verdict.allowed:
-            app.set_status(t(verdict.key, **verdict.args), T["pink"], hold_ms=10000)
+            app.set_status(t(verdict.key, **verdict.args), 'pink', hold_ms=10000)
             app.glitch.now(app.title, strong=True)
             return
         disk = drive_of(app.disks, node)
@@ -229,7 +231,7 @@ class DrivesView(View):
         if action == 'mount':
             app.run_change(t("status.mounting"), lambda: ops.mount(path), t("done.mounted"),
                            lambda where: app.set_status(t("done.mounted_at", where=where),
-                                                        T["accent"], hold_ms=8000))
+                                                        'accent', hold_ms=8000))
         elif action == 'unmount':
             app.run_change(t("status.unmounting"), lambda: ops.unmount(path), t("done.unmounted"))
         elif action == 'eject':
