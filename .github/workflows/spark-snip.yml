@@ -53,9 +53,9 @@ jobs:
         env:
           SPARK_SNIP_REQUIRE_DBUS_TESTS: "1"
         run: |
-          dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon
+          dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth dbus-daemon python3-pillow-tk
           cd files/spark-snip
-          xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
+          SPARK_SHOT_DIR="$RUNNER_TEMP/shots-en" xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
 
       - name: Tests in French (SPARK_LANG=fr, with the text width checks)
         env:
@@ -63,7 +63,17 @@ jobs:
           SPARK_LANG: fr
         run: |
           cd files/spark-snip
-          xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
+          SPARK_SHOT_DIR="$RUNNER_TEMP/shots-fr" xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
+
+      - name: Look screenshots (theme and glitch, both languages)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: look-shots-spark-snip
+          path: |
+            ${{ runner.temp }}/shots-en
+            ${{ runner.temp }}/shots-fr
+          if-no-files-found: ignore
 
   sparkos:
     runs-on: ubuntu-24.04

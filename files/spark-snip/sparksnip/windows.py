@@ -12,7 +12,7 @@ from .core import (CONF_WARN, Box, Monitor, OCRResult, clock, human_size, keep_l
                    language_label, log, open_folder, screenshots_dir, short_path)
 from .lang import local_units
 from .text import t
-from .widgets import T, GlitchPanel, GlitchText, Mark, Strip, WolkButton
+from .widgets import T, GlitchPanel, GlitchText, Mark, Strip, WolkButton, follow, style
 
 if TYPE_CHECKING:
     from .app import App
@@ -36,7 +36,7 @@ class ResultWindow(tk.Toplevel):
         self.app, self.image, self.on_close = app, image, on_close
         self.withdraw()
         self.title(APP_NAME)
-        self.configure(bg=T["bg"])
+        style(self, bg='bg')
         self.resizable(False, False)
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.bind("<Escape>", lambda _e: self.close())
@@ -50,7 +50,7 @@ class ResultWindow(tk.Toplevel):
         except tk.TclError:
             pass
 
-        px, bg = app.px, T["bg"]
+        px, bg = app.px, 'bg'
         self.width = px(520)
         self.copied_text = ""
         self.video_path = ""
@@ -61,45 +61,45 @@ class ResultWindow(tk.Toplevel):
         self._photo = None
         self._thumb_box = (0, 0, 0, 0)
         self._scan_lines: List[int] = []
+        self._reading: Optional[int] = None
         self.editor = None
         self.near = near
 
         self.strip = Strip(self, height=px(2))
         self.strip.pack(side="bottom", fill="x")
         self.strip.draw(fraction=0)
-        tk.Frame(self, bg=bg, width=self.width, height=0).pack()    # fixes the width
+        style(tk.Frame(self, width=self.width, height=0), bg=bg).pack()    # fixes the width
 
-        head = tk.Frame(self, bg=bg)
+        head = style(tk.Frame(self), bg=bg)
         head.pack(fill="x", padx=px(18), pady=(px(16), px(6)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left", anchor="n", pady=(px(2), 0))
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", fill="x", padx=(px(12), 0))
-        self.dot = tk.Label(col, text="● " + t('pop.working'), bg=bg, fg=T["gold"], font=app.font(7))
+        self.dot = style(tk.Label(col, text="● " + t('pop.working'), font=app.font(7)), bg=bg, fg='gold')
         self.dot.pack(anchor="w")
         self.headline = GlitchText(col, t('pop.moment'), app.tkfont(15), bg)
         self.headline.pack(anchor="w")
 
-        self.sub = tk.Label(self, text="", bg=bg, fg=T["muted"], font=app.font(9, bold=False),
-                            anchor="w", justify="left", wraplength=self.width - px(40))
+        self.sub = style(tk.Label(self, text="", font=app.font(9, bold=False),
+                            anchor="w", justify="left", wraplength=self.width - px(40)), bg=bg, fg='muted')
         self.sub.pack(fill="x", padx=px(18))
 
-        self.panel = GlitchPanel(self, T["out_bg"])
+        self.panel = GlitchPanel(self, 'out_bg')
         self.panel.pack(fill="x", padx=px(16), pady=(px(12), px(8)))
-        self.thumb = tk.Canvas(self.panel.inner, bg=T["out_bg"], highlightthickness=0, bd=0)
-        self.text = tk.Text(self.panel.inner, bg=T["out_bg"], fg=T["text"],
-                            font=app.font(10, False), relief="flat", bd=0, wrap="word",
+        self.thumb = style(tk.Canvas(self.panel.inner, highlightthickness=0, bd=0), bg='out_bg')
+        self.text = style(tk.Text(self.panel.inner, font=app.font(10, False), relief="flat", bd=0, wrap="word",
                             width=1, height=3, padx=px(12), pady=px(10),
-                            insertbackground=T["accent"], selectbackground=T["accent"],
-                            selectforeground=T["on_accent"], highlightthickness=0, undo=True)
+                            highlightthickness=0, undo=True), bg='out_bg', fg='text', insertbackground='accent', selectbackground='accent', selectforeground='on_accent')
+        follow(self.thumb, self._paint_thumb)
         self.text.bind("<KeyRelease>", self._on_edit)
 
-        self.meta = tk.Label(self, text="", bg=bg, fg=T["dim"], font=app.font(7), anchor="w")
+        self.meta = style(tk.Label(self, text="", font=app.font(7), anchor="w"), bg=bg, fg='dim')
         self.meta.pack(fill="x", padx=px(18))
-        self.row = tk.Frame(self, bg=bg)
+        self.row = style(tk.Frame(self), bg=bg)
         self.row.pack(fill="x", padx=px(15), pady=(px(12), px(6)))
-        self.status = tk.Label(self, text="", bg=bg, fg=T["muted"], font=app.font(7), anchor="w",
-                               justify="left", wraplength=self.width - px(40))
+        self.status = style(tk.Label(self, text="", font=app.font(7), anchor="w",
+                               justify="left", wraplength=self.width - px(40)), bg=bg, fg='muted')
         self.status.pack(fill="x", padx=px(18), pady=(px(4), px(14)))
 
         if image is not None:
@@ -145,24 +145,41 @@ class ResultWindow(tk.Toplevel):
                                          master=self)
         height = max(th + px(20), px(56))
         self.thumb.configure(width=avail_w, height=height)
+        self._stop_scan()                  # its lines go with the canvas items
         self.thumb.delete("all")
+        self._scan_lines, self._reading = [], None
         self.thumb.create_image(avail_w // 2, height // 2, image=self._photo)
         self._thumb_box = ((avail_w - tw) // 2, (height - th) // 2,
                            (avail_w + tw) // 2, (height + th) // 2)
         if not scanning:
             return
-        if self.app.glitch.enabled:
+        if self.app.glitch.enabled and T.glitch:
             x0, _, x1, _ = self._thumb_box
-            self._scan_lines = [self.thumb.create_line(x0, 0, x1, 0, fill=colour, width=w)
-                                for colour, w in ((T["ch_a"], 1), (T["ch_b"], 1),
-                                                  (T["accent"], 2))]
+            self._scan_lines = [self.thumb.create_line(x0, 0, x1, 0, width=w)
+                                for w in (1, 1, 2)]
+            self._paint_thumb()
             self._scan_step(self._thumb_box[1], 1)
         else:
-            self.thumb.create_text(avail_w // 2, height // 2, text=t('pop.reading'),
-                                   font=self.app.font(9), fill=T["accent"])
+            self._reading = self.thumb.create_text(avail_w // 2, height // 2,
+                                                   text=t('pop.reading'), font=self.app.font(9))
+            self._paint_thumb()
+
+    def _paint_thumb(self):
+        """The scan line with its two ghosts (none with glitch off) or the reading note, in
+        the current palette. The picture on the canvas is content."""
+        a, b, main = self._scan_lines or (None, None, None)
+        slip = T.glitch
+        for item, colour in ((a, T["ch_a"]), (b, T["ch_b"])):
+            if item is not None:
+                self.thumb.itemconfigure(item, fill=colour if slip else T["accent"],
+                                         state="normal" if slip else "hidden")
+        if main is not None:
+            self.thumb.itemconfigure(main, fill=T["accent"])
+        if self._reading is not None:
+            self.thumb.itemconfigure(self._reading, fill=T["accent"])
 
     def _scan_step(self, y: float, direction: int):
-        if self.closed or not self.winfo_exists():
+        if self.closed or not self.winfo_exists() or not self._scan_lines:
             return
         x0, top, x1, bottom = self._thumb_box
         y += direction * max(2, (bottom - top) / 40)
@@ -184,12 +201,14 @@ class ResultWindow(tk.Toplevel):
             self._scan = None
 
     def _state(self, dot: str, colour: str, headline: str, sub: str):
-        self.dot.config(text=f"● {dot}", fg=colour)
+        self.dot.config(text=f"● {dot}")
+        style(self.dot, fg=colour)
         self.headline.set_text(headline)
         self.sub.config(text=sub)
 
-    def say(self, message: str, colour: str = T["muted"]):
-        self.status.config(text=message, fg=colour)
+    def say(self, message: str, colour: str = 'muted'):
+        self.status.config(text=message)
+        style(self.status, fg=colour)
 
     def _start_countdown(self):
         self.timer, self.elapsed = "running", 0.0
@@ -208,7 +227,7 @@ class ResultWindow(tk.Toplevel):
 
     # states
     def reading(self):
-        self._state(t('dot.reading'), T["gold"], t('head.reading'), t('sub.reading'))
+        self._state(t('dot.reading'), 'gold', t('head.reading'), t('sub.reading'))
         if self.image is not None:
             self._show_thumb(scanning=True)
         self.set_actions([])
@@ -229,16 +248,16 @@ class ResultWindow(tk.Toplevel):
         self.meta.config(text=f"{count}  ·  {sure}  ·  "
                               f"{language_label(self.app.ocr.lang).upper()}")
         if copy_error:
-            self._state(t('dot.not_copied'), T["pink"], t('head.not_copied'),
+            self._state(t('dot.not_copied'), 'pink', t('head.not_copied'),
                         t('sub.text_refused', error=copy_error))
             self.app.glitch.now(self.headline, self.panel, strong=True)
             return
         self.copied_text = result.text
         if result.confidence < CONF_WARN:
-            self._state(t('dot.check'), T["gold"], t('head.check'),
+            self._state(t('dot.check'), 'gold', t('head.check'),
                         t('sub.check', pct=local_units(f"{result.confidence:.0f}%")))
         else:
-            self._state(t('dot.copied'), T["accent"], t('head.text_copied'), t('sub.clipboard'))
+            self._state(t('dot.copied'), 'accent', t('head.text_copied'), t('sub.clipboard'))
         self.app.glitch.now(self.headline, self.panel, self.mark)
         self._start_countdown()
 
@@ -249,11 +268,11 @@ class ResultWindow(tk.Toplevel):
         self.set_actions(actions)
         self.meta.config(text=f"{self.image.width} × {self.image.height} PX  ·  PNG")
         if copy_error:
-            self._state(t('dot.not_copied'), T["pink"], t('head.not_copied'),
+            self._state(t('dot.not_copied'), 'pink', t('head.not_copied'),
                         t('sub.image_refused', error=copy_error))
             self.app.glitch.now(self.headline, self.panel, strong=True)
             return
-        self._state(t('dot.copied'), T["accent"], t('head.shot_copied'), t('sub.clipboard'))
+        self._state(t('dot.copied'), 'accent', t('head.shot_copied'), t('sub.clipboard'))
         self.app.glitch.now(self.headline, self.panel, self.mark)
         self._start_countdown()
 
@@ -262,7 +281,7 @@ class ResultWindow(tk.Toplevel):
         if self.image is not None:
             self._show_thumb()
         self.set_actions(self._image_actions(read_text=False)[1:])
-        self._state(t('dot.no_text'), T["pink"], t('head.no_text'), t('sub.no_text'))
+        self._state(t('dot.no_text'), 'pink', t('head.no_text'), t('sub.no_text'))
         self.app.glitch.now(self.headline, self.panel, strong=True)
 
     def show_error(self, title: str, message: str):
@@ -272,7 +291,7 @@ class ResultWindow(tk.Toplevel):
             self.set_actions([(t('act.save_image'), self.save_image, "ghost", True)])
         else:
             self.set_actions([])
-        self._state(t('dot.error'), T["pink"], title, message)
+        self._state(t('dot.error'), 'pink', title, message)
         self.app.glitch.now(self.headline, self.panel, strong=True)
 
     def show_video(self, path: str, duration: float, size: Tuple[int, int], codec: str,
@@ -286,7 +305,7 @@ class ResultWindow(tk.Toplevel):
             weight = "?"
         self.meta.config(text=f"{clock(duration)}  ·  {weight}  ·  {size[0]} × {size[1]}  ·  "
                               f"{codec}  ·  {audio}")
-        self._state(t('dot.saved'), T["accent"], t('head.video_saved'), short_path(path))
+        self._state(t('dot.saved'), 'accent', t('head.video_saved'), short_path(path))
         can = self.app.clipboard.can_copy_binary()
         self.set_actions([(t('act.open_folder'), self.open_video_folder, "ghost", True),
                           (t('act.copy_file'), self.copy_video, "ghost", can)])
@@ -301,21 +320,21 @@ class ResultWindow(tk.Toplevel):
         text = self.text.get("1.0", "end-1c")
         error = self.app.clipboard.copy_text(text)
         if error:
-            self.say(t('say.copy_failed', error=error), T["pink"])
+            self.say(t('say.copy_failed', error=error), 'pink')
             self.app.glitch.now(self.panel, strong=True)
             return
         self.copied_text = text
-        self.say(t('say.text_copied'), T["accent"])
+        self.say(t('say.text_copied'), 'accent')
         self.app.glitch.now(self.panel)
 
     def copy_image(self):
         error = self.app.clipboard.copy_image(self.image)
         if error:
-            self.say(t('say.image_failed', error=error), T["pink"])
+            self.say(t('say.image_failed', error=error), 'pink')
             self.app.glitch.now(self.panel, strong=True)
             return
         self.copied_text = ""
-        self.say(t('say.image_copied'), T["accent"])
+        self.say(t('say.image_copied'), 'accent')
         self.app.glitch.now(self.panel)
 
     def edit(self):
@@ -333,7 +352,7 @@ class ResultWindow(tk.Toplevel):
             log.exception("could not open the annotate window")
             self.editor = None
             self.deiconify()
-            self.say(t('fail.editor'), T["pink"])
+            self.say(t('fail.editor'), 'pink')
             return
         self.app.editor = self.editor
 
@@ -360,7 +379,7 @@ class ResultWindow(tk.Toplevel):
         if action == "save":
             self.save_image()
         else:
-            self.say(t('say.edit_done'), T["accent"])
+            self.say(t('say.edit_done'), 'accent')
 
     def save_image(self):
         folder = screenshots_dir()
@@ -370,32 +389,32 @@ class ResultWindow(tk.Toplevel):
             self.image.save(path)
         except (OSError, ValueError) as exc:
             log.exception("could not save the image")
-            self.say(t('say.save_failed', error=exc), T["pink"])
+            self.say(t('say.save_failed', error=exc), 'pink')
             self.app.glitch.now(self.panel, strong=True)
             return
         log.info("saved %s", path)
-        self.say(t('say.saved_to', path=short_path(path)), T["accent"])
+        self.say(t('say.saved_to', path=short_path(path)), 'accent')
         self.app.glitch.now(self.panel)
 
     def open_video_folder(self):
         error = open_folder(os.path.dirname(self.video_path))
         if error:
-            self.say(t('say.folder_failed', error=error), T["pink"])
+            self.say(t('say.folder_failed', error=error), 'pink')
         else:
-            self.say(t('say.folder_opened'), T["accent"])
+            self.say(t('say.folder_opened'), 'accent')
 
     def copy_video(self):
         error = self.app.clipboard.copy_file(self.video_path)
         if error:
-            self.say(t('say.copy_failed', error=error), T["pink"])
+            self.say(t('say.copy_failed', error=error), 'pink')
             self.app.glitch.now(self.panel, strong=True)
             return
-        self.say(t('say.file_copied'), T["accent"])
+        self.say(t('say.file_copied'), 'accent')
         self.app.glitch.now(self.panel)
 
     def _on_edit(self, _event=None):
         if self.copied_text and self.text.get("1.0", "end-1c") != self.copied_text:
-            self.say(t('say.edited'), T["gold"])
+            self.say(t('say.edited'), 'gold')
 
     # countdown
     def _interacted(self, _event=None):
@@ -447,13 +466,15 @@ class RecordFrame:
         x0, y0, x1, y1 = region
         t = self.THICK
         self.windows = []
-        for x, y, w, h, colour in ((x0 - t, y0 - t, x1 - x0 + 2 * t, t, T["ch_a"]),
-                                   (x0 - t, y1, x1 - x0 + 2 * t, t, T["ch_b"]),
-                                   (x0 - t, y0, t, y1 - y0, T["ch_a"]),
-                                   (x1, y0, t, y1 - y0, T["ch_b"])):
+        for x, y, w, h, key in ((x0 - t, y0 - t, x1 - x0 + 2 * t, t, "ch_a"),
+                                (x0 - t, y1, x1 - x0 + 2 * t, t, "ch_b"),
+                                (x0 - t, y0, t, y1 - y0, "ch_a"),
+                                (x1, y0, t, y1 - y0, "ch_b")):
             win = tk.Toplevel(root)
             win.overrideredirect(True)
-            win.configure(bg=colour)
+            # the two channels with glitch on, the accent alone with it off
+            follow(win, lambda win=win, key=key: win.configure(
+                bg=T[key] if T.glitch else T["accent"]))
             win.geometry(f"{max(1, w)}x{max(1, h)}+{x}+{y}")
             try:
                 win.attributes('-topmost', True)
@@ -478,19 +499,19 @@ class RecordBar(tk.Toplevel):
         self.app = app
         self.withdraw()
         self.overrideredirect(True)
-        self.configure(bg=T["line2"])
+        style(self, bg='line2')
         try:
             self.attributes('-topmost', True)
         except tk.TclError:
             pass
-        px, bg = app.px, T["panel"]
-        body = tk.Frame(self, bg=bg, padx=px(10), pady=px(6))
+        px, bg = app.px, 'panel'
+        body = style(tk.Frame(self, padx=px(10), pady=px(6)), bg=bg)
         body.pack(fill="both", expand=True, padx=1, pady=1)
-        self.dot = tk.Label(body, text="● " + t('bar.waiting'), bg=bg, fg=T["gold"], font=app.font(9))
+        self.dot = style(tk.Label(body, text="● " + t('bar.waiting'), font=app.font(9)), bg=bg, fg='gold')
         self.dot.pack(side="left")
-        self.clock = tk.Label(body, text="", bg=bg, fg=T["text"], font=app.font(9))
+        self.clock = style(tk.Label(body, text="", font=app.font(9)), bg=bg, fg='text')
         self.clock.pack(side="left", padx=(px(10), 0))
-        self.info = tk.Label(body, text=audio, bg=bg, fg=T["dim"], font=app.font(7))
+        self.info = style(tk.Label(body, text=audio, font=app.font(7)), bg=bg, fg='dim')
         self.info.pack(side="left", padx=(px(12), px(12)))
         self.button = WolkButton(body, t('bar.cancel'), on_stop, app.font(8), variant="danger",
                                  padx=px(10), pady=px(3))
@@ -511,17 +532,20 @@ class RecordBar(tk.Toplevel):
         self.deiconify()
 
     def waiting(self):
-        self.dot.config(text="● " + t('bar.choose'), fg=T["gold"])
+        self.dot.config(text="● " + t('bar.choose'))
+        style(self.dot, fg='gold')
 
     def recording(self, seconds: float):
         if self.button.label.cget("text") != t('bar.stop').upper():
             self.button.set_text(t('bar.stop'))
         self._blink = not self._blink if self.app.glitch.enabled else True
-        self.dot.config(text="● " + t('bar.rec'), fg=T["pink"] if self._blink else T["dim"])
+        self.dot.config(text="● " + t('bar.rec'))
+        style(self.dot, fg='pink' if self._blink else 'dim')
         self.clock.config(text=clock(seconds))
 
     def finishing(self):
-        self.dot.config(text="● " + t('bar.saving'), fg=T["gold"])
+        self.dot.config(text="● " + t('bar.saving'))
+        style(self.dot, fg='gold')
         self.button.set_enabled(False)
 
     def close(self):

@@ -95,7 +95,7 @@ class Window(unittest.TestCase):
                 self.assertEqual(clipped(self.app.root), [])
         self.app._button_state(True, text.t('btn.stop'))
         for key in ('status.share', 'status.reading', 'status.saving', 'status.error'):
-            self.app._set_status(text.t(key), 'white')
+            self.app._set_status(text.t(key), 'text')
             with self.subTest(status=key):
                 self.assertEqual(clipped(self.app.root), [])
 

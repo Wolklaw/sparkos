@@ -26,7 +26,8 @@ from .core import (DEFAULT_LANG, CaptureError, Clipboard, Monitor, OCREngine, OC
                    reduced_motion, runtime_dir, sample_image, save_config, setup_logging,
                    system_font_file)
 from .text import t
-from .widgets import T, Glitch, GlitchText, Mark, Segmented, Strip, Toggle, WolkButton, pick_mono
+from .widgets import (T, Glitch, GlitchText, Mark, Segmented, Strip, Toggle, WolkButton, pick_mono,
+                      style)
 
 try:
     from PIL import ImageTk  # noqa: F401 - checked here so the UI can explain what's missing
@@ -93,6 +94,7 @@ class App:
         self.snip_only = start_mode is not None
         self.from_file = from_file
         self.root.report_callback_exception = self._on_tk_error
+        T.watch(self.root)                        # follow the theme and glitch switches live
         self.scale = detect_scale(self.root)
         try:
             self.root.tk.call('tk', 'scaling', self.scale * 96 / 72)
@@ -182,34 +184,33 @@ class App:
 
     # main window
     def _build_window(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self._on_close)
 
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(16), pady=(px(14), px(10)))
         self.mark = Mark(head, px(38), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(12), 0))
         self.title = GlitchText(col, "SPARK SNIP", self.tkfont(15), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="● " + t('status.ready'), bg=bg, fg=T["accent"], font=self.font(7))
+        self.status = style(tk.Label(col, text="● " + t('status.ready'), font=self.font(7)), bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7),
+                 padx=px(6), pady=px(2), highlightthickness=1), bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
 
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
 
-        body = tk.Frame(root, bg=bg)
+        body = style(tk.Frame(root), bg=bg)
         body.pack(fill="both", expand=True, padx=px(16), pady=(px(16), px(6)))
-        modes = tk.Frame(body, bg=bg)
+        modes = style(tk.Frame(body), bg=bg)
         modes.pack(fill="x", pady=(0, px(12)))
-        tk.Label(modes, text=t('label.mode'), bg=bg, fg=T["dim"], font=self.font(7)).pack(side="left")
+        style(tk.Label(modes, text=t('label.mode'), font=self.font(7)), bg=bg, fg='dim').pack(side="left")
         self.mode_switch = Segmented(modes, [(t(f'mode.{m}').upper(), m) for m in MODES],
                                      self.mode, self.remember_mode, self.font(8))
         self.mode_switch.pack(side="right")
@@ -217,25 +218,24 @@ class App:
                                       self.font(11), variant="primary", padx=px(20),
                                       pady=px(12))
         self.capture_btn.pack(fill="x")
-        self.hint = tk.Label(body, text="", bg=bg, fg=T["dim"], font=self.font(7))
+        self.hint = style(tk.Label(body, text="", font=self.font(7)), bg=bg, fg='dim')
         self.hint.pack(pady=(px(8), px(14)))
 
-        row = tk.Frame(body, bg=bg)
+        row = style(tk.Frame(body), bg=bg)
         row.pack(fill="x", pady=(0, px(8)))
-        tk.Label(row, text=t('label.language'), bg=bg, fg=T["dim"], font=self.font(7)).pack(side="left")
+        style(tk.Label(row, text=t('label.language'), font=self.font(7)), bg=bg, fg='dim').pack(side="left")
         choices = self.ocr.language_choices()
         if not choices:
-            tk.Label(row, text=t('label.no_language'), bg=bg, fg=T["pink"],
-                     font=self.font(8)).pack(side="right")
+            style(tk.Label(row, text=t('label.no_language'), font=self.font(8)), bg=bg, fg='pink').pack(side="right")
         elif len(choices) <= 4:
             Segmented(row, [(language_short(c), c) for c in choices], self.ocr.lang,
                       self._on_language, self.font(8)).pack(side="right")
         else:
             self._language_menu(row, choices).pack(side="right")
 
-        row = tk.Frame(body, bg=bg)
+        row = style(tk.Frame(body), bg=bg)
         row.pack(fill="x")
-        tk.Label(row, text=t('label.audio'), bg=bg, fg=T["dim"], font=self.font(7)).pack(side="left")
+        style(tk.Label(row, text=t('label.audio'), font=self.font(7)), bg=bg, fg='dim').pack(side="left")
         self.toggles = {
             "mic": Toggle(row, t('toggle.mic'), bool(self.config.get("mic", False)),
                           lambda v: self.set_option("mic", v), self.font(8)),
@@ -245,14 +245,14 @@ class App:
         self.toggles["mic"].pack(side="right")
         self.toggles["sound"].pack(side="right", padx=(0, px(6)))
 
-        tk.Frame(root, bg=T["line"], height=1).pack(fill="x", padx=px(16), pady=(px(14), 0))
-        foot = tk.Frame(root, bg=bg)
+        style(tk.Frame(root, height=1), bg='line').pack(fill="x", padx=px(16), pady=(px(14), 0))
+        foot = style(tk.Frame(root), bg=bg)
         foot.pack(fill="x", padx=px(16), pady=(px(8), px(12)))
         version = self.tesseract.version()
         engine = t('foot.tesseract', version=version) if version else t('foot.no_tesseract')
-        tk.Label(foot, text=t('foot.offline', engine=engine), bg=bg,
-                 fg=T["dim"] if version else T["pink"], font=self.font(7)).pack(side="left")
-        tk.Label(foot, text="SPARKOS", bg=bg, fg=T["dim"], font=self.font(7)).pack(side="right")
+        style(tk.Label(foot, text=t('foot.offline', engine=engine), font=self.font(7)), bg=bg,
+              fg='dim' if version else 'pink').pack(side="left")
+        style(tk.Label(foot, text="SPARKOS", font=self.font(7)), bg=bg, fg='dim').pack(side="right")
 
         self._show_mode()
         root.update_idletasks()
@@ -278,9 +278,8 @@ class App:
         self.hint.config(text=t('hint', shortcut=key, extra=extra))
 
     def _language_menu(self, parent: tk.Misc, choices: List[str]) -> WolkButton:
-        menu = tk.Menu(self.root, tearoff=0, bg=T["panel"], fg=T["text"], bd=1, relief="flat",
-                       activebackground=T["accent"], activeforeground=T["on_accent"],
-                       font=self.font(9, False))
+        menu = style(tk.Menu(self.root, tearoff=0, bd=1, relief="flat",
+                       font=self.font(9, False)), bg='panel', fg='text', activebackground='accent', activeforeground='on_accent')
         button: WolkButton
 
         def pick(code: str):
@@ -297,7 +296,8 @@ class App:
 
     def _set_status(self, text: str, colour: str):
         if self.window_built:
-            self.status.config(text=f"● {text}", fg=colour)
+            self.status.config(text=f"● {text}")
+            style(self.status, fg=colour)
 
     def _main_button(self):
         if self.recording is not None:
@@ -399,7 +399,7 @@ class App:
         self.busy, self.ocr_target = True, popup
         popup.reading()
         self._button_state(False, t('btn.reading'))
-        self._set_status(t('status.reading'), T["gold"])
+        self._set_status(t('status.reading'), 'gold')
         threading.Thread(target=self._ocr_worker, args=(image,), daemon=True).start()
         self.root.after(80, self._poll_ocr)
 
@@ -418,7 +418,7 @@ class App:
             return
         self.busy = False
         self._button_state(True)
-        self._set_status(t('status.ready'), T["accent"])
+        self._set_status(t('status.ready'), 'accent')
         popup, self.ocr_target = self.ocr_target, None
         if popup is None or popup.closed:            # closed while reading: cancelled
             return
@@ -496,14 +496,14 @@ class App:
             pass
         self._beat_id = self.root.after(HEARTBEAT_MS, self._heartbeat)
         self._button_state(True, t('btn.stop'))
-        self._set_status(t('status.share'), T["gold"])
+        self._set_status(t('status.share'), 'gold')
 
     def stop_recording(self):
         if self.recording is None:
             return
         if self.rec_bar is not None:
             self.rec_bar.finishing()
-        self._set_status(t('status.saving'), T["gold"])
+        self._set_status(t('status.saving'), 'gold')
         self.recording.stop(done=lambda: None)
 
     def _heartbeat(self):
@@ -530,7 +530,7 @@ class App:
                 self.rec_bar.recording(rec.elapsed())
                 elapsed = int(rec.elapsed())
                 self._set_status(t('status.rec', time=f"{elapsed // 60:02d}:{elapsed % 60:02d}"),
-                                 T["pink"])
+                                 'pink')
         elif state in ('done', 'failed', 'cancelled'):
             self._end_recording(state)
 
@@ -543,7 +543,7 @@ class App:
         self.rec_bar = self.rec_frame = None
         remove_pid_file()
         self._button_state(True)
-        self._set_status(t('status.ready'), T["accent"])
+        self._set_status(t('status.ready'), 'accent')
         if self.window_built:
             self._show_mode()
         if rec.new_token:
@@ -566,7 +566,7 @@ class App:
                              rec.encoder.label, self._audio_label())
         else:
             popup.show_error(t('fail.recording'), rec.error or t('fail.unknown'))
-            self._set_status(t('status.error'), T["pink"])
+            self._set_status(t('status.error'), 'pink')
 
     def run(self):
         self.root.mainloop()
