@@ -334,7 +334,9 @@ try:
 
     def slip_pixels(path, box=None):
         """Pixels with the magenta or cyan channel slip in them (blended over any surface of the
-        four palettes; the wallpaper's pure #ff00ff and the palettes' own colours are not)."""
+        four palettes; the wallpaper's pure #ff00ff and the palettes' own colours are not).
+        box is (w, h, x, y): the part of the screenshot to scan, so the pure-Python scan stays
+        small."""
         crop = ["-crop", "%dx%d+%d+%d" % box, "+repage"] if box else []
         w = int(run(["convert", path] + crop + ["-format", "%w", "info:"]).stdout)
         raw = subprocess.run(["convert", path] + crop + ["-depth", "8", "rgb:-"], capture_output=True, timeout=60).stdout
@@ -350,6 +352,17 @@ try:
                     n += 1
         return n
 
+    def switcher_slip(path):
+        """The slip in a screenshot of all outputs, scanned only in the middle of each output
+        (logical 1000x400 there) where the switcher is drawn, centred on the focused one."""
+        W, H = map(int, run(["identify", "-format", "%w %h", path]).stdout.split())
+        scale = W / 5560   # the layout is 5560 wide in logical pixels; grim scales it to the largest scale
+        total = 0
+        for cx, cy in ((1280, 720), (2560 + 640, 360), (4480 + 540, 960)):
+            bw, bh = int(1000 * scale), int(400 * scale)
+            total += slip_pixels(path, (bw, bh, int(cx * scale) - bw // 2, int(cy * scale) - bh // 2))
+        return total
+
     def hexs(pal, *keys):
         return {pal[k][1:].upper() for k in keys}
 
@@ -364,7 +377,7 @@ try:
         run(["grim", "-o", "HEADLESS-1", path])
         return path, pixel(path, LX + 4, LY - TB_H // 2), slip_pixels(path, (200, TB_H - 1, LX, LY - TB_H))
 
-    n_sw_slip = slip_pixels(os.path.join(OUT, "switcher.png"))
+    n_sw_slip = switcher_slip(os.path.join(OUT, "switcher.png"))
     check(n_sw_slip > 0, f"with glitch on, the switcher draws the slip ({n_sw_slip} slip pixels)")
     if "DISPLAY" in cenv:
         # an X11 window keeps the position it asks for, so its titlebar is at a known place
@@ -403,7 +416,7 @@ try:
         sw = os.path.join(OUT, "switcher-noglitch.png")
         run(["grim", sw])
         p.wait(timeout=10); time.sleep(0.5)
-        n = slip_pixels(sw)
+        n = switcher_slip(sw)
         check(n == 0, f"no slip in the switcher with glitch off ({n} slip pixels)")
         look_win.terminate(); look_win.wait(10); time.sleep(0.5)
         write_look('{"theme": "dark"}\n')

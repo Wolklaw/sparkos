@@ -191,7 +191,7 @@ enum look_read { LOOK_OK, LOOK_MISSING, LOOK_BAD };
 static enum look_read look_read_file(const char *path, struct look_cfg *cfg) {
 	if (!path || !*path) return LOOK_MISSING;
 	int fd = open(path, O_RDONLY | O_CLOEXEC);
-	if (fd < 0) return errno == ENOENT || errno == ENOTDIR ? LOOK_MISSING : LOOK_BAD;
+	if (fd < 0) return errno == ENOENT ? LOOK_MISSING : LOOK_BAD;   /* ENOTDIR is bad, as in a11y.py */
 	static char buf[65536];
 	size_t total = 0;
 	for (;;) {

@@ -781,6 +781,12 @@ static void rgb_to_f4(uint32_t rgb, float alpha, float out[4]) {   /* premultipl
 static bool look_load(struct server *s) {
 	struct look_cfg cfg;
 	bool ok = look_read_all(&cfg);
+	if (!ok) {
+		char sp[512], up[512];
+		look_paths(sp, sizeof sp, up, sizeof up);
+		wlr_log(WLR_INFO, "appearance: a file (%s, %s) cannot be read or is half-way through a write%s",
+			sp, up, s->look_loaded ? ", keeping the last look" : ", that file is skipped");
+	}
 	if (!ok && s->look_loaded) return false;
 	bool changed = !s->look_loaded || cfg.light != s->look.light || cfg.hc != s->look.hc ||
 		cfg.glitch != s->look.glitch;
@@ -854,6 +860,9 @@ static void look_arm(struct server *s) {
 			w->level = lvl;
 			break;
 		}
+		if (w->wd < 0 && w->dir[0][0])
+			wlr_log(WLR_ERROR, "appearance: cannot watch %s or any folder above it (%s), changes to it need a restart",
+				w->dir[0], strerror(errno));
 	}
 }
 
@@ -868,11 +877,15 @@ static int look_inotify_cb(int fd, uint32_t mask, void *data) {
 		for (char *p = buf; p + sizeof(struct inotify_event) <= buf + n; ) {
 			const struct inotify_event *ev = (const struct inotify_event *)p;
 			const char *name = ev->len ? ev->name : "";
+			if (ev->mask & IN_Q_OVERFLOW) rearm = reload = true;   /* events were lost: look again */
 			for (int t = 0; t < LOOK_FILES; t++) {
 				struct look_watch *w = &s->look_w[t];
 				if (ev->wd != w->wd) continue;
 				if (ev->mask & (IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF)) {
-					/* the folder went: watch its parent */
+					/* the folder went: watch its parent. A moved folder is still watched
+					 * under its new name; the kernel drops the watch itself otherwise. */
+					if ((ev->mask & IN_MOVE_SELF) && !look_wd_used(s, w->wd, t))
+						inotify_rm_watch(s->look_ifd, w->wd);
 					w->wd = -1;
 					rearm = reload = true;
 				} else if (w->level == 0) {

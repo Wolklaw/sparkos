@@ -133,6 +133,20 @@ with tempfile.TemporaryDirectory(prefix='spark-look-') as tmp:
         diff = {k: (got.get(k), v) for k, v in want.items() if got.get(k) != v}
         check(not diff, f'reader: {name}' + (f' (C, Python differ: {diff})' if diff else ''))
 
+    # a path under a regular file (ENOTDIR) is unreadable, not missing: a11y.py's OSError
+    d = os.path.join(tmp, 'notdir')
+    os.makedirs(os.path.join(d, 'xdg', 'spark'))
+    blocker = os.path.join(d, 'blocker')
+    with open(blocker, 'w') as f:
+        f.write('x')
+    with open(os.path.join(d, 'xdg', 'spark', 'appearance.json'), 'w') as f:
+        f.write('{"theme": "light"}')
+    env = {'PATH': os.environ.get('PATH', '/usr/bin'), 'HOME': d, 'XDG_CONFIG_HOME': os.path.join(d, 'xdg'),
+           'SPARK_APPEARANCE_SYSTEM': os.path.join(blocker, 'appearance.json')}
+    got, want = probe(env), want_of(env)
+    check(want['strict'] == 'bad' and got == want,
+          f'reader: a system path under a regular file (ENOTDIR) is bad, not missing ({got.get("strict")})')
+
     # HOME only (no XDG_CONFIG_HOME): ~/.config/spark/appearance.json
     d = os.path.join(tmp, 'home')
     os.makedirs(os.path.join(d, '.config', 'spark'))
