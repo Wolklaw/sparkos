@@ -176,5 +176,5 @@ class Window(unittest.TestCase):
                    text.t('status.nothing'), text.t('status.crashed')]
         for message in longest:
             with self.subTest(status=message):
-                self.app.set_status(message, 'white')
+                self.app.set_status(message, 'text')
                 self.assertEqual(clipped(root), [])

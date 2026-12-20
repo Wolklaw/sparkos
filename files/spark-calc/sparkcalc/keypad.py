@@ -6,7 +6,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 import tkinter as tk
 
 from .text import DECIMAL
-from .widgets import T
+from .widgets import T, bg_key, follow, mix, style
 
 # (label, action, kind). Actions: "ins:x" types x; "pre:sin(" wraps the operand in a call
 # (or starts one); "wrap:before|after"; "post:²" goes after the operand; "neg", "ce",
@@ -63,14 +63,22 @@ PROGRAMMER: Layout = [
 LAYOUTS: Dict[str, Layout] = {'standard': STANDARD, 'scientific': SCIENTIFIC,
                               'programmer': PROGRAMMER}
 
-STYLES = {   # face, text, edge
-    'digit': (T["panel2"], T["text"], T["line"]),
-    'op': (T["panel"], T["accent"], T["line"]),
-    'fn': (T["panel"], T["text"], T["line"]),
-    'eq': (T["accent"], T["on_accent"], T["accent"]),
-    'clear': ("#140b12", T["pink"], "#3a1a2b"),
-    'mem': (T["bg"], T["muted"], T["bg"]),
-}
+def key_style(kind: str) -> Tuple[str, str, str]:
+    """(face, text, edge) for a kind of key in the current palette."""
+    if kind == 'digit':
+        return T["panel2"], T["text"], T["line"]
+    if kind == 'op':
+        return T["panel"], T["accent"], T["line"]
+    if kind == 'eq':
+        return T["accent"], T["on_accent"], T["accent"]
+    if kind == 'clear':
+        if T.high_contrast:
+            return T["panel"], T["pink"], T["pink"]
+        edge = mix(T["panel"], T["pink"], 0.45 if T.theme == "light" else 0.24)
+        return mix(T["panel"], T["pink"], 0.06), T["pink"], edge
+    if kind == 'mem':
+        return T["bg"], T["muted"], T["bg"]
+    return T["panel"], T["text"], T["line"]          # 'fn'
 
 
 class Key(tk.Canvas):
@@ -78,9 +86,9 @@ class Key(tk.Canvas):
 
     def __init__(self, parent: tk.Misc, label: str, action: str, kind: str,
                  command: Callable[[str], None], font, small_font=None):
-        pbg = parent.cget("bg")
-        super().__init__(parent, width=8, height=8, bg=pbg, highlightthickness=0, bd=0,
+        super().__init__(parent, width=8, height=8, highlightthickness=0, bd=0,
                          takefocus=0, cursor="hand2")
+        style(self, bg=bg_key(parent))
         self.label, self.action, self.kind = label, action, kind
         self.command = command
         self.font = small_font if (small_font and len(label) > 2) else font
@@ -90,6 +98,7 @@ class Key(tk.Canvas):
         self.bind("<Leave>", self._leave)
         self.bind("<ButtonPress-1>", self._press)
         self.bind("<ButtonRelease-1>", self._release)
+        follow(self, self.draw)
 
     def set_enabled(self, on: bool):
         if on != self.enabled:
@@ -135,7 +144,7 @@ class Key(tk.Canvas):
         w, h = self.winfo_width(), self.winfo_height()
         if w < 4 or h < 4:
             return
-        face, ink, edge = STYLES[self.kind]
+        face, ink, edge = key_style(self.kind)
         if not self.enabled:
             face, ink, edge = T["panel"], T["dim"], T["line"]
         elif self.pressed:
@@ -145,7 +154,7 @@ class Key(tk.Canvas):
             edge = T["pink"] if self.kind == 'clear' else T["accent"]
         gap = 2
         x0, y0, x1, y1 = gap, gap, w - gap - 1, h - gap - 1
-        if self.hover and not self.pressed:
+        if self.hover and not self.pressed and T.glitch:
             self.create_rectangle(x0 - 2, y0, x1 - 2, y1, outline=T["ch_a"], width=1)
             self.create_rectangle(x0 + 2, y0, x1 + 2, y1, outline=T["ch_b"], width=1)
         self.create_rectangle(x0, y0, x1, y1, fill=face, outline=edge, width=1)
@@ -171,7 +180,8 @@ class Keypad(tk.Frame):
 
     def __init__(self, parent: tk.Misc, layout: Layout, command: Callable[[str], None],
                  font, small_font, pad: int):
-        super().__init__(parent, bg=parent.cget("bg"))
+        super().__init__(parent)
+        style(self, bg=bg_key(parent))
         self.keys: List[Key] = []
         self.by_label: Dict[str, Key] = {}
         cols = max(len(row) for row in layout)
