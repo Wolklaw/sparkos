@@ -12,6 +12,7 @@ __pycache__/
 /files/spark-backup/sparkbackup/lang.py
 /files/spark-bench/sparkbench/lang.py
 /files/spark-boxes/sparkboxes/lang.py
+/files/spark-boxes/sparkboxes/palettes.py
 /files/spark-camera/sparkcamera/lang.py
 /files/spark-clips/sparkclips/lang.py
 /files/spark-clock/sparkclock/lang.py
