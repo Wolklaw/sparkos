@@ -619,6 +619,14 @@ class Window(Gtk.ApplicationWindow):
             for pane in tab.panes():
                 pane.apply_settings(settings)
 
+    def apply_look(self, look) -> None:
+        """The theme or glitch switch changed (look is a11y.Settings): the terminals take the
+        scheme of the new theme, and the slip plays only while glitch is on."""
+        self.glitch.enabled = bool(self.app.settings.get('glitch', True)) and look.glitch
+        for tab in self.tabs():
+            for pane in tab.panes():
+                pane.apply_look(look.theme)
+
     def show_keys(self) -> None:
         dialog = Gtk.Window(title=t('keys.title'), transient_for=self, modal=True)
         dialog.add_css_class('spark-terminal-dialog')

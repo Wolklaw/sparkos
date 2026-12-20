@@ -219,29 +219,71 @@ def child_env(environ: Optional[Dict[str, str]] = None) -> List[str]:
 
 # ─── The colour scheme ──────────────────────────────────────
 
-# The SparkOS scheme (the same colours as the desktop's SparkOS.colors).
-SCHEME = {
-    'background': '#05040f',
-    'foreground': '#f1efff',
-    'cursor': '#9be8b8',
-    'cursor_text': '#0a0919',
-    'highlight': '#9be8b8',
-    'highlight_text': '#0a0919',
-    'palette': [
-        # normal: black red green yellow blue magenta cyan white
-        '#141233', '#ff2e88', '#9be8b8', '#f4c95d', '#8ec9ff', '#b9a6ff', '#22d8ff', '#b3b0d2',
-        # bright
-        '#3c396e', '#ff6eaa', '#bef5d2', '#fade96', '#b9deff', '#d2c6ff', '#78e8ff', '#f1efff',
-    ],
+# The terminal colours for each theme. Dark is the SparkOS scheme (the same colours as the
+# desktop's SparkOS.colors). Light pairs its background and text with the palettes' Light pair,
+# which reaches 7:1 (see the tests).
+SCHEMES = {
+    'dark': {
+        'background': '#05040f',
+        'foreground': '#f1efff',
+        'cursor': '#9be8b8',
+        'cursor_text': '#0a0919',
+        'highlight': '#9be8b8',
+        'highlight_text': '#0a0919',
+        'palette': [
+            # normal: black red green yellow blue magenta cyan white
+            '#141233', '#ff2e88', '#9be8b8', '#f4c95d', '#8ec9ff', '#b9a6ff', '#22d8ff', '#b3b0d2',
+            # bright
+            '#3c396e', '#ff6eaa', '#bef5d2', '#fade96', '#b9deff', '#d2c6ff', '#78e8ff', '#f1efff',
+        ],
+    },
+    'light': {
+        'background': '#f3f5f7',
+        'foreground': '#1b1f27',
+        'cursor': '#08705f',
+        'cursor_text': '#ffffff',
+        'highlight': '#d6dbe3',
+        'highlight_text': '#1b1f27',
+        'palette': [
+            # normal: black red green yellow blue magenta cyan white
+            '#1b1f27', '#c2185b', '#08705f', '#7a5300', '#1466c0', '#6b4fbb', '#00677a', '#d6dbe3',
+            # bright
+            '#4f5966', '#a3134c', '#065c4d', '#5c3d00', '#0f5199', '#573fa0', '#00535f', '#f3f5f7',
+        ],
+    },
 }
 
-# The window around the terminals (the desktop's SparkOS colours)
-CHROME = {
-    'bg': '#0a0919', 'bg2': '#100f26', 'surface': '#141233', 'surface2': '#1b1948',
-    'line': 'rgba(236,233,255,.14)', 'line_strong': 'rgba(236,233,255,.3)',
-    'text': '#f1efff', 'muted': '#b3b0d2', 'accent': '#9be8b8', 'on_accent': '#0a0919',
-    'pink': '#ff9ebb', 'ch_a': '#ff2e88', 'ch_b': '#22d8ff',
+# The window around the terminals. ch_a and ch_b are the channel slip; with glitch off they are
+# 'transparent' so no slip colour is drawn.
+CHROMES = {
+    'dark': {
+        'bg': '#0a0919', 'bg2': '#100f26', 'surface': '#141233', 'surface2': '#1b1948',
+        'line': 'rgba(236,233,255,.14)', 'line_strong': 'rgba(236,233,255,.3)',
+        'text': '#f1efff', 'muted': '#b3b0d2', 'accent': '#9be8b8', 'on_accent': '#0a0919',
+        'pink': '#ff9ebb', 'ch_a': '#ff2e88', 'ch_b': '#22d8ff',
+    },
+    'light': {
+        'bg': '#f3f5f7', 'bg2': '#eceff3', 'surface': '#ffffff', 'surface2': '#e1e6ec',
+        'line': 'rgba(27,31,39,.14)', 'line_strong': 'rgba(27,31,39,.3)',
+        'text': '#1b1f27', 'muted': '#4f5966', 'accent': '#08705f', 'on_accent': '#ffffff',
+        'pink': '#c2185b', 'ch_a': '#ff2e88', 'ch_b': '#22d8ff',
+    },
 }
+
+
+def scheme(theme: str) -> Dict[str, Any]:
+    """The terminal colours for the theme ('dark' or 'light'; anything else is dark)."""
+    return SCHEMES.get(theme, SCHEMES['dark'])
+
+
+def chrome(theme: str, glitch: bool) -> Dict[str, str]:
+    """The window colours for the theme. With glitch off the slip colours are 'transparent'."""
+    out = dict(CHROMES.get(theme, CHROMES['dark']))
+    if not glitch:
+        out['ch_a'] = 'transparent'
+        out['ch_b'] = 'transparent'
+    return out
+
 
 MONO_FAMILIES = ("Cascadia Mono", "Cascadia Code", "JetBrains Mono", "Hack", "Noto Sans Mono",
                  "DejaVu Sans Mono", "Liberation Mono", "Monospace")

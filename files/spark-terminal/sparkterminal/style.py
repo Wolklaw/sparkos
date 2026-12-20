@@ -1,14 +1,37 @@
-"""The window's look: GTK CSS in the SparkOS colours, sharp 3px corners, and the magenta and
-cyan channels slipping out of register as the only decoration (the active tab, events,
-errors). Glitch() plays the slip on a widget for a moment."""
+"""The window's look: GTK CSS in the terminal's colours for the theme, sharp 3px corners, and the
+magenta and cyan channels slipping out of register as the only decoration (the active tab, events,
+errors). With glitch off no slip colour is drawn. Glitch() plays the slip on a widget for a moment.
+
+build(settings) returns the CSS for one set of settings; install() keeps it live with a11y.Live."""
 
 import random
 
 from gi.repository import Gdk, GLib, Gtk
 
-from .core import CHROME as C
+from . import a11y, core
 
-CSS = f"""
+
+def _a(hex_colour: str, alpha: float) -> str:
+    """The colour with an alpha, as rgba(); 'transparent' stays transparent."""
+    if hex_colour == 'transparent':
+        return 'transparent'
+    h = hex_colour.lstrip('#')
+    channels = ','.join(str(int(h[i:i + 2], 16)) for i in (0, 2, 4))
+    return 'rgba(%s,%s)' % (channels, alpha)
+
+
+def build(settings=None) -> str:
+    settings = settings or a11y.Settings()
+    C = core.chrome(settings.theme, settings.glitch)
+    scheme_bg = core.scheme(settings.theme)['background']
+    on = C['ch_a'] != 'transparent'
+    bell = C['ch_a'] if on else C['pink']
+
+    def slip(decl: str) -> str:
+        """The channel-slip declaration, or nothing when glitch is off (the rule keeps the rest)."""
+        return decl if on else ''
+
+    css = f"""
 window.spark-terminal, window.spark-terminal-dialog {{
   background: {C['bg']};
   color: {C['text']};
@@ -49,7 +72,7 @@ notebook.tabs > header > tabs > tab:checked {{
   box-shadow: inset 0 2px 0 {C['accent']};
 }}
 notebook.tabs > header > tabs > tab:checked label.tab-title {{
-  text-shadow: 1px 0 0 rgba(255,46,136,.55), -1px 0 0 rgba(34,216,255,.55);
+  {slip(f"text-shadow: 1px 0 0 {_a(C['ch_a'], .55)}, -1px 0 0 {_a(C['ch_b'], .55)};")}
 }}
 notebook.tabs > stack {{ background: {C['bg']}; }}
 label.tab-title {{
@@ -72,7 +95,7 @@ button.spark {{
 button.spark:hover, button.spark:focus-visible {{
   color: {C['text']};
   border-color: {C['line_strong']};
-  box-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']};
+  {slip(f"box-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']};")}
 }}
 menubutton.spark > button {{
   min-width: 26px; min-height: 24px; padding: 0 6px; border-radius: 3px;
@@ -80,7 +103,7 @@ menubutton.spark > button {{
 }}
 menubutton.spark > button:hover, menubutton.spark > button:checked {{
   color: {C['text']}; border-color: {C['line_strong']};
-  box-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']};
+  {slip(f"box-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']};")}
 }}
 .tab-actions button.spark, .tab-actions menubutton.spark > button {{ font-size: 13pt; }}
 button.spark.tab-close {{ min-width: 18px; min-height: 18px; padding: 0; margin-left: 6px; }}
@@ -95,9 +118,9 @@ togglebutton.spark:checked, button.spark:checked {{
 }}
 
 /* panes */
-.pane {{ background: #05040f; border: 1px solid transparent; }}
+.pane {{ background: {scheme_bg}; border: 1px solid transparent; }}
 vte-terminal {{ padding: 4px 6px; }}
-.pane.split.focused {{ border-color: rgba(155,232,184,.35); }}
+.pane.split.focused {{ border-color: {_a(C['accent'], .35)}; }}
 .pane scrollbar {{ background: transparent; border: none; }}
 .pane scrollbar slider {{
   background: {C['surface2']}; border-radius: 3px; min-width: 6px; border: none;
@@ -107,14 +130,14 @@ paned > separator {{ background: {C['line']}; min-width: 1px; min-height: 1px; }
 
 /* the slip */
 .burst {{
-  box-shadow: 4px 0 0 {C['ch_a']}, -4px 0 0 {C['ch_b']};
-  text-shadow: 3px 0 0 {C['ch_a']}, -3px 0 0 {C['ch_b']};
+  {slip(f"box-shadow: 4px 0 0 {C['ch_a']}, -4px 0 0 {C['ch_b']};")}
+  {slip(f"text-shadow: 3px 0 0 {C['ch_a']}, -3px 0 0 {C['ch_b']};")}
 }}
 .burst-2 {{
-  box-shadow: -3px 0 0 {C['ch_a']}, 3px 0 0 {C['ch_b']};
-  text-shadow: -2px 0 0 {C['ch_a']}, 2px 0 0 {C['ch_b']};
+  {slip(f"box-shadow: -3px 0 0 {C['ch_a']}, 3px 0 0 {C['ch_b']};")}
+  {slip(f"text-shadow: -2px 0 0 {C['ch_a']}, 2px 0 0 {C['ch_b']};")}
 }}
-.pane.bell {{ border-color: {C['ch_a']}; }}
+.pane.bell {{ border-color: {bell}; }}
 
 /* search bar */
 .findbar {{
@@ -134,7 +157,7 @@ paned > separator {{ background: {C['line']}; min-width: 1px; min-height: 1px; }
 .findbar entry:focus-within, .spark-terminal-dialog entry:focus-within {{
   border-color: {C['accent']};
 }}
-.findbar entry.error {{ border-color: {C['ch_a']}; color: {C['pink']}; }}
+.findbar entry.error {{ border-color: {bell}; color: {C['pink']}; }}
 label.find-status {{ color: {C['muted']}; font-family: monospace; font-size: 9pt; }}
 label.find-status.error {{ color: {C['pink']}; }}
 
@@ -161,7 +184,7 @@ popover modelbutton accelerator {{ color: {C['muted']}; }}
   font-family: monospace;
   font-size: 13pt;
   font-weight: 700;
-  text-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']};
+  {slip(f"text-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']};")}
 }}
 .spark-terminal-dialog label.hint {{ color: {C['muted']}; font-size: 9pt; }}
 .spark-terminal-dialog label.error {{ color: {C['pink']}; }}
@@ -174,29 +197,48 @@ popover modelbutton accelerator {{ color: {C['muted']}; }}
   color: {C['text']}; box-shadow: none;
 }}
 """
+    return a11y.scale_css(css, settings.scale)
 
-_installed = False
+
+_live = None
+_on_change = None
 
 
-def install() -> None:
-    global _installed
-    if _installed:
-        return
+def current() -> a11y.Settings:
+    """The settings in use now (the live watcher's copy once installed)."""
+    return _live.settings if _live is not None else a11y.load()
+
+
+def _prefer_scheme(settings) -> None:
+    """Tells GTK the light or dark scheme, so its own widgets (file choosers, menus) match."""
     display = Gdk.Display.get_default()
-    if display is None:
+    gtk_settings = Gtk.Settings.get_for_display(display) if display else None
+    if gtk_settings is None:
         return
-    settings = Gtk.Settings.get_for_display(display)
-    if settings is not None:
-        if settings.find_property('gtk-interface-color-scheme') is not None:
-            settings.set_property('gtk-interface-color-scheme', Gtk.InterfaceColorScheme.DARK)
-        else:
-            settings.set_property('gtk-application-prefer-dark-theme', True)
-    provider = Gtk.CssProvider()
-    provider.load_from_string(CSS) if hasattr(provider, 'load_from_string') \
-        else provider.load_from_data(CSS.encode())
-    Gtk.StyleContext.add_provider_for_display(display, provider,
-                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-    _installed = True
+    if gtk_settings.find_property('gtk-interface-color-scheme') is not None:
+        scheme = Gtk.InterfaceColorScheme.LIGHT if settings.theme == 'light' \
+            else Gtk.InterfaceColorScheme.DARK
+        gtk_settings.set_property('gtk-interface-color-scheme', scheme)
+    else:
+        gtk_settings.set_property('gtk-application-prefer-dark-theme', settings.theme != 'light')
+
+
+def _changed(new, old) -> None:
+    _prefer_scheme(new)
+    if _on_change:
+        _on_change(new, old)
+
+
+def install(on_change=None) -> None:
+    """Installs the window CSS and keeps it live. on_change(new, old) runs after a switch."""
+    global _live, _on_change
+    if _live is not None:
+        return
+    if Gdk.Display.get_default() is None:
+        return
+    _on_change = on_change
+    _live = a11y.Live(build, on_change=_changed)
+    _prefer_scheme(_live.settings)
 
 
 def animations_on() -> bool:

@@ -62,7 +62,7 @@ def make_application(opts: cli.Options):
 
         def do_startup(self):
             Gtk.Application.do_startup(self)
-            style.install()
+            style.install(on_change=self._look_changed)
             for action, keys in ACCELS.items():
                 self.set_accels_for_action(action, keys)
             for n in range(1, 10):
@@ -95,6 +95,12 @@ def make_application(opts: cli.Options):
                 if hasattr(window, 'apply_settings'):
                     window.apply_settings(self.settings)
             return ok
+
+        def _look_changed(self, new, _old) -> None:
+            """The theme or glitch switch changed: every window takes it at once."""
+            for window in self.get_windows():
+                if hasattr(window, 'apply_look'):
+                    window.apply_look(new)
 
         def _bench_wait(self, window):
             """--bench: print how long the window took to appear with a shell in it, then
