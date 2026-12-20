@@ -19,6 +19,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, '/usr/share/spark/common')
+import a11y  # noqa: E402  (the shared look: the palette and the live switches)
+
 HINT = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}',
                     'spark-snip', 'screen')
 HINT_MAX_AGE = 30
@@ -155,29 +158,38 @@ def windows(own_titles=()):
 
 # ---- GTK 4 ----------------------------------------------------------------------------------
 
-CSS = """
-* { font-family: "Cascadia Mono", monospace; }
-window.spark-pick { background: #04090b; color: #d4f1ec; }
-.pick-heading { font-size: 9pt; font-weight: bold; color: #3de8c8; letter-spacing: 1px; }
-.pick-sub { font-size: 9pt; color: #6f9f98; }
-.pick-section { font-size: 8pt; font-weight: bold; color: #3b6460; letter-spacing: 1px;
-  padding: 8px 4px 2px 4px; }
-.pick-name { font-size: 10pt; color: #d4f1ec; }
-.pick-meta { font-size: 9pt; color: #6f9f98; }
-scrolledwindow { background: transparent; border: 1px solid #143a3d; border-radius: 3px; }
-list { background: transparent; color: #d4f1ec; }
-row { background: transparent; border-radius: 3px; border: 1px solid transparent; }
-row.pick-item:hover { background: #12292c; }
-row.pick-item:selected, row.pick-item:focus { background: #12292c; border-color: #1f6a66;
-  box-shadow: 2px 0 0 #ff2e88, -2px 0 0 #22d8ff; }
-row.pick-head, row.pick-head:hover { background: transparent; box-shadow: none; }
-button { background: #0e1f22; color: #d4f1ec; border: 1px solid #143a3d; border-radius: 3px;
-  padding: 4px 14px; min-height: 0; box-shadow: none; font-size: 9pt; font-weight: bold; }
-button:hover, button:focus { background: #12292c; border-color: #1f6a66;
-  box-shadow: 2px 0 0 #ff2e88, -2px 0 0 #22d8ff; }
-button.pick-primary { background: #3de8c8; color: #02130f; border-color: #3de8c8; }
-button.pick-primary:hover { background: #8cf5e2; }
+def build(settings=None) -> str:
+    """The GTK 4 CSS for one set of look settings. The channel slip on a selected or focused row
+    and on a button hover is written only while glitch is on."""
+    settings = settings or a11y.Settings()
+    C = a11y.palette(settings)
+    on = C['CH_A'] != 'transparent'
+    slip = f"box-shadow: 2px 0 0 {C['CH_A']}, -2px 0 0 {C['CH_B']};" if on else ''
+    css = f"""
+* {{ font-family: "Cascadia Mono", monospace; }}
+window.spark-pick {{ background: {C['BG']}; color: {C['TEXT']}; }}
+.pick-heading {{ font-size: 9pt; font-weight: bold; color: {C['ACCENT']}; letter-spacing: 1px; }}
+.pick-sub {{ font-size: 9pt; color: {C['MUTED']}; }}
+.pick-section {{ font-size: 8pt; font-weight: bold; color: {C['DIM']}; letter-spacing: 1px;
+  padding: 8px 4px 2px 4px; }}
+.pick-name {{ font-size: 10pt; color: {C['TEXT']}; }}
+.pick-meta {{ font-size: 9pt; color: {C['MUTED']}; }}
+scrolledwindow {{ background: transparent; border: 1px solid {C['LINE']}; border-radius: 3px; }}
+list {{ background: transparent; color: {C['TEXT']}; }}
+row {{ background: transparent; border-radius: 3px; border: 1px solid transparent; }}
+row.pick-item:hover {{ background: {C['HOVER']}; }}
+row.pick-item:selected, row.pick-item:focus {{ background: {C['HOVER']}; border-color: {C['LINE2']};
+  {slip} }}
+row.pick-head, row.pick-head:hover {{ background: transparent; box-shadow: none; }}
+button {{ background: {C['PANEL2']}; color: {C['TEXT']}; border: 1px solid {C['LINE']}; border-radius: 3px;
+  padding: 4px 14px; min-height: 0; box-shadow: none; font-size: 9pt; font-weight: bold; }}
+button:hover, button:focus {{ background: {C['HOVER']}; border-color: {C['LINE2']};
+  {slip} }}
+button.pick-primary {{ background: {C['ACCENT']}; color: {C['ON_ACCENT']}; border-color: {C['ACCENT']}; }}
+button.pick-primary:hover {{ background: {C['ACCENT_HOV']}; }}
 """
+    return a11y.scale_css(css, settings.scale)
+
 
 
 def ask_gtk(outs, wins, strings):
@@ -193,9 +205,7 @@ def ask_gtk(outs, wins, strings):
     display = Gdk.Display.get_default()
     if display is None:
         raise RuntimeError('no display')
-    css = Gtk.CssProvider()
-    css.load_from_data(CSS.encode())
-    Gtk.StyleContext.add_provider_for_display(display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    live = a11y.Live(build)     # kept alive for the window: it watches the switches
     theme = Gtk.IconTheme.get_for_display(display)
 
     def icon_for(app_id):
