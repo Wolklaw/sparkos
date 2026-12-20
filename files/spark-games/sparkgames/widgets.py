@@ -9,7 +9,8 @@ from typing import Any, Callable, List, Optional, Tuple
 import tkinter as tk
 import tkinter.font as tkfont
 from .shared_widgets import (  # noqa: F401
-    T, MONO_FAMILIES, pick_mono, mix, Glitch, GlitchText, WolkButton, Segmented, Strip,
+    T, MONO_FAMILIES, bg_key, follow, style, pick_mono, mix, Glitch, GlitchText, WolkButton,
+    Segmented, Strip,
     GlitchPanel, Toggle, MarkBase, IconButton as _IconButton,
 )
 
@@ -67,13 +68,15 @@ class ScrollBar(tk.Canvas):
     (From Spark Media's library.py.)"""
 
     def __init__(self, parent: tk.Misc, target: tk.Canvas, width: int):
-        super().__init__(parent, width=width, bg=T["bg"], highlightthickness=0, bd=0)
+        super().__init__(parent, width=width, highlightthickness=0, bd=0)
+        style(self, bg='bg')
         self.target, self.first, self.last = target, 0.0, 1.0
         self._grab: Optional[float] = None
         self.bind("<Configure>", lambda _e: self.draw())
         self.bind("<ButtonPress-1>", self._press)
         self.bind("<B1-Motion>", self._drag)
         self.bind("<ButtonRelease-1>", lambda _e: setattr(self, '_grab', None))
+        follow(self, self.draw)         # draw() reads T, so a switch redraws it
 
     def set(self, first, last):
         self.first, self.last = float(first), float(last)

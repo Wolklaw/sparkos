@@ -26,7 +26,7 @@ from PIL import Image, ImageTk
 from . import SOURCES, covers
 from .core import Game, matches, sort_recent, sort_title
 from .strings import last_played, playtime, tr
-from .widgets import T, mix
+from .widgets import T, follow, style, mix
 
 RECENT_MAX = 15
 KEYS = [list("ABCDEFGHIJKLM"), list("NOPQRSTUVWXYZ"),
@@ -65,7 +65,8 @@ def build_rows(games: List[Game], query: str = '') -> List[Row]:
 
 class BigScreen(tk.Frame):
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         self.games: List[Game] = []
         self.rows: List[Row] = []
@@ -75,7 +76,7 @@ class BigScreen(tk.Frame):
         self.page_game: Optional[Game] = None
         self.key_pos = (0, 0)            # search keyboard: (row, column)
         self.toast_text = ''
-        self.toast_colour = T["accent"]
+        self.toast_colour = 'accent'          # a palette key, read at draw time
         self._toast_id: Optional[str] = None
         self._render_id: Optional[str] = None
         self._fonts: Dict[Tuple[int, bool], tkfont.Font] = {}
@@ -89,12 +90,13 @@ class BigScreen(tk.Frame):
         self._poll_id: Optional[str] = None
         threading.Thread(target=self._worker, daemon=True).start()
 
-        self.canvas = tk.Canvas(self, bg=T["bg"], highlightthickness=0, bd=0, takefocus=1)
+        self.canvas = style(tk.Canvas(self, highlightthickness=0, bd=0, takefocus=1), bg='bg')
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda _e: self._resized())
         self.canvas.bind("<ButtonRelease-1>", self._click)
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             self.canvas.bind(seq, self._wheel)
+        follow(self, self.render)         # the drawing reads T, so a switch draws it again
         self.set_games([g for g in app.games if g.installed])
 
     def destroy(self):
@@ -317,7 +319,7 @@ class BigScreen(tk.Frame):
         self.canvas.focus_set()
 
     def toast(self, text: str, colour: Optional[str] = None, hold_ms: int = 2500):
-        self.toast_text, self.toast_colour = text, colour or T["accent"]
+        self.toast_text, self.toast_colour = text, colour or 'accent'
         if self._toast_id:
             self.after_cancel(self._toast_id)
         self._toast_id = self.after(min(hold_ms, 8000), self._toast_off)
@@ -396,8 +398,9 @@ class BigScreen(tk.Frame):
     def _ghost_text(self, x, y, text, font, fill=None, anchor="nw", split=2):
         """Text with its magenta and cyan copies slightly out of register: the house mark."""
         c, d = self.canvas, self.u(split)
-        c.create_text(x - d, y, text=text, font=font, fill=T["ch_a"], anchor=anchor)
-        c.create_text(x + d, y, text=text, font=font, fill=T["ch_b"], anchor=anchor)
+        if T.glitch:
+            c.create_text(x - d, y, text=text, font=font, fill=T["ch_a"], anchor=anchor)
+            c.create_text(x + d, y, text=text, font=font, fill=T["ch_b"], anchor=anchor)
         c.create_text(x, y, text=text, font=font, fill=fill or T["text"], anchor=anchor)
 
     def _fit(self, text: str, width: int, size: int, bold: bool = True) -> str:
@@ -427,7 +430,7 @@ class BigScreen(tk.Frame):
                       font=self.font(22))
         if self.toast_text:
             c.create_text(m['w'] - m['margin'], u(84), text=self.toast_text[:70], anchor="ne",
-                          fill=self.toast_colour, font=self.font(22))
+                          fill=T[self.toast_colour], font=self.font(22))
         # the header rule: mint into pink, as in the window
         y = u(110)
         steps = 48
@@ -507,10 +510,11 @@ class BigScreen(tk.Frame):
                           fill=T["on_accent"], font=self.font(18))
         if selected:
             o, d, lw = u(6), u(4), max(2, u(4))
-            c.create_rectangle(x - o - d, y - o, x + w + o - d, y + h + o, outline=T["ch_a"],
-                               width=lw)
-            c.create_rectangle(x - o + d, y - o, x + w + o + d, y + h + o, outline=T["ch_b"],
-                               width=lw)
+            if T.glitch:
+                c.create_rectangle(x - o - d, y - o, x + w + o - d, y + h + o, outline=T["ch_a"],
+                                   width=lw)
+                c.create_rectangle(x - o + d, y - o, x + w + o + d, y + h + o, outline=T["ch_b"],
+                                   width=lw)
             c.create_rectangle(x - o, y - o, x + w + o, y + h + o, outline=T["accent"], width=lw)
         c.create_text(x, y + h + u(14), text=self._fit(game.title, w, 22), anchor="nw",
                       fill=T["text"] if selected else T["muted"], font=self.font(22))
@@ -549,8 +553,9 @@ class BigScreen(tk.Frame):
         bw, bh = u(300), u(84)
         by = max(fy + u(20), y + ch - bh)
         d = u(4)
-        c.create_rectangle(tx - d, by, tx + bw - d, by + bh, fill=T["ch_a"], outline="")
-        c.create_rectangle(tx + d, by, tx + bw + d, by + bh, fill=T["ch_b"], outline="")
+        if T.glitch:
+            c.create_rectangle(tx - d, by, tx + bw - d, by + bh, fill=T["ch_a"], outline="")
+            c.create_rectangle(tx + d, by, tx + bw + d, by + bh, fill=T["ch_b"], outline="")
         c.create_rectangle(tx, by, tx + bw, by + bh, fill=T["accent"], outline="")
         c.create_text(tx + bw / 2, by + bh / 2, text=tr('big_play'), fill=T["on_accent"],
                       font=self.font(34))
@@ -571,7 +576,7 @@ class BigScreen(tk.Frame):
                 label = {'space': tr('big_space'), 'delete': tr('big_delete'),
                          'done': tr('big_done')}.get(key, key)
                 on = (r, col) == self.key_pos
-                if on:
+                if on and T.glitch:
                     d = u(3)
                     c.create_rectangle(x - d, y, x + w - d, y + cell_h, outline=T["ch_a"],
                                        width=max(2, u(3)))

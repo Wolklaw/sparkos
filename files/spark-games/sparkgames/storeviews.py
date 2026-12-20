@@ -10,7 +10,7 @@ from . import dialogs as messagebox
 from . import STORES, clients, jobs, launchers, registry, signin_window, stores
 from .core import Game, open_uri, pick_folder
 from .strings import tr
-from .widgets import T, GlitchText, WolkButton
+from .widgets import T, bg_key, follow, style, GlitchText, WolkButton
 
 
 def human_size(n: int) -> str:
@@ -35,13 +35,17 @@ def clear(frame: tk.Misc) -> None:
 
 def progress_bar(parent: tk.Misc, app, percent: float, paused: bool = False) -> tk.Canvas:
     width, height = app.px(360), app.px(8)
-    bar = tk.Canvas(parent, width=width, height=height, bg=T["panel"], highlightthickness=1,
-                    highlightbackground=T["line2"], bd=0)
+    bar = style(tk.Canvas(parent, width=width, height=height, highlightthickness=1, bd=0), bg='panel', highlightbackground='line2')
     fill = int(width * max(0.0, min(100.0, percent)) / 100)
-    colour = T["gold"] if paused else T["accent"]
-    if fill:
-        bar.create_rectangle(0, 0, fill, height, fill=colour, outline="")
-        bar.create_rectangle(fill, 0, fill + app.px(2), height, fill=T["ch_a"], outline="")
+
+    def draw():                      # reads T now, so a switch redraws the bar
+        bar.delete("all")
+        if fill:
+            bar.create_rectangle(0, 0, fill, height, fill=T["gold"] if paused else T["accent"],
+                                 outline="")
+            if T.glitch:
+                bar.create_rectangle(fill, 0, fill + app.px(2), height, fill=T["ch_a"], outline="")
+    follow(bar, draw)
     return bar
 
 
@@ -71,7 +75,8 @@ class StorePanel(tk.Frame):
     """Install, update, verify and uninstall for one store game, or remove for a launcher."""
 
     def __init__(self, parent: tk.Misc, app, game: Game):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.app, self.game = app, game
         info = game.launch or {}
         self.store = info.get('store') or game.source
@@ -81,9 +86,9 @@ class StorePanel(tk.Frame):
         self._tick_id: Optional[str] = None
         self._was_active = False
         self._last = None
-        self.buttons = tk.Frame(self, bg=T["bg"])
+        self.buttons = style(tk.Frame(self), bg='bg')
         self.buttons.pack(anchor="w", fill="x")
-        self.progress = tk.Frame(self, bg=T["bg"])
+        self.progress = style(tk.Frame(self), bg='bg')
         self.progress.pack(anchor="w", fill="x", pady=(app.px(8), 0))
         self.refresh()
 
@@ -104,18 +109,17 @@ class StorePanel(tk.Frame):
             self._active_buttons(job)
             progress_bar(self.progress, self.app, job.get('percent', 0),
                          job.get('state') == 'paused').pack(anchor="w")
-            tk.Label(self.progress, text=job_line(job), bg=T["bg"], fg=T["muted"],
-                     font=font(8, False), anchor="w").pack(anchor="w", pady=(px(4), 0))
+            style(tk.Label(self.progress, text=job_line(job),
+                     font=font(8, False), anchor="w"), bg='bg', fg='muted').pack(anchor="w", pady=(px(4), 0))
         else:
             self._idle_buttons()
             if job and job.get('state') in ('failed', 'cancelled'):
                 text = tr('job_cancelled') if job['state'] == 'cancelled' else \
                     tr(job.get('message') or 'err_job_failed') + (
                         f" {job['detail']}" if job.get('detail') else '')
-                tk.Label(self.progress, text=text, bg=T["bg"],
-                         fg=T["pink"] if job['state'] == 'failed' else T["muted"],
+                style(tk.Label(self.progress, text=text,
                          font=font(8, False), justify="left", anchor="w",
-                         wraplength=px(560)).pack(anchor="w")
+                         wraplength=px(560)), bg='bg', fg='pink' if job['state'] == 'failed' else 'muted').pack(anchor="w")
         if active and not self._tick_id:
             self._tick_id = self.after(1000, self._tick)
         self._was_active = active
@@ -133,10 +137,9 @@ class StorePanel(tk.Frame):
                 self._button(tr('launcher_remove'), self.remove_launcher, "danger")
             return
         if not game.installed:
-            where = tk.Frame(self.buttons, bg=T["bg"])
+            where = style(tk.Frame(self.buttons), bg='bg')
             where.pack(side="left")
-            self._where = tk.Label(where, text=tr('install_to', path=self.root_dir), bg=T["bg"],
-                                   fg=T["muted"], font=self.app.font(8, False), anchor="w")
+            self._where = style(tk.Label(where, text=tr('install_to', path=self.root_dir), font=self.app.font(8, False), anchor="w"), bg='bg', fg='muted')
             self._where.pack(side="left", padx=(0, px(8)))
             WolkButton(where, tr('install_change'), self.change_folder, self.app.font(8),
                        padx=px(8), pady=px(3)).pack(side="left", padx=(0, px(12)))
@@ -256,21 +259,22 @@ class StoresView(tk.Frame):
     """Accounts (Epic, GOG, Amazon), Heroic takeover, and the launchers you can add."""
 
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px, font = app.px, app.font
-        col = tk.Frame(self, bg=T["bg"])
+        col = style(tk.Frame(self), bg='bg')
         col.pack(fill="both", expand=True, padx=px(28), pady=px(22))
-        self.heading = GlitchText(col, tr('stores_title'), app.tkfont(16), T["bg"])
+        self.heading = GlitchText(col, tr('stores_title'), app.tkfont(16), 'bg')
         self.heading.pack(anchor="w")
-        tk.Label(col, text=tr('stores_note'), bg=T["bg"], fg=T["muted"], font=font(8, False),
-                 justify="left", wraplength=px(680)).pack(anchor="w", pady=(px(6), 0))
-        self.body = tk.Frame(col, bg=T["bg"])
+        style(tk.Label(col, text=tr('stores_note'), font=font(8, False),
+                 justify="left", wraplength=px(680)), bg='bg', fg='muted').pack(anchor="w", pady=(px(6), 0))
+        self.body = style(tk.Frame(col), bg='bg')
         self.body.pack(fill="x")
-        self.paste_area = tk.Frame(col, bg=T["bg"])
+        self.paste_area = style(tk.Frame(col), bg='bg')
         self.paste_area.pack(fill="x", pady=(px(10), 0))
-        self.message = tk.Label(col, text="", bg=T["bg"], fg=T["muted"], font=font(8, False),
-                                justify="left", anchor="w", wraplength=px(680))
+        self.message = style(tk.Label(col, text="", font=font(8, False),
+                                justify="left", anchor="w", wraplength=px(680)), bg='bg', fg='muted')
         self.message.pack(anchor="w", pady=(px(8), 0))
         self._tick_id: Optional[str] = None
         self._sig = None
@@ -284,7 +288,8 @@ class StoresView(tk.Frame):
         super().destroy()
 
     def say(self, text: str, bad: bool = False):
-        self.message.configure(text=text, fg=T["pink"] if bad else T["muted"])
+        self.message.configure(text=text)
+        style(self.message, fg='pink' if bad else 'muted')
 
     def signature(self):
         return [(j['id'], j.get('state')) for j in jobs.all_jobs() if j.get('kind') == 'launcher']
@@ -306,19 +311,18 @@ class StoresView(tk.Frame):
         clear(self.body)
         px, font = self.app.px, self.app.font
         base = self.app.scan_home or ''
-        tk.Label(self.body, text=tr('accounts'), bg=T["bg"], fg=T["muted"], font=font(7),
-                 anchor="w").pack(fill="x", pady=(px(14), px(4)))
+        style(tk.Label(self.body, text=tr('accounts'), font=font(7),
+                 anchor="w"), bg='bg', fg='muted').pack(fill="x", pady=(px(14), px(4)))
         for store in STORES:
-            row = tk.Frame(self.body, bg=T["bg"])
+            row = style(tk.Frame(self.body), bg='bg')
             row.pack(fill="x", pady=px(3))
-            tk.Label(row, text=tr('store_' + store), bg=T["bg"], fg=T["text"], font=font(9),
-                     width=18, anchor="w").pack(side="left")
+            style(tk.Label(row, text=tr('store_' + store), font=font(9),
+                     width=18, anchor="w"), bg='bg', fg='text').pack(side="left")
             signed = stores.signed_in(store)
             name = stores.account_name(store)
-            tk.Label(row, text=(tr('signed_in_as', name=name) if name else tr('signed_in'))
-                     if signed else tr('not_signed_in'), bg=T["bg"],
-                     fg=T["accent"] if signed else T["dim"], font=font(8),
-                     width=26, anchor="w").pack(side="left")
+            style(tk.Label(row, text=(tr('signed_in_as', name=name) if name else tr('signed_in'))
+                     if signed else tr('not_signed_in'), font=font(8),
+                     width=26, anchor="w"), bg='bg', fg='accent' if signed else 'dim').pack(side="left")
             if signed:
                 WolkButton(row, tr('sign_out'), lambda s=store: self.sign_out(s), font(8),
                            padx=px(10), pady=px(3)).pack(side="left")
@@ -327,38 +331,38 @@ class StoresView(tk.Frame):
                            variant="primary", padx=px(10), pady=px(3)).pack(side="left")
         found = stores.takeable(base or os.path.expanduser('~'))
         if found:
-            line = tk.Frame(self.body, bg=T["bg"])
+            line = style(tk.Frame(self.body), bg='bg')
             line.pack(fill="x", pady=(px(8), 0))
-            tk.Label(line, text=tr('takeover_found', count=len(found)), bg=T["bg"], fg=T["muted"],
-                     font=font(8, False)).pack(side="left", padx=(0, px(10)))
+            style(tk.Label(line, text=tr('takeover_found', count=len(found)),
+                     font=font(8, False)), bg='bg', fg='muted').pack(side="left", padx=(0, px(10)))
             WolkButton(line, tr('takeover_btn'), self.take_over, font(8), padx=px(10),
                        pady=px(3)).pack(side="left")
 
-        tk.Label(self.body, text=tr('launchers_title'), bg=T["bg"], fg=T["muted"], font=font(7),
-                 anchor="w").pack(fill="x", pady=(px(18), px(4)))
-        tk.Label(self.body, text=tr('launchers_note'), bg=T["bg"], fg=T["muted"],
+        style(tk.Label(self.body, text=tr('launchers_title'), font=font(7),
+                 anchor="w"), bg='bg', fg='muted').pack(fill="x", pady=(px(18), px(4)))
+        style(tk.Label(self.body, text=tr('launchers_note'),
                  font=font(8, False), justify="left", anchor="w",
-                 wraplength=px(680)).pack(fill="x", pady=(0, px(6)))
+                 wraplength=px(680)), bg='bg', fg='muted').pack(fill="x", pady=(0, px(6)))
         lutris_found = {i['slug']: i for i in launchers.lutris_launchers(
             base or os.path.expanduser('~'))}
         for slug, info in launchers.LAUNCHERS.items():
-            row = tk.Frame(self.body, bg=T["bg"])
+            row = style(tk.Frame(self.body), bg='bg')
             row.pack(fill="x", pady=px(3))
-            tk.Label(row, text=info['name'], bg=T["bg"], fg=T["text"], font=font(9), width=24,
-                     anchor="w").pack(side="left")
+            style(tk.Label(row, text=info['name'], font=font(9), width=24,
+                     anchor="w"), bg='bg', fg='text').pack(side="left")
             job = jobs.job_for(f'{slug}:launcher')
             active = bool(job and job.get('state') in jobs.ACTIVE)
             have = launchers.known(slug)
             if active:
-                text, colour = job_line(job), T["gold"]
+                text, colour = job_line(job), 'gold'
             elif have:
-                text, colour = tr('launcher_added'), T["accent"]
+                text, colour = tr('launcher_added'), 'accent'
             elif job and job.get('state') == 'failed':
-                text, colour = tr(job.get('message') or 'err_job_failed'), T["pink"]
+                text, colour = tr(job.get('message') or 'err_job_failed'), 'pink'
             else:
-                text, colour = tr('launcher_not_added'), T["dim"]
-            tk.Label(row, text=text, bg=T["bg"], fg=colour, font=font(8), width=34,
-                     anchor="w").pack(side="left")
+                text, colour = tr('launcher_not_added'), 'dim'
+            style(tk.Label(row, text=text, font=font(8), width=34,
+                     anchor="w"), bg='bg', fg=colour).pack(side="left")
             if active:
                 WolkButton(row, tr('job_cancel'), lambda j=job: jobs.cancel(j['id']), font(8),
                            variant="danger", padx=px(10), pady=px(3)).pack(side="left")
@@ -401,10 +405,9 @@ class StoresView(tk.Frame):
         clear(self.paste_area)
         px, font = self.app.px, self.app.font
         from .views import entry
-        tk.Label(self.paste_area, text=tr('signin_how_' + store, store=tr('store_' + store)),
-                 bg=T["bg"], fg=T["text"], font=font(8, False), justify="left", anchor="w",
-                 wraplength=px(680)).pack(anchor="w")
-        line = tk.Frame(self.paste_area, bg=T["bg"])
+        style(tk.Label(self.paste_area, text=tr('signin_how_' + store, store=tr('store_' + store)), font=font(8, False), justify="left", anchor="w",
+                 wraplength=px(680)), bg='bg', fg='text').pack(anchor="w")
+        line = style(tk.Frame(self.paste_area), bg='bg')
         line.pack(anchor="w", pady=(px(6), 0))
         box, _field, var = entry(line, self.app, width=48)
         box.pack(side="left")
@@ -413,8 +416,8 @@ class StoresView(tk.Frame):
                    variant="primary", padx=px(12), pady=px(4)).pack(side="left", padx=(px(8), 0))
         WolkButton(line, tr('signin_open_again'), lambda: open_uri(pending['url']), font(8),
                    padx=px(10), pady=px(4)).pack(side="left", padx=(px(8), 0))
-        tk.Label(self.paste_area, text=tr('signin_argv_note'), bg=T["bg"], fg=T["dim"],
-                 font=font(7, False), justify="left", wraplength=px(680)).pack(anchor="w",
+        style(tk.Label(self.paste_area, text=tr('signin_argv_note'),
+                 font=font(7, False), justify="left", wraplength=px(680)), bg='bg', fg='dim').pack(anchor="w",
                                                                               pady=(px(4), 0))
 
     def finish(self, store: str, pasted: str, state: Dict[str, str]):
