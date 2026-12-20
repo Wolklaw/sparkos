@@ -352,6 +352,13 @@ def _parent_bg_key(parent: tk.Misc) -> Optional[str]:
         return None
 
 
+def bg_key(widget: tk.Misc, default: str = 'bg') -> str:
+    """The palette key behind `widget`'s background, for a child that sits on it:
+    style(child, bg=bg_key(parent)). Read from what style() recorded, else mapped back from
+    the colour (several keys share one colour under high contrast, so style the parent)."""
+    return _parent_bg_key(widget) or default
+
+
 def _bg_key_for(parent: tk.Misc, bg: str) -> Optional[str]:
     """The palette key behind `bg`. A key name (bg='panel') is preferred; a raw hex is
     mapped back (ambiguous under high contrast, where several keys share one colour)."""

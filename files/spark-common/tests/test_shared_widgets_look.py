@@ -268,6 +268,13 @@ class LiveTkTest(unittest.TestCase):
         self.assertIs(sw.style(lbl, bg='panel'), lbl)
         self.assertIs(sw.style(lbl, fg='text'), lbl)
 
+    def test_bg_key_follows_the_parent(self):
+        parent = sw.style(self.tk.Frame(self.root), bg='panel')
+        child = sw.style(self.tk.Label(parent), bg=sw.bg_key(parent))
+        looktest.switch(self.root, 'light', True)
+        self.assertEqual(child.cget('bg'), palettes.LIGHT['PANEL'])
+        self.assertEqual(sw.bg_key(self.tk.Frame(self.root, bg='#123456'), 'tile'), 'tile')
+
     def test_watch_picks_up_the_file(self):
         sw.T.watch(self.root)
         self._write_user({'theme': 'light'})
