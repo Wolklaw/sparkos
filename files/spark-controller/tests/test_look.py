@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 import time
+import tkinter as tk
 import unittest
 
 import support
@@ -73,6 +74,28 @@ class LookTest(unittest.TestCase):
 
     def test_overview_tab_follows_both_switches(self):
         self.check(self.make('overview'), 'overview')
+
+    def test_fans_tab_follows_both_switches(self):
+        self.check(self.make('fans'), 'fans')
+
+    def test_curve_editor_follows_both_switches(self):
+        from sparkcontroller.widgets import T
+        app = self.make('fans')
+        self.check(app, 'curve')
+        curve = app.views['fans'].curve
+        for theme, glitch in SWITCHES:
+            looktest.switch(app.root, theme, glitch)
+            self.pump(app, 0.1)
+            # the curve is drawn on a canvas, so its items are checked here, not by stale_colours
+            allowed = {v.lower() for v in T.values()}
+            for item in curve.find_all():
+                for opt in ('fill', 'outline'):
+                    try:
+                        colour = curve.itemcget(item, opt).lower()
+                    except tk.TclError:          # this item type has no such option
+                        continue
+                    if colour and colour != 'transparent':
+                        self.assertIn(colour, allowed, (theme, glitch, opt))
 
     def test_status_line_follows_both_switches(self):
         from sparkcontroller.text import t

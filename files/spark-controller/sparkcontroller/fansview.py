@@ -13,8 +13,8 @@ from .curveview import CurveEditor
 from .overviewview import board_driver_missing, mode_text
 from .text import t
 from .ui import make_table
-from .viewkit import View, duty_text, rpm_text, temp_text
-from .widgets import T, Segmented, Toggle
+from .viewkit import View, duty_text, paint, rpm_text, temp_text
+from .widgets import Segmented, Toggle, style
 
 
 class FansView(View):
@@ -26,9 +26,9 @@ class FansView(View):
         self.current: Optional[str] = None
         self.busy = False
         px = self.px
-        body = tk.Frame(self, bg=T["bg"])
+        body = style(tk.Frame(self), bg="bg")
         body.pack(fill="both", expand=True, padx=px(14), pady=px(12))
-        left = tk.Frame(body, bg=T["bg"])
+        left = style(tk.Frame(body), bg="bg")
         left.pack(side="left", fill="y", padx=(0, px(12)))
         self.heading(left, t("fans.list")).pack(anchor="w", pady=(0, px(4)))
         frame, self.tree = make_table(left, ("name",), show="tree")
@@ -39,40 +39,40 @@ class FansView(View):
         self.hint = self.note(left, "", px(250))
         self.hint.pack(anchor="w", pady=(px(8), 0))
 
-        right = tk.Frame(body, bg=T["bg"])
+        right = style(tk.Frame(body), bg="bg")
         right.pack(side="left", fill="both", expand=True)
-        self.title = self.text(right, "", 11, True, T["text"])
+        self.title = self.text(right, "", 11, True, "text")
         self.title.pack(anchor="w")
-        self.live = self.text(right, "", 8, False, T["muted"])
+        self.live = self.text(right, "", 8, False, "muted")
         self.live.pack(anchor="w", pady=(0, px(8)))
-        self.controls = tk.Frame(right, bg=T["bg"])
+        self.controls = style(tk.Frame(right), bg="bg")
         self.controls.pack(fill="x")
-        row = tk.Frame(self.controls, bg=T["bg"])
+        row = style(tk.Frame(self.controls), bg="bg")
         row.pack(fill="x", pady=(0, px(8)))
         self.toggle = Toggle(row, t("fans.use_spark"), False, self._toggled, app.font(8))
         self.toggle.pack(side="left")
         self.preset = Segmented(row, [(t(f"preset.{p}").upper(), p) for p in PRESET_ORDER],
                                 "balanced", self._preset, app.font(8))
         self.preset.pack(side="left", padx=(px(12), 0))
-        row = tk.Frame(self.controls, bg=T["bg"])
+        row = style(tk.Frame(self.controls), bg="bg")
         row.pack(fill="x", pady=(0, px(8)))
-        self.text(row, t("fans.source").upper(), 7, True, T["muted"]).pack(side="left")
+        self.text(row, t("fans.source").upper(), 7, True, "muted").pack(side="left")
         self.source = Segmented(row, [(t(f"source.{s}").upper(), s) for s in config.SOURCES],
                                 "max", self._source, app.font(8))
         self.source.pack(side="left", padx=(px(8), 0))
-        self.fixed_row = tk.Frame(self.controls, bg=T["bg"])
-        self.text(self.fixed_row, t("fans.fixed").upper(), 7, True, T["muted"]).pack(side="left")
+        self.fixed_row = style(tk.Frame(self.controls), bg="bg")
+        self.text(self.fixed_row, t("fans.fixed").upper(), 7, True, "muted").pack(side="left")
         self.fixed = self._scale(self.fixed_row, self._fixed_moved)
-        row = tk.Frame(self.controls, bg=T["bg"])
+        row = style(tk.Frame(self.controls), bg="bg")
         row.pack(fill="x", pady=(0, px(8)))
-        self.text(row, t("fans.minimum").upper(), 7, True, T["muted"]).pack(side="left")
+        self.text(row, t("fans.minimum").upper(), 7, True, "muted").pack(side="left")
         self.minimum = self._scale(row, self._minimum_moved)
         self.curve = CurveEditor(right, px(260), app.tkfont(7, False), self._curve_changed,
                                  self._curve_edit)
         self.curve.pack(fill="both", expand=True)
         self.curve_note = self.note(right, t("fans.curve_help"), px(700))
         self.curve_note.pack(anchor="w", pady=(px(4), px(8)))
-        bar = tk.Frame(right, bg=T["bg"])
+        bar = style(tk.Frame(right), bg="bg")
         bar.pack(fill="x")
         self.apply_button = self.button(bar, t("fans.apply"), self.apply, "primary")
         self.apply_button.pack(side="left")
@@ -86,10 +86,10 @@ class FansView(View):
 
     # — helpers —
     def _scale(self, parent: tk.Misc, command) -> tk.Scale:
-        scale = tk.Scale(parent, from_=0, to=100, orient="horizontal", showvalue=True,
-                         length=self.px(240), command=command, bg=T["bg"], fg=T["text"],
-                         troughcolor=T["panel2"], highlightthickness=0, bd=0,
-                         activebackground=T["accent"], font=self.app.font(8), sliderrelief="flat")
+        scale = style(tk.Scale(parent, from_=0, to=100, orient="horizontal", showvalue=True,
+                               length=self.px(240), command=command, highlightthickness=0, bd=0,
+                               font=self.app.font(8), sliderrelief="flat"),
+                      bg="bg", fg="text", troughcolor="panel2", activebackground="accent")
         scale.pack(side="left", padx=(self.px(8), 0))
         return scale
 
@@ -219,7 +219,8 @@ class FansView(View):
 
     def _changed(self) -> None:
         text = t("fans.unsaved") if self.dirty else ""
-        self.result.config(text=text, fg=T["gold"])
+        self.result.config(text=text)
+        paint(self.result, fg="gold")
 
     # — saving —
     def _save(self, cfg: Dict[str, Any], done_text: str) -> None:
@@ -232,11 +233,13 @@ class FansView(View):
             self.busy = False
             if error is None:
                 self.saved = copy.deepcopy(self.cfg)
-                self.result.config(text=done_text, fg=T["accent"])
+                self.result.config(text=done_text)
+                paint(self.result, fg="accent")
                 self.app.set_status(t("status.saved"), "accent", 4000)
                 self.app.glitch.now(self.app.title)
             else:
-                self.result.config(text=t("fans.failed", error=str(error)), fg=T["pink"])
+                self.result.config(text=t("fans.failed", error=str(error)))
+                paint(self.result, fg="pink")
                 self.app.set_status(t("status.failed"), "pink", 6000)
                 self.app.glitch.now(self.app.title, strong=True)
         self.app.worker.run(lambda: save_fan_config(cfg), finished)
@@ -278,7 +281,8 @@ class FansView(View):
         if not wanted:
             self.hint.config(text=t("fans.none"))
         elif board_driver_missing(self.app):
-            self.hint.config(text=t("hint.board_driver"), fg=T["gold"])
+            self.hint.config(text=t("hint.board_driver"))
+            paint(self.hint, fg="gold")
         fan = self._fan(self.current)
         if fan is None:
             return
