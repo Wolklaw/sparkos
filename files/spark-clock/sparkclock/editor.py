@@ -10,7 +10,7 @@ from . import sound, store
 from .schedule import EVERY_DAY, WEEKDAYS, parse_time
 from .tabs import day_names
 from .text import t
-from .widgets import GlitchText, Segmented, T, Toggle, WolkButton
+from .widgets import GlitchText, Segmented, Toggle, WolkButton, style
 
 
 class AlarmEditor:
@@ -21,29 +21,29 @@ class AlarmEditor:
         self.sound = (alarm or {}).get('sound') or settings['sound']
         self.snooze = (alarm or {}).get('snooze') or settings['snooze']
         px = app.px
-        win = tk.Toplevel(app.root, bg=T["bg"])
+        win = style(tk.Toplevel(app.root), bg='bg')
         self.win = win
         win.title(t('editor.edit') if alarm else t('editor.new'))
         win.transient(app.root)
         win.resizable(False, False)
-        body = tk.Frame(win, bg=T["bg"])
+        body = style(tk.Frame(win), bg='bg')
         body.pack(fill="both", expand=True, padx=px(18), pady=px(14))
         self.heading = GlitchText(body, t('editor.edit') if alarm else t('editor.new'),
-                                  app.f_title, T["bg"])
+                                  app.f_title, 'bg')
         self.heading.pack(anchor="w", pady=(0, px(10)))
         app.glitch.add(self.heading)
 
         self._label(body, 'editor.time')
-        time_row = tk.Frame(body, bg=T["bg"])
+        time_row = style(tk.Frame(body), bg='bg')
         time_row.pack(anchor="w", pady=(px(2), px(10)))
         hour, minute = parse_time((alarm or {}).get('time', '07:00')) or (7, 0)
         self.hour = self._spin(time_row, 23, hour)
-        tk.Label(time_row, text=":", bg=T["bg"], fg=T["muted"], font=app.f_big
-                 ).pack(side="left", padx=px(4))
+        style(tk.Label(time_row, text=":", font=app.f_big
+                 ), bg='bg', fg='muted').pack(side="left", padx=px(4))
         self.minute = self._spin(time_row, 59, minute)
 
         self._label(body, 'editor.days')
-        days_row = tk.Frame(body, bg=T["bg"])
+        days_row = style(tk.Frame(body), bg='bg')
         days_row.pack(anchor="w", pady=(px(2), px(4)))
         chosen = (alarm or {}).get('days', [] if alarm else WEEKDAYS)
         self.days = []
@@ -52,25 +52,23 @@ class AlarmEditor:
                             app.f_label)
             toggle.pack(side="left", padx=(0, px(4)))
             self.days.append(toggle)
-        quick = tk.Frame(body, bg=T["bg"])
+        quick = style(tk.Frame(body), bg='bg')
         quick.pack(anchor="w", pady=(0, px(2)))
         for key, days in (('days.every', EVERY_DAY), ('days.weekdays', WEEKDAYS),
                           ('days.once', [])):
             WolkButton(quick, t(key), lambda d=days: self.set_days(d), app.f_label, padx=6,
                        pady=2).pack(side="left", padx=(0, px(4)))
-        self.once_note = tk.Label(body, text="", bg=T["bg"], fg=T["dim"], font=app.f_small,
-                                  anchor="w")
+        self.once_note = style(tk.Label(body, text="", font=app.f_small,
+                                  anchor="w"), bg='bg', fg='dim')
         self.once_note.pack(fill="x", pady=(px(2), px(8)))
 
         self._label(body, 'editor.label')
-        self.label = tk.Entry(body, font=app.f_body, bg=T["panel2"], fg=T["text"], width=36,
-                              insertbackground=T["accent"], relief="flat", highlightthickness=1,
-                              highlightbackground=T["line"], highlightcolor=T["accent"])
+        self.label = style(tk.Entry(body, font=app.f_body, width=36, relief="flat", highlightthickness=1), bg='panel2', fg='text', insertbackground='accent', highlightbackground='line', highlightcolor='accent')
         self.label.pack(fill="x", pady=(px(2), px(10)), ipady=px(3))
         self.label.insert(0, (alarm or {}).get('label', ''))
 
         self._label(body, 'editor.sound')
-        sound_row = tk.Frame(body, bg=T["bg"])
+        sound_row = style(tk.Frame(body), bg='bg')
         sound_row.pack(anchor="w", pady=(px(2), px(10)))
         options = [(t('sound.' + name), name) for name in store.SOUNDS]
         shown = self.sound if self.sound in store.SOUNDS else 'file'
@@ -80,8 +78,8 @@ class AlarmEditor:
                    ).pack(side="left", padx=(px(8), 0))
         WolkButton(sound_row, t('editor.preview'), self.preview, app.f_label, padx=8, pady=3
                    ).pack(side="left", padx=(px(8), 0))
-        self.file_note = tk.Label(body, text="", bg=T["bg"], fg=T["muted"], font=app.f_small,
-                                  anchor="w")
+        self.file_note = style(tk.Label(body, text="", font=app.f_small,
+                                  anchor="w"), bg='bg', fg='muted')
         self.file_note.pack(fill="x")
 
         self._label(body, 'editor.snooze')
@@ -89,10 +87,10 @@ class AlarmEditor:
                                      self.snooze, lambda v: setattr(self, 'snooze', v),
                                      app.f_label)
         self.snooze_pick.pack(anchor="w", pady=(px(2), px(10)))
-        self.error = tk.Label(body, text="", bg=T["bg"], fg=T["pink"], font=app.f_small,
-                              anchor="w", wraplength=px(420), justify="left")
+        self.error = style(tk.Label(body, text="", font=app.f_small,
+                              anchor="w", wraplength=px(420), justify="left"), bg='bg', fg='pink')
         self.error.pack(fill="x")
-        buttons = tk.Frame(body, bg=T["bg"])
+        buttons = style(tk.Frame(body), bg='bg')
         buttons.pack(fill="x", pady=(px(8), 0))
         WolkButton(buttons, t('editor.save'), self.save, app.f_label, variant="primary",
                    padx=14, pady=5).pack(side="right")
@@ -115,15 +113,12 @@ class AlarmEditor:
     # widgets
 
     def _label(self, parent, key):
-        tk.Label(parent, text=t(key), bg=T["bg"], fg=T["muted"], font=self.app.f_label,
-                 anchor="w").pack(fill="x")
+        style(tk.Label(parent, text=t(key), font=self.app.f_label,
+                 anchor="w"), bg='bg', fg='muted').pack(fill="x")
 
     def _spin(self, parent, top: int, value: int):
-        spin = tk.Spinbox(parent, from_=0, to=top, width=3, format="%02.0f", wrap=True,
-                          font=self.app.f_big, bg=T["panel2"], fg=T["text"],
-                          insertbackground=T["accent"], buttonbackground=T["panel2"],
-                          relief="flat", highlightthickness=1, highlightbackground=T["line"],
-                          highlightcolor=T["accent"], justify="center")
+        spin = style(tk.Spinbox(parent, from_=0, to=top, width=3, format="%02.0f", wrap=True,
+                          font=self.app.f_big, relief="flat", highlightthickness=1, justify="center"), bg='panel2', fg='text', insertbackground='accent', buttonbackground='panel2', highlightbackground='line', highlightcolor='accent')
         spin.delete(0, "end")
         spin.insert(0, f"{value:02d}")
         spin.pack(side="left")

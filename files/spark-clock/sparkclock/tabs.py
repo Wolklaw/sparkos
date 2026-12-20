@@ -9,7 +9,8 @@ from typing import Any, Dict, List, Optional
 from . import cities, core, sound, store, wake
 from .schedule import days_words, next_alarm_time, until_words
 from .text import t
-from .widgets import GlitchPanel, GlitchText, Segmented, Strip, T, Toggle, WolkButton, make_table
+from .widgets import (GlitchPanel, GlitchText, Segmented, Strip, T, Toggle, WolkButton, follow,
+                      make_table, style)
 
 
 def day_names() -> List[str]:
@@ -25,15 +26,14 @@ class ScrollList(tk.Frame):
     """A column of rows that scrolls when there are more than fit."""
 
     def __init__(self, parent: tk.Misc):
-        super().__init__(parent, bg=T["bg"])
-        self.canvas = tk.Canvas(self, bg=T["bg"], highlightthickness=0, bd=0)
-        self.bar = tk.Scrollbar(self, orient="vertical", command=self.canvas.yview, width=10,
-                                bg=T["panel2"], troughcolor=T["bg"], bd=0, highlightthickness=0,
-                                activebackground=T["line2"])
+        super().__init__(parent)
+        style(self, bg='bg')
+        self.canvas = style(tk.Canvas(self, highlightthickness=0, bd=0), bg='bg')
+        self.bar = style(tk.Scrollbar(self, orient="vertical", command=self.canvas.yview, width=10, bd=0, highlightthickness=0), bg='panel2', troughcolor='bg', activebackground='line2')
         self.canvas.configure(yscrollcommand=self.bar.set)
         self.bar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
-        self.inner = tk.Frame(self.canvas, bg=T["bg"])
+        self.inner = style(tk.Frame(self.canvas), bg='bg')
         self.window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
         self.inner.bind("<Configure>", lambda _e: self.canvas.configure(
             scrollregion=self.canvas.bbox("all")))
@@ -50,24 +50,25 @@ class ScrollList(tk.Frame):
 
 class Tab(tk.Frame):
     def __init__(self, app, heading: str, sub: str):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
-        top = tk.Frame(self, bg=T["bg"])
+        top = style(tk.Frame(self), bg='bg')
         top.pack(fill="x", padx=px(22), pady=(px(14), px(4)))
         self.top = top
-        self.heading = GlitchText(top, heading, app.f_head, T["bg"])
+        self.heading = GlitchText(top, heading, app.f_head, 'bg')
         self.heading.pack(anchor="w")
-        tk.Label(top, text=sub, bg=T["bg"], fg=T["muted"], font=app.f_body, anchor="w",
-                 justify="left").pack(fill="x", pady=(px(2), 0))
+        style(tk.Label(top, text=sub, font=app.f_body, anchor="w",
+                 justify="left"), bg='bg', fg='muted').pack(fill="x", pady=(px(2), 0))
         app.glitch.add(self.heading)
 
     def panel(self, parent: tk.Misc, pady: int = 4):
         """A flat panel; returns (panel, inner)."""
         px = self.app.px
-        panel = GlitchPanel(parent, T["panel"])
+        panel = GlitchPanel(parent, 'panel')
         panel.pack(fill="x", padx=px(16), pady=px(pady))
-        inner = tk.Frame(panel.inner, bg=T["panel"])
+        inner = style(tk.Frame(panel.inner), bg='panel')
         inner.pack(fill="both", expand=True, padx=px(14), pady=px(10))
         return panel, inner
 
@@ -86,24 +87,22 @@ class AlarmsTab(Tab):
         px = app.px
         WolkButton(self.top, t('alarms.new'), self.new, app.f_label, variant="primary",
                    padx=10, pady=4).place(relx=1.0, y=0, anchor="ne")
-        footer = tk.Frame(self, bg=T["bg"])
+        footer = style(tk.Frame(self), bg='bg')
         footer.pack(side="bottom", fill="x", padx=px(18), pady=(0, px(6)))
         self.footer = footer
-        wake_row = tk.Frame(self, bg=T["bg"])
+        wake_row = style(tk.Frame(self), bg='bg')
         wake_row.pack(side="bottom", fill="x", padx=px(18), pady=(0, px(4)))
         self.wake = Toggle(wake_row, t('wake.label'), bool(app.config['settings']['wake']),
                            self.set_wake, app.f_label)
         self.wake.pack(side="left", anchor="n")
-        self.wake_text = tk.Label(wake_row, text="", bg=T["bg"], fg=T["muted"], font=app.f_small,
-                                  anchor="w", justify="left", wraplength=px(640))
+        self.wake_text = style(tk.Label(wake_row, text="", font=app.f_small,
+                                  anchor="w", justify="left", wraplength=px(640)), bg='bg', fg='muted')
         self.wake_text.pack(side="left", fill="x", expand=True, padx=(px(10), 0))
-        tk.Label(footer, text=t('alarms.sound_volume'), bg=T["bg"], fg=T["muted"],
-                 font=app.f_label).pack(side="left")
+        style(tk.Label(footer, text=t('alarms.sound_volume'), font=app.f_label), bg='bg', fg='muted').pack(side="left")
         self.volume = Segmented(footer, [(f"{v}", v) for v in (25, 50, 80, 100)],
                                 app.config['settings']['volume'], self.set_volume, app.f_label)
         self.volume.pack(side="left", padx=(px(8), px(16)))
-        tk.Label(footer, text=t('alarms.ring_for'), bg=T["bg"], fg=T["muted"],
-                 font=app.f_label).pack(side="left")
+        style(tk.Label(footer, text=t('alarms.ring_for'), font=app.f_label), bg='bg', fg='muted').pack(side="left")
         self.ring_for = Segmented(footer, [(t('alarms.minutes', n=n), n) for n in (1, 5, 10, 30)],
                                   app.config['settings']['ring_minutes'], self.set_ring_for,
                                   app.f_label)
@@ -179,7 +178,7 @@ class AlarmsTab(Tab):
     def test_sound(self):
         sound_name = self.app.config['settings']['sound']
         if sound.play_once(sound_name, self.app.config['settings']['volume']) is None:
-            self.app.flash(t('alarms.test_none'), T["pink"])
+            self.app.flash(t('alarms.test_none'), 'pink')
             self.app.event(strong=True)
 
     # drawing
@@ -194,28 +193,25 @@ class AlarmsTab(Tab):
         self.rows = []
         alarms = sorted(app.config['alarms'], key=lambda a: a['time'])
         if not alarms:
-            tk.Label(self.list.inner, text=t('alarms.empty'), bg=T["bg"], fg=T["muted"],
-                     font=app.f_body, anchor="w", wraplength=px(600), justify="left"
-                     ).pack(fill="x", padx=px(14), pady=px(14))
+            style(tk.Label(self.list.inner, text=t('alarms.empty'), font=app.f_body, anchor="w", wraplength=px(600), justify="left"
+                     ), bg='bg', fg='muted').pack(fill="x", padx=px(14), pady=px(14))
             return
         for alarm in alarms:
-            panel = GlitchPanel(self.list.inner, T["panel"])
+            panel = GlitchPanel(self.list.inner, 'panel')
             panel.pack(fill="x", padx=px(8), pady=px(4))
-            inner = tk.Frame(panel.inner, bg=T["panel"])
+            inner = style(tk.Frame(panel.inner), bg='panel')
             inner.pack(fill="both", expand=True, padx=px(14), pady=px(10))
             on = alarm['enabled']
-            clock = tk.Label(inner, text=alarm['time'], bg=T["panel"], font=app.f_big,
-                             fg=T["text"] if on else T["dim"])
+            clock = style(tk.Label(inner, text=alarm['time'], font=app.f_big), bg='panel', fg='text' if on else 'dim')
             clock.pack(side="left")
-            mid = tk.Frame(inner, bg=T["panel"])
+            mid = style(tk.Frame(inner), bg='panel')
             mid.pack(side="left", fill="x", expand=True, padx=(px(16), 0))
-            tk.Label(mid, text=alarm['label'] or t('alarms.no_label'), bg=T["panel"],
-                     fg=T["text"] if on else T["muted"], font=app.f_title, anchor="w"
-                     ).pack(fill="x")
-            sub = tk.Label(mid, text="", bg=T["panel"], fg=T["muted"], font=app.f_small,
-                           anchor="w")
+            style(tk.Label(mid, text=alarm['label'] or t('alarms.no_label'), font=app.f_title, anchor="w"
+                     ), bg='panel', fg='text' if on else 'muted').pack(fill="x")
+            sub = style(tk.Label(mid, text="", font=app.f_small,
+                           anchor="w"), bg='panel', fg='muted')
             sub.pack(fill="x")
-            right = tk.Frame(inner, bg=T["panel"])
+            right = style(tk.Frame(inner), bg='panel')
             right.pack(side="right")
             Toggle(right, t('alarms.on'), on, lambda v, i=alarm['id']: self.toggle(i, v),
                    app.f_label).pack(side="left", padx=(0, px(8)))
@@ -248,49 +244,42 @@ class TimersTab(Tab):
         self.remove_mode = False
         panel, inner = self.panel(self, pady=6)
         self.new_panel = panel
-        row = tk.Frame(inner, bg=T["panel"])
+        row = style(tk.Frame(inner), bg='panel')
         row.pack(fill="x")
         self.fields = {}
         for name, top in (('hours', 99), ('minutes', 59), ('seconds', 59)):
-            box = tk.Frame(row, bg=T["panel"])
+            box = style(tk.Frame(row), bg='panel')
             box.pack(side="left", padx=(0, px(8)))
-            tk.Label(box, text=t('timers.' + name), bg=T["panel"], fg=T["muted"],
-                     font=app.f_label).pack(anchor="w")
-            spin = tk.Spinbox(box, from_=0, to=top, width=3, format="%02.0f", wrap=True,
-                              font=app.f_title, bg=T["panel2"], fg=T["text"],
-                              insertbackground=T["accent"], buttonbackground=T["panel2"],
-                              relief="flat", highlightthickness=1, highlightbackground=T["line"],
-                              highlightcolor=T["accent"], justify="center")
+            style(tk.Label(box, text=t('timers.' + name), font=app.f_label), bg='panel', fg='muted').pack(anchor="w")
+            spin = style(tk.Spinbox(box, from_=0, to=top, width=3, format="%02.0f", wrap=True,
+                              font=app.f_title, relief="flat", highlightthickness=1, justify="center"), bg='panel2', fg='text', insertbackground='accent', buttonbackground='panel2', highlightbackground='line', highlightcolor='accent')
             spin.delete(0, "end")
             spin.insert(0, "00")
             spin.pack()
             self.fields[name] = spin
-        label_box = tk.Frame(row, bg=T["panel"])
+        label_box = style(tk.Frame(row), bg='panel')
         label_box.pack(side="left", fill="x", expand=True, padx=(px(8), px(8)))
-        tk.Label(label_box, text=t('timers.label'), bg=T["panel"], fg=T["muted"],
-                 font=app.f_label).pack(anchor="w")
-        self.label = tk.Entry(label_box, font=app.f_title, bg=T["panel2"], fg=T["text"],
-                              insertbackground=T["accent"], relief="flat", highlightthickness=1,
-                              highlightbackground=T["line"], highlightcolor=T["accent"])
+        style(tk.Label(label_box, text=t('timers.label'), font=app.f_label), bg='panel', fg='muted').pack(anchor="w")
+        self.label = style(tk.Entry(label_box, font=app.f_title, relief="flat", highlightthickness=1), bg='panel2', fg='text', insertbackground='accent', highlightbackground='line', highlightcolor='accent')
         self.label.pack(fill="x")
         self.label.bind("<Return>", lambda _e: self.start())
-        start_box = tk.Frame(row, bg=T["panel"])
+        start_box = style(tk.Frame(row), bg='panel')
         start_box.pack(side="right", anchor="s")
         WolkButton(start_box, t('timers.start'), self.start, app.f_label, variant="primary",
                    padx=12, pady=6).pack()
-        presets = tk.Frame(inner, bg=T["panel"])
+        presets = style(tk.Frame(inner), bg='panel')
         presets.pack(fill="x", pady=(px(10), 0))
         self.presets = presets
-        self.preset_row = tk.Frame(presets, bg=T["panel"])
+        self.preset_row = style(tk.Frame(presets), bg='panel')
         self.preset_row.pack(fill="x")
-        tools = tk.Frame(inner, bg=T["panel"])
+        tools = style(tk.Frame(inner), bg='panel')
         tools.pack(fill="x", pady=(px(8), 0))
         WolkButton(tools, t('timers.save_preset'), self.save_preset, app.f_label, padx=8,
                    pady=3).pack(side="left", padx=(0, px(8)))
         self.remove_toggle = Toggle(tools, t('timers.remove_presets'), False,
                                     self.set_remove_mode, app.f_label)
         self.remove_toggle.pack(side="left")
-        self.zero = tk.Label(tools, text="", bg=T["panel"], fg=T["pink"], font=app.f_label)
+        self.zero = style(tk.Label(tools, text="", font=app.f_label), bg='panel', fg='pink')
         self.zero.pack(side="right")
         self.list = ScrollList(self)
         self.list.pack(fill="both", expand=True, padx=px(8), pady=px(4))
@@ -391,28 +380,26 @@ class TimersTab(Tab):
         self.list.clear()
         self.rows = {}
         if not app.timers:
-            tk.Label(self.list.inner, text=t('timers.empty'), bg=T["bg"], fg=T["muted"],
-                     font=app.f_body, anchor="w").pack(fill="x", padx=px(14), pady=px(14))
+            style(tk.Label(self.list.inner, text=t('timers.empty'), font=app.f_body, anchor="w"), bg='bg', fg='muted').pack(fill="x", padx=px(14), pady=px(14))
             return
         for timer in app.timers:
-            panel = GlitchPanel(self.list.inner, T["panel"])
+            panel = GlitchPanel(self.list.inner, 'panel')
             panel.pack(fill="x", padx=px(8), pady=px(4))
-            inner = tk.Frame(panel.inner, bg=T["panel"])
+            inner = style(tk.Frame(panel.inner), bg='panel')
             inner.pack(fill="both", expand=True, padx=px(14), pady=px(10))
-            top = tk.Frame(inner, bg=T["panel"])
+            top = style(tk.Frame(inner), bg='panel')
             top.pack(fill="x")
-            left = tk.Frame(top, bg=T["panel"])
+            left = style(tk.Frame(top), bg='panel')
             left.pack(side="left")
-            clock = tk.Label(left, text="", bg=T["panel"], font=app.f_big, fg=T["text"])
+            clock = style(tk.Label(left, text="", font=app.f_big), bg='panel', fg='text')
             clock.pack(side="left")
-            mid = tk.Frame(top, bg=T["panel"])
+            mid = style(tk.Frame(top), bg='panel')
             mid.pack(side="left", fill="x", expand=True, padx=(px(16), 0))
-            tk.Label(mid, text=timer['label'] or t('timers.no_label'), bg=T["panel"],
-                     fg=T["text"], font=app.f_title, anchor="w").pack(fill="x")
-            sub = tk.Label(mid, text="", bg=T["panel"], fg=T["muted"], font=app.f_small,
-                           anchor="w")
+            style(tk.Label(mid, text=timer['label'] or t('timers.no_label'), font=app.f_title, anchor="w"), bg='panel', fg='text').pack(fill="x")
+            sub = style(tk.Label(mid, text="", font=app.f_small,
+                           anchor="w"), bg='panel', fg='muted')
             sub.pack(fill="x")
-            right = tk.Frame(top, bg=T["panel"])
+            right = style(tk.Frame(top), bg='panel')
             right.pack(side="right")
             main = WolkButton(right, t('timers.pause'), lambda: None, app.f_label, padx=8, pady=3)
             main.pack(side="left", padx=(0, px(6)))
@@ -439,9 +426,9 @@ class TimersTab(Tab):
             clock = core.hms(left if state != 'running' else left + 0.99)
             if row['clock'].cget('text') != clock:
                 row['clock'].config(text=clock)
-            colour = {'ringing': T["pink"], 'done': T["dim"], 'paused': T["muted"]}.get(
-                state, T["text"])
-            row['clock'].config(fg=colour)
+            colour = {'ringing': 'pink', 'done': 'dim', 'paused': 'muted'}.get(
+                state, 'text')
+            style(row['clock'], fg=colour)
             row['bar'].draw(fraction=(left / timer['duration']) if timer['duration'] else 0)
             if row['state'] != state:
                 row['state'] = state
@@ -471,9 +458,9 @@ class StopwatchTab(Tab):
         super().__init__(app, t('sw.heading'), t('sw.sub'))
         px = app.px
         panel, inner = self.panel(self, pady=8)
-        self.big = tk.Label(inner, text="00:00.0", bg=T["panel"], fg=T["text"], font=app.f_huge)
+        self.big = style(tk.Label(inner, text="00:00.0", font=app.f_huge), bg='panel', fg='text')
         self.big.pack(pady=(px(8), px(10)))
-        buttons = tk.Frame(inner, bg=T["panel"])
+        buttons = style(tk.Frame(inner), bg='panel')
         buttons.pack(pady=(0, px(6)))
         self.main = WolkButton(buttons, t('sw.start'), self.toggle, app.f_title,
                                variant="primary", padx=18, pady=6)
@@ -490,11 +477,14 @@ class StopwatchTab(Tab):
                                    ("total", 'sw.col_total', 200)):
             tree.heading(column, text=t(key))
             tree.column(column, width=px(width), anchor="w")
-        tree.tag_configure("best", foreground=T["accent"])
-        tree.tag_configure("worst", foreground=T["pink"])
+
+        def tags():
+            tree.tag_configure("best", foreground=T["accent"])
+            tree.tag_configure("worst", foreground=T["pink"])
+
+        follow(tree, tags)
         self.tree = tree
-        self.empty = tk.Label(frame, text=t('sw.empty'), bg=T["panel"], fg=T["muted"],
-                              font=app.f_body)
+        self.empty = style(tk.Label(frame, text=t('sw.empty'), font=app.f_body), bg='panel', fg='muted')
         self.shown = None
 
     def now_total(self, now: float) -> float:
@@ -562,25 +552,19 @@ class WorldTab(Tab):
         panel, inner = self.panel(self, pady=6)
         panel.pack_configure(side="bottom")
         self.list.pack(fill="both", expand=True, padx=px(8), pady=px(4))
-        tk.Label(inner, text=t('world.add'), bg=T["panel"], fg=T["muted"], font=app.f_label
-                 ).pack(anchor="w")
-        row = tk.Frame(inner, bg=T["panel"])
+        style(tk.Label(inner, text=t('world.add'), font=app.f_label
+                 ), bg='panel', fg='muted').pack(anchor="w")
+        row = style(tk.Frame(inner), bg='panel')
         row.pack(fill="x", pady=(px(4), 0))
-        self.entry = tk.Entry(row, font=app.f_body, bg=T["panel2"], fg=T["text"],
-                              insertbackground=T["accent"], relief="flat", highlightthickness=1,
-                              highlightbackground=T["line"], highlightcolor=T["accent"])
+        self.entry = style(tk.Entry(row, font=app.f_body, relief="flat", highlightthickness=1), bg='panel2', fg='text', insertbackground='accent', highlightbackground='line', highlightcolor='accent')
         self.entry.pack(side="left", fill="x", expand=True, ipady=px(3))
         self.entry.bind("<KeyRelease>", lambda _e: self.filter())
         self.entry.bind("<Return>", lambda _e: self.add())
         WolkButton(row, t('world.add_button'), self.add, app.f_label, variant="primary",
                    padx=10, pady=3).pack(side="left", padx=(px(8), 0))
-        self.hint = tk.Label(inner, text=t('world.search'), bg=T["panel"], fg=T["dim"],
-                             font=app.f_small, anchor="w")
+        self.hint = style(tk.Label(inner, text=t('world.search'), font=app.f_small, anchor="w"), bg='panel', fg='dim')
         self.hint.pack(fill="x", pady=(px(4), 0))
-        self.choices = tk.Listbox(inner, height=4, font=app.f_body, bg=T["panel2"], fg=T["text"],
-                                  selectbackground=T["hover"], selectforeground=T["accent"],
-                                  relief="flat", highlightthickness=1,
-                                  highlightbackground=T["line"], activestyle="none")
+        self.choices = style(tk.Listbox(inner, height=4, font=app.f_body, relief="flat", highlightthickness=1, activestyle="none"), bg='panel2', fg='text', selectbackground='hover', selectforeground='accent', highlightbackground='line')
         self.choices.pack(fill="x", pady=(px(4), 0))
         self.choices.bind("<Double-Button-1>", lambda _e: self.add())
         self.matches: tuple = ()
@@ -606,10 +590,12 @@ class WorldTab(Tab):
             if typed and cities.zone_info(typed) is not None and '/' in typed:
                 zone = typed
         if zone is None:
-            self.hint.config(text=t('world.unknown'), fg=T["pink"])
+            self.hint.config(text=t('world.unknown'))
+            style(self.hint, fg='pink')
             self.app.event(strong=True)
             return None
-        self.hint.config(text=t('world.search'), fg=T["dim"])
+        self.hint.config(text=t('world.search'))
+        style(self.hint, fg='dim')
         if zone not in self.app.config['world']:
             store.update_config(lambda c: c['world'].append(zone))
         self.entry.delete(0, "end")
@@ -634,23 +620,22 @@ class WorldTab(Tab):
         self.rows = []
         self.home = cities.home_zone()
         for zone in self.zones():
-            panel = GlitchPanel(self.list.inner, T["panel"])
+            panel = GlitchPanel(self.list.inner, 'panel')
             panel.pack(fill="x", padx=px(8), pady=px(4))
-            inner = tk.Frame(panel.inner, bg=T["panel"])
+            inner = style(tk.Frame(panel.inner), bg='panel')
             inner.pack(fill="both", expand=True, padx=px(14), pady=px(8))
-            left = tk.Frame(inner, bg=T["panel"])
+            left = style(tk.Frame(inner), bg='panel')
             left.pack(side="left", fill="x", expand=True)
-            tk.Label(left, text=cities.city_name(zone).upper(), bg=T["panel"], fg=T["text"],
-                     font=app.f_title, anchor="w").pack(fill="x")
-            sub = tk.Label(left, text="", bg=T["panel"], fg=T["muted"], font=app.f_small,
-                           anchor="w")
+            style(tk.Label(left, text=cities.city_name(zone).upper(), font=app.f_title, anchor="w"), bg='panel', fg='text').pack(fill="x")
+            sub = style(tk.Label(left, text="", font=app.f_small,
+                           anchor="w"), bg='panel', fg='muted')
             sub.pack(fill="x")
             if zone != self.home:
                 WolkButton(inner, t('world.remove'), lambda z=zone: self.remove(z), app.f_label,
                            variant="danger", padx=8, pady=3).pack(side="right",
                                                                   padx=(px(10), 0))
-            clock = tk.Label(inner, text="", bg=T["panel"], fg=T["accent"] if zone ==
-                             self.home else T["text"], font=app.f_big)
+            clock = style(tk.Label(inner, text="", font=app.f_big), bg='panel', fg='accent' if zone ==
+                             self.home else 'text')
             clock.pack(side="right")
             self.rows.append({'zone': zone, 'clock': clock, 'sub': sub})
         self.tick(app.clock())
