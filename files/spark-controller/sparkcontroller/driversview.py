@@ -9,8 +9,8 @@ from . import sysinfo
 from .fwupd import Fwupd, FwDevice
 from .text import t
 from .ui import make_table, scrollable
-from .viewkit import View
-from .widgets import T
+from .viewkit import View, paint
+from .widgets import style
 
 
 class DriversView(View):
@@ -24,12 +24,12 @@ class DriversView(View):
         self.busy = False
         outer, body = scrollable(self, "bg")
         outer.pack(fill="both", expand=True)
-        pad = tk.Frame(body, bg=T["bg"])
+        pad = style(tk.Frame(body), bg="bg")
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
 
         self.heading(pad, t("drivers.firmware")).pack(anchor="w")
         self.note(pad, t("drivers.firmware_note"), px(860)).pack(anchor="w", pady=(0, px(6)))
-        bar = tk.Frame(pad, bg=T["bg"])
+        bar = style(tk.Frame(pad), bg="bg")
         bar.pack(fill="x", pady=(0, px(6)))
         self.check_button = self.button(bar, t("drivers.check"), self.check)
         self.check_button.pack(side="left")
@@ -51,10 +51,10 @@ class DriversView(View):
 
         self.heading(pad, t("drivers.system")).pack(anchor="w", pady=(px(16), 0))
         self.note(pad, t("drivers.system_note"), px(860)).pack(anchor="w", pady=(0, px(6)))
-        self.system = tk.Frame(pad, bg=T["bg"])
+        self.system = style(tk.Frame(pad), bg="bg")
         self.system.pack(fill="x")
         self.heading(pad, t("drivers.bios")).pack(anchor="w", pady=(px(16), px(4)))
-        self.bios = tk.Frame(pad, bg=T["bg"])
+        self.bios = style(tk.Frame(pad), bg="bg")
         self.bios.pack(fill="x")
         self.note(pad, t("drivers.bios_note"), px(860)).pack(anchor="w", pady=(px(6), 0))
         self._versions()
@@ -64,10 +64,10 @@ class DriversView(View):
         for child in frame.winfo_children():
             child.destroy()
         for i, (name, value) in enumerate(rows):
-            self.text(frame, name, 9, False, T["muted"]).grid(row=i, column=0, sticky="w",
+            self.text(frame, name, 9, False, "muted").grid(row=i, column=0, sticky="w",
                                                               padx=(0, self.app.px(20)))
             self.text(frame, value or t("drivers.unknown"), 9, True,
-                      T["text"] if value else T["dim"]).grid(row=i, column=1, sticky="w")
+                      "text" if value else "dim").grid(row=i, column=1, sticky="w")
 
     def _versions(self) -> None:
         rows = [(t(f"drivers.{key}"), value) for key, value in sysinfo.system_versions()]
@@ -90,11 +90,12 @@ class DriversView(View):
             self.load()
 
     def _say(self, text: str, colour: str = "") -> None:
-        self.status.config(text=text, fg=colour or T["muted"])
+        self.status.config(text=text)
+        paint(self.status, fg=colour or "muted")
 
     def load(self) -> None:
         if not self.fwupd.available:
-            self._say(t("drivers.no_fwupd"), T["gold"])
+            self._say(t("drivers.no_fwupd"), "gold")
             return
         self.busy = True
         self._set_buttons()
@@ -106,7 +107,7 @@ class DriversView(View):
         def done(value, error) -> None:
             self.busy = False
             if error is not None:
-                self._say(t("drivers.failed", error=str(error)), T["pink"])
+                self._say(t("drivers.failed", error=str(error)), "pink")
             else:
                 self.devices, self.updates = value
                 self._fill()
@@ -126,9 +127,9 @@ class DriversView(View):
             self.tree.insert("", "end", iid=str(i), values=(device.title, device.version, state),
                              tags=tag)
         if self.updates:
-            self._say(t("drivers.n_updates", n=len(self.updates)), T["gold"])
+            self._say(t("drivers.n_updates", n=len(self.updates)), "gold")
         else:
-            self._say(t("drivers.none_pending"), T["accent"])
+            self._say(t("drivers.none_pending"), "accent")
 
     def _picked(self, _event=None) -> None:
         picked = self.tree.selection()
@@ -162,7 +163,7 @@ class DriversView(View):
             self.busy = False
             self.app.set_status(t("status.watching"), "accent")
             if error is not None:
-                self._say(t("drivers.failed", error=str(error)), T["pink"])
+                self._say(t("drivers.failed", error=str(error)), "pink")
                 self.app.glitch.now(self.app.title, strong=True)
             else:
                 self.devices, self.updates = value
@@ -175,17 +176,17 @@ class DriversView(View):
             return
         self.busy = True
         self._set_buttons()
-        self._say(t("drivers.installing"), T["gold"])
+        self._say(t("drivers.installing"), "gold")
         self.app.set_status(t("status.updating"), "gold")
 
         def done(value, error) -> None:
             self.busy = False
             self.app.set_status(t("status.watching"), "accent")
             if error is not None:
-                self._say(t("drivers.failed", error=str(error)), T["pink"])
+                self._say(t("drivers.failed", error=str(error)), "pink")
                 self.app.glitch.now(self.app.title, strong=True)
             else:
-                self._say(t("drivers.installed", detail=value or ""), T["accent"])
+                self._say(t("drivers.installed", detail=value or ""), "accent")
                 self.app.glitch.now(self.app.title)
                 self.loaded = False
             self._set_buttons()
