@@ -10,8 +10,13 @@ import tkinter as tk
 import tkinter.font as tkfont
 from .shared_widgets import (  # noqa: F401
     T, MONO_FAMILIES, pick_mono, mix, Glitch, GlitchText, WolkButton, Segmented, Strip,
-    GlitchPanel, Toggle,
+    GlitchPanel, Toggle, MarkBase, bg_key, follow, style,
 )
+
+
+def Frame(parent: tk.Misc, key: str = 'bg', **kw) -> tk.Frame:
+    """A frame whose background is the palette key `key`; it follows the theme."""
+    return style(tk.Frame(parent, **kw), bg=key)
 
 
 

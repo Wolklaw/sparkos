@@ -19,7 +19,7 @@ from .instance import Listener
 from .meter import MeterSet, MicTest
 from .scarlett import Interface, default_runner, fake_runner, find_interfaces
 from .text import t
-from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, Strip
+from .widgets import MONO_FAMILIES, T, Frame, Glitch, GlitchText, Strip, style
 
 TABS = ('outputs', 'inputs', 'apps', 'eq', 'scarlett')
 METER_MS = 40
@@ -87,6 +87,7 @@ class App:
         self.root = tk.Tk(className=APP_CLASS)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
+        T.watch(self.root)                        # follow the theme and glitch switches live
         self.scale = detect_scale(self.root)
         try:
             self.root.tk.call('tk', 'scaling', self.scale * 96 / 72)
@@ -151,38 +152,40 @@ class App:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(t('status.crashed'), T["pink"])
+        self.set_status(t('status.crashed'), 'pink')
         self.glitch.now(self.title, strong=True)
 
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(760), px(520))
         icon = load_icon(root)
         if icon is not None:
             root.iconphoto(True, icon)
             self._icon = icon
-        head = tk.Frame(root, bg=bg)
+        head = Frame(root, bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = Frame(head, bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK AUDIO", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="", bg=bg, fg=T["accent"], font=self.font(7), anchor="w")
+        self.status = style(tk.Label(col, text="", font=self.font(7), anchor="w"),
+                            bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7), padx=px(6), pady=px(2),
+                       highlightthickness=1),
+              bg='panel', fg='muted', highlightbackground='line').pack(
+                  side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
         self.tabs = TabBar(root, self._tab_list(), self.show, self.font(9), px)
         self.tabs.pack(fill="x", padx=px(10), pady=(px(6), 0))
-        tk.Frame(root, bg=T["line"], height=1).pack(fill="x")
-        self.body = tk.Frame(root, bg=bg)
+        Frame(root, 'line', height=1).pack(fill="x")
+        self.body = Frame(root, bg)
         self.body.pack(fill="both", expand=True)
         geometry = self.settings.get("geometry")
         if isinstance(geometry, str) and re.fullmatch(r'\d+x\d+(\+-?\d+\+-?\d+)?', geometry):
@@ -229,7 +232,7 @@ class App:
 
     def _changed(self):
         if not self.backend.connected and not self.fake:
-            self.set_status(t('status.no_pipewire'), T["pink"], hold=True)
+            self.set_status(t('status.no_pipewire'), 'pink', hold=True)
         else:
             if self._status_id in (None, 'hold'):
                 self._status_idle()
@@ -341,14 +344,18 @@ class App:
     def _status_idle(self):
         self._status_id = None
         if self.fake:
-            self.status.config(text="● " + t('status.test_data'), fg=T["gold"])
+            self.status.config(text="● " + t('status.test_data'))
+            style(self.status, fg='gold')
         elif not self.backend.connected:
-            self.status.config(text="● " + t('status.no_pipewire'), fg=T["pink"])
+            self.status.config(text="● " + t('status.no_pipewire'))
+            style(self.status, fg='pink')
         else:
-            self.status.config(text="● " + t('status.live'), fg=T["accent"])
+            self.status.config(text="● " + t('status.live'))
+            style(self.status, fg='accent')
 
     def set_status(self, text: str, colour: str = None, hold: bool = False):
-        self.status.config(text="● " + text.upper(), fg=colour or T["accent"])
+        self.status.config(text="● " + text.upper())
+        style(self.status, fg=colour or 'accent')
         if self._status_id and self._status_id != 'hold':
             self.root.after_cancel(self._status_id)
         self._status_id = None
@@ -370,6 +377,7 @@ class App:
                 save_json('config.json', self.settings)
         except tk.TclError:
             pass
+        self.glitch.stop()
         self.mic.cancel()
         self.meters.stop_all()
         for attr in ('_meter_id', '_scarlett_id', '_status_id'):
