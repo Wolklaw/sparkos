@@ -13,26 +13,26 @@ from .probe import (BAD, DOWN, FAILED, HOSTKEY_CHANGED, HOSTKEY_UNKNOWN, MISSING
                     RESTARTING, RUNNING, STOPPED, WARN, Problem, Result, hottest, is_taken_over,
                     level, memory_used_pct, worst_disk)
 from .text import t, verdict_text
-from .widgets import T, GlitchPanel, GlitchText, IconButton, Segmented, WolkButton
+from .widgets import T, bg_key, style, GlitchPanel, GlitchText, IconButton, Segmented, WolkButton
 
-LEVEL_COLOUR = {OK: T["accent"], WARN: T["gold"], BAD: T["pink"], DOWN: T["pink"]}
-STATE_COLOUR = {RUNNING: T["accent"], FAILED: T["pink"], RESTARTING: T["pink"],
-                STOPPED: T["pink"], MISSING: T["gold"]}
+LEVEL_COLOUR = {OK: 'accent', WARN: 'gold', BAD: 'pink', DOWN: 'pink'}
+STATE_COLOUR = {RUNNING: 'accent', FAILED: 'pink', RESTARTING: 'pink',
+                STOPPED: 'pink', MISSING: 'gold'}
 
 
 class Scroll(tk.Frame):
     """A vertically scrolling area; put widgets in .inner."""
 
-    def __init__(self, parent: tk.Misc, bg: str = T["bg"]):
-        super().__init__(parent, bg=bg)
-        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0)
-        self.bar = tk.Scrollbar(self, orient="vertical", command=self.canvas.yview, width=10,
-                                bg=T["panel2"], troughcolor=bg, activebackground=T["line2"],
-                                highlightthickness=0, bd=0, relief="flat")
+    def __init__(self, parent: tk.Misc, bg: str = 'bg'):
+        super().__init__(parent)
+        style(self, bg=bg)
+        self.canvas = style(tk.Canvas(self, highlightthickness=0, bd=0), bg=bg)
+        self.bar = style(tk.Scrollbar(self, orient="vertical", command=self.canvas.yview, width=10,
+                                highlightthickness=0, bd=0, relief="flat"), bg='panel2', troughcolor=bg, activebackground='line2')
         self.canvas.configure(yscrollcommand=self.bar.set)
         self.bar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
-        self.inner = tk.Frame(self.canvas, bg=bg)
+        self.inner = style(tk.Frame(self.canvas), bg=bg)
         self.window = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
         self.inner.bind("<Configure>", lambda _e: self.canvas.configure(
             scrollregion=self.canvas.bbox("all")))
@@ -61,18 +61,18 @@ def clear(frame: tk.Misc):
         child.destroy()
 
 
-def micro(parent: tk.Misc, app, text: str, fg: str = T["muted"], bg: Optional[str] = None,
+def micro(parent: tk.Misc, app, text: str, fg: str = 'muted', bg: Optional[str] = None,
           **kw) -> tk.Label:
-    return tk.Label(parent, text=text.upper(), bg=bg or parent.cget("bg"), fg=fg,
-                    font=app.font(7), anchor="w", **kw)
+    return style(tk.Label(parent, text=text.upper(), font=app.font(7), anchor="w", **kw),
+                 bg=bg or bg_key(parent), fg=fg)
 
 
 def heading(parent: tk.Misc, app, text: str, count: Optional[str] = None) -> tk.Frame:
-    row = tk.Frame(parent, bg=parent.cget("bg"))
-    micro(row, app, text, fg=T["text"]).pack(side="left")
+    row = style(tk.Frame(parent), bg=bg_key(parent))
+    micro(row, app, text, fg='text').pack(side="left")
     if count:
         micro(row, app, count).pack(side="left", padx=(app.px(8), 0))
-    tk.Frame(row, bg=T["line"], height=1).pack(side="left", fill="x", expand=True,
+    style(tk.Frame(row, height=1), bg='line').pack(side="left", fill="x", expand=True,
                                                padx=(app.px(10), 0))
     return row
 
@@ -93,56 +93,56 @@ def desktop_line(app, machine: Machine, result: Optional[Result]):
         return None
     share = app.shares.get(machine.name)
     if share is not None:
-        return t('card.sharing', m=int(share.elapsed() // 60)), T["pink"]
+        return t('card.sharing', m=int(share.elapsed() // 60)), 'pink'
     d = result.data.get('desktop') if result is not None and result.ok else None
     if not d:
         return None
     if d['state'] == 'in_use':
         return (t('desktop.in_use_user', user=d['user']) if d['user'] else
-                t('desktop.in_use')), T["muted"]
+                t('desktop.in_use')), 'muted'
     if d['state'] == 'locked':
-        return t('desktop.locked'), T["gold"]
-    return t('desktop.none'), T["muted"]
+        return t('desktop.locked'), 'gold'
+    return t('desktop.none'), 'muted'
 
 
 class MachineCard(GlitchPanel):
     def __init__(self, parent: tk.Misc, app, machine: Machine):
-        super().__init__(parent, T["panel"])
+        super().__init__(parent, 'panel')
         self.app, self.machine = app, machine
         px, box = app.px, self.inner
-        pad = tk.Frame(box, bg=T["panel"])
+        pad = style(tk.Frame(box), bg='panel')
         pad.pack(fill="both", expand=True, padx=px(12), pady=px(10))
-        top = tk.Frame(pad, bg=T["panel"])
+        top = style(tk.Frame(pad), bg='panel')
         top.pack(fill="x")
-        self.name = tk.Label(top, text=machine.name, bg=T["panel"], fg=T["text"],
-                             font=app.font(11), anchor="w")
+        self.name = style(tk.Label(top, text=machine.name,
+                             font=app.font(11), anchor="w"), bg='panel', fg='text')
         self.name.pack(side="left")
         self.state = micro(top, app, "")
         self.state.pack(side="right")
-        tk.Label(pad, text=machine.host, bg=T["panel"], fg=T["dim"], font=app.font(8, False),
-                 anchor="w").pack(fill="x")
-        self.verdict = tk.Label(pad, text="", bg=T["panel"], fg=T["muted"], font=app.font(9),
-                                anchor="w", justify="left", wraplength=px(300))
+        style(tk.Label(pad, text=machine.host, font=app.font(8, False),
+                 anchor="w"), bg='panel', fg='dim').pack(fill="x")
+        self.verdict = style(tk.Label(pad, text="", font=app.font(9),
+                                anchor="w", justify="left", wraplength=px(300)), bg='panel', fg='muted')
         self.verdict.pack(fill="x", pady=(px(8), 0))
-        self.more = tk.Label(pad, text="", bg=T["panel"], fg=T["muted"],
-                             font=app.font(8, False), anchor="w")
+        self.more = style(tk.Label(pad, text="",
+                             font=app.font(8, False), anchor="w"), bg='panel', fg='muted')
         self.more.pack(fill="x")
-        self.deskrow = tk.Frame(pad, bg=T["panel"])
-        self.desk = tk.Label(self.deskrow, text="", bg=T["panel"], fg=T["muted"],
-                             font=app.font(8), anchor="w")
+        self.deskrow = style(tk.Frame(pad), bg='panel')
+        self.desk = style(tk.Label(self.deskrow, text="",
+                             font=app.font(8), anchor="w"), bg='panel', fg='muted')
         self.desk.pack(side="left")
         self.stop = WolkButton(self.deskrow, t('action.stop'),
                                lambda: app.stop_share(machine.name), app.font(8), "danger",
                                padx=10, pady=2)
-        grid = tk.Frame(pad, bg=T["panel"])
+        grid = style(tk.Frame(pad), bg='panel')
         grid.pack(fill="x", pady=(px(8), 0))
         self.grid_frame = grid
         self.values: Dict[str, tk.Label] = {}
         for i, key in enumerate(('uptime', 'load', 'memory', 'disk', 'temp')):
             micro(grid, app, t(f'card.{key}')).grid(row=0, column=i, sticky="w",
                                                      padx=(0, px(12)))
-            self.values[key] = tk.Label(grid, text="—", bg=T["panel"], fg=T["text"],
-                                        font=app.font(9, False), anchor="w")
+            self.values[key] = style(tk.Label(grid, text="—",
+                                        font=app.font(9, False), anchor="w"), bg='panel', fg='text')
             self.values[key].grid(row=1, column=i, sticky="w", padx=(0, px(12)))
         self.level = None
         bind_tree(self, "<ButtonRelease-1>", lambda _e: app.open_machine(machine.name))
@@ -157,16 +157,18 @@ class MachineCard(GlitchPanel):
             state = t('card.down')
         else:
             state = t('card.up') if lvl == OK else t('card.trouble')
-        self.state.config(text="● " + state, fg=colour if result is not None else T["muted"])
-        self.verdict.config(text=verdict_text(found[0]) if found else t('verdict.ok'),
-                            fg=colour if result is not None else T["muted"])
+        self.state.config(text="● " + state)
+        style(self.state, fg=colour if result is not None else 'muted')
+        self.verdict.config(text=verdict_text(found[0]) if found else t('verdict.ok'))
+        style(self.verdict, fg=colour if result is not None else 'muted')
         extra = len(found) - 1
         self.more.config(text=t('card.more', n=extra) if extra > 0 else "")
         line = desktop_line(self.app, self.machine, result)
         if line is None:
             self.deskrow.pack_forget()
         else:
-            self.desk.config(text="● " + line[0], fg=line[1])
+            self.desk.config(text="● " + line[0])
+            style(self.desk, fg=line[1])
             self.deskrow.pack(fill="x", pady=(self.app.px(4), 0), before=self.grid_frame)
             if self.machine.name in self.app.shares:
                 self.stop.pack(side="right")
@@ -193,21 +195,21 @@ class MachineCard(GlitchPanel):
 
 class SiteRow(GlitchPanel):
     def __init__(self, parent: tk.Misc, app, site):
-        super().__init__(parent, T["panel"])
+        super().__init__(parent, 'panel')
         px = app.px
-        row = tk.Frame(self.inner, bg=T["panel"])
+        row = style(tk.Frame(self.inner), bg='panel')
         row.pack(fill="x", padx=px(12), pady=px(6))
         self.dot = micro(row, app, "●")
         self.dot.pack(side="left")
-        tk.Label(row, text=site.name, bg=T["panel"], fg=T["text"], font=app.font(9),
-                 anchor="w").pack(side="left", padx=(px(8), 0))
-        tk.Label(row, text=site.url, bg=T["panel"], fg=T["dim"], font=app.font(8, False),
-                 anchor="w").pack(side="left", padx=(px(10), 0))
-        self.ms = tk.Label(row, text="", bg=T["panel"], fg=T["muted"], font=app.font(9, False),
-                           width=8, anchor="e")
+        style(tk.Label(row, text=site.name, font=app.font(9),
+                 anchor="w"), bg='panel', fg='text').pack(side="left", padx=(px(8), 0))
+        style(tk.Label(row, text=site.url, font=app.font(8, False),
+                 anchor="w"), bg='panel', fg='dim').pack(side="left", padx=(px(10), 0))
+        self.ms = style(tk.Label(row, text="", font=app.font(9, False),
+                           width=8, anchor="e"), bg='panel', fg='muted')
         self.ms.pack(side="right")
-        self.status = tk.Label(row, text=t('site.checking'), bg=T["panel"], fg=T["muted"],
-                               font=app.font(9), anchor="e")
+        self.status = style(tk.Label(row, text=t('site.checking'),
+                               font=app.font(9), anchor="e"), bg='panel', fg='muted')
         self.status.pack(side="right", padx=(0, px(10)))
         self.ok: Optional[bool] = None
 
@@ -215,10 +217,10 @@ class SiteRow(GlitchPanel):
         if result is None:
             return
         ok = result.ok
-        colour = T["accent"] if ok else T["pink"]
-        self.dot.config(fg=colour)
-        self.status.config(text=f"HTTP {result.status}" if result.status else result.error,
-                           fg=colour)
+        colour = 'accent' if ok else 'pink'
+        style(self.dot, fg=colour)
+        self.status.config(text=f"HTTP {result.status}" if result.status else result.error)
+        style(self.status, fg=colour)
         self.ms.config(text=f"{result.ms:.0f} ms" if result.ms is not None else "")
         self.set_slip(not ok)
         if self.ok is not None and ok != self.ok and not ok:
@@ -231,7 +233,8 @@ class SiteRow(GlitchPanel):
 
 class OverviewView(tk.Frame):
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         self.scroll = Scroll(self)
         self.scroll.pack(fill="both", expand=True)
@@ -257,27 +260,27 @@ class OverviewView(tk.Frame):
         heading(inner, app, t('overview.machines'),
                 str(len(cfg.machines)) if cfg.machines else None).pack(
             fill="x", padx=px(14), pady=(px(12), px(6)))
-        self.grid_box = tk.Frame(inner, bg=T["bg"])
+        self.grid_box = style(tk.Frame(inner), bg='bg')
         self.grid_box.pack(fill="x", padx=px(10))
         for m in cfg.machines:
             self.cards[m.name] = MachineCard(self.grid_box, app, m)
         heading(inner, app, t('overview.sites'),
                 str(len(cfg.sites)) if cfg.sites else None).pack(
             fill="x", padx=px(14), pady=(px(16), px(6)))
-        self.site_box = tk.Frame(inner, bg=T["bg"])
+        self.site_box = style(tk.Frame(inner), bg='bg')
         self.site_box.pack(fill="x", padx=px(10), pady=(0, px(12)))
         if not cfg.sites:
-            tk.Label(self.site_box, text=t('overview.no_sites'), bg=T["bg"], fg=T["muted"],
-                     font=app.font(9, False), anchor="w").pack(fill="x", padx=px(4))
+            style(tk.Label(self.site_box, text=t('overview.no_sites'),
+                     font=app.font(9, False), anchor="w"), bg='bg', fg='muted').pack(fill="x", padx=px(4))
         for s in cfg.sites:
             self.sites[s.name] = SiteRow(self.site_box, app, s)
         self.refresh()
 
     def _message(self, inner):
         app, px = self.app, self.app.px
-        panel = GlitchPanel(inner, T["panel"])
+        panel = GlitchPanel(inner, 'panel')
         panel.pack(fill="x", padx=px(14), pady=px(14))
-        box = tk.Frame(panel.inner, bg=T["panel"])
+        box = style(tk.Frame(panel.inner), bg='panel')
         box.pack(fill="x", padx=px(16), pady=px(14))
         if app.config_error:
             title = t('overview.error_title')
@@ -286,10 +289,10 @@ class OverviewView(tk.Frame):
         else:
             title = t('overview.empty_title')
             body = t('overview.empty_body', path=app.config.path, example=app.example_path)
-        micro(box, app, "● " + title, fg=T["pink"] if app.config_error else T["accent"]).pack(
+        micro(box, app, "● " + title, fg='pink' if app.config_error else 'accent').pack(
             fill="x")
-        tk.Label(box, text=body, bg=T["panel"], fg=T["text"], font=app.font(9, False),
-                 justify="left", anchor="w", wraplength=px(640)).pack(fill="x",
+        style(tk.Label(box, text=body, font=app.font(9, False),
+                 justify="left", anchor="w", wraplength=px(640)), bg='panel', fg='text').pack(fill="x",
                                                                       pady=(px(8), 0))
         self.message_panel = panel
 
@@ -349,16 +352,17 @@ class TabBar(tk.Frame):
 
     def __init__(self, parent: tk.Misc, tabs: Sequence[Tuple[str, str]],
                  command: Callable[[str], None], font, px: Callable[[float], int]):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.command, self.current = command, None
         self.labels: Dict[str, Tuple[tk.Label, tk.Frame]] = {}
         for i, (key, text) in enumerate(tabs):
-            cell = tk.Frame(self, bg=T["bg"])
+            cell = style(tk.Frame(self), bg='bg')
             cell.pack(side="left", padx=(0 if i == 0 else px(2), 0))
-            label = tk.Label(cell, text=text.upper(), font=font, bg=T["bg"], fg=T["muted"],
-                             padx=px(12), pady=px(6), cursor="hand2")
+            label = style(tk.Label(cell, text=text.upper(), font=font,
+                             padx=px(12), pady=px(6), cursor="hand2"), bg='bg', fg='muted')
             label.pack()
-            bar = tk.Frame(cell, height=max(2, px(2)), bg=T["bg"])
+            bar = style(tk.Frame(cell, height=max(2, px(2))), bg='bg')
             bar.pack(fill="x")
             label.bind("<ButtonRelease-1>", lambda _e, k=key: self.command(k))
             self.labels[key] = (label, bar)
@@ -367,37 +371,38 @@ class TabBar(tk.Frame):
         self.current = key
         for k, (label, bar) in self.labels.items():
             on = k == key
-            label.config(fg=T["text"] if on else T["muted"])
-            bar.config(bg=T["accent"] if on else T["bg"])
+            style(label, fg='text' if on else 'muted')
+            style(bar, bg='accent' if on else 'bg')
 
 
 class MachineView(tk.Frame):
     def __init__(self, app, machine: Machine):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app, self.machine = app, machine
         px = app.px
-        top = tk.Frame(self, bg=T["bg"])
+        top = style(tk.Frame(self), bg='bg')
         top.pack(fill="x", padx=px(12), pady=(px(10), px(4)))
         IconButton(top, "back", app.show_overview, px(26), tip=t('action.back')).pack(
             side="left", anchor="n")
-        col = tk.Frame(top, bg=T["bg"])
+        col = style(tk.Frame(top), bg='bg')
         col.pack(side="left", padx=(px(8), 0), fill="x", expand=True)
-        row = tk.Frame(col, bg=T["bg"])
+        row = style(tk.Frame(col), bg='bg')
         row.pack(fill="x")
-        self.title = GlitchText(row, machine.name.upper(), app.tkfont(12), T["bg"])
+        self.title = GlitchText(row, machine.name.upper(), app.tkfont(12), 'bg')
         self.title.pack(side="left")
         self.state = micro(row, app, "")
         self.state.pack(side="left", padx=(px(10), 0))
-        self.verdict = tk.Label(col, text="", bg=T["bg"], fg=T["muted"], font=app.font(9),
-                                anchor="w", justify="left", wraplength=px(460))
+        self.verdict = style(tk.Label(col, text="", font=app.font(9),
+                                anchor="w", justify="left", wraplength=px(460)), bg='bg', fg='muted')
         self.verdict.pack(fill="x", padx=(px(6), 0))
-        self.sub = tk.Label(col, text=machine.host, bg=T["bg"], fg=T["dim"],
-                            font=app.font(8, False), anchor="w")
+        self.sub = style(tk.Label(col, text=machine.host,
+                            font=app.font(8, False), anchor="w"), bg='bg', fg='dim')
         self.sub.pack(fill="x", padx=(px(6), 0))
-        self.desk = tk.Label(col, text="", bg=T["bg"], fg=T["muted"], font=app.font(8),
-                             anchor="w", justify="left", wraplength=px(460))
+        self.desk = style(tk.Label(col, text="", font=app.font(8),
+                             anchor="w", justify="left", wraplength=px(460)), bg='bg', fg='muted')
         if machine.desktop:       # their own row: the names are long, the top row is full
-            self.sharebar = tk.Frame(col, bg=T["bg"])
+            self.sharebar = style(tk.Frame(col), bg='bg')
             self.stop = WolkButton(self.sharebar, t('action.stop'),
                                    lambda: app.stop_share(machine.name), app.font(8), "danger")
             self.control = WolkButton(self.sharebar, t('action.take_control'),
@@ -407,10 +412,10 @@ class MachineView(tk.Frame):
                                            lambda: app.ask_share(machine, True), app.font(8),
                                            "danger")
         elif machine.console:     # a server with no desktop: its console is the screen
-            self.sharebar = tk.Frame(col, bg=T["bg"])
+            self.sharebar = style(tk.Frame(col), bg='bg')
             WolkButton(self.sharebar, t('action.console'), lambda: app.ask_console(machine),
                        app.font(8), "danger").pack(side="left")
-        buttons = tk.Frame(top, bg=T["bg"])
+        buttons = style(tk.Frame(top), bg='bg')
         buttons.pack(side="right", anchor="n", before=col)   # buttons keep their room
         self.failback = WolkButton(buttons, t('action.failback'),
                                    lambda: app.ask_failback(machine), app.font(8), "danger")
@@ -436,8 +441,8 @@ class MachineView(tk.Frame):
         tabs.append(('logs', t('tab.logs')))
         self.tabbar = TabBar(self, tabs, self.show, app.font(9), px)
         self.tabbar.pack(fill="x", padx=px(10), pady=(px(4), 0))
-        tk.Frame(self, bg=T["line"], height=1).pack(fill="x")
-        self.holder = tk.Frame(self, bg=T["bg"])
+        style(tk.Frame(self, height=1), bg='line').pack(fill="x")
+        self.holder = style(tk.Frame(self), bg='bg')
         self.holder.pack(fill="both", expand=True)
         self.pages: Dict[str, tk.Frame] = {}
         self.tab: Optional[str] = None
@@ -470,12 +475,14 @@ class MachineView(tk.Frame):
         result = app.results.get(m.name)
         found = app.problems_of(m)
         lvl = level(found) if result is not None else WARN
-        colour = LEVEL_COLOUR[lvl] if result is not None else T["muted"]
+        colour = LEVEL_COLOUR[lvl] if result is not None else 'muted'
         state = t('card.waiting') if result is None else t('card.down') if not result.ok else \
             t('card.up') if lvl == OK else t('card.trouble')
-        self.state.config(text="● " + state, fg=colour)
+        self.state.config(text="● " + state)
+        style(self.state, fg=colour)
         lines = [verdict_text(p) for p in found] or [t('verdict.ok')]
-        self.verdict.config(text='\n'.join(lines[:4]), fg=colour)
+        self.verdict.config(text='\n'.join(lines[:4]))
+        style(self.verdict, fg=colour)
         sub = m.host
         if result is not None:
             sub += "  ·  " + t('machine.refreshed', time=core.clock(result.at))
@@ -494,7 +501,7 @@ class MachineView(tk.Frame):
             return
         inner = page.inner
         clear(inner)
-        box = tk.Frame(inner, bg=T["bg"])
+        box = style(tk.Frame(inner), bg='bg')
         box.pack(fill="both", expand=True, padx=app.px(14), pady=app.px(10))
         if result is None or not result.ok:
             self._no_data(box, result)
@@ -518,7 +525,8 @@ class MachineView(tk.Frame):
                     notes.append(t('desktop.none_note'))
                 if not d['spark_share']:
                     notes.append(t('desktop.no_tool'))
-            self.desk.config(text='\n'.join(notes), fg=line[1])
+            self.desk.config(text='\n'.join(notes))
+            style(self.desk, fg=line[1])
             self.desk.pack(fill="x", padx=(app.px(6), 0))
         if m.console:
             self.sharebar.pack(fill="x", padx=(app.px(6), 0), pady=(app.px(6), 0))
@@ -536,29 +544,27 @@ class MachineView(tk.Frame):
     # — pages —
     def _no_data(self, box, result: Optional[Result]):
         app, px = self.app, self.app.px
-        tk.Label(box, text=t('machine.no_data'), bg=T["bg"], fg=T["text"], font=app.font(9),
-                 anchor="w").pack(fill="x")
+        style(tk.Label(box, text=t('machine.no_data'), font=app.font(9),
+                 anchor="w"), bg='bg', fg='text').pack(fill="x")
         if result is None:
             return
-        tk.Label(box, text=t('machine.ssh_said', message=result.message), bg=T["bg"],
-                 fg=T["pink"], font=app.font(9, False), anchor="w", justify="left",
-                 wraplength=px(720)).pack(fill="x", pady=(px(8), 0))
+        style(tk.Label(box, text=t('machine.ssh_said', message=result.message), font=app.font(9, False), anchor="w", justify="left",
+                 wraplength=px(720)), bg='bg', fg='pink').pack(fill="x", pady=(px(8), 0))
         if result.fingerprint:
-            tk.Label(box, text=t('machine.fingerprint', fp=result.fingerprint), bg=T["bg"],
-                     fg=T["text"], font=app.font(9, False), anchor="w").pack(fill="x",
+            style(tk.Label(box, text=t('machine.fingerprint', fp=result.fingerprint), font=app.font(9, False), anchor="w"), bg='bg', fg='text').pack(fill="x",
                                                                             pady=(px(6), 0))
         if result.problem in (HOSTKEY_CHANGED, HOSTKEY_UNKNOWN):
-            tk.Label(box, text=t('machine.hostkey_help'), bg=T["bg"], fg=T["muted"],
+            style(tk.Label(box, text=t('machine.hostkey_help'),
                      font=app.font(9, False), anchor="w", justify="left",
-                     wraplength=px(720)).pack(fill="x", pady=(px(8), 0))
+                     wraplength=px(720)), bg='bg', fg='muted').pack(fill="x", pady=(px(8), 0))
 
     def _services(self, box, result: Result):
         app, px, m = self.app, self.app.px, self.machine
         d = result.data
         heading(box, app, t('services.watched'), str(len(d['units']))).pack(fill="x")
         if not d['units']:
-            tk.Label(box, text=t('services.none'), bg=T["bg"], fg=T["muted"],
-                     font=app.font(9, False), anchor="w").pack(fill="x", pady=(px(6), 0))
+            style(tk.Label(box, text=t('services.none'),
+                     font=app.font(9, False), anchor="w"), bg='bg', fg='muted').pack(fill="x", pady=(px(6), 0))
         for u in d['units']:
             self._unit_row(box, u)
         watched = {(u['scope'], u['name']) for u in d['units']}
@@ -569,31 +575,31 @@ class MachineView(tk.Frame):
                 fill="x", pady=(px(14), 0))
             for f in others:
                 known = m.is_known_failed(f['name'])
-                row = tk.Frame(box, bg=T["bg"])
+                row = style(tk.Frame(box), bg='bg')
                 row.pack(fill="x", pady=(px(4), 0))
                 micro(row, app, t(f"scope.{f['scope']}")).pack(side="left")
-                tk.Label(row, text=f['name'], bg=T["bg"], fg=T["dim"] if known else T["pink"],
-                         font=app.font(9), anchor="w").pack(side="left", padx=(px(8), 0))
+                style(tk.Label(row, text=f['name'],
+                         font=app.font(9), anchor="w"), bg='bg', fg='dim' if known else 'pink').pack(side="left", padx=(px(8), 0))
                 if known:
-                    tk.Label(row, text=t('services.known_failed'), bg=T["bg"], fg=T["dim"],
-                             font=app.font(8, False)).pack(side="left", padx=(px(8), 0))
+                    style(tk.Label(row, text=t('services.known_failed'),
+                             font=app.font(8, False)), bg='bg', fg='dim').pack(side="left", padx=(px(8), 0))
 
     def _unit_row(self, box, u):
         app, px, m = self.app, self.app.px, self.machine
         trouble = u['state'] != RUNNING and not m.is_takeover_unit(u['scope'], u['name'])
-        panel = GlitchPanel(box, T["panel"])
+        panel = GlitchPanel(box, 'panel')
         panel.pack(fill="x", pady=(px(6), 0))
         panel.set_slip(trouble)
-        inner = tk.Frame(panel.inner, bg=T["panel"])
+        inner = style(tk.Frame(panel.inner), bg='panel')
         inner.pack(fill="x", padx=px(10), pady=px(6))
-        row = tk.Frame(inner, bg=T["panel"])
+        row = style(tk.Frame(inner), bg='panel')
         row.pack(fill="x")
-        micro(row, app, t(f"scope.{u['scope']}"), fg=T["dim"]).pack(side="left")
-        tk.Label(row, text=u['name'], bg=T["panel"], fg=T["text"], font=app.font(10),
-                 anchor="w").pack(side="left", padx=(px(8), 0))
-        colour = STATE_COLOUR.get(u['state'], T["muted"])
+        micro(row, app, t(f"scope.{u['scope']}"), fg='dim').pack(side="left")
+        style(tk.Label(row, text=u['name'], font=app.font(10),
+                 anchor="w"), bg='panel', fg='text').pack(side="left", padx=(px(8), 0))
+        colour = STATE_COLOUR.get(u['state'], 'muted')
         if m.is_takeover_unit(u['scope'], u['name']) and u['state'] == STOPPED:
-            colour = T["muted"]
+            colour = 'muted'
         micro(row, app, "● " + t(f"state.{u['state']}"), fg=colour).pack(side="left",
                                                                        padx=(px(10), 0))
         facts = []
@@ -601,8 +607,8 @@ class MachineView(tk.Frame):
             facts.append(t('services.for', time=core.duration(u['since_s'])))
         if u['restarts']:
             facts.append(t('services.restarts', n=int(u['restarts'])))
-        tk.Label(row, text="  ·  ".join(facts), bg=T["panel"], fg=T["muted"],
-                 font=app.font(8, False)).pack(side="left", padx=(px(10), 0))
+        style(tk.Label(row, text="  ·  ".join(facts),
+                 font=app.font(8, False)), bg='panel', fg='muted').pack(side="left", padx=(px(10), 0))
         if m.can_restart(u['scope'], u['name']):
             WolkButton(row, t('action.restart'),
                        lambda s=u['scope'], n=u['name']: app.ask_restart(m, s, n),
@@ -611,19 +617,19 @@ class MachineView(tk.Frame):
                    lambda s=u['scope'], n=u['name']: self.open_logs(s, n),
                    app.font(7), padx=8, pady=2).pack(side="right", padx=(0, px(4)))
         log_text = '\n'.join(u['log']) if u['log'] else t('services.no_log')
-        tk.Label(inner, text=log_text, bg=T["panel"], fg=T["muted"] if u['log'] else T["dim"],
-                 font=app.font(8, False), anchor="w", justify="left").pack(fill="x",
+        style(tk.Label(inner, text=log_text,
+                 font=app.font(8, False), anchor="w", justify="left"), bg='panel', fg='muted' if u['log'] else 'dim').pack(fill="x",
                                                                          pady=(px(4), 0))
 
     def _kv(self, box, rows: List[Tuple[str, str]], colours: Optional[Dict[int, str]] = None):
         app, px = self.app, self.app.px
-        grid = tk.Frame(box, bg=T["bg"])
+        grid = style(tk.Frame(box), bg='bg')
         grid.pack(fill="x", pady=(px(6), 0))
         for i, (k, v) in enumerate(rows):
             micro(grid, app, k).grid(row=i, column=0, sticky="nw", padx=(0, px(16)),
                                      pady=px(2))
-            tk.Label(grid, text=v, bg=T["bg"], fg=(colours or {}).get(i, T["text"]),
-                     font=app.font(9, False), anchor="w", justify="left").grid(
+            style(tk.Label(grid, text=v, font=app.font(9, False), anchor="w", justify="left"),
+                  bg='bg', fg=(colours or {}).get(i, 'text')).grid(
                 row=i, column=1, sticky="w", pady=px(2))
 
     def _health(self, box, result: Result):
@@ -648,7 +654,7 @@ class MachineView(tk.Frame):
         colours = {}
         for disk in d['disks']:
             if disk['pct'] is not None and disk['pct'] >= 90:
-                colours[len(rows)] = T["pink"]
+                colours[len(rows)] = 'pink'
             rows.append((f"{t('health.disks')} {disk['mount']}",
                          t('health.free_of', pct=core.pct(disk['pct']),
                            free=core.size(disk['free']), total=core.size(disk['size']))))
@@ -667,7 +673,7 @@ class MachineView(tk.Frame):
                            security=int(pk['security'] or 0)) if pk['updates']
                          else t('health.updates_none')))
         if pk['reboot'] is not None:
-            colours[len(rows)] = T["gold"]
+            colours[len(rows)] = 'gold'
             rows.append((t('health.reboot'),
                          t('health.reboot_needed', day=core.date(pk['reboot']['since']),
                            pkgs=', '.join(pk['reboot']['pkgs']) or '?')))
@@ -677,18 +683,18 @@ class MachineView(tk.Frame):
         app, m = self.app, self.machine
         tun = result.data['tunnel']
         if not m.tunnel or tun is None:
-            tk.Label(box, text=t('tunnel.none'), bg=T["bg"], fg=T["muted"],
-                     font=app.font(9, False), anchor="w").pack(fill="x")
+            style(tk.Label(box, text=t('tunnel.none'),
+                     font=app.font(9, False), anchor="w"), bg='bg', fg='muted').pack(fill="x")
             return
         conns = tun['connections']
         if tun['active'] != 'active':
-            state, colour = t('tunnel.down'), T["pink"]
+            state, colour = t('tunnel.down'), 'pink'
         elif conns == 0:
-            state, colour = t('tunnel.no_conns'), T["pink"]
+            state, colour = t('tunnel.no_conns'), 'pink'
         else:
-            state, colour = t('tunnel.connected'), T["accent"]
+            state, colour = t('tunnel.connected'), 'accent'
         if m.is_takeover_unit(*m.tunnel) and tun['active'] != 'active':
-            colour = T["muted"]
+            colour = 'muted'
         rows = [(t('tunnel.state'), f"{state} ({tun['unit']}: {tun['active']})"),
                 (t('tunnel.connections'), t('tunnel.conns_unknown') if conns is None
                  else str(int(conns))),
@@ -700,39 +706,37 @@ class MachineView(tk.Frame):
         app, px, m = self.app, self.app.px, self.machine
         fo = result.data['failover'] or {}
         if not fo.get('active_unit'):
-            state, note, colour = "?", t('failover.unknown'), T["gold"]
+            state, note, colour = "?", t('failover.unknown'), 'gold'
         elif is_taken_over(result.data):
             state, note, colour = (t('failover.taken_over'), t('failover.taken_over_note'),
-                                   T["pink"])
+                                   'pink')
         else:
             state, note, colour = (t('failover.standing_by'), t('failover.standing_by_note'),
-                                   T["accent"])
+                                   'accent')
         micro(box, app, "● " + state, fg=colour).pack(fill="x")
-        tk.Label(box, text=note, bg=T["bg"], fg=T["text"], font=app.font(9, False),
-                 anchor="w").pack(fill="x", pady=(px(4), 0))
+        style(tk.Label(box, text=note, font=app.font(9, False),
+                 anchor="w"), bg='bg', fg='text').pack(fill="x", pady=(px(4), 0))
         heading(box, app, t('failover.failback')).pack(fill="x", pady=(px(14), 0))
         cmd = m.failover.failback if m.failover else ''
-        tk.Label(box, text=cmd or t('failover.no_failback'), bg=T["bg"],
-                 fg=T["text"] if cmd else T["muted"], font=app.font(9, False),
-                 anchor="w").pack(fill="x", pady=(px(4), 0))
+        style(tk.Label(box, text=cmd or t('failover.no_failback'), font=app.font(9, False),
+                 anchor="w"), bg='bg', fg='text' if cmd else 'muted').pack(fill="x", pady=(px(4), 0))
         heading(box, app, t('failover.incidents'), str(len(fo.get('incidents', [])))).pack(
             fill="x", pady=(px(14), 0))
         if not fo.get('incidents'):
-            tk.Label(box, text=t('failover.no_incidents'), bg=T["bg"], fg=T["muted"],
-                     font=app.font(9, False), anchor="w").pack(fill="x", pady=(px(4), 0))
+            style(tk.Label(box, text=t('failover.no_incidents'),
+                     font=app.font(9, False), anchor="w"), bg='bg', fg='muted').pack(fill="x", pady=(px(4), 0))
         for inc in fo.get('incidents', []):
-            row = tk.Frame(box, bg=T["bg"])
+            row = style(tk.Frame(box), bg='bg')
             row.pack(fill="x", pady=(px(4), 0))
-            tk.Label(row, text=core.day_clock(inc['mtime']), bg=T["bg"], fg=T["muted"],
-                     font=app.font(8, False)).pack(side="left")
-            tk.Label(row, text=inc['name'], bg=T["bg"], fg=T["text"], font=app.font(9)).pack(
+            style(tk.Label(row, text=core.day_clock(inc['mtime']),
+                     font=app.font(8, False)), bg='bg', fg='muted').pack(side="left")
+            style(tk.Label(row, text=inc['name'], font=app.font(9)), bg='bg', fg='text').pack(
                 side="left", padx=(px(8), 0))
-            tk.Label(row, text=inc['first_line'], bg=T["bg"], fg=T["muted"],
-                     font=app.font(8, False), anchor="w").pack(side="left", padx=(px(8), 0))
+            style(tk.Label(row, text=inc['first_line'],
+                     font=app.font(8, False), anchor="w"), bg='bg', fg='muted').pack(side="left", padx=(px(8), 0))
         heading(box, app, t('failover.netmon')).pack(fill="x", pady=(px(14), 0))
         lines = fo.get('netmon') or []
-        tk.Label(box, text='\n'.join(lines) if lines else t('failover.no_netmon'), bg=T["bg"],
-                 fg=T["muted"], font=app.font(8, False), anchor="w", justify="left").pack(
+        style(tk.Label(box, text='\n'.join(lines) if lines else t('failover.no_netmon'), font=app.font(8, False), anchor="w", justify="left"), bg='bg', fg='muted').pack(
             fill="x", pady=(px(4), 0))
 
     def open_logs(self, scope: str, unit: str):
@@ -746,10 +750,11 @@ class LogsPage(tk.Frame):
     page is open."""
 
     def __init__(self, view: MachineView):
-        super().__init__(view.holder, bg=T["bg"])
+        super().__init__(view.holder)
+        style(self, bg='bg')
         self.view, self.app = view, view.app
         app, px, m = self.app, self.app.px, view.machine
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(14), pady=(px(10), px(6)))
         micro(bar, app, t('logs.unit')).pack(side="left")
         units = [(f"{s}:{u}", f"{s}:{u}") for s, u in m.watched()]
@@ -760,17 +765,15 @@ class LogsPage(tk.Frame):
         self.toggle = WolkButton(bar, t('logs.stop'), self.stop, app.font(8), padx=8, pady=2)
         micro(bar, app, t('logs.filter')).pack(side="left", padx=(px(16), 0))
         self.filter = tk.StringVar()
-        entry = tk.Entry(bar, textvariable=self.filter, bg=T["panel"], fg=T["text"],
-                         insertbackground=T["accent"], relief="flat", font=app.font(9, False),
-                         highlightthickness=1, highlightbackground=T["line"],
-                         highlightcolor=T["accent"], width=24)
+        entry = style(tk.Entry(bar, textvariable=self.filter, relief="flat", font=app.font(9, False),
+                         highlightthickness=1, width=24), bg='panel', fg='text', insertbackground='accent', highlightbackground='line', highlightcolor='accent')
         entry.pack(side="left", padx=(px(8), 0))
         self.filter.trace_add("write", lambda *_a: self.redraw())
         self.status = micro(self, app, t('logs.pick'))
         self.status.pack(fill="x", padx=px(14))
-        self.text = tk.Text(self, bg=T["out_bg"], fg=T["text"], font=app.font(8, False),
-                            relief="flat", highlightthickness=1, highlightbackground=T["line"],
-                            wrap="none", state="disabled")
+        self.text = style(tk.Text(self, font=app.font(8, False),
+                            relief="flat", highlightthickness=1,
+                            wrap="none", state="disabled"), bg='out_bg', fg='text', highlightbackground='line')
         self.text.pack(fill="both", expand=True, padx=px(14), pady=(px(6), px(12)))
         self.lines: collections.deque = collections.deque(maxlen=2000)
         self.tail = None
@@ -788,7 +791,8 @@ class LogsPage(tk.Frame):
             self.picker.set(f"{scope}:{unit}")
         self.lines.clear()
         self.redraw()
-        self.status.config(text=t('logs.following', unit=unit).upper(), fg=T["accent"])
+        self.status.config(text=t('logs.following', unit=unit).upper())
+        style(self.status, fg='accent')
         self.toggle.pack(side="left", padx=(self.app.px(8), 0))
         self.tail = self.app.start_tail(self.view.machine, scope, unit, self.add)
 
@@ -818,7 +822,8 @@ class LogsPage(tk.Frame):
         if self.tail is not None:
             self.tail.stop()
             self.tail = None
-            self.status.config(text=t('logs.pick').upper(), fg=T["muted"])
+            self.status.config(text=t('logs.pick').upper())
+            style(self.status, fg='muted')
             self.toggle.pack_forget()
 
     def refresh(self):
