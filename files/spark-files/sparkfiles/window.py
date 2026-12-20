@@ -15,7 +15,7 @@ from .preview import Preview
 from .sidebar import Sidebar
 from .text import t
 from .ui import TabStrip, Timers, menu, separator
-from .widgets import T, GlitchText, IconButton, Mark, Strip
+from .widgets import GlitchText, IconButton, Mark, Strip, style
 
 
 class Tab:
@@ -38,7 +38,8 @@ class MainArea(tk.Frame):
 
 class Window(Timers, tk.Toplevel):
     def __init__(self, app, paths: List[str], select: Optional[List[str]] = None):
-        super().__init__(app.root, bg=T["bg"], class_=APP_CLASS)
+        super().__init__(app.root, class_=APP_CLASS)
+        style(self, bg='bg')
         self.withdraw()
         self.app = app
         px = app.px
@@ -49,13 +50,13 @@ class Window(Timers, tk.Toplevel):
         self.title(APP_NAME)
 
         # header
-        head = tk.Frame(self, bg=T["bg"])
+        head = style(tk.Frame(self), bg='bg')
         head.pack(fill='x', padx=px(10), pady=(px(8), px(6)))
-        self.mark = Mark(head, px(26), T["bg"])
+        self.mark = Mark(head, px(26), 'bg')
         self.mark.pack(side='left')
-        self.title_text = GlitchText(head, 'SPARK FILES', app.font(12, True), bg=T["bg"])
+        self.title_text = GlitchText(head, 'SPARK FILES', app.font(12, True), bg='bg')
         self.title_text.pack(side='left', padx=(px(8), 0))
-        tools = tk.Frame(head, bg=T["bg"])
+        tools = style(tk.Frame(head), bg='bg')
         tools.pack(side='right')
         size = px(28)
         self.b_menu = IconButton(tools, 'menu', self.main_menu, size)
@@ -74,13 +75,13 @@ class Window(Timers, tk.Toplevel):
         self.strip = Strip(self)
         self.strip.pack(fill='x')
 
-        body = tk.Frame(self, bg=T["bg"])
+        body = style(tk.Frame(self), bg='bg')
         body.pack(fill='both', expand=True)
         self.sidebar = Sidebar(body, self)
         self.sidebar.configure(width=px(210))
         self.sidebar.pack_propagate(False)
         self.side_line = separator(body, vertical=True)
-        self.main = MainArea(body, bg=T["bg"])
+        self.main = style(MainArea(body), bg='bg')
         self.preview = Preview(body, self)
         self.preview_line = separator(body, vertical=True)
         self.sidebar.pack(side='left', fill='y')
@@ -89,7 +90,7 @@ class Window(Timers, tk.Toplevel):
         self.tabstrip = TabStrip(self.main, app.font(9, False), px, self.select_tab,
                                  self.close_tab, self.tab_menu)
         self.tabstrip.grid(row=0, column=0, sticky='ew')
-        self.panes_frame = tk.Frame(self.main, bg=T["bg"])
+        self.panes_frame = style(tk.Frame(self.main), bg='bg')
         self.panes_frame.grid(row=1, column=0, sticky='nsew')
         self.main.rowconfigure(1, weight=1)
         self.main.columnconfigure(0, weight=1)
@@ -157,7 +158,7 @@ class Window(Timers, tk.Toplevel):
             p.pack_forget()
         for i, p in enumerate(self.tab.panes):
             if i:
-                line = tk.Frame(self.panes_frame, bg=T["line"], width=1)
+                line = style(tk.Frame(self.panes_frame, width=1), bg='line')
                 line.is_split_line = True
                 line.pack(side='left', fill='y')
             p.pack(side='left', fill='both', expand=True)

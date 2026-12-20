@@ -26,7 +26,7 @@ from .ops import Job, name_problem, new_file, new_folder, rename
 from .places import TRASH
 from .text import t
 from .ui import Dialog, Tooltip, ask, ask_text, menu, style_ttk
-from .widgets import MONO_FAMILIES, T, Glitch
+from .widgets import MONO_FAMILIES, T, Glitch, style
 
 NET_FLASH_MS = 60000                   # "Connecting…" stays until it ends (the timeout is 30 s)
 URI_SAFE = "/!$&'()*+,;=:@~-._"
@@ -128,6 +128,7 @@ class App:
         self.service, self.bench = service, bench
         self.root = tk.Tk(className=APP_CLASS)
         self.root.withdraw()
+        T.watch(self.root)      # follows the theme and glitch switches live
         self.root.report_callback_exception = self._on_tk_error
         self.scale = detect_scale(self.root)
         try:
@@ -1514,23 +1515,23 @@ class App:
 
     def about(self, window) -> None:
         d = Dialog(self, window, APP_NAME)
-        tk.Label(d.content, text=t('about.text', version=VERSION), font=self.font(10, False),
-                 bg=T["panel"], fg=T["text"], justify='left', anchor='w',
-                 wraplength=self.px(440)).pack(anchor='w')
+        style(tk.Label(d.content, text=t('about.text', version=VERSION), font=self.font(10, False),
+                       justify='left', anchor='w', wraplength=self.px(440)),
+              bg='panel', fg='text').pack(anchor='w')
         d.button(t('button.close'), d.cancel, 'primary')
         d.place_and_show()
 
     def show_shortcuts(self, window) -> None:
         d = Dialog(self, window, t('menu.shortcuts'))
-        grid = tk.Frame(d.content, bg=T["panel"])
+        grid = style(tk.Frame(d.content), bg='panel')
         grid.pack()
         rows = t('shortcuts.list').split('\n')
         for i, row in enumerate(rows):
             keys, _, what = row.partition('|')
-            tk.Label(grid, text=keys, font=self.font(9, True), bg=T["panel"], fg=T["accent"],
-                     anchor='w').grid(row=i, column=0, sticky='w', padx=(0, self.px(16)))
-            tk.Label(grid, text=what, font=self.font(9, False), bg=T["panel"], fg=T["text"],
-                     anchor='w').grid(row=i, column=1, sticky='w')
+            style(tk.Label(grid, text=keys, font=self.font(9, True), anchor='w'),
+                  bg='panel', fg='accent').grid(row=i, column=0, sticky='w', padx=(0, self.px(16)))
+            style(tk.Label(grid, text=what, font=self.font(9, False),
+                     anchor='w'), bg='panel', fg='text').grid(row=i, column=1, sticky='w')
         d.button(t('button.close'), d.cancel, 'primary')
         d.place_and_show()
 
@@ -1552,13 +1553,13 @@ class _LabelDrop:
     def __init__(self, label):
         self.label = label
         try:
-            label.configure(fg=T["ch_b"])
+            style(label, fg='ch_b' if T.glitch else 'accent')  # a drop target lights up
         except tk.TclError:
             pass
 
     def clear_drop(self) -> None:
         try:
-            self.label.configure(fg=T["muted"])
+            style(self.label, fg='muted')
         except tk.TclError:
             pass
 

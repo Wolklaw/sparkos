@@ -13,12 +13,13 @@ from .places import (TRASH, Place, drives, free_space, home_places, network_plac
                      pinned_places, removable_drives)
 from .text import t
 from .ui import Progress, menu
-from .widgets import T
+from .widgets import follow, style
 
 
 class Sidebar(tk.Frame):
     def __init__(self, parent: tk.Misc, window):
-        super().__init__(parent, bg=T["panel"])
+        super().__init__(parent)
+        style(self, bg='panel')
         self.window = window
         self.app = window.app
         self.rows: Dict[str, tuple] = {}            # key -> (frame, label, icon, place)
@@ -26,13 +27,14 @@ class Sidebar(tk.Frame):
         self.current = ''
         self.drop_key: Optional[str] = None
         self.drop_pin = False
-        self.inner = tk.Frame(self, bg=T["panel"])
+        self.inner = style(tk.Frame(self), bg='panel')
         self.inner.pack(fill='both', expand=True)
-        self.pin_hint = tk.Label(self, text='', font=self.app.font(8, False), bg=T["panel"],
-                                 fg=T["dim"], anchor='w', padx=self.app.px(12), wraplength=1)
+        self.pin_hint = style(tk.Label(self, text='', font=self.app.font(8, False), anchor='w',
+                                       padx=self.app.px(12), wraplength=1),
+                              bg='panel', fg='dim')
         self.pin_hint.pack(fill='x', side='bottom', pady=(0, self.app.px(6)))
         self.bind('<ButtonPress-3>', lambda e: None)
-        self.refresh()
+        follow(self, self.refresh)      # the rows and their icons are rebuilt on a switch
 
     def refresh(self) -> None:
         for w in self.inner.winfo_children():
@@ -54,13 +56,14 @@ class Sidebar(tk.Frame):
             if not places and title != t('side.pinned'):
                 continue
             if title:
-                tk.Label(self.inner, text=title.upper(), font=a.font(8, True), bg=T["panel"],
-                         fg=T["dim"], anchor='w', padx=px(12)).pack(fill='x',
+                style(tk.Label(self.inner, text=title.upper(), font=a.font(8, True), anchor='w',
+                               padx=px(12)),
+                      bg='panel', fg='dim').pack(fill='x',
                                                                     pady=(px(10), px(2)))
             if not places:
-                tk.Label(self.inner, text=t('side.pin_hint'), font=a.font(8, False),
-                         bg=T["panel"], fg=T["dim"], anchor='w', padx=px(14), justify='left',
-                         wraplength=px(170)).pack(fill='x')
+                style(tk.Label(self.inner, text=t('side.pin_hint'), font=a.font(8, False),
+                               anchor='w', padx=px(14), justify='left', wraplength=px(170)),
+                      bg='panel', fg='dim').pack(fill='x')
             for place in places:
                 self._row(place)
         self.highlight(self.current)
@@ -68,9 +71,9 @@ class Sidebar(tk.Frame):
     def _row(self, place: Place) -> None:
         a, px = self.app, self.app.px
         self.places.append(place)
-        row = tk.Frame(self.inner, bg=T["panel"], cursor='hand2')
+        row = style(tk.Frame(self.inner, cursor='hand2'), bg='panel')
         row.pack(fill='x')
-        bar = tk.Frame(row, bg=T["panel"], width=px(3))
+        bar = style(tk.Frame(row, width=px(3)), bg='panel')
         bar.pack(side='left', fill='y')
         kind = place.icon
         if place.key == 'trash':
@@ -79,24 +82,24 @@ class Sidebar(tk.Frame):
                                              'trash', 'game', 'pin', 'network') else
                             {'document': 'document', 'image': 'image', 'audio': 'audio',
                              'video': 'video'}.get(kind, 'folder'), px(16))
-        icon = tk.Label(row, image=image, bg=T["panel"], padx=px(6))
+        icon = style(tk.Label(row, image=image, padx=px(6)), bg='panel')
         icon.pack(side='left')
         text = place.label
-        lab = tk.Label(row, text=text, font=a.font(10, False), bg=T["panel"],
-                       fg=T["dim"] if place.unmounted else T["text"], anchor='w',
-                       pady=px(4))
+        lab = style(tk.Label(row, text=text, font=a.font(10, False), anchor='w',
+                       pady=px(4)), bg='panel', fg='dim' if place.unmounted else 'text')
         lab.pack(side='left', fill='x', expand=True)
         widgets = [row, icon, lab]
         if place.key == 'trash':
             n = trash_mod.count()
             if n:
-                badge = tk.Label(row, text=str(n), font=a.font(8, True), bg=T["panel"],
-                                 fg=T["muted"], padx=px(8))
+                badge = style(tk.Label(row, text=str(n), font=a.font(8, True), padx=px(8)),
+                              bg='panel', fg='muted')
                 badge.pack(side='right')
                 widgets.append(badge)
         if place.removable and not place.unmounted:
-            eject = tk.Label(row, text='⏏', font=a.font(10, False), bg=T["panel"],
-                             fg=T["muted"], padx=px(8), cursor='hand2')
+            eject = style(tk.Label(row, text='⏏', font=a.font(10, False), padx=px(8),
+                                   cursor='hand2'),
+                          bg='panel', fg='muted')
             eject.pack(side='right')
             eject.bind('<ButtonRelease-1>', lambda _e, p=place: self.eject(p))
             a.tooltip.attach(eject, t('side.eject'))
@@ -105,9 +108,9 @@ class Sidebar(tk.Frame):
         if place.icon in ('drive', 'usb') and not place.unmounted:
             fs = free_space(place.path)
             if fs and fs[1]:
-                usage = Progress(self.inner, height=max(3, px(3)), bg=T["panel"])
+                usage = Progress(self.inner, height=max(3, px(3)), bg='panel')
                 used = 1 - fs[0] / fs[1]
-                usage.set(used, T["pink"] if used > 0.92 else T["line2"])
+                usage.set(used, 'pink' if used > 0.92 else 'line2')
                 usage.pack(fill='x', padx=(px(36), px(12)), pady=(0, px(3)))
                 a.tooltip.attach(row, t('side.free', free=human_size(fs[0]),
                                         total=human_size(fs[1])))
@@ -126,11 +129,11 @@ class Sidebar(tk.Frame):
         frame, lab, icon, place, bar, widgets = row
         on = key == self.current
         drop = key == self.drop_key
-        bg = T["hover"] if (on or hover or drop) else T["panel"]
+        bg = 'hover' if (on or hover or drop) else 'panel'
         for w in widgets:
-            w.configure(bg=bg)
-        lab.configure(fg=T["accent"] if on else (T["dim"] if place.unmounted else T["text"]))
-        bar.configure(bg=T["ch_b"] if drop else (T["accent"] if on else bg))
+            style(w, bg=bg)
+        style(lab, fg='accent' if on else ('dim' if place.unmounted else 'text'))
+        style(bar, bg='accent' if (on or drop) else bg)
 
     def _hover(self, key: str, on: bool) -> None:
         self._paint(key, on)
@@ -230,9 +233,8 @@ class Sidebar(tk.Frame):
         return None
 
     def _pin_hint(self, on: bool) -> None:
-        self.pin_hint.configure(text=t('side.drop_to_pin') if on else '',
-                                wraplength=self.winfo_width() - self.app.px(20),
-                                fg=T["ch_b"] if on else T["dim"])
+        style(self.pin_hint, fg='accent' if on else 'dim')
+        self.pin_hint.configure(text=t('side.drop_to_pin') if on else '', wraplength=self.winfo_width() - self.app.px(20))
 
     def clear_drop(self) -> None:
         old = self.drop_key

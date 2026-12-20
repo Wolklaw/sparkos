@@ -16,14 +16,15 @@ from .core import human_date, human_size
 from .listing import Entry, type_label
 from .text import t
 from .ui import Timers
-from .widgets import T, mix
+from .widgets import T, follow, mix, style
 
 DRAG_START = 6          # pixels the pointer moves before a press becomes a drag
 
 
 class FileView(Timers, tk.Frame):
     def __init__(self, parent: tk.Misc, app, pane):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.app, self.pane = app, pane
         px = app.px
         self.mode = 'list'
@@ -57,11 +58,10 @@ class FileView(Timers, tk.Frame):
         self._rename_path = ''
         self._redraw_id: Optional[str] = None
 
-        self.header = tk.Canvas(self, height=self.head_h, bg=T["panel"], highlightthickness=0,
-                                bd=0)
-        self.canvas = tk.Canvas(self, bg=T["bg"], highlightthickness=1,
-                                highlightbackground=T["bg"], highlightcolor=T["line2"], bd=0,
-                                takefocus=1, cursor='arrow')
+        self.header = style(tk.Canvas(self, height=self.head_h, highlightthickness=0,
+                                bd=0), bg='panel')
+        self.canvas = style(tk.Canvas(self, highlightthickness=1, bd=0, takefocus=1, cursor='arrow'),
+                            bg='bg', highlightbackground='bg', highlightcolor='line2')
         self.scroll = ttk.Scrollbar(self, orient='vertical', style='Spark.Vertical.TScrollbar',
                                     command=self._scrollbar)
         self.header.grid(row=0, column=0, columnspan=2, sticky='ew')
@@ -89,6 +89,11 @@ class FileView(Timers, tk.Frame):
         c.bind('<Key>', self._on_key)
         self.header.bind('<ButtonRelease-1>', self._on_header)
         self.header.bind('<Configure>', lambda _e: self.draw_header())
+        follow(self, self._restyle)         # the rows are drawn with the palette of the moment
+
+    def _restyle(self) -> None:
+        self.redraw(now=True)
+        self.draw_header()
 
     # ─── content ─────────────────────────────────────────────
 
@@ -125,6 +130,7 @@ class FileView(Timers, tk.Frame):
             self.cancel_rename()
             if mode == 'grid':
                 self.header.grid_remove()
+                self.header.delete('all')       # nothing of the old palette stays behind it
             else:
                 self.header.grid()
             self.top = 0
@@ -285,7 +291,8 @@ class FileView(Timers, tk.Frame):
         else:
             self.scroll.set(0, 1)
         if self.drop_all:
-            c.create_rectangle(1, 1, width - 2, height - 2, outline=T["ch_b"], width=2)
+            c.create_rectangle(1, 1, width - 2, height - 2, width=2,
+                               outline=T["ch_b"] if T.glitch else T["accent"])
         if not self.entries:
             if self.empty_text:
                 c.create_text(width // 2, self.app.px(60), text=self.empty_text,
@@ -308,7 +315,7 @@ class FileView(Timers, tk.Frame):
         sel = e.path in self.selected
         focus = self.canvas.focus_get() is self.canvas
         if i == self.drop_index:
-            return mix(T["ch_b"], T["bg"], 0.75), T["text"]
+            return mix(T["ch_b"] if T.glitch else T["accent"], T["bg"], 0.75), T["text"]
         if sel:
             return (T["line2"] if focus else mix(T["line2"], T["bg"], 0.5)), T["text"]
         if i == self.hover:
@@ -812,10 +819,9 @@ class FileView(Timers, tk.Frame):
         self.cancel_rename()
         self.see(i)
         self._rename_path = path
-        e = tk.Entry(self.canvas, font=self.font, bg=T["out_bg"], fg=T["text"],
-                     insertbackground=T["accent"], selectbackground=T["line2"],
-                     selectforeground=T["text"], relief='flat', bd=0, highlightthickness=1,
-                     highlightbackground=T["accent"], highlightcolor=T["accent"])
+        e = style(tk.Entry(self.canvas, font=self.font, relief='flat', bd=0, highlightthickness=1),
+                  bg='out_bg', fg='text', insertbackground='accent', selectbackground='line2',
+                  selectforeground='text', highlightbackground='accent', highlightcolor='accent')
         name = self.entries[i].name
         e.insert(0, name)
         from .ops import split_ext

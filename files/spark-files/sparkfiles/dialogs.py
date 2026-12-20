@@ -16,7 +16,7 @@ from .ops import batch_names, find_replace_names, name_problem, rename, split_ex
 from .places import free_space
 from .text import t
 from .ui import Check, Dialog, Progress, entry
-from .widgets import T, Segmented
+from .widgets import Segmented, T, follow, style
 
 
 # ─── Properties ──────────────────────────────────────────────
@@ -63,7 +63,7 @@ class Properties(Dialog):
         self.stop = threading.Event()
         px = app.px
         self.f = app.font(10, False)
-        self.grid_frame = tk.Frame(self.content, bg=T["panel"])
+        self.grid_frame = style(tk.Frame(self.content), bg='panel')
         self.grid_frame.pack(fill='both', expand=True)
         self.row = 0
         self.name_entry: Optional[tk.Entry] = None
@@ -120,17 +120,18 @@ class Properties(Dialog):
             if not e.is_dir:
                 mime = gloop.content_type(e.path, False)
                 app_ = gloop.default_app(mime)
-                row = tk.Frame(self.grid_frame, bg=T["panel"])
-                tk.Label(row, text=app_.name if app_ else t('props.no_app'), font=self.f,
-                         bg=T["panel"], fg=T["text"]).pack(side='left')
-                change = tk.Label(row, text=t('props.change'), font=app.font(9, True),
-                                  bg=T["panel"], fg=T["accent"], cursor='hand2', padx=px(10))
+                row = style(tk.Frame(self.grid_frame), bg='panel')
+                style(tk.Label(row, text=app_.name if app_ else t('props.no_app'), font=self.f),
+                      bg='panel', fg='text').pack(side='left')
+                change = style(tk.Label(row, text=t('props.change'), font=app.font(9, True),
+                                        cursor='hand2', padx=px(10)),
+                               bg='panel', fg='accent')
                 change.pack(side='left')
                 change.bind('<ButtonRelease-1>',
                             lambda _e: OpenWith(app, self, [e.path]).place_and_show())
                 self._line(t('props.opens_with'), widget=row)
-        self.error = tk.Label(self.content, text='', font=app.font(9, False), bg=T["panel"],
-                              fg=T["pink"], anchor='w')
+        self.error = style(tk.Label(self.content, text='', font=app.font(9, False), anchor='w'),
+                           bg='panel', fg='pink')
         self.error.pack(fill='x', pady=(px(6), 0))
         self.button(t('button.cancel'), self.cancel)
         self.button(t('button.apply'), self.apply, 'primary')
@@ -139,28 +140,29 @@ class Properties(Dialog):
 
     def _line(self, label: str, text: str = '', widget: Optional[tk.Widget] = None):
         px = self.app.px
-        tk.Label(self.grid_frame, text=label.upper(), font=self.app.font(8, True),
-                 bg=T["panel"], fg=T["muted"], anchor='nw').grid(row=self.row, column=0,
+        style(tk.Label(self.grid_frame, text=label.upper(), font=self.app.font(8, True),
+                       anchor='nw'),
+              bg='panel', fg='muted').grid(row=self.row, column=0,
                                                                   sticky='nw',
                                                                   padx=(0, px(14)),
                                                                   pady=px(3))
         if widget is None:
-            widget = tk.Label(self.grid_frame, text=text, font=self.f, bg=T["panel"],
-                              fg=T["text"], anchor='w', justify='left',
-                              wraplength=px(380))
+            widget = style(tk.Label(self.grid_frame, text=text, font=self.f, anchor='w',
+                                    justify='left', wraplength=px(380)),
+                           bg='panel', fg='text')
         widget.grid(row=self.row, column=1, sticky='w', pady=px(3))
         self.row += 1
         return widget
 
     def _permissions(self, mode: int, is_dir: bool) -> None:
-        box = tk.Frame(self.grid_frame, bg=T["panel"])
+        box = style(tk.Frame(self.grid_frame), bg='panel')
         f9 = self.app.font(9, False)
         who = (('owner', stat.S_IRUSR, stat.S_IWUSR, stat.S_IXUSR),
                ('group', stat.S_IRGRP, stat.S_IWGRP, stat.S_IXGRP),
                ('others', stat.S_IROTH, stat.S_IWOTH, stat.S_IXOTH))
         for r, (name, rb, wb, xb) in enumerate(who):
-            tk.Label(box, text=t('perm.' + name), font=f9, bg=T["panel"], fg=T["muted"],
-                     anchor='w').grid(row=r, column=0, sticky='w', padx=(0, self.app.px(10)))
+            style(tk.Label(box, text=t('perm.' + name), font=f9, anchor='w'),
+                  bg='panel', fg='muted').grid(row=r, column=0, sticky='w', padx=(0, self.app.px(10)))
             for c, (what, bit) in enumerate((('read', rb), ('write', wb))):
                 ch = Check(box, t('perm.' + what), bool(mode & bit), f9)
                 ch.grid(row=r, column=c + 1, sticky='w', padx=(0, self.app.px(10)))
@@ -252,28 +254,29 @@ class BatchRename(Dialog):
         self.mode = 'pattern'
         Segmented(self.content, [(t('batch.pattern'), 'pattern'), (t('batch.replace'), 'find')],
                   'pattern', self._mode, app.font(9, True)).pack(anchor='w', pady=(0, px(10)))
-        self.forms = tk.Frame(self.content, bg=T["panel"])
+        self.forms = style(tk.Frame(self.content), bg='panel')
         self.forms.pack(fill='x')
-        self.pattern_form = tk.Frame(self.forms, bg=T["panel"])
-        tk.Label(self.pattern_form, text=t('batch.new_name'), font=app.font(8, True),
-                 bg=T["panel"], fg=T["muted"]).grid(row=0, column=0, sticky='w')
+        self.pattern_form = style(tk.Frame(self.forms), bg='panel')
+        style(tk.Label(self.pattern_form, text=t('batch.new_name'), font=app.font(8, True)),
+              bg='panel', fg='muted').grid(row=0, column=0, sticky='w')
         self.pattern = entry(self.pattern_form, f, width=32)
         stem = split_ext(self.names[0])[0]
         self.pattern.insert(0, (stem.rstrip('0123456789 _-') or stem) + ' ##')
         self.pattern.grid(row=1, column=0, sticky='we', ipady=px(3))
-        tk.Label(self.pattern_form, text=t('batch.start'), font=app.font(8, True),
-                 bg=T["panel"], fg=T["muted"]).grid(row=0, column=1, sticky='w', padx=(px(10), 0))
+        style(tk.Label(self.pattern_form, text=t('batch.start'), font=app.font(8, True)),
+              bg='panel', fg='muted').grid(row=0, column=1, sticky='w', padx=(px(10), 0))
         self.start = entry(self.pattern_form, f, width=6)
         self.start.insert(0, '1')
         self.start.grid(row=1, column=1, sticky='w', padx=(px(10), 0), ipady=px(3))
-        tk.Label(self.pattern_form, text=t('batch.pattern_help'), font=app.font(8, False),
-                 bg=T["panel"], fg=T["dim"], justify='left', anchor='w').grid(
+        style(tk.Label(self.pattern_form, text=t('batch.pattern_help'), font=app.font(8, False),
+                       justify='left', anchor='w'),
+              bg='panel', fg='dim').grid(
             row=2, column=0, columnspan=2, sticky='w', pady=(px(4), 0))
-        self.find_form = tk.Frame(self.forms, bg=T["panel"])
-        tk.Label(self.find_form, text=t('batch.find'), font=app.font(8, True), bg=T["panel"],
-                 fg=T["muted"]).grid(row=0, column=0, sticky='w')
-        tk.Label(self.find_form, text=t('batch.with'), font=app.font(8, True), bg=T["panel"],
-                 fg=T["muted"]).grid(row=0, column=1, sticky='w', padx=(px(10), 0))
+        self.find_form = style(tk.Frame(self.forms), bg='panel')
+        style(tk.Label(self.find_form, text=t('batch.find'), font=app.font(8, True)),
+              bg='panel', fg='muted').grid(row=0, column=0, sticky='w')
+        style(tk.Label(self.find_form, text=t('batch.with'), font=app.font(8, True)),
+              bg='panel', fg='muted').grid(row=0, column=1, sticky='w', padx=(px(10), 0))
         self.find = entry(self.find_form, f, width=20)
         self.find.grid(row=1, column=0, ipady=px(3))
         self.repl = entry(self.find_form, f, width=20)
@@ -282,16 +285,17 @@ class BatchRename(Dialog):
                           command=lambda _v: self.preview())
         self.case.grid(row=2, column=0, sticky='w', pady=(px(4), 0))
         self.pattern_form.pack(fill='x')
-        tk.Label(self.content, text=t('batch.preview').upper(), font=app.font(8, True),
-                 bg=T["panel"], fg=T["muted"], anchor='w').pack(fill='x', pady=(px(12), px(2)))
-        self.list = tk.Text(self.content, height=min(14, len(paths) + 1), width=70, font=f,
-                            bg=T["out_bg"], fg=T["text"], relief='flat', wrap='none',
-                            highlightthickness=1, highlightbackground=T["line"])
-        self.list.tag_configure('old', foreground=T["muted"])
-        self.list.tag_configure('bad', foreground=T["pink"])
+        style(tk.Label(self.content, text=t('batch.preview').upper(), font=app.font(8, True),
+                       anchor='w'),
+              bg='panel', fg='muted').pack(fill='x', pady=(px(12), px(2)))
+        self.list = style(tk.Text(self.content, height=min(14, len(paths) + 1), width=70, font=f,
+                                  relief='flat', wrap='none', highlightthickness=1),
+                          bg='out_bg', fg='text', highlightbackground='line')
+        follow(self.list, lambda: (self.list.tag_configure('old', foreground=T["muted"]),
+                                   self.list.tag_configure('bad', foreground=T["pink"])))
         self.list.pack(fill='both', expand=True)
-        self.error = tk.Label(self.content, text='', font=app.font(9, False), bg=T["panel"],
-                              fg=T["pink"], anchor='w')
+        self.error = style(tk.Label(self.content, text='', font=app.font(9, False), anchor='w'),
+                           bg='panel', fg='pink')
         self.error.pack(fill='x', pady=(px(4), 0))
         for w in (self.pattern, self.start, self.find, self.repl):
             w.bind('<KeyRelease>', lambda _e: self.preview())
@@ -398,19 +402,20 @@ class OpenWith(Dialog):
         self.apps = gloop.apps_for(self.mime)
         self.all_apps = None
         self.showing_all = not self.apps
-        tk.Label(self.content, text=t('openwith.text', n=len(paths),
-                                      name=os.path.basename(paths[0]), kind=self.description),
-                 font=app.font(10, False), bg=T["panel"], fg=T["text"], anchor='w',
-                 justify='left', wraplength=px(440)).pack(anchor='w', pady=(0, px(8)))
+        style(tk.Label(self.content,
+                       text=t('openwith.text', n=len(paths), name=os.path.basename(paths[0]), kind=self.description),
+                       font=app.font(10, False), anchor='w', justify='left', wraplength=px(440)),
+              bg='panel', fg='text').pack(anchor='w', pady=(0, px(8)))
         self.search = entry(self.content, app.font(10, False), width=40)
         self.search.pack(fill='x', ipady=px(3))
         self.search.bind('<KeyRelease>', lambda _e: self.fill())
         self.search.bind('<Down>', lambda _e: self.listbox.focus_set())
-        self.listbox = tk.Listbox(self.content, height=12, font=app.font(10, False),
-                                  bg=T["out_bg"], fg=T["text"], selectbackground=T["line2"],
-                                  selectforeground=T["text"], activestyle='none',
-                                  highlightthickness=1, highlightbackground=T["line"],
-                                  highlightcolor=T["accent"], relief='flat', bd=0)
+        self.listbox = style(tk.Listbox(self.content, height=12, font=app.font(10, False),
+                                        activestyle='none', highlightthickness=1, relief='flat',
+                                        bd=0),
+                             bg='out_bg', fg='text', selectbackground='line2',
+                             selectforeground='text', highlightbackground='line',
+                             highlightcolor='accent')
         self.listbox.pack(fill='both', expand=True, pady=(px(6), 0))
         self.listbox.bind('<Double-Button-1>', lambda _e: self.open())
         self.listbox.bind('<Return>', lambda _e: self.open())

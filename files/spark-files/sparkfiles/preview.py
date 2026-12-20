@@ -10,7 +10,7 @@ import tkinter as tk
 from .core import full_date, home_short, human_size
 from .listing import Entry, folder_count, type_label
 from .text import t
-from .widgets import T
+from .widgets import follow, style
 
 TEXT_KINDS = ('code', 'document')
 TEXT_EXTS = {'txt', 'md', 'log', 'csv', 'json', 'yaml', 'yml', 'toml', 'ini', 'conf', 'cfg',
@@ -36,26 +36,36 @@ def read_text(path: str, limit: int = 4096) -> Optional[str]:
 
 class Preview(tk.Frame):
     def __init__(self, parent: tk.Misc, window):
-        super().__init__(parent, bg=T["panel"], width=window.app.px(280))
+        super().__init__(parent, width=window.app.px(280))
+        style(self, bg='panel')
         self.window, self.app = window, window.app
         px = self.app.px
         self.pack_propagate(False)
         self.entry: Optional[Entry] = None
         self.box = px(240)
-        self.image_label = tk.Label(self, bg=T["panel"], height=self.box)
+        self.image_label = style(tk.Label(self, height=self.box), bg='panel')
         self.image_label.pack(fill='x', padx=px(12), pady=(px(14), px(8)))
-        self.name = tk.Label(self, text='', font=self.app.font(11, True), bg=T["panel"],
-                             fg=T["text"], wraplength=px(250), justify='left', anchor='w')
+        self.name = style(tk.Label(self, text='', font=self.app.font(11, True), wraplength=px(250),
+                                   justify='left', anchor='w'),
+                          bg='panel', fg='text')
         self.name.pack(fill='x', padx=px(14))
-        self.facts = tk.Frame(self, bg=T["panel"])
+        self.facts = style(tk.Frame(self), bg='panel')
         self.facts.pack(fill='x', padx=px(14), pady=(px(8), 0))
-        self.text = tk.Text(self, height=12, font=self.app.font(8, False), bg=T["out_bg"],
-                            fg=T["muted"], relief='flat', wrap='word', highlightthickness=0,
-                            padx=px(8), pady=px(6))
+        self.text = style(tk.Text(self, height=12, font=self.app.font(8, False), relief='flat',
+                                  wrap='word', highlightthickness=0, padx=px(8), pady=px(6)),
+                          bg='out_bg', fg='muted')
         self._photo = None
         self._token = 0
+        self._shown: Optional[List[Entry]] = None
+        follow(self, self._restyle)
+
+    def _restyle(self) -> None:
+        """A switch: draw the current entries again (the icons are palette-coloured)."""
+        if self._shown is not None:
+            self.show(self._shown)
 
     def show(self, entries: List[Entry]) -> None:
+        self._shown = entries
         self._token += 1
         for w in self.facts.winfo_children():
             w.destroy()
@@ -107,10 +117,11 @@ class Preview(tk.Frame):
 
     def _fact(self, label: str, value: str) -> None:
         px = self.app.px
-        tk.Label(self.facts, text=label.upper(), font=self.app.font(8, True), bg=T["panel"],
-                 fg=T["dim"], anchor='w').pack(fill='x')
-        tk.Label(self.facts, text=value, font=self.app.font(9, False), bg=T["panel"],
-                 fg=T["text"], anchor='w', wraplength=px(250), justify='left').pack(
+        style(tk.Label(self.facts, text=label.upper(), font=self.app.font(8, True), anchor='w'),
+              bg='panel', fg='dim').pack(fill='x')
+        style(tk.Label(self.facts, text=value, font=self.app.font(9, False), anchor='w',
+                       wraplength=px(250), justify='left'),
+              bg='panel', fg='text').pack(
             fill='x', pady=(0, px(5)))
 
     def _got_thumb(self, token: int, photo) -> None:

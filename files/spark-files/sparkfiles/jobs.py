@@ -11,7 +11,7 @@ from .core import full_date, home_short, human_size
 from .ops import CANCEL, KEEP_BOTH, REPLACE, SKIP, Job
 from .text import t
 from .ui import Check, Dialog, Progress, Timers
-from .widgets import T, IconButton
+from .widgets import IconButton, style
 
 
 def job_title(job: Job) -> str:
@@ -35,13 +35,14 @@ def duration(seconds: Optional[float]) -> str:
 
 class JobRow(tk.Frame):
     def __init__(self, parent: tk.Misc, app, job: Job):
-        super().__init__(parent, bg=T["panel"])
+        super().__init__(parent)
+        style(self, bg='panel')
         self.app, self.job = app, job
         px = app.px
-        top = tk.Frame(self, bg=T["panel"])
+        top = style(tk.Frame(self), bg='panel')
         top.pack(fill='x')
-        self.title = tk.Label(top, text=job_title(job), font=app.font(9, True),
-                              bg=T["panel"], fg=T["text"], anchor='w')
+        self.title = style(tk.Label(top, text=job_title(job), font=app.font(9, True), anchor='w'),
+                           bg='panel', fg='text')
         self.title.pack(side='left')
         self.cancel_b = IconButton(top, 'close', self.cancel, px(20))
         self.cancel_b.pack(side='right')
@@ -50,10 +51,10 @@ class JobRow(tk.Frame):
         self.pause_b.pack(side='right', padx=(0, px(2)))
         app.tooltip.attach(self.pause_b, lambda: t('job.resume') if job.state == 'paused'
                            else t('job.pause'))
-        self.bar = Progress(self, height=max(4, px(5)), bg=T["panel"])
+        self.bar = Progress(self, height=max(4, px(5)), bg='panel')
         self.bar.pack(fill='x', pady=(px(3), px(2)))
-        self.detail = tk.Label(self, text='', font=app.font(8, False), bg=T["panel"],
-                               fg=T["muted"], anchor='w')
+        self.detail = style(tk.Label(self, text='', font=app.font(8, False), anchor='w'),
+                            bg='panel', fg='muted')
         self.detail.pack(fill='x')
 
     def toggle(self) -> None:
@@ -71,8 +72,7 @@ class JobRow(tk.Frame):
         job = self.job
         paused = job.state == 'paused'
         self.pause_b.set_icon('play' if paused else 'pause')
-        self.bar.set(job.fraction, T["gold"] if paused else
-                     (T["pink"] if job.errors else T["accent"]))
+        self.bar.set(job.fraction, 'gold' if paused else ('pink' if job.errors else 'accent'))
         if job.state == 'scanning':
             text = t('job.counting', n=job.total_files)
         elif job.waiting_for_answer:
@@ -103,12 +103,12 @@ class JobsPanel(Timers, tk.Frame):
     is a job, never when there isn't."""
 
     def __init__(self, parent: tk.Misc, app):
-        super().__init__(parent, bg=T["panel"], highlightthickness=1,
-                         highlightbackground=T["line"])
+        super().__init__(parent, highlightthickness=1)
+        style(self, bg='panel', highlightbackground='line')
         self.app = app
         self.rows: Dict[int, JobRow] = {}
         self._tick_id: Optional[str] = None
-        self.inner = tk.Frame(self, bg=T["panel"], padx=app.px(10), pady=app.px(6))
+        self.inner = style(tk.Frame(self, padx=app.px(10), pady=app.px(6)), bg='panel')
         self.inner.pack(fill='both', expand=True)
 
     def add(self, job: Job) -> None:
@@ -160,11 +160,11 @@ class ClashDialog(Dialog):
         is_dir = os.path.isdir(target)
         name = os.path.basename(target)
         folder = home_short(os.path.dirname(target))
-        tk.Label(self.content, text=t('clash.folder_text' if is_dir else 'clash.text',
+        style(tk.Label(self.content, text=t('clash.folder_text' if is_dir else 'clash.text',
                                       name=name, folder=folder),
-                 font=app.font(10, False), bg=T["panel"], fg=T["text"], justify='left',
-                 wraplength=px(460), anchor='w').pack(anchor='w')
-        grid = tk.Frame(self.content, bg=T["panel"])
+                 font=app.font(10, False), justify='left',
+                 wraplength=px(460), anchor='w'), bg='panel', fg='text').pack(anchor='w')
+        grid = style(tk.Frame(self.content), bg='panel')
         grid.pack(anchor='w', pady=(px(10), 0))
         for row, (label, path) in enumerate(((t('clash.existing'), target),
                                              (t('clash.new'), src))):
@@ -174,11 +174,11 @@ class ClashDialog(Dialog):
                        f"{full_date(st.st_mtime)}"
             except OSError:
                 info = '?'
-            tk.Label(grid, text=label.upper(), font=app.font(8, True), bg=T["panel"],
-                     fg=T["muted"], anchor='w').grid(row=row, column=0, sticky='w',
+            style(tk.Label(grid, text=label.upper(), font=app.font(8, True), anchor='w'),
+                  bg='panel', fg='muted').grid(row=row, column=0, sticky='w',
                                                      padx=(0, px(12)))
-            tk.Label(grid, text=info.strip(), font=f9, bg=T["panel"], fg=T["text"],
-                     anchor='w').grid(row=row, column=1, sticky='w')
+            style(tk.Label(grid, text=info.strip(), font=f9,
+                     anchor='w'), bg='panel', fg='text').grid(row=row, column=1, sticky='w')
         self.all = Check(self.content, t('clash.all'), False, f9)
         self.all.pack(anchor='w', pady=(px(12), 0))
         self.button(t('clash.cancel'), lambda: self.answer(CANCEL))
@@ -199,12 +199,12 @@ class ClashDialog(Dialog):
 def show_errors(app, parent: tk.Misc, job: Job) -> None:
     d = Dialog(app, parent, t('errors.title'))
     px = app.px
-    tk.Label(d.content, text=t('errors.text', n=len(job.errors)), font=app.font(10, False),
-             bg=T["panel"], fg=T["text"], anchor='w', justify='left',
-             wraplength=px(520)).pack(anchor='w', pady=(0, px(8)))
-    box = tk.Text(d.content, height=min(12, len(job.errors) + 1), width=72,
-                  font=app.font(9, False), bg=T["out_bg"], fg=T["text"], relief='flat',
-                  highlightthickness=1, highlightbackground=T["line"], wrap='none')
+    style(tk.Label(d.content, text=t('errors.text', n=len(job.errors)), font=app.font(10, False),
+                   anchor='w', justify='left', wraplength=px(520)),
+          bg='panel', fg='text').pack(anchor='w', pady=(0, px(8)))
+    box = style(tk.Text(d.content, height=min(12, len(job.errors) + 1), width=72,
+                        font=app.font(9, False), relief='flat', highlightthickness=1, wrap='none'),
+                bg='out_bg', fg='text', highlightbackground='line')
     for path, why in job.errors[:500]:
         text = t(why) if why.startswith(('error.',)) else why
         box.insert('end', f"{home_short(path) if path else '—'}: {text}\n")
