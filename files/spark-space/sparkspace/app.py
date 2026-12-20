@@ -18,20 +18,26 @@ from .kinds import KINDS
 from .text import t
 from .treemap import squarify
 from .widgets import (T, Glitch, GlitchPanel, GlitchText, IconButton, Mark, Segmented, Strip,
-                      WolkButton, make_table, mix, pick_mono, style_tables)
+                      WolkButton, follow, make_table, mix, pick_mono, style, style_tables)
 
-# treemap colours: folders darken with depth, files by kind
-DIR_FILL = ("#0e1f22", "#11272a", "#142e32", "#173539")
-KIND_FILL = {
-    'video': "#3b2d63", 'games': "#5a4718", 'models': "#4a2440", 'archives': "#5a3620",
-    'apps': "#23395e", 'images': "#1d4a3b", 'audio': "#1f3f5c", 'documents': "#2b4446",
-    'other': "#1b3134",
-}
-KIND_SWATCH = {
-    'video': "#b9a6ff", 'games': T["gold"], 'models': T["pink"], 'archives': "#f0a671",
-    'apps': "#8ec9ff", 'images': "#52e8a4", 'audio': T["ch_b"], 'documents': T["accent"],
-    'other': T["muted"],
-}
+def kind_swatch(kind: str) -> str:
+    """A file kind's colour, from the live palette (read at draw time)."""
+    return {
+        'video': T["lilac"], 'games': T["gold"], 'models': T["pink"],
+        'archives': mix(T["gold"], T["pink"], 0.5), 'apps': T["sky"],
+        'images': T["accent_hov"], 'audio': mix(T["sky"], T["accent"], 0.5),
+        'documents': T["accent"], 'other': T["muted"],
+    }[kind]
+
+
+def kind_fill(kind: str) -> str:
+    """The treemap cell for a file of this kind: its swatch tinted into the panel."""
+    return mix(T["panel"], kind_swatch(kind), 0.3)
+
+
+def dir_fill(depth: int) -> str:
+    """Folders darken with depth, from the panel's second tone toward the line colour."""
+    return mix(T["panel2"], T["line"], 0.2 * min(depth, 3))
 MAX_DEPTH = 3
 MAP_BUDGET = 1400            # rectangles per drawing, so a huge folder still draws fast
 LIST_LIMIT = 1500            # rows in the folder list; the rest are summed in one row
@@ -79,9 +85,10 @@ class App:
         self.error = error or dialogs.showerror
         self.threads = threads
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.title(APP_NAME)
-        self.root.configure(bg=T["bg"])
+        style(self.root, bg='bg')
         try:
             self.scale = max(1.0, self.root.winfo_fpixels('1i') / 96)
         except tk.TclError:
@@ -103,7 +110,7 @@ class App:
         self.closed = False
 
         self._header()
-        self.body = tk.Frame(self.root, bg=T["bg"])
+        self.body = style(tk.Frame(self.root), bg='bg')
         self.body.pack(fill="both", expand=True)
         self.home_screen = HomeScreen(self)
         self.progress_screen = ProgressScreen(self)
@@ -127,20 +134,21 @@ class App:
     # ── header ──
 
     def _header(self):
-        bar = tk.Frame(self.root, bg=T["bg"])
+        bar = style(tk.Frame(self.root), bg='bg')
         bar.pack(fill="x", padx=self.px(14), pady=(self.px(10), self.px(6)))
-        self.mark = Mark(bar, self.px(26), T["bg"])
+        self.mark = Mark(bar, self.px(26), 'bg')
         self.mark.pack(side="left")
-        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, T["bg"])
+        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, 'bg')
         self.title.pack(side="left", padx=(self.px(8), 0))
-        self.status = tk.Label(bar, text="", bg=T["bg"], fg=T["accent"], font=self.f_label)
+        self.status = style(tk.Label(bar, text="", font=self.f_label), bg='bg', fg='accent')
         self.status.pack(side="right")
         self.strip = Strip(self.root, height=2)
         self.strip.pack(fill="x")
         self.set_status('status.ready')
 
     def set_status(self, key: str, colour: Optional[str] = None, **kw):
-        self.status.config(text="● " + t(key, **kw), fg=colour or T["accent"])
+        self.status.config(text="● " + t(key, **kw))
+        style(self.status, fg=colour or 'accent')  # colour is a palette key
 
     def show(self, screen: tk.Frame):
         if self.screen is screen:
@@ -165,7 +173,7 @@ class App:
         try:
             scanner.start()
         except OSError as exc:
-            self.set_status('status.error', T["pink"])
+            self.set_status('status.error', 'pink')
             self.event(strong=True)
             self.error(t('error.cant_scan_title'),
                               t('error.cant_scan', path=path, error=exc.strerror or str(exc)),
@@ -176,7 +184,7 @@ class App:
         self.return_to = return_to
         self.progress_screen.begin(scanner)
         self.show(self.progress_screen)
-        self.set_status('status.scanning', T["gold"])
+        self.set_status('status.scanning', 'gold')
         self.event(self.progress_screen.heading)
         self.root.after(100, self._poll)
 
@@ -203,7 +211,7 @@ class App:
         self.results.load(s, s.hints, self.return_to)     # type: ignore[attr-defined]
         self.show(self.results)
         if s.cancelled.is_set():
-            self.set_status('status.cancelled', T["pink"])
+            self.set_status('status.cancelled', 'pink')
         else:
             self.set_status('status.done', seconds=f"{s.elapsed:.1f}")
         self.event(self.results.map_panel, strong=True)
@@ -256,16 +264,17 @@ class App:
 
 class HomeScreen(tk.Frame):
     def __init__(self, app: App):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
-        top = tk.Frame(self, bg=T["bg"])
+        top = style(tk.Frame(self), bg='bg')
         top.pack(fill="x", padx=px(22), pady=(px(18), px(4)))
-        self.heading = GlitchText(top, t('home.heading'), app.f_head, T["bg"])
+        self.heading = GlitchText(top, t('home.heading'), app.f_head, 'bg')
         self.heading.pack(anchor="w")
-        tk.Label(top, text=t('home.sub'), bg=T["bg"], fg=T["muted"], font=app.f_body,
-                 anchor="w").pack(fill="x", pady=(px(2), 0))
-        self.grid_frame = tk.Frame(self, bg=T["bg"])
+        style(tk.Label(top, text=t('home.sub'), font=app.f_body,
+                 anchor="w"), bg='bg', fg='muted').pack(fill="x", pady=(px(2), 0))
+        self.grid_frame = style(tk.Frame(self), bg='bg')
         self.grid_frame.pack(fill="both", expand=True, padx=px(16), pady=px(10))
         self.cards: Dict[str, Dict] = {}
         self.measured: 'queue.Queue' = queue.Queue()
@@ -276,10 +285,10 @@ class HomeScreen(tk.Frame):
         self.after(60, self._poll_measure)
 
     def _card(self, column: int, row: int) -> tk.Frame:
-        panel = GlitchPanel(self.grid_frame, T["panel"])
+        panel = GlitchPanel(self.grid_frame, 'panel')
         panel.grid(row=row, column=column, sticky="nsew", padx=self.app.px(6),
                    pady=self.app.px(6))
-        inner = tk.Frame(panel.inner, bg=T["panel"])
+        inner = style(tk.Frame(panel.inner), bg='panel')
         inner.pack(fill="both", expand=True, padx=self.app.px(14), pady=self.app.px(12))
         return panel, inner
 
@@ -291,35 +300,37 @@ class HomeScreen(tk.Frame):
         n = 0
         for d in items:
             panel, inner = self._card(n % 2, n // 2)
-            head = tk.Frame(inner, bg=T["panel"])
+            head = style(tk.Frame(inner), bg='panel')
             head.pack(fill="x")
-            tk.Label(head, text=drive_title(d).upper(), bg=T["panel"], fg=T["text"],
-                     font=app.f_title, anchor="w").pack(side="left")
+            style(tk.Label(head, text=drive_title(d).upper(), font=app.f_title, anchor="w"),
+                  bg='panel', fg='text').pack(side="left")
             chips = []
             if d.fstype:
-                chips.append((d.fstype.replace('ntfs3', 'ntfs').upper(), T["muted"]))
+                chips.append((d.fstype.replace('ntfs3', 'ntfs').upper(), 'muted'))
             if d.read_only:
-                chips.append((t('chip.read_only'), T["gold"]))
+                chips.append((t('chip.read_only'), 'gold'))
             if not d.mounted:
-                chips.append((t('chip.not_mounted'), T["pink"]))
+                chips.append((t('chip.not_mounted'), 'pink'))
             for text, colour in reversed(chips):
-                tk.Label(head, text=text, bg=T["panel"], fg=colour, font=app.f_label,
-                         highlightthickness=1, highlightbackground=T["line2"], padx=px(5),
-                         pady=px(1)).pack(side="right", padx=(px(4), 0))
-            tk.Label(inner, text=home_short(d.path) if d.path != home() else d.path,
-                     bg=T["panel"], fg=T["muted"], font=app.f_small, anchor="w").pack(fill="x")
-            bar = tk.Canvas(inner, height=px(10), bg=T["panel"], highlightthickness=0, bd=0)
+                chip = style(tk.Label(head, text=text, font=app.f_label, highlightthickness=1,
+                                      padx=px(5), pady=px(1)),
+                             bg='panel', fg=colour, highlightbackground='line2')
+                chip.pack(side="right", padx=(px(4), 0))
+            style(tk.Label(inner, text=home_short(d.path) if d.path != home() else d.path,
+                     font=app.f_small, anchor="w"), bg='panel', fg='muted').pack(fill="x")
+            bar = style(tk.Canvas(inner, height=px(10), highlightthickness=0, bd=0), bg='panel')
             bar.pack(fill="x", pady=(px(8), px(4)))
-            numbers = tk.Label(inner, text=t('drive.measuring') if d.mounted else '',
-                               bg=T["panel"], fg=T["text"], font=app.f_body, anchor="w")
+            numbers = style(tk.Label(inner, text=t('drive.measuring') if d.mounted else '',
+                               font=app.f_body, anchor="w"), bg='panel', fg='text')
             numbers.pack(fill="x")
             note = self._note(d)
             if note:
-                tk.Label(inner, text=note, bg=T["panel"], fg=T["gold"] if d.read_only or
-                         d.problem else T["muted"], font=app.f_small, anchor="w",
-                         justify="left", wraplength=px(470)).pack(fill="x", pady=(px(4), 0))
+                style(tk.Label(inner, text=note, font=app.f_small, anchor="w", justify="left",
+                               wraplength=px(470)),
+                      bg='panel', fg='gold' if d.read_only or d.problem else 'muted'
+                      ).pack(fill="x", pady=(px(4), 0))
             if d.mounted:
-                row = tk.Frame(inner, bg=T["panel"])
+                row = style(tk.Frame(inner), bg='panel')
                 row.pack(fill="x", pady=(px(10), 0))
                 WolkButton(row, t('home.scan_drive'), lambda p=d.path: app.scan(p),
                            app.f_label, variant="primary").pack(side="left")
@@ -327,24 +338,24 @@ class HomeScreen(tk.Frame):
                     WolkButton(row, t('home.scan_home'), lambda: app.scan(home()),
                                app.f_label).pack(side="left", padx=(px(6), 0))
             bar.bind("<Configure>", lambda _e, k=d.path: self._draw_bar(k))
+            follow(bar, lambda k=d.path: self._draw_bar(k))  # the bar's colours on a switch
             self.cards[d.path] = {'drive': d, 'bar': bar, 'numbers': numbers, 'panel': panel}
             n += 1
         # your home (when no drive card already offers it) and any folder
         if not any(d.is_home for d in items):
             panel, inner = self._card(n % 2, n // 2)
-            tk.Label(inner, text=t('home.home_title'), bg=T["panel"], fg=T["text"],
-                     font=app.f_title, anchor="w").pack(fill="x")
-            tk.Label(inner, text=home(), bg=T["panel"], fg=T["muted"], font=app.f_small,
-                     anchor="w").pack(fill="x")
+            style(tk.Label(inner, text=t('home.home_title'), font=app.f_title, anchor="w"),
+                  bg='panel', fg='text').pack(fill="x")
+            style(tk.Label(inner, text=home(), font=app.f_small,
+                     anchor="w"), bg='panel', fg='muted').pack(fill="x")
             WolkButton(inner, t('home.scan_home'), lambda: app.scan(home()), app.f_label,
                        variant="primary").pack(anchor="w", pady=(px(10), 0))
             n += 1
         panel, inner = self._card(n % 2, n // 2)
-        tk.Label(inner, text=t('home.folder_title'), bg=T["panel"], fg=T["text"],
-                 font=app.f_title, anchor="w").pack(fill="x")
-        tk.Label(inner, text=t('home.folder_body'), bg=T["panel"], fg=T["muted"],
-                 font=app.f_small, anchor="w", justify="left",
-                 wraplength=px(470)).pack(fill="x")
+        style(tk.Label(inner, text=t('home.folder_title'), font=app.f_title, anchor="w"),
+              bg='panel', fg='text').pack(fill="x")
+        style(tk.Label(inner, text=t('home.folder_body'), font=app.f_small, anchor="w",
+                       justify="left", wraplength=px(470)), bg='panel', fg='muted').pack(fill="x")
         WolkButton(inner, t('home.choose'), app.choose_folder, app.f_label).pack(
             anchor="w", pady=(px(10), 0))
 
@@ -411,29 +422,29 @@ class HomeScreen(tk.Frame):
 
 class ProgressScreen(tk.Frame):
     def __init__(self, app: App):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
-        box = tk.Frame(self, bg=T["bg"])
+        box = style(tk.Frame(self), bg='bg')
         box.place(relx=0.5, rely=0.42, anchor="center")
-        self.heading = GlitchText(box, t('progress.heading'), app.f_head, T["bg"])
+        self.heading = GlitchText(box, t('progress.heading'), app.f_head, 'bg')
         self.heading.pack(anchor="w")
-        self.path = tk.Label(box, text="", bg=T["bg"], fg=T["muted"], font=app.f_body,
-                             anchor="w")
+        self.path = style(tk.Label(box, text="", font=app.f_body,
+                             anchor="w"), bg='bg', fg='muted')
         self.path.pack(fill="x", pady=(px(2), px(14)))
-        grid = tk.Frame(box, bg=T["bg"])
+        grid = style(tk.Frame(box), bg='bg')
         grid.pack(fill="x")
         self.values = {}
         for i, key in enumerate(('files', 'folders', 'size', 'unreadable')):
-            tk.Label(grid, text=t('progress.' + key), bg=T["bg"], fg=T["muted"],
-                     font=app.f_label, anchor="w").grid(row=0, column=i, sticky="w",
-                                                        padx=(0, px(28)))
-            value = tk.Label(grid, text="0", bg=T["bg"], fg=T["text"], font=app.f_title,
-                             anchor="w")
+            style(tk.Label(grid, text=t('progress.' + key), font=app.f_label, anchor="w"),
+                  bg='bg', fg='muted').grid(row=0, column=i, sticky="w", padx=(0, px(28)))
+            value = style(tk.Label(grid, text="0", font=app.f_title,
+                             anchor="w"), bg='bg', fg='text')
             value.grid(row=1, column=i, sticky="w", padx=(0, px(28)))
             self.values[key] = value
-        self.current = tk.Label(box, text="", bg=T["bg"], fg=T["dim"], font=app.f_small,
-                                anchor="w", width=80)
+        self.current = style(tk.Label(box, text="", font=app.f_small,
+                                anchor="w", width=80), bg='bg', fg='dim')
         self.current.pack(fill="x", pady=(px(14), px(14)))
         self.cancel = WolkButton(box, t('progress.cancel'), app.cancel_scan, app.f_label,
                                  variant="danger")
@@ -455,8 +466,8 @@ class ProgressScreen(tk.Frame):
         self.values['files'].config(text=count(files))
         self.values['folders'].config(text=count(dirs))
         self.values['size'].config(text=human_size(size))
-        self.values['unreadable'].config(text=count(s.unreadable_count),
-                                         fg=T["gold"] if s.unreadable_count else T["text"])
+        self.values['unreadable'].config(text=count(s.unreadable_count))
+        style(self.values['unreadable'], fg='gold' if s.unreadable_count else 'text')
         current = s.current
         if len(current) > 78:
             current = "…" + current[-77:]
@@ -472,7 +483,8 @@ class ResultsScreen(tk.Frame):
     TABS = ('folder', 'largest', 'types', 'hints')
 
     def __init__(self, app: App):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
         self.scanner: Optional[scan.Scanner] = None
@@ -493,42 +505,42 @@ class ResultsScreen(tk.Frame):
         self.tab = 'folder'
 
         # toolbar: back to drives, up, the breadcrumb, rescan
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(14), pady=(px(8), px(4)))
         IconButton(bar, "back", lambda: app.show(app.home_screen), px(26),
                    tip=t('results.drives')).pack(side="left")
         self.up_button = IconButton(bar, "up", self.go_up, px(26), tip=t('results.up'))
         self.up_button.pack(side="left", padx=(px(4), px(8)))
-        self.crumbs = tk.Frame(bar, bg=T["bg"])
+        self.crumbs = style(tk.Frame(bar), bg='bg')
         self.crumbs.pack(side="left", fill="x", expand=True)
         WolkButton(bar, t('results.rescan'), app.rescan, app.f_label).pack(side="right")
 
-        info = tk.Frame(self, bg=T["bg"])
+        info = style(tk.Frame(self), bg='bg')
         info.pack(fill="x", padx=px(16))
-        self.summary_label = tk.Label(info, text="", bg=T["bg"], fg=T["text"], font=app.f_body,
-                                      anchor="w", justify="left")
+        self.summary_label = style(tk.Label(info, text="", font=app.f_body,
+                                      anchor="w", justify="left"), bg='bg', fg='text')
         self.summary_label.pack(side="left")
         self.unreadable_button = WolkButton(info, t('results.which'), self.show_unreadable,
                                             app.f_label, padx=8, pady=2)
-        self.note_label = tk.Label(self, text="", bg=T["bg"], fg=T["muted"], font=app.f_small,
-                                   anchor="w", justify="left")
+        self.note_label = style(tk.Label(self, text="", font=app.f_small,
+                                   anchor="w", justify="left"), bg='bg', fg='muted')
         self.note_label.pack(fill="x", padx=px(16), pady=(px(2), px(6)))
         self.note_label.bind("<Configure>", lambda e: self.note_label.config(
             wraplength=max(200, e.width - 10)))
 
         # actions at the bottom (packed before the middle so they keep their room)
-        actions = tk.Frame(self, bg=T["panel"], highlightthickness=1,
-                           highlightbackground=T["line"])
+        actions = style(tk.Frame(self, highlightthickness=1), bg='panel',
+                        highlightbackground='line')
         actions.pack(side="bottom", fill="x", padx=px(14), pady=(px(6), px(12)))
-        left = tk.Frame(actions, bg=T["panel"])
+        left = style(tk.Frame(actions), bg='panel')
         left.pack(side="left", fill="x", expand=True, padx=px(10), pady=px(6))
-        self.sel_name = tk.Label(left, text=t('results.nothing_selected'), bg=T["panel"],
-                                 fg=T["text"], font=app.f_body, anchor="w")
+        self.sel_name = style(tk.Label(left, text=t('results.nothing_selected'),
+                                       font=app.f_body, anchor="w"), bg='panel', fg='text')
         self.sel_name.pack(fill="x")
-        self.sel_detail = tk.Label(left, text="", bg=T["panel"], fg=T["muted"],
-                                   font=app.f_small, anchor="w")
+        self.sel_detail = style(tk.Label(left, text="", font=app.f_small, anchor="w"),
+                                bg='panel', fg='muted')
         self.sel_detail.pack(fill="x")
-        buttons = tk.Frame(actions, bg=T["panel"])
+        buttons = style(tk.Frame(actions), bg='panel')
         buttons.pack(side="right", padx=px(8), pady=px(6))
         self.b_open = WolkButton(buttons, t('action.open'), self.open_selected, app.f_label)
         self.b_show = WolkButton(buttons, t('action.show'), self.show_selected, app.f_label)
@@ -538,25 +550,28 @@ class ResultsScreen(tk.Frame):
             b.pack(side="left", padx=(px(4), 0))
 
         # the middle: treemap | lists
-        middle = tk.PanedWindow(self, orient="horizontal", bg=T["bg"], sashwidth=px(6),
-                                bd=0, opaqueresize=False)
+        middle = style(tk.PanedWindow(self, orient="horizontal", sashwidth=px(6),
+                                      bd=0, opaqueresize=False), bg='bg')
         middle.pack(fill="both", expand=True, padx=px(14))
-        self.map_panel = GlitchPanel(middle, T["panel"])
-        self.canvas = tk.Canvas(self.map_panel.inner, bg=T["panel"], highlightthickness=0,
-                                bd=0, takefocus=1)
+        self.map_panel = GlitchPanel(middle, 'panel')
+        self.canvas = style(tk.Canvas(self.map_panel.inner, highlightthickness=0,
+                                bd=0, takefocus=1), bg='panel')
         self.canvas.pack(fill="both", expand=True)
         middle.add(self.map_panel, stretch="always", minsize=px(300))
-        side = tk.Frame(middle, bg=T["bg"])
+        side = style(tk.Frame(middle), bg='bg')
         middle.add(side, stretch="never", minsize=px(330), width=px(460))
         self.tabs = Segmented(side, [(t('tab.' + k), k) for k in self.TABS], 'folder',
                               self.set_tab, app.f_label)
         self.tabs.pack(anchor="w", pady=(0, px(6)))
-        self.pages = tk.Frame(side, bg=T["bg"])
+        self.pages = style(tk.Frame(side), bg='bg')
         self.pages.pack(fill="both", expand=True)
         self._build_pages()
 
         c = self.canvas
         c.bind("<Configure>", lambda _e: self.schedule_map())
+        T.on_change(self.schedule_map)  # the map is drawn from the live palette
+        self.bind("<Destroy>", lambda e: T.off_change(self.schedule_map)
+                  if e.widget is self else None, add="+")
         c.bind("<Motion>", self._map_motion)
         c.bind("<Leave>", lambda _e: self._map_hover(None))
         c.bind("<ButtonRelease-1>", self._map_click)
@@ -566,9 +581,9 @@ class ResultsScreen(tk.Frame):
             widget.bind("<BackSpace>", lambda _e: self.go_up())
             widget.bind("<Alt-Up>", lambda _e: self.go_up())
             widget.bind("<Delete>", lambda _e: self.trash_selected())
-        self.menu = tk.Menu(self, tearoff=0, bg=T["panel"], fg=T["text"],
-                            activebackground=T["hover"], activeforeground=T["accent"],
-                            font=app.f_body, bd=1, relief="flat")
+        self.menu = style(tk.Menu(self, tearoff=0, font=app.f_body, bd=1, relief="flat"),
+                          bg='panel', fg='text', activebackground='hover',
+                          activeforeground='accent')
         self.menu.add_command(label=t('action.open'), command=self.open_selected)
         self.menu.add_command(label=t('action.show'), command=self.show_selected)
         self.menu.add_separator()
@@ -591,10 +606,10 @@ class ResultsScreen(tk.Frame):
         self.folder_tree = tree
         self.page['folder'] = frame
         # largest files
-        page = tk.Frame(self.pages, bg=T["bg"])
-        self.filter_row = tk.Frame(page, bg=T["bg"])
-        self.filter_label = tk.Label(self.filter_row, text="", bg=T["bg"], fg=T["gold"],
-                                     font=app.f_label)
+        page = style(tk.Frame(self.pages), bg='bg')
+        self.filter_row = style(tk.Frame(page), bg='bg')
+        self.filter_label = style(tk.Label(self.filter_row, text="", font=app.f_label),
+                                  bg='bg', fg='gold')
         self.filter_label.pack(side="left")
         WolkButton(self.filter_row, t('largest.all_types'), lambda: self.set_filter(None),
                    app.f_label, padx=8, pady=2).pack(side="left", padx=(px(8), 0))
@@ -611,7 +626,7 @@ class ResultsScreen(tk.Frame):
         self.largest_tree = tree
         self.page['largest'] = page
         # types
-        page = tk.Frame(self.pages, bg=T["bg"])
+        page = style(tk.Frame(self.pages), bg='bg')
         frame, tree = make_table(page, ('size', 'pct', 'files'))
         frame.pack(fill="both", expand=True)
         tree.heading('#0', text=t('col.kind'), anchor="w")
@@ -619,32 +634,36 @@ class ResultsScreen(tk.Frame):
             tree.heading(col, text=t('col.' + col), anchor="e")
             tree.column(col, width=px(width), stretch=False, anchor="e")
         tree.column('#0', width=px(150), stretch=True)
-        tk.Label(page, text=t('types.help'), bg=T["bg"], fg=T["muted"], font=app.f_small,
-                 anchor="w", justify="left", wraplength=px(420)).pack(fill="x", pady=(px(6), 0))
-        for kind in KINDS:
-            tree.tag_configure('k_' + kind, foreground=KIND_SWATCH[kind])
+        style(tk.Label(page, text=t('types.help'), font=app.f_small, anchor="w",
+                       justify="left", wraplength=px(420)),
+              bg='bg', fg='muted').pack(fill="x", pady=(px(6), 0))
+
+        def paint_kinds():  # the kind swatches, read from the live palette on every switch
+            for kind in KINDS:
+                tree.tag_configure('k_' + kind, foreground=kind_swatch(kind))
+        follow(tree, paint_kinds)
         self.types_tree = tree
         self.page['types'] = page
         # hints
-        page = tk.Frame(self.pages, bg=T["bg"])
+        page = style(tk.Frame(self.pages), bg='bg')
         frame, tree = make_table(page, ('size',))
         frame.pack(fill="both", expand=True)
         tree.heading('#0', text=t('col.spot'), anchor="w")
         tree.heading('size', text=t('col.size'), anchor="e")
         tree.column('#0', width=px(260), stretch=True)
         tree.column('size', width=px(84), stretch=False, anchor="e")
-        detail = tk.Frame(page, bg=T["panel"], highlightthickness=1,
-                          highlightbackground=T["line"])
+        detail = style(tk.Frame(page, highlightthickness=1), bg='panel', highlightbackground='line')
         detail.pack(fill="x", pady=(px(6), 0))
-        self.hint_text = tk.Label(detail, text=t('hints.intro'), bg=T["panel"], fg=T["text"],
-                                  font=app.f_small, anchor="w", justify="left",
-                                  wraplength=px(420))
+        self.hint_text = style(tk.Label(detail, text=t('hints.intro'), font=app.f_small,
+                                        anchor="w", justify="left", wraplength=px(420)),
+                               bg='panel', fg='text')
         self.hint_text.pack(fill="x", padx=px(10), pady=(px(8), px(4)))
-        self.hint_command_row = tk.Frame(detail, bg=T["panel"])
-        self.hint_command = tk.Entry(self.hint_command_row, font=app.f_small, bg=T["bg"],
-                                     fg=T["accent"], readonlybackground=T["bg"],
-                                     relief="flat", highlightthickness=1,
-                                     highlightbackground=T["line2"], state="readonly")
+        self.hint_command_row = style(tk.Frame(detail), bg='panel')
+        self.hint_command = style(tk.Entry(self.hint_command_row, font=app.f_small,
+                                           relief="flat", highlightthickness=1,
+                                           state="readonly"),
+                                  bg='bg', fg='accent', readonlybackground='bg',
+                                  highlightbackground='line2')
         self.hint_command.pack(side="left", fill="x", expand=True, ipady=px(3))
         WolkButton(self.hint_command_row, t('hints.copy'), self.copy_command, app.f_label,
                    padx=8, pady=2).pack(side="left", padx=(px(6), 0))
@@ -704,7 +723,8 @@ class ResultsScreen(tk.Frame):
             self.unreadable_button.pack(side="left", padx=(self.app.px(8), 0))
         else:
             self.unreadable_button.pack_forget()
-        self.summary_label.config(text=text, fg=T["text"])
+        self.summary_label.config(text=text)
+        style(self.summary_label, fg='text')
         if s.skipped_mounts:
             notes.append(t('results.other_fs', n=len(s.skipped_mounts)))
         mount = drives.mount_of(s.root_path)
@@ -718,8 +738,8 @@ class ResultsScreen(tk.Frame):
                                found=human_size(root.size)))
         if mount is not None and mount.read_only:
             notes.append(t('results.read_only'))
-        self.note_label.config(text="\n".join(notes), fg=T["gold"] if s.cancelled.is_set()
-                               else T["muted"])
+        self.note_label.config(text="\n".join(notes))
+        style(self.note_label, fg='gold' if s.cancelled.is_set() else 'muted')
 
     def show_unreadable(self):
         s = self.scanner
@@ -772,24 +792,24 @@ class ResultsScreen(tk.Frame):
             chain = chain[:1] + [None] + chain[-4:]
         for i, node in enumerate(chain):
             if i:
-                tk.Label(self.crumbs, text="/", bg=T["bg"], fg=T["dim"],
-                         font=self.app.f_body).pack(side="left")
+                style(tk.Label(self.crumbs, text="/", font=self.app.f_body),
+                      bg='bg', fg='dim').pack(side="left")
             if node is None:
-                tk.Label(self.crumbs, text="…", bg=T["bg"], fg=T["dim"],
-                         font=self.app.f_body).pack(side="left")
+                style(tk.Label(self.crumbs, text="…", font=self.app.f_body),
+                      bg='bg', fg='dim').pack(side="left")
                 continue
             name = home_short(node.name) if node.parent is None else node.name
             last = node is self.current
-            label = tk.Label(self.crumbs, text=name, bg=T["bg"],
-                             fg=T["accent"] if last else T["muted"],
-                             font=self.app.f_title if last else self.app.f_body,
-                             cursor="arrow" if last else "hand2", padx=2)
+            label = style(tk.Label(self.crumbs, text=name,
+                                   font=self.app.f_title if last else self.app.f_body,
+                                   cursor="arrow" if last else "hand2", padx=2),
+                          bg='bg', fg='accent' if last else 'muted')
             label.pack(side="left")
             if not last:
                 label.bind("<ButtonRelease-1>", lambda _e, n=node: (self.go(n),
                                                                      self.app.event()))
-                label.bind("<Enter>", lambda _e, w=label: w.config(fg=T["text"]))
-                label.bind("<Leave>", lambda _e, w=label: w.config(fg=T["muted"]))
+                label.bind("<Enter>", lambda _e, w=label: style(w, fg='text'))
+                label.bind("<Leave>", lambda _e, w=label: style(w, fg='muted'))
 
     def _label(self, node: scan.Node) -> str:
         name = node.name + ("/" if node.is_dir else "")
@@ -1019,8 +1039,10 @@ class ResultsScreen(tk.Frame):
     def update_actions(self):
         node = self.selected
         if node is None:
-            self.sel_name.config(text=t('results.nothing_selected'), fg=T["muted"])
-            self.sel_detail.config(text=t('results.select_help'), fg=T["dim"])
+            self.sel_name.config(text=t('results.nothing_selected'))
+            style(self.sel_name, fg='muted')
+            self.sel_detail.config(text=t('results.select_help'))
+            style(self.sel_detail, fg='dim')
             for b in (self.b_open, self.b_show, self.b_trash):
                 b.set_enabled(False)
             self._menu_state(False, False)
@@ -1032,12 +1054,14 @@ class ResultsScreen(tk.Frame):
         if self.current is not None and self.current.size:
             bits.append(t('results.of_folder', pct=pct(node.size, self.current.size)))
         self.sel_name.config(text=f"{node.name}{'/' if node.is_dir else ''}  ·  "
-                             + "  ·  ".join(bits), fg=T["text"])
+                             + "  ·  ".join(bits))
+        style(self.sel_name, fg='text')
         reason = self.refusal(node)
         detail = home_short(path)
         if reason and reason != 'nothing':
             detail = t('refuse.' + reason) + "  ·  " + detail
-        self.sel_detail.config(text=detail, fg=T["gold"] if reason else T["muted"])
+        self.sel_detail.config(text=detail)
+        style(self.sel_detail, fg='gold' if reason else 'muted')
         self.b_open.set_enabled(True)
         self.b_show.set_enabled(True)
         self.b_trash.set_enabled(reason is None)
@@ -1083,13 +1107,13 @@ class ResultsScreen(tk.Frame):
             return
         except trash.NoTrash:
             self.app.event(self.map_panel, strong=True)
-            self.app.set_status('status.error', T["pink"])
+            self.app.set_status('status.error', 'pink')
             self.app.error(t('trash.failed_title'), t('trash.no_trash'), detail=path,
                               parent=self.app.root)
             return
         except OSError as exc:
             self.app.event(self.map_panel, strong=True)
-            self.app.set_status('status.error', T["pink"])
+            self.app.set_status('status.error', 'pink')
             self.app.error(t('trash.failed_title'),
                               t('trash.failed', error=exc.strerror or str(exc)), detail=path,
                               parent=self.app.root)
@@ -1181,15 +1205,15 @@ class ResultsScreen(tk.Frame):
             self.map_items[tag] = k
             hint = id(k) in self.hint_nodes
             if k.is_dir:
-                fill = DIR_FILL[min(depth, len(DIR_FILL) - 1)]
+                fill = dir_fill(depth)
                 outline = T["gold"] if hint else T["line2"]
             else:
                 kind = kind_of(k.name, games)
-                fill = KIND_FILL[kind]
+                fill = kind_fill(kind)
                 if dim and kind != self.kind_filter:
                     fill = mix(fill, T["panel"], 0.75)
                 elif dim:
-                    fill = mix(fill, KIND_SWATCH[kind], 0.35)
+                    fill = mix(fill, kind_swatch(kind), 0.35)
                 outline = T["gold"] if hint else T["panel"]
             c.create_rectangle(rx, ry, rx + rw - 1, ry + rh - 1, fill=fill, outline=outline,
                                tags=(tag, "cell"))
@@ -1224,7 +1248,7 @@ class ResultsScreen(tk.Frame):
             per = max(1, font.measure("M"))
             keep = max(1, int(room / per) - 1)
             label = label[:keep] + "…"
-        colour = T["text"] if not node.flags & scan.OTHER_FS else T["dim"]
+        colour = "text" if not node.flags & scan.OTHER_FS else "dim"  # a palette key
         if header_line:
             line = label
             if font.measure(f"{label}  {size}") <= room:
@@ -1232,7 +1256,7 @@ class ResultsScreen(tk.Frame):
             self.canvas.create_text(x + 4, y + 2, anchor="nw", text=line, fill=T["muted"],
                                     font=font, tags=(tag,))
             return
-        self.canvas.create_text(x + 4, y + 3, anchor="nw", text=label, fill=colour,
+        self.canvas.create_text(x + 4, y + 3, anchor="nw", text=label, fill=T[colour],
                                 font=font, tags=(tag,))
         if h >= 30 and font.measure(size) <= room:
             self.canvas.create_text(x + 4, y + 3 + font.metrics("linespace"), anchor="nw",
@@ -1263,13 +1287,14 @@ class ResultsScreen(tk.Frame):
         if box:
             coords = c.coords(c.find_withtag(tag)[0])
             x0, y0, x1, y1 = coords if len(coords) == 4 else box
-            # the house fault on hover: the cell's edge slips into the two channels
-            c.create_rectangle(x0 - 2, y0, x1 - 2, y1, outline=T["ch_a"], tags=("hover",))
-            c.create_rectangle(x0 + 2, y0, x1 + 2, y1, outline=T["ch_b"], tags=("hover",))
+            if T.glitch:  # the house fault on hover: the cell's edge slips into the two channels
+                c.create_rectangle(x0 - 2, y0, x1 - 2, y1, outline=T["ch_a"], tags=("hover",))
+                c.create_rectangle(x0 + 2, y0, x1 + 2, y1, outline=T["ch_b"], tags=("hover",))
             c.create_rectangle(x0, y0, x1, y1, outline=T["accent"], tags=("hover",))
         c.config(cursor="hand2")
         self.app.status.config(text="● " + home_short(node.path())[-70:] + "  ·  "
-                               + human_size(node.size), fg=T["muted"])
+                               + human_size(node.size))
+        style(self.app.status, fg='muted')
 
     def _highlight(self, node: scan.Node):
         c = self.canvas
