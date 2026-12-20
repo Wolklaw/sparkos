@@ -62,7 +62,7 @@ class RgbView(View):
         # content: the colour the device is set to (the one picked above)
         self.swatch = tk.Label(row, text="", width=6, bg=SWATCHES[0], highlightthickness=1)
         style(self.swatch, highlightbackground="line2")
-        self.content: List[tk.Misc] = [self.swatch]
+        self.device_swatches: List[tk.Misc] = [self.swatch]
         self.swatch.pack(side="left", ipady=px(6))
         self.hex = self.text(row, "#3DE8C8", 9, True)
         self.hex.pack(side="left", padx=px(8))
@@ -71,7 +71,7 @@ class RgbView(View):
             chip = tk.Label(row, text="", width=2, bg=colour, cursor="hand2",
                             highlightthickness=1)
             style(chip, highlightbackground="line2")
-            self.content.append(chip)
+            self.device_swatches.append(chip)
             chip.pack(side="left", padx=(px(3), 0), ipady=px(4))
             chip.bind("<ButtonRelease-1>", lambda _e, c=colour: self._colour(c))
         self.button(row, t("rgb.pick"), self._pick_colour).pack(side="left", padx=(px(10), 0))

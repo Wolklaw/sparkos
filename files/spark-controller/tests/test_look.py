@@ -52,7 +52,7 @@ class LookTest(unittest.TestCase):
 
     def check(self, app, name):
         # the device colour swatches are content: they show the LED colour, whatever the theme
-        content = {str(w) for view in app.views.values() for w in getattr(view, 'content', ())}
+        content = {str(w) for view in app.views.values() for w in getattr(view, 'device_swatches', ())}
         for theme, glitch in SWITCHES:
             looktest.switch(app.root, theme, glitch)
             self.pump(app, 0.1)
@@ -70,6 +70,9 @@ class LookTest(unittest.TestCase):
     def test_rgb_tab_follows_both_switches(self):
         app = self.make('rgb')
         self.check(app, 'rgb')
+
+    def test_overview_tab_follows_both_switches(self):
+        self.check(self.make('overview'), 'overview')
 
     def test_status_line_follows_both_switches(self):
         from sparkcontroller.text import t

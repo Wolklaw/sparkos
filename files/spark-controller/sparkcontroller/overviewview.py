@@ -7,8 +7,8 @@ import tkinter as tk
 from . import config, sysinfo
 from .text import t
 from .ui import make_table
-from .viewkit import View, duty_text, rpm_text, temp_text
-from .widgets import T, GlitchPanel
+from .viewkit import View, duty_text, paint, rpm_text, temp_text
+from .widgets import GlitchPanel, style
 
 _NCT = {"checked": False, "present": False}
 
@@ -45,22 +45,23 @@ class OverviewView(View):
     def __init__(self, app):
         super().__init__(app)
         px = app.px
-        body = tk.Frame(self, bg=T["bg"])
+        body = style(tk.Frame(self), bg="bg")
         body.pack(fill="both", expand=True, padx=px(14), pady=px(12))
-        self.banner = tk.Label(body, text="", font=app.font(8), fg=T["gold"], bg=T["panel"],
-                               anchor="w", justify="left", wraplength=px(900), padx=px(10),
-                               pady=px(6), highlightthickness=1, highlightbackground=T["line"])
-        row = self.row = tk.Frame(body, bg=T["bg"])
+        self.banner = style(tk.Label(body, text="", font=app.font(8), anchor="w", justify="left",
+                                     wraplength=px(900), padx=px(10), pady=px(6),
+                                     highlightthickness=1),
+                            fg="gold", bg="panel", highlightbackground="line")
+        row = self.row = style(tk.Frame(body), bg="bg")
         row.pack(fill="x", pady=(0, px(10)))
         self.tiles: Dict[str, tk.Label] = {}
         self.panels: List[GlitchPanel] = []
         for key in ("cpu", "gpu", "liquid", "profile"):
-            panel = GlitchPanel(row, T["panel"])
+            panel = GlitchPanel(row, "panel")
             panel.pack(side="left", fill="x", expand=True, padx=(0, px(8)))
             self.panels.append(panel)
-            self.text(panel.inner, t(f"tile.{key}").upper(), 7, True, T["muted"]).pack(
+            self.text(panel.inner, t(f"tile.{key}").upper(), 7, True, "muted").pack(
                 anchor="w", padx=px(10), pady=(px(8), 0))
-            value = self.text(panel.inner, "--", 15, True, T["accent"])
+            value = self.text(panel.inner, "--", 15, True, "accent")
             value.pack(anchor="w", padx=px(10), pady=(0, px(8)))
             self.tiles[key] = value
         app.glitch.add(*self.panels)
@@ -80,19 +81,20 @@ class OverviewView(View):
             self.tiles[key].config(text=temp_text(snap.temps.get(key)))
         liquid = snap.temps.get("liquid")
         self.tiles["liquid"].config(text=temp_text(liquid) if liquid is not None
-                                    else t("tile.no_liquid"),
-                                    fg=T["accent"] if liquid is not None else T["dim"])
+                                    else t("tile.no_liquid"))
+        paint(self.tiles["liquid"], fg="accent" if liquid is not None else "dim")
         count = len((snap.daemon or {}).get("fans", {}))
         self.tiles["profile"].config(
-            text=t("profile.spark", n=count) if snap.daemon and count else t("profile.firmware"),
-            fg=T["accent"] if count else T["muted"])
+            text=t("profile.spark", n=count) if snap.daemon and count else t("profile.firmware"))
+        paint(self.tiles["profile"], fg="accent" if count else "muted")
         messages: List[Tuple[str, str]] = []
         if board_driver_missing(self.app):
-            messages.append((t("hint.board_driver"), T["gold"]))
+            messages.append((t("hint.board_driver"), "gold"))
         if enabled_fans() and snap.daemon is None:
-            messages.append((t("hint.service_off"), T["pink"]))
+            messages.append((t("hint.service_off"), "pink"))
         if messages:
-            self.banner.config(text="\n".join(m for m, _c in messages), fg=messages[0][1])
+            self.banner.config(text="\n".join(m for m, _c in messages))
+            paint(self.banner, fg=messages[0][1])
             self.banner.pack(fill="x", pady=(0, self.app.px(10)), before=self.row)
         else:
             self.banner.pack_forget()
