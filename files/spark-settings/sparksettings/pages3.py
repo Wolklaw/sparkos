@@ -13,7 +13,7 @@ from .app import Page
 from .i18n import _
 from .lang import local_units
 from .ui import Choice, Dialog, Slider, entry, label
-from .widgets import T, Toggle, WolkButton
+from .widgets import T, Toggle, WolkButton, style
 
 
 def clear(frame):
@@ -32,15 +32,15 @@ class Holder(Page):
     """A page that is one frame redrawn from data."""
 
     def build(self, f):
-        self.holder = tk.Frame(f, bg=T["bg"])
+        self.holder = style(tk.Frame(f), bg='bg')
         self.holder.pack(fill='x')
 
     def link_row(self, box, text: str, button: str, command, tool: str = ''):
-        r = tk.Frame(box, bg=T["panel"])
+        r = style(tk.Frame(box), bg='panel')
         r.pack(fill='x', pady=3)
         label(r, text, self.app.font(10), width=40).pack(side='left')
         if tool and not core.have(tool):
-            label(r, _("Not installed."), self.app.font(9, False), fg=T["dim"]).pack(side='left')
+            label(r, _("Not installed."), self.app.font(9, False), fg='dim').pack(side='left')
         else:
             WolkButton(r, button, command, self.app.font(9), 'ghost').pack(side='left')
 
@@ -92,7 +92,7 @@ class AppearancePage(Holder):
         Toggle(box, _("Window animations"), bool(now['animations']),
                self.animations, f9).pack(anchor='w', pady=2)
         label(box, _("Spark apps skip their animations when this is off."), self.app.font(8, False),
-              fg=T["dim"]).pack(anchor='w', pady=(6, 0))
+              fg='dim').pack(anchor='w', pady=(6, 0))
         self.taskbar_box(h, f10, f9)
         box = self.section(h, _("Fonts"))
         self.link_row(box, _("Manage fonts (see, install, remove)"), _("Open Spark Fonts"),
@@ -109,9 +109,10 @@ class AppearancePage(Holder):
             t.unbind("<ButtonRelease-1>")
             t.unbind("<Return>")
             t.unbind("<space>")
-            t.config(fg=T["dim"], cursor="arrow")
+            style(t, fg='dim')
+            t.config(cursor="arrow")
             label(box, _("Spark Connect is not installed."), self.app.font(8, False),
-                  fg=T["dim"]).pack(anchor='w', pady=(4, 0))
+                  fg='dim').pack(anchor='w', pady=(4, 0))
         else:
             r = self.row(box, _("Show it on"))
             names = [(_("Main screen"), '')] + [(lbl, c) for c, lbl in taskbar.screens()]
@@ -125,7 +126,7 @@ class AppearancePage(Holder):
                str(n), self.workspaces, f10, 4).pack(anchor='w')
         label(box, _("The switcher shows in the taskbar when there is more than one. "
                      "Super+Ctrl+Left and Right change workspace."),
-              self.app.font(8, False), fg=T["dim"]).pack(anchor='w', pady=(6, 0))
+              self.app.font(8, False), fg='dim').pack(anchor='w', pady=(6, 0))
 
     def connect_toggle(self, on):
         self.app.bg(lambda: taskbar.connect_set(enabled=on),
@@ -192,7 +193,7 @@ class InputPage(Holder):
         for dev in devs:
             # one entry per kind; the settings apply to every device listed
             box = self.section(h, _("Touchpads") if dev.touchpad else _("Mice"))
-            label(box, dev.name, self.app.font(8, False), fg=T["dim"]).pack(anchor='w', pady=(0, 4))
+            label(box, dev.name, self.app.font(8, False), fg='dim').pack(anchor='w', pady=(0, 4))
             for prop, _key, kind in dev.settings():
                 if prop == 'pointerAcceleration':
                     r = self.row(box, _("Pointer speed"))
@@ -209,11 +210,11 @@ class InputPage(Holder):
                            lambda v, d=dev, p=prop: self.set(d, p, 'b', v), f9).pack(anchor='w', pady=2)
         if not devs:
             box = self.section(h, _("Mouse"))
-            label(box, _("No mouse or touchpad found."), f10, fg=T["muted"]).pack(anchor='w')
+            label(box, _("No mouse or touchpad found."), f10, fg='muted').pack(anchor='w')
         box = self.section(h, _("Keyboard layouts"))
         opts = [(f"{n} ({c})", c) for n, c in layouts] or [(c, c) for c in kb['layouts']]
         for i, code in enumerate(kb['layouts']):
-            r = tk.Frame(box, bg=T["panel"])
+            r = style(tk.Frame(box), bg='panel')
             r.pack(fill='x', pady=2)
             Choice(r, opts, code, lambda v, i=i: self.layout(i, v), f10, 34).pack(side='left')
             if len(kb['layouts']) > 1:
@@ -222,7 +223,7 @@ class InputPage(Holder):
             WolkButton(box, _("Add a layout"), lambda: self.layout(len(kb['layouts']), 'us'), f9,
                        'ghost').pack(anchor='w', pady=(6, 0))
         label(box, _("The first layout is the one in use; switch with Alt+Shift."),
-              self.app.font(8, False), fg=T["dim"]).pack(anchor='w', pady=(6, 0))
+              self.app.font(8, False), fg='dim').pack(anchor='w', pady=(6, 0))
         box = self.section(h, _("Key repeat"))
         r = self.row(box, _("Delay before repeating"))
         Choice(r, [(local_units(f"{d} ms").replace(' ms', ' ms'), str(d)) for d in
@@ -235,7 +236,7 @@ class InputPage(Holder):
         self.link_row(box, _("Game controllers and gaming mouse DPI"), _("Open Spark Controller"),
                       lambda: self.open_app('spark-controller', "Spark Controller"), 'spark-controller')
         label(box, _("Not set here: button mapping, calibration, drawing tablets and touchscreens."),
-              self.app.font(8, False), fg=T["dim"]).pack(anchor='w', pady=(6, 0))
+              self.app.font(8, False), fg='dim').pack(anchor='w', pady=(6, 0))
 
     def set(self, dev, prop, kind, value):
         def work():
@@ -273,17 +274,18 @@ class KeyCapture(tk.Toplevel):
     """A small window that waits for the key combination to use."""
 
     def __init__(self, app, name: str, on_key):
-        super().__init__(app.root, bg=T["line2"], padx=1, pady=1)
+        super().__init__(app.root, padx=1, pady=1)
+        style(self, bg='line2')
         self.title(_("New shortcut"))
         self.transient(app.root)
         self.on_key = on_key
-        body = tk.Frame(self, bg=T["panel"], padx=22, pady=18)
+        body = style(tk.Frame(self, padx=22, pady=18), bg='panel')
         body.pack()
         label(body, _("Press the keys for {name}").format(name=name), app.font(10),
               wraplength=360).pack(anchor='w')
-        self.shown = label(body, _("Waiting for a key..."), app.font(12), fg=T["accent"])
+        self.shown = label(body, _("Waiting for a key..."), app.font(12), fg='accent')
         self.shown.pack(anchor='w', pady=10)
-        label(body, _("Esc cancels."), app.font(8, False), fg=T["dim"]).pack(anchor='w')
+        label(body, _("Esc cancels."), app.font(8, False), fg='dim').pack(anchor='w')
         self.bind('<KeyPress>', self.press)
         self.update_idletasks()
         self.geometry(f"+{app.root.winfo_rootx() + 160}+{app.root.winfo_rooty() + 160}")
@@ -309,25 +311,27 @@ class ShortcutsPage(Holder):
 
     def build(self, f):
         top = self.section(f, '')
-        r = tk.Frame(top, bg=T["panel"])
+        r = style(tk.Frame(top), bg='panel')
         r.pack(fill='x')
         self.comp = Choice(r, [], '', self.pick_component, self.app.font(10), 30)
         self.comp.pack(side='left')
         self.filter = entry(r, self.app.font(10), 24)
         self.filter.pack(side='left', padx=10, ipady=3)
         self.filter.bind('<KeyRelease>', lambda _e: self.fill())
-        label(r, _("Filter"), self.app.font(8, False), fg=T["dim"]).pack(side='left')
-        self.lb = tk.Listbox(top, height=14, bg=T["out_bg"], fg=T["text"], font=self.app.font(10),
-                             selectbackground=T["accent"], selectforeground=T["on_accent"],
-                             highlightthickness=1, highlightbackground=T["line"], bd=0,
-                             activestyle='none', exportselection=False)
+        label(r, _("Filter"), self.app.font(8, False), fg='dim').pack(side='left')
+        self.lb = style(tk.Listbox(top, height=14, font=self.app.font(10),
+                             highlightthickness=1, bd=0,
+                             activestyle='none', exportselection=False),
+                        bg='out_bg', fg='text', selectbackground='accent',
+                        selectforeground='on_accent', highlightbackground='line')
         self.lb.pack(fill='x', pady=8)
         self.lb.bind('<Double-Button-1>', lambda _e: self.change())
-        b = tk.Frame(top, bg=T["panel"])
+        b = style(tk.Frame(top), bg='panel')
         b.pack(anchor='w')
-        for text, cmd, style in ((_("Change"), self.change, 'primary'), (_("Reset"), self.reset, 'ghost'),
-                                 (_("Clear"), self.clear_key, 'ghost')):
-            WolkButton(b, text, cmd, self.app.font(9), style).pack(side='left', padx=(0, 6))
+        for text, cmd, variant in ((_("Change"), self.change, 'primary'),
+                                   (_("Reset"), self.reset, 'ghost'),
+                                   (_("Clear"), self.clear_key, 'ghost')):
+            WolkButton(b, text, cmd, self.app.font(9), variant).pack(side='left', padx=(0, 6))
         self.components: List[dict] = []
         self.actions: List[shortcuts.Action] = []
         self.shown: List[shortcuts.Action] = []
@@ -415,9 +419,9 @@ class UsersPage(Holder):
         box = self.section(h, _("Accounts"))
         if not users:
             label(box, _("AccountsService doesn't answer, so users can't be listed here."), f10,
-                  fg=T["gold"], wraplength=640).pack(anchor='w')
+                  fg='gold', wraplength=640).pack(anchor='w')
         for u in users or []:
-            r = tk.Frame(box, bg=T["panel"])
+            r = style(tk.Frame(box), bg='panel')
             r.pack(fill='x', pady=3)
             role = _("administrator") if u.admin else _("standard")
             label(r, f"{u.real_name}  ({u.name})  [{role}]" + ("  " + _("you") if u.me else ''),
@@ -440,7 +444,7 @@ class UsersPage(Holder):
         Toggle(box, _("Administrator"), False, lambda v: setattr(self, 'new_admin', v), f9).pack(anchor='w', pady=4)
         WolkButton(box, _("Add"), self.add, f9, 'primary').pack(anchor='w', pady=(4, 0))
         label(box, _("The new user has no password yet: set one from their own sign-in or with passwd."),
-              self.app.font(8, False), fg=T["dim"], wraplength=640).pack(anchor='w', pady=(6, 0))
+              self.app.font(8, False), fg='dim', wraplength=640).pack(anchor='w', pady=(6, 0))
 
     def result(self, msg, ok_text):
         self.say(msg or ok_text, bool(msg))
@@ -492,13 +496,13 @@ class StoragePage(Holder):
         h, f10, f9 = self.holder, self.app.font(10), self.app.font(9)
         box = self.section(h, _("Drives"))
         if not vols:
-            label(box, _("No mounted drives found."), f10, fg=T["muted"]).pack(anchor='w')
+            label(box, _("No mounted drives found."), f10, fg='muted').pack(anchor='w')
         for v in vols:
-            r = tk.Frame(box, bg=T["panel"])
+            r = style(tk.Frame(box), bg='panel')
             r.pack(fill='x', pady=3)
             label(r, f"{v.title}   {v.mount}", f10, width=46).pack(side='left')
             label(r, _("{free} free of {size}").format(free=size_text(v.free), size=size_text(v.size)),
-                  self.app.font(9, False), fg=T["muted"], width=26).pack(side='left')
+                  self.app.font(9, False), fg='muted', width=26).pack(side='left')
             WolkButton(r, _("Open"), lambda v=v: storage.open_folder(v.mount), f9, 'ghost').pack(side='left')
         self.link_row(box, _("Mount, format, check or image a drive"), _("Open Spark Disks"),
                       lambda: self.open_app('spark-disks', "Spark Disks"), 'spark-disks')

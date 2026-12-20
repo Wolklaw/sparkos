@@ -5,36 +5,39 @@ from typing import Callable, List, Optional, Sequence, Tuple
 
 import tkinter as tk
 
-from .widgets import T, WolkButton
+from .widgets import WolkButton, style
 
 
 def menu(root: tk.Misc, font) -> tk.Menu:
-    return tk.Menu(root, tearoff=0, bg=T["panel"], fg=T["text"], activebackground=T["hover"],
-                   activeforeground=T["accent"], disabledforeground=T["dim"], bd=1,
-                   relief='flat', font=font, activeborderwidth=0)
+    return style(tk.Menu(root, tearoff=0, bd=1,
+                   relief='flat', font=font, activeborderwidth=0),
+                 bg='panel', fg='text', activebackground='hover', activeforeground='accent',
+                 disabledforeground='dim')
 
 
 def entry(parent: tk.Misc, font, width: int = 30, show: str = '') -> tk.Entry:
-    return tk.Entry(parent, font=font, width=width, show=show, bg=T["out_bg"], fg=T["text"],
-                    insertbackground=T["accent"], selectbackground=T["line2"],
-                    selectforeground=T["text"], relief='flat', bd=0, highlightthickness=1,
-                    highlightbackground=T["line"], highlightcolor=T["accent"])
+    return style(tk.Entry(parent, font=font, width=width, show=show, relief='flat', bd=0,
+                          highlightthickness=1),
+                 bg='out_bg', fg='text', insertbackground='accent', selectbackground='line2',
+                 selectforeground='text', highlightbackground='line', highlightcolor='accent')
 
 
 class Choice(tk.Frame):
     """A drop-down: the current choice in a sharp box; click opens the list."""
 
     def __init__(self, parent: tk.Misc, options: Sequence[Tuple[str, str]], value: str,
-                 command: Callable[[str], None], font, width: int = 28, bg: str = T["panel"]):
-        super().__init__(parent, bg=T["line2"], padx=1, pady=1)
+                 command: Callable[[str], None], font, width: int = 28, bg: str = 'panel'):
+        super().__init__(parent, padx=1, pady=1)
+        style(self, bg='line2')
         self.options, self.value, self.command, self.font = list(options), value, command, font
-        self.label = tk.Label(self, font=font, bg=T["panel2"], fg=T["text"], anchor='w',
-                              padx=8, pady=4, width=width, cursor='hand2', takefocus=1)
+        self.label = style(tk.Label(self, font=font, anchor='w',
+                              padx=8, pady=4, width=width, cursor='hand2', takefocus=1),
+                           bg='panel2', fg='text')
         self.label.pack(fill='x')
         for seq in ('<ButtonRelease-1>', '<Return>', '<space>', '<Down>'):
             self.label.bind(seq, self.open)
-        self.label.bind('<Enter>', lambda _e: self.config(bg=T["accent"]))
-        self.label.bind('<Leave>', lambda _e: self.config(bg=T["line2"]))
+        self.label.bind('<Enter>', lambda _e: style(self, bg='accent'))
+        self.label.bind('<Leave>', lambda _e: style(self, bg='line2'))
         self.paint()
 
     def paint(self):
@@ -62,29 +65,29 @@ class Slider(tk.Scale):
     """A flat horizontal slider; the command fires when the knob is let go (and on a click)."""
 
     def __init__(self, parent: tk.Misc, command: Callable[[float], None], low: float = 0,
-                 high: float = 100, length: int = 260, bg: str = T["panel"]):
+                 high: float = 100, length: int = 260, bg: str = 'panel'):
         super().__init__(parent, from_=low, to=high, orient='horizontal', showvalue=False,
-                         length=length, bg=bg, troughcolor=T["out_bg"], highlightthickness=0,
-                         bd=0, sliderrelief='flat', activebackground=T["accent_hov"],
-                         width=12, sliderlength=14, takefocus=1)
-        self.configure(fg=T["text"])
+                         length=length, highlightthickness=0,
+                         bd=0, sliderrelief='flat', width=12, sliderlength=14, takefocus=1)
+        style(self, bg=bg, fg='text', troughcolor='out_bg', activebackground='accent_hov')
         self._cmd = command
         self.bind('<ButtonRelease-1>', lambda _e: command(float(self.get())))
         self.bind('<KeyRelease-Left>', lambda _e: command(float(self.get())))
         self.bind('<KeyRelease-Right>', lambda _e: command(float(self.get())))
-        self.config(troughcolor=T["out_bg"])
 
     def put(self, value: float):
         self.set(value)
 
 
-def label(parent: tk.Misc, text: str, font, fg: str = T["text"], bg: str = T["panel"],
+def label(parent: tk.Misc, text: str, font, fg: str = 'text', bg: str = 'panel',
           **kw) -> tk.Label:
-    return tk.Label(parent, text=text, font=font, fg=fg, bg=bg, anchor='w', justify='left', **kw)
+    """fg and bg are palette keys."""
+    return style(tk.Label(parent, text=text, font=font, anchor='w', justify='left', **kw),
+                 fg=fg, bg=bg)
 
 
-def rule(parent: tk.Misc, colour: str = T["line"]) -> tk.Frame:
-    return tk.Frame(parent, bg=colour, height=1)
+def rule(parent: tk.Misc, colour: str = 'line') -> tk.Frame:
+    return style(tk.Frame(parent, height=1), bg=colour)
 
 
 class Dialog(tk.Toplevel):
@@ -93,13 +96,14 @@ class Dialog(tk.Toplevel):
     def __init__(self, app, title: str, message: str, ok: str, cancel: str = '',
                  field: Optional[str] = None, secret: bool = False,
                  on_ok: Optional[Callable[[str], None]] = None):
-        super().__init__(app.root, bg=T["line2"], padx=1, pady=1)
+        super().__init__(app.root, padx=1, pady=1)
+        style(self, bg='line2')
         self.title(title)
         self.on_ok = on_ok
         self.transient(app.root)
-        body = tk.Frame(self, bg=T["panel"], padx=18, pady=14)
+        body = style(tk.Frame(self, padx=18, pady=14), bg='panel')
         body.pack()
-        label(body, title.upper(), app.font(9), fg=T["muted"]).pack(anchor='w')
+        label(body, title.upper(), app.font(9), fg='muted').pack(anchor='w')
         label(body, message, app.font(10), wraplength=380).pack(anchor='w', pady=(6, 8))
         self.entry = None
         if field is not None:
@@ -108,7 +112,7 @@ class Dialog(tk.Toplevel):
             self.entry.pack(fill='x', pady=(0, 10))
             self.entry.focus_set()
             self.entry.bind('<Return>', lambda _e: self.accept())
-        row = tk.Frame(body, bg=T["panel"])
+        row = style(tk.Frame(body), bg='panel')
         row.pack(anchor='e')
         if cancel:
             WolkButton(row, cancel, self.destroy, app.font(9), 'ghost').pack(side='left', padx=4)

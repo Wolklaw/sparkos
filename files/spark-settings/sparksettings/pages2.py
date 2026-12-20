@@ -10,7 +10,7 @@ from . import APP_NAME, VERSION, clock, core, defaults, power, printers, startup
 from .app import Page
 from .i18n import _
 from .ui import Choice, entry, label
-from .widgets import T, Toggle, WolkButton
+from .widgets import T, Toggle, WolkButton, style
 
 
 def clear(frame):
@@ -25,7 +25,7 @@ class PowerPage(Page):
              ("Lock screen", "lock password idle resume")]
 
     def build(self, f):
-        self.holder = tk.Frame(f, bg=T["bg"])
+        self.holder = style(tk.Frame(f), bg='bg')
         self.holder.pack(fill='x')
 
     def refresh(self):
@@ -41,7 +41,7 @@ class PowerPage(Page):
         box = self.section(h, _("Power profile"))
         if not profiles:
             label(box, _("There is no power profile service on this system, "
-                         "so the profile can't be changed here."), self.app.font(10), fg=T["gold"],
+                         "so the profile can't be changed here."), self.app.font(10), fg='gold',
                   wraplength=640).pack(anchor='w')
         else:
             names = {'power-saver': _("Power saver"), 'balanced': _("Balanced"),
@@ -63,7 +63,7 @@ class PowerPage(Page):
             Choice(r, [(minutes(m), str(m)) for m in sorted(set(power.SLEEP_MINUTES) | {t['sleep']})],
                    str(t['sleep']), lambda v: self.set_timer('sleep', int(v)), f10, 12).pack(anchor='w')
         else:
-            label(r, _("This computer can't sleep."), f10, fg=T["muted"]).pack(anchor='w')
+            label(r, _("This computer can't sleep."), f10, fg='muted').pack(anchor='w')
         box = self.section(h, _("Lock screen"))
         lk = self.lock
         Toggle(box, _("Lock after a while without use"), bool(lk['autolock']),
@@ -101,7 +101,7 @@ class DefaultAppsPage(Page):
              ("Archives", "zip 7z tar unpack extract"), ("Terminal", "console shell")]
 
     def build(self, f):
-        self.holder = tk.Frame(f, bg=T["bg"])
+        self.holder = style(tk.Frame(f), bg='bg')
         self.holder.pack(fill='x')
 
     def refresh(self):
@@ -125,7 +125,7 @@ class DefaultAppsPage(Page):
                 opts.insert(0, (apps[now].name if now in apps else now, now))
             r = self.row(box, _(text))
             if not opts:
-                label(r, _("No app found for this."), self.app.font(10), fg=T["muted"]).pack(anchor='w')
+                label(r, _("No app found for this."), self.app.font(10), fg='muted').pack(anchor='w')
                 continue
             Choice(r, opts, now or opts[0][1],
                    lambda v, mimes=mimes, text=text: self.pick(v, mimes, text),
@@ -154,7 +154,7 @@ class DateTimePage(Page):
              ("Language", "english french francais langue region formats")]
 
     def build(self, f):
-        self.holder = tk.Frame(f, bg=T["bg"])
+        self.holder = style(tk.Frame(f), bg='bg')
         self.holder.pack(fill='x')
         self.zones: List[str] = []
 
@@ -172,20 +172,21 @@ class DateTimePage(Page):
         box = self.section(self.holder, _("Time zone"))
         if not zones:
             label(box, _("The time service (timedated) doesn't answer, so the time zone can't be changed here."),
-                  self.app.font(10), fg=T["gold"], wraplength=640).pack(anchor='w')
+                  self.app.font(10), fg='gold', wraplength=640).pack(anchor='w')
         else:
             label(box, _("Now: {zone}").format(zone=zone or '?'), self.app.font(10)).pack(anchor='w')
-            r = tk.Frame(box, bg=T["panel"])
+            r = style(tk.Frame(box), bg='panel')
             r.pack(fill='x', pady=6)
             self.filter = entry(r, self.app.font(10), 28)
             self.filter.pack(side='left', ipady=3)
             self.filter.bind('<KeyRelease>', lambda _e: self.fill())
             label(r, _("Type part of a city, e.g. Montreal"), self.app.font(8, False),
-                  fg=T["dim"]).pack(side='left', padx=8)
-            self.lb = tk.Listbox(box, height=5, bg=T["out_bg"], fg=T["text"], font=self.app.font(10),
-                                 selectbackground=T["accent"], selectforeground=T["on_accent"],
-                                 highlightthickness=1, highlightbackground=T["line"], bd=0,
-                                 activestyle='none')
+                  fg='dim').pack(side='left', padx=8)
+            self.lb = style(tk.Listbox(box, height=5, font=self.app.font(10),
+                                 highlightthickness=1, bd=0,
+                                 activestyle='none'),
+                            bg='out_bg', fg='text', selectbackground='accent',
+                            selectforeground='on_accent', highlightbackground='line')
             self.lb.pack(fill='x')
             self.lb.bind('<Double-Button-1>', lambda _e: self.set_zone())
             WolkButton(box, _("Use this time zone"), self.set_zone, f9, 'primary').pack(anchor='w', pady=(8, 0))
@@ -199,7 +200,7 @@ class DateTimePage(Page):
             self.when.pack(side='left', ipady=3)
             WolkButton(r, _("Set the time"), self.set_time, f9, 'ghost').pack(side='left', padx=8)
             label(r, _("Year-month-day hour:minute. Turn off automatic time first."),
-                  self.app.font(8, False), fg=T["dim"]).pack(side='left')
+                  self.app.font(8, False), fg='dim').pack(side='left')
         box = self.section(self.holder, _("Language and formats"))
         r = self.row(box, _("Language"))
         opts = [(t, l) for t, l, _x in langs]
@@ -209,11 +210,11 @@ class DateTimePage(Page):
         WolkButton(r, _("Use this language for sign-in and every user"), self.set_system_lang, f9,
                    'ghost').pack(side='left')
         label(r, _("Now: {zone}").format(zone=clock.system_language() or '?'), self.app.font(8, False),
-              fg=T["dim"]).pack(side='left', padx=8)
+              fg='dim').pack(side='left', padx=8)
         r = self.row(box, _("Clock"))
         Toggle(r, _("24-hour clock"), h24, self.set_24, f9).pack(anchor='w')
         label(box, _("Language and clock apply the next time you sign in."), self.app.font(8, False),
-              fg=T["dim"]).pack(anchor='w', pady=(6, 0))
+              fg='dim').pack(anchor='w', pady=(6, 0))
 
     def fill(self):
         text = self.filter.get().strip().lower().replace(' ', '_')
@@ -277,7 +278,7 @@ class PrintersPage(Page):
             self.missing(f, 'lpstat', _("show your printers"))
             self.holder = None
             return
-        self.holder = tk.Frame(f, bg=T["bg"])
+        self.holder = style(tk.Frame(f), bg='bg')
         self.holder.pack(fill='x')
         self.found = []
 
@@ -291,9 +292,9 @@ class PrintersPage(Page):
         f9 = self.app.font(9)
         box = self.section(h, _("Your printers"))
         if not plist:
-            label(box, _("No printers added yet."), self.app.font(10), fg=T["muted"]).pack(anchor='w')
+            label(box, _("No printers added yet."), self.app.font(10), fg='muted').pack(anchor='w')
         for p in plist or []:
-            r = tk.Frame(box, bg=T["panel"])
+            r = style(tk.Frame(box), bg='panel')
             r.pack(fill='x', pady=3)
             state = {'idle': _("ready"), 'disabled': _("off"), 'busy': _("busy")}.get(p.state, '')
             label(r, f"{p.name}   [{state}]" + ("   ★" if p.default else ''), self.app.font(10),
@@ -304,7 +305,7 @@ class PrintersPage(Page):
             WolkButton(r, _("Remove"), lambda p=p: self.remove(p), f9, 'danger').pack(side='left', padx=2)
         box = self.section(h, _("Add a printer"))
         WolkButton(box, _("Look on the network"), self.discover, f9, 'primary').pack(anchor='w')
-        self.found_box = tk.Frame(box, bg=T["panel"])
+        self.found_box = style(tk.Frame(box), bg='panel')
         self.found_box.pack(fill='x', pady=(8, 0))
 
     def discover(self):
@@ -316,9 +317,9 @@ class PrintersPage(Page):
         self.say('')
         if not found:
             label(self.found_box, _("No new printers found."), self.app.font(10),
-                  fg=T["muted"]).pack(anchor='w')
+                  fg='muted').pack(anchor='w')
         for fnd in found or []:
-            r = tk.Frame(self.found_box, bg=T["panel"])
+            r = style(tk.Frame(self.found_box), bg='panel')
             r.pack(fill='x', pady=2)
             label(r, fnd.name, self.app.font(10), width=40).pack(side='left')
             WolkButton(r, _("Add"), lambda fnd=fnd: self.add(fnd), self.app.font(9), 'primary').pack(side='left')
@@ -348,7 +349,7 @@ class StartupPage(Page):
              ("Startup sound", "hammer sign in sound")]
 
     def build(self, f):
-        self.holder = tk.Frame(f, bg=T["bg"])
+        self.holder = style(tk.Frame(f), bg='bg')
         self.holder.pack(fill='x')
 
     def refresh(self):
@@ -358,19 +359,19 @@ class StartupPage(Page):
         clear(self.holder)
         box = self.section(self.holder, _("Open at sign-in"))
         if not items:
-            label(box, _("Nothing opens at sign-in."), self.app.font(10), fg=T["muted"]).pack(anchor='w')
+            label(box, _("Nothing opens at sign-in."), self.app.font(10), fg='muted').pack(anchor='w')
         for it in items or []:
-            r = tk.Frame(box, bg=T["panel"])
+            r = style(tk.Frame(box), bg='panel')
             r.pack(fill='x', pady=2)
             Toggle(r, it.name, it.enabled, lambda v, it=it: self.toggle(it, v),
                    self.app.font(9)).pack(side='left')
             if it.comment:
-                label(r, it.comment, self.app.font(8, False), fg=T["dim"]).pack(side='left', padx=10)
+                label(r, it.comment, self.app.font(8, False), fg='dim').pack(side='left', padx=10)
             if startup.is_mine(it):
                 WolkButton(r, _("Remove"), lambda it=it: self.remove(it), self.app.font(9),
                            'danger').pack(side='right')
         box = self.section(self.holder, _("Add an app"))
-        r = tk.Frame(box, bg=T["panel"])
+        r = style(tk.Frame(box), bg='panel')
         r.pack(fill='x')
         opts = [(a.name, a.id) for a in sorted(defaults.installed_apps().values(),
                                                key=lambda a: a.name.lower()) if not a.hidden]
@@ -415,7 +416,7 @@ class AboutPage(Page):
              ("Copy system info", "bug report")]
 
     def build(self, f):
-        self.holder = tk.Frame(f, bg=T["bg"])
+        self.holder = style(tk.Frame(f), bg='bg')
         self.holder.pack(fill='x')
         self.rows = []
 
@@ -429,7 +430,7 @@ class AboutPage(Page):
         for k, v in self.rows:
             r = self.row(box, _(k))
             label(r, v, self.app.font(10)).pack(anchor='w')
-        label(box, f"{APP_NAME} {VERSION}", self.app.font(8, False), fg=T["dim"]).pack(anchor='w', pady=(8, 0))
+        label(box, f"{APP_NAME} {VERSION}", self.app.font(8, False), fg='dim').pack(anchor='w', pady=(8, 0))
         WolkButton(box, _("Copy system info"), self.copy, self.app.font(9), 'primary').pack(anchor='w', pady=(10, 0))
 
     def copy(self):
