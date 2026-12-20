@@ -324,6 +324,17 @@ def announce(widget, text: str, urgent: bool = False) -> bool:
 
 # --- the live watcher (GTK) --------------------------------------------------------------------
 
+def _add_provider(Gtk, display, provider) -> None:
+    """Adds the provider to the display: GTK 4 has a per-display call, GTK 3 per screen."""
+    if hasattr(Gtk.StyleContext, 'add_provider_for_display'):
+        Gtk.StyleContext.add_provider_for_display(
+            display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    else:
+        from gi.repository import Gdk
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
 class Live:
     """Loads the CSS for the current settings into the default display, applies them to GTK, and
     does it again whenever appearance.json changes. `css(settings)` returns the CSS text;
@@ -337,14 +348,19 @@ class Live:
         self._display = Gdk.Display.get_default()
         self._gtk = Gtk
         self._provider = Gtk.CssProvider()
-        self._settings_obj = Gtk.Settings.get_for_display(self._display) if self._display else None
+        if not self._display:
+            self._settings_obj = None
+        elif hasattr(Gtk.Settings, 'get_for_display'):
+            self._settings_obj = Gtk.Settings.get_for_display(self._display)
+        else:                                                    # GTK 3
+            from gi.repository import Gdk
+            self._settings_obj = Gtk.Settings.get_for_screen(Gdk.Screen.get_default())
         self._animations_default = (self._settings_obj.get_property('gtk-enable-animations')
                                     if self._settings_obj else True)
         self.settings = load(environ)
         self._apply()
         if self._display:
-            Gtk.StyleContext.add_provider_for_display(
-                self._display, self._provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+            _add_provider(Gtk, self._display, self._provider)
         path = appearance_path(environ)
         self._monitor = None
         try:
@@ -375,7 +391,11 @@ class Live:
         return self.settings.animations
 
     def _apply(self) -> None:
-        self._provider.load_from_string(self._css(self.settings))
+        css = self._css(self.settings)
+        if hasattr(self._provider, 'load_from_string'):          # GTK 4.12 and later
+            self._provider.load_from_string(css)
+        else:                                                    # GTK 3
+            self._provider.load_from_data(css.encode('utf-8'))
         s = self._settings_obj
         if s is None:
             return

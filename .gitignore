@@ -46,6 +46,8 @@ __pycache__/
 /files/spark-terminal/sparkterminal/a11y.py
 /files/spark-terminal/sparkterminal/palettes.py
 /files/spark-tray/sparktray/lang.py
+/files/spark-tray/sparktray/a11y.py
+/files/spark-tray/sparktray/palettes.py
 /files/spark-update/sparkupdate/lang.py
 /files/spark-welcome/sparkwelcome/lang.py
 /files/spark-calc/sparkcalc/lang.py
