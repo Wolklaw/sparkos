@@ -21,7 +21,7 @@ from .journal import CAP, Crash, Entry
 from .sysinfo import os_line, parse_ostree
 from .text import t
 from .ui import make_table
-from .widgets import T, Segmented, WolkButton
+from .widgets import T, Segmented, WolkButton, follow, style
 
 BATCH = 400                    # entries put into the table per pass: the window stays responsive
 POLL_MS = 400
@@ -34,15 +34,16 @@ class Field(tk.Frame):
 
     def __init__(self, parent: tk.Misc, label: str, width: int, font, label_font,
                  command: Callable[[], None]):
-        super().__init__(parent, bg=T["bg"])
-        tk.Label(self, text=label.upper(), bg=T["bg"], fg=T["muted"], font=label_font,
-                 anchor="w").pack(fill="x")
+        super().__init__(parent)
+        style(self, bg='bg')
+        style(tk.Label(self, text=label.upper(), font=label_font,
+                 anchor="w"), bg='bg', fg='muted').pack(fill="x")
         self.var = tk.StringVar()
-        self.entry = tk.Entry(self, textvariable=self.var, width=width, font=font,
-                              bg=T["panel2"], fg=T["text"], insertbackground=T["accent"],
-                              relief="flat", highlightthickness=1,
-                              highlightbackground=T["line2"], highlightcolor=T["accent"],
-                              selectbackground=T["hover"], selectforeground=T["accent"])
+        self.entry = style(tk.Entry(self, textvariable=self.var, width=width, font=font,
+                                    relief="flat", highlightthickness=1),
+                           bg='panel2', fg='text', insertbackground='accent',
+                           highlightbackground='line2', highlightcolor='accent',
+                           selectbackground='hover', selectforeground='accent')
         self.entry.pack(fill="x", ipady=3)
         self._after: Optional[str] = None
         self._command = command
@@ -65,18 +66,21 @@ class Field(tk.Frame):
 
 
 def read_only_text(parent: tk.Misc, font, height: int) -> Tuple[tk.Frame, tk.Text]:
-    frame = tk.Frame(parent, bg=T["line"], padx=1, pady=1)
-    box = tk.Text(frame, height=height, wrap="word", font=font, bg=T["panel"], fg=T["text"],
-                  relief="flat", highlightthickness=0, padx=8, pady=6, state="disabled",
-                  selectbackground=T["hover"], selectforeground=T["accent"], cursor="arrow",
-                  insertwidth=0)
+    frame = style(tk.Frame(parent, padx=1, pady=1), bg='line')
+    box = style(tk.Text(frame, height=height, wrap="word", font=font, relief="flat",
+                        highlightthickness=0, padx=8, pady=6, state="disabled",
+                        cursor="arrow", insertwidth=0),
+                bg='panel', fg='text', selectbackground='hover', selectforeground='accent')
     bar = ttk.Scrollbar(frame, orient="vertical", command=box.yview,
                         style="Spark.Vertical.TScrollbar")
     box.configure(yscrollcommand=bar.set)
     bar.pack(side="right", fill="y")
     box.pack(side="left", fill="both", expand=True)
-    box.tag_configure("label", foreground=T["muted"])
-    box.tag_configure("err", foreground=T["pink"])
+    def paint_tags():  # tag colours are read from T on every palette switch
+        box.tag_configure("label", foreground=T["muted"])
+        box.tag_configure("err", foreground=T["pink"])
+
+    follow(box, paint_tags)
     return frame, box
 
 
@@ -89,7 +93,8 @@ def put_text(box: tk.Text, text: str) -> None:
 
 class LogsView(tk.Frame):
     def __init__(self, app, host: Optional[Host] = None):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         self.host = host or Host(app.src)
         px = app.px
@@ -115,22 +120,22 @@ class LogsView(tk.Frame):
         self.crashes_loaded = False
         self.started = time.monotonic()
 
-        top = tk.Frame(self, bg=T["bg"])
+        top = style(tk.Frame(self), bg='bg')
         top.pack(fill="x", padx=px(14), pady=(px(10), 0))
         self.mode_switch = Segmented(top, [(t('logs.mode_entries').upper(), 'entries'),
                                            (t('logs.mode_crashes').upper(), 'crashes')],
                                      'entries', self.set_mode, app.font(8))
         self.mode_switch.pack(side="left")
-        self.state = tk.Label(top, text="", bg=T["bg"], fg=T["muted"], font=app.font(8),
-                              anchor="e")
+        self.state = style(tk.Label(top, text="", font=app.font(8),
+                              anchor="e"), bg='bg', fg='muted')
         self.state.pack(side="right")
 
         # problems found when the tab opened: failed units, a bad last shutdown
-        self.banner = tk.Frame(self, bg=T["bg"])
+        self.banner = style(tk.Frame(self), bg='bg')
         self.banner_rows: List[tk.Label] = []
 
-        self.entries_pane = tk.Frame(self, bg=T["bg"])
-        self.crashes_pane = tk.Frame(self, bg=T["bg"])
+        self.entries_pane = style(tk.Frame(self), bg='bg')
+        self.crashes_pane = style(tk.Frame(self), bg='bg')
         self._build_entries(px)
         self._build_crashes(px)
         self.banner.pack(fill="x", padx=px(14), pady=(px(8), 0))
@@ -139,7 +144,7 @@ class LogsView(tk.Frame):
     # — building —
     def _build_entries(self, px) -> None:
         app, pane = self.app, self.entries_pane
-        bar = tk.Frame(pane, bg=T["bg"])
+        bar = style(tk.Frame(pane), bg='bg')
         bar.pack(fill="x", padx=px(14), pady=(px(10), 0))
         for label, attr, options, value, command in (
                 (t('logs.boot'), 'boot_switch',
@@ -147,10 +152,10 @@ class LogsView(tk.Frame):
                  '0', self.set_boot),
                 (t('logs.level'), 'level_switch',
                  [(t(key).upper(), k) for k, key in LEVELS], 'warning', self.set_level)):
-            col = tk.Frame(bar, bg=T["bg"])
+            col = style(tk.Frame(bar), bg='bg')
             col.pack(side="left", padx=(0, px(14)), anchor="s")
-            tk.Label(col, text=label.upper(), bg=T["bg"], fg=T["muted"], font=app.font(7),
-                     anchor="w").pack(fill="x")
+            style(tk.Label(col, text=label.upper(), font=app.font(7),
+                     anchor="w"), bg='bg', fg='muted').pack(fill="x")
             seg = Segmented(col, options, value, command, app.font(8))
             seg.pack()
             setattr(self, attr, seg)
@@ -170,16 +175,14 @@ class LogsView(tk.Frame):
                                          ('what', 'logs.col_what', 480, True)):
             self.tree.heading(col, text=t(key).upper(), anchor="w")
             self.tree.column(col, width=px(width), minwidth=px(50), anchor="w", stretch=stretch)
-        self.tree.tag_configure('err', foreground=T["pink"])
-        self.tree.tag_configure('warn', foreground=T["gold"])
-        self.tree.tag_configure('fresh', background=T["panel2"])
+        follow(self.tree, self._paint_tags)
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self.select_entry())
 
-        lower = tk.Frame(pane, bg=T["bg"])
+        lower = style(tk.Frame(pane), bg='bg')
         lower.pack(fill="x", padx=px(14), pady=px(10))
         box, self.detail = read_only_text(lower, app.font(8, False), 7)
         box.pack(side="left", fill="x", expand=True)
-        buttons = tk.Frame(lower, bg=T["bg"])
+        buttons = style(tk.Frame(lower), bg='bg')
         buttons.pack(side="right", anchor="n", padx=(px(10), 0))
         self.copy_button = WolkButton(buttons, t('logs.copy_entry'), self.copy_entry,
                                       app.font(9))
@@ -190,12 +193,19 @@ class LogsView(tk.Frame):
         self.report_button = WolkButton(buttons, t('logs.report'), self.report_a_problem,
                                         app.font(9))
         self.report_button.pack(fill="x", pady=(px(6), 0))
-        self.summary = tk.Label(buttons, text="", bg=T["bg"], fg=T["muted"], font=app.font(7),
-                                anchor="e", justify="right")
+        self.summary = style(tk.Label(buttons, text="", font=app.font(7),
+                                anchor="e", justify="right"), bg='bg', fg='muted')
         self.summary.pack(fill="x", pady=(px(8), 0))
         for b in (self.copy_button, self.only_button):
             b.set_enabled(False)
         self.show_hint(t('logs.pick'))
+
+
+    def _paint_tags(self):
+        """The list's tag colours, read from the live palette on every switch."""
+        self.tree.tag_configure('err', foreground=T["pink"])
+        self.tree.tag_configure('warn', foreground=T["gold"])
+        self.tree.tag_configure('fresh', background=T["panel2"])
 
     def _build_crashes(self, px) -> None:
         app, pane = self.app, self.crashes_pane
@@ -210,18 +220,19 @@ class LogsView(tk.Frame):
             self.crash_tree.column(col, width=px(width), minwidth=px(50), anchor="w",
                                    stretch=stretch)
         self.crash_tree.bind("<<TreeviewSelect>>", lambda _e: self.select_crash())
-        lower = tk.Frame(pane, bg=T["bg"])
+        lower = style(tk.Frame(pane), bg='bg')
         lower.pack(fill="x", padx=px(14), pady=px(10))
         box, self.crash_detail = read_only_text(lower, app.font(8, False), 9)
         box.pack(side="left", fill="x", expand=True)
-        buttons = tk.Frame(lower, bg=T["bg"])
+        buttons = style(tk.Frame(lower), bg='bg')
         buttons.pack(side="right", anchor="n", padx=(px(10), 0))
         self.report_button = WolkButton(buttons, t('crash.copy'), self.copy_report,
                                         app.font(9), variant="primary")
         self.report_button.pack(fill="x")
         self.report_button.set_enabled(False)
-        tk.Label(buttons, text=t('crash.note'), bg=T["bg"], fg=T["muted"], font=app.font(7),
-                 justify="right", wraplength=px(190), anchor="e").pack(fill="x", pady=(px(8), 0))
+        style(tk.Label(buttons, text=t('crash.note'), font=app.font(7), justify="right",
+                       wraplength=px(190), anchor="e"),
+              bg='bg', fg='muted').pack(fill="x", pady=(px(8), 0))
         put_text(self.crash_detail, t('crash.pick'))
 
     # — life cycle: nothing runs while the tab is not open —
@@ -364,14 +375,15 @@ class LogsView(tk.Frame):
         if self.summary.cget('text') != text:
             self.summary.config(text=text)
         if self.stream is None:
-            word, colour = t('logs.state_off'), T["muted"]
+            word, colour = t('logs.state_off'), 'muted'
         elif self.boot != 0:
-            word, colour = t('logs.state_prev'), T["gold"]
+            word, colour = t('logs.state_prev'), 'gold'
         elif not self.live:
-            word, colour = t('logs.state_loading'), T["muted"]
+            word, colour = t('logs.state_loading'), 'muted'
         else:
-            word, colour = t('logs.state_follow'), T["accent"]
-        self.state.config(text=f"● {word}", fg=colour)
+            word, colour = t('logs.state_follow'), 'accent'
+        self.state.config(text=f"● {word}")
+        style(self.state, fg=colour)
 
     # — choices —
     def set_boot(self, value: str) -> None:
@@ -547,18 +559,18 @@ class LogsView(tk.Frame):
         if self.failed:
             shown = ', '.join(self.failed[:4]) + (f" +{len(self.failed) - 4}"
                                                   if len(self.failed) > 4 else '')
-            lines.append((t('logs.failed_units', n=len(self.failed), units=shown), T["pink"]))
+            lines.append((t('logs.failed_units', n=len(self.failed), units=shown), 'pink'))
         state = self.shutdown_state
         if state and state[0] is False:
-            lines.append((t('logs.unclean', when=journal.when(state[1])), T["gold"]))
+            lines.append((t('logs.unclean', when=journal.when(state[1])), 'gold'))
         for label in self.banner_rows:
             label.destroy()
         self.banner_rows = []
         for text, colour in lines:
-            row = tk.Label(self.banner, text="● " + text, bg=T["panel"], fg=colour,
-                           font=self.app.font(8), anchor="w", justify="left", padx=8, pady=4,
-                           highlightthickness=1, highlightbackground=T["line"],
-                           wraplength=self.app.px(940))
+            row = style(tk.Label(self.banner, text="● " + text, font=self.app.font(8),
+                                 anchor="w", justify="left", padx=8, pady=4,
+                                 highlightthickness=1, wraplength=self.app.px(940)),
+                        bg='panel', fg=colour, highlightbackground='line')
             row.pack(fill="x", pady=(0, 4))
             self.banner_rows.append(row)
         if lines:
@@ -594,7 +606,7 @@ class LogsView(tk.Frame):
             tree.selection_set(selected[0])
         if fresh:                              # a crash appearing while the tab is open
             self.app.glitch.now(self.app.title, strong=True)
-            self.app.set_status(t('crash.new', app=new[0].app.upper()), T["pink"], hold_ms=8000)
+            self.app.set_status(t('crash.new', app=new[0].app.upper()), 'pink', hold_ms=8000)
 
     @staticmethod
     def _size(c: Crash) -> str:

@@ -10,7 +10,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from .shared_widgets import (  # noqa: F401
     T, MONO_FAMILIES, pick_mono, mix, Glitch, GlitchText, WolkButton, Segmented, Strip,
-    GlitchPanel, Toggle, Seek, MarkBase, IconButton as _IconButton,
+    GlitchPanel, Toggle, Seek, MarkBase, IconButton as _IconButton, follow, style,
 )
 
 

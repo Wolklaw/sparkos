@@ -15,12 +15,13 @@ from .host import Host
 from .sysinfo import Section
 from .text import t
 from .ui import scrollable
-from .widgets import T, Toggle, WolkButton
+from .widgets import Toggle, WolkButton, style
 
 
 class SystemView(tk.Frame):
     def __init__(self, app, host: Optional[Host] = None):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         self.host = host or Host(app.src)
         px = app.px
@@ -31,7 +32,7 @@ class SystemView(tk.Frame):
         self._done: "queue.Queue[Dict[str, Optional[str]]]" = queue.Queue()
         self.uptime_label: Optional[tk.Label] = None
 
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(14), pady=(px(10), px(6)))
         self.copy_button = WolkButton(bar, t('sys.copy_all'), self.copy_all, app.font(9),
                                       variant="primary")
@@ -39,12 +40,12 @@ class SystemView(tk.Frame):
         self.serial_toggle = Toggle(bar, t('sys.include_serials'), False, self.set_serials,
                                     app.font(8))
         self.serial_toggle.pack(side="left", padx=(px(10), 0))
-        self.note = tk.Label(bar, text="", bg=T["bg"], fg=T["muted"], font=app.font(8),
-                             anchor="e")
+        self.note = style(tk.Label(bar, text="", font=app.font(8),
+                             anchor="e"), bg='bg', fg='muted')
         self.note.pack(side="right")
-        outer, self.inner = scrollable(self, T["bg"])
+        outer, self.inner = scrollable(self, 'bg')
         outer.pack(fill="both", expand=True, padx=(px(14), px(6)), pady=(0, px(10)))
-        self.columns = [tk.Frame(self.inner, bg=T["bg"]), tk.Frame(self.inner, bg=T["bg"])]
+        self.columns = [style(tk.Frame(self.inner), bg='bg'), style(tk.Frame(self.inner), bg='bg')]
         self.inner.grid_columnconfigure(0, weight=1, uniform="c")
         self.inner.grid_columnconfigure(1, weight=1, uniform="c")
         self.columns[0].grid(row=0, column=0, sticky="new", padx=(0, px(8)))
@@ -88,31 +89,29 @@ class SystemView(tk.Frame):
             rows = [r for r in section.rows if self.serials or not r.secret]
             side = 0 if loads[0] <= loads[1] else 1
             loads[side] += len(rows) + 2
-            panel = tk.Frame(self.columns[side], bg=T["line"], padx=1, pady=1)
+            panel = style(tk.Frame(self.columns[side], padx=1, pady=1), bg='line')
             panel.pack(fill="x", pady=(0, px(10)))
-            body = tk.Frame(panel, bg=T["panel"])
+            body = style(tk.Frame(panel), bg='panel')
             body.pack(fill="x")
-            tk.Label(body, text=section.title.upper(), bg=T["panel"], fg=T["accent"],
-                     font=app.font(9), anchor="w").grid(row=0, column=0, columnspan=2,
-                                                        sticky="w", padx=px(10),
-                                                        pady=(px(8), px(4)))
+            style(tk.Label(body, text=section.title.upper(), font=app.font(9), anchor="w"),
+                  bg='panel', fg='accent').grid(row=0, column=0, columnspan=2, sticky="w",
+                                                padx=px(10), pady=(px(8), px(4)))
             body.grid_columnconfigure(1, weight=1)
             for i, row in enumerate(rows, start=1):
-                tk.Label(body, text=row.label.upper(), bg=T["panel"], fg=T["muted"],
-                         font=app.font(7), anchor="nw", justify="left").grid(
+                style(tk.Label(body, text=row.label.upper(), font=app.font(7), anchor="nw",
+                               justify="left"), bg='panel', fg='muted').grid(
                     row=i, column=0, sticky="nw", padx=(px(10), px(8)), pady=px(2))
-                value = tk.Label(body, text=row.value, bg=T["panel"],
-                                 fg=T["gold"] if row.secret else T["text"],
-                                 font=app.font(9, False), anchor="w", justify="left",
-                                 wraplength=px(330))
+                value = style(tk.Label(body, text=row.value, font=app.font(9, False),
+                                       anchor="w", justify="left", wraplength=px(330)),
+                              bg='panel', fg='gold' if row.secret else 'text')
                 value.grid(row=i, column=1, sticky="w", padx=(0, px(10)), pady=px(2))
                 if section.key == 'uptime':
                     self.uptime_label = value
-            tk.Frame(body, height=px(6), bg=T["panel"]).grid(row=len(rows) + 1, column=0)
+            style(tk.Frame(body, height=px(6)), bg='panel').grid(row=len(rows) + 1, column=0)
         if not self.serials:
-            self.note_hidden = tk.Label(self.columns[1], text=t('sys.serials_hidden'),
-                                        bg=T["bg"], fg=T["muted"], font=app.font(7),
-                                        anchor="w", justify="left", wraplength=px(330))
+            self.note_hidden = style(tk.Label(self.columns[1], text=t('sys.serials_hidden'),
+                                              font=app.font(7), anchor="w", justify="left",
+                                              wraplength=px(330)), bg='bg', fg='muted')
             self.note_hidden.pack(fill="x")
 
     def set_serials(self, on: bool) -> None:

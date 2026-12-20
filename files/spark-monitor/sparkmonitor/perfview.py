@@ -11,7 +11,7 @@ from . import core
 from .source import read_line
 from .text import t
 from .ui import PALETTE, Graph
-from .widgets import T, GlitchText
+from .widgets import GlitchText, style
 
 Stat = Tuple[str, Callable[[], str]]
 
@@ -20,20 +20,21 @@ class SideItem(tk.Frame):
     def __init__(self, view, key: str, colour: str, title: str):
         app = view.app
         px = app.px
-        super().__init__(view.side, bg=T["bg"], cursor="hand2")
+        super().__init__(view.side, cursor="hand2")
+        style(self, bg='bg')
         self.key, self.view = key, view
-        self.edge = tk.Frame(self, bg=T["bg"], width=max(2, px(3)))
+        self.edge = style(tk.Frame(self, width=max(2, px(3))), bg='bg')
         self.edge.pack(side="left", fill="y")
         self.graph = Graph(self, colour, height=px(38), width=px(62), grid=False,
                            maximum=100.0 if not key.startswith('net') else None, floor=1024)
         self.graph.pack(side="left", padx=(px(8), px(10)), pady=px(6))
-        col = tk.Frame(self, bg=T["bg"])
+        col = style(tk.Frame(self), bg='bg')
         col.pack(side="left", fill="x", expand=True)
-        self.title = tk.Label(col, text=title, bg=T["bg"], fg=T["text"], font=app.font(9),
-                              anchor="w")
+        self.title = style(tk.Label(col, text=title, font=app.font(9),
+                              anchor="w"), bg='bg', fg='text')
         self.title.pack(fill="x")
-        self.sub = tk.Label(col, text="", bg=T["bg"], fg=T["muted"], font=app.font(8, False),
-                            anchor="w", justify="left")
+        self.sub = style(tk.Label(col, text="", font=app.font(8, False),
+                            anchor="w", justify="left"), bg='bg', fg='muted')
         self.sub.pack(fill="x")
         for w in (self, self.edge, col, self.title, self.sub, self.graph):
             w.bind("<ButtonRelease-1>", lambda _e: view.select(key))
@@ -42,10 +43,10 @@ class SideItem(tk.Frame):
         self.selected = False
 
     def paint(self, hover: bool = False):
-        bg = T["hover"] if (self.selected or hover) else T["bg"]
+        bg = 'hover' if (self.selected or hover) else 'bg'
         for w in (self, self.title.master, self.title, self.sub):
-            w.config(bg=bg)
-        self.edge.config(bg=T["accent"] if self.selected else bg)
+            style(w, bg=bg)
+        style(self.edge, bg='accent' if self.selected else bg)
 
     def set_sub(self, text: str):
         if self.sub.cget('text') != text:
@@ -63,20 +64,21 @@ class Pane(tk.Frame):
                  threads: int = 0, note: str = ""):
         app = view.app
         px = app.px
-        super().__init__(view.right, bg=T["bg"])
+        super().__init__(view.right)
+        style(self, bg='bg')
         self.app, self.series, self.stats_spec = app, series, stats
-        head = tk.Frame(self, bg=T["bg"])
+        head = style(tk.Frame(self), bg='bg')
         head.pack(fill="x")
-        self.title = GlitchText(head, title.upper(), app.tkfont(15), T["bg"])
+        self.title = GlitchText(head, title.upper(), app.tkfont(15), 'bg')
         self.title.pack(side="left")
-        self.model = tk.Label(head, text=model, bg=T["bg"], fg=T["muted"],
-                              font=app.font(9, False), anchor="e")
+        self.model = style(tk.Label(head, text=model, font=app.font(9, False), anchor="e"),
+                           bg='bg', fg='muted')
         self.model.pack(side="right", anchor="s", pady=(0, px(4)))
-        cap = tk.Label(self, text=t('perf.utilization').upper() + " · 60 S" if maximum else
-                       "60 S", bg=T["bg"], fg=T["dim"], font=app.font(7), anchor="w")
+        cap = style(tk.Label(self, text=t('perf.utilization').upper() + " · 60 S" if maximum else
+                       "60 S", font=app.font(7), anchor="w"), bg='bg', fg='dim')
         cap.pack(fill="x", pady=(px(4), px(2)))
         self.graph = Graph(self, colour, height=px(190), width=px(400), maximum=maximum,
-                           colour2=T["pink"] if len(series) > 1 else None,
+                           colour2='pink' if len(series) > 1 else None,
                            label=label or (lambda v: core.pct(v, 0)), font=app.font(7, False),
                            floor=1024)
         self.graph.pack(fill="both", expand=True)
@@ -84,20 +86,20 @@ class Pane(tk.Frame):
         self.extra_series: List[str] = []
         if extra:
             caption, ex_series, ex_max, ex_label = extra
-            tk.Label(self, text=caption.upper() + " · 60 S", bg=T["bg"], fg=T["dim"],
-                     font=app.font(7), anchor="w").pack(fill="x", pady=(px(8), px(2)))
+            style(tk.Label(self, text=caption.upper() + " · 60 S", font=app.font(7), anchor="w"),
+                  bg='bg', fg='dim').pack(fill="x", pady=(px(8), px(2)))
             self.extra_graph = Graph(self, colour, height=px(80), width=px(400),
                                      maximum=ex_max,
-                                     colour2=T["pink"] if len(ex_series) > 1 else None,
+                                     colour2='pink' if len(ex_series) > 1 else None,
                                      label=ex_label or (lambda v: core.pct(v, 0)),
                                      font=app.font(7, False), floor=1024)
             self.extra_graph.pack(fill="x")
             self.extra_series = ex_series
         self.thread_graphs: List[Graph] = []
         if threads:
-            tk.Label(self, text=t('perf.per_thread').upper(), bg=T["bg"], fg=T["dim"],
-                     font=app.font(7), anchor="w").pack(fill="x", pady=(px(8), px(2)))
-            grid = tk.Frame(self, bg=T["bg"])
+            style(tk.Label(self, text=t('perf.per_thread').upper(), font=app.font(7), anchor="w"),
+                  bg='bg', fg='dim').pack(fill="x", pady=(px(8), px(2)))
+            grid = style(tk.Frame(self), bg='bg')
             grid.pack(fill="x")
             cols = min(8, threads)
             for i in range(threads):
@@ -108,21 +110,20 @@ class Pane(tk.Frame):
             for c in range(cols):
                 grid.columnconfigure(c, weight=1, uniform="t")
         if note:
-            tk.Label(self, text=note, bg=T["bg"], fg=T["gold"], font=app.font(8, False),
-                     anchor="w", justify="left", wraplength=px(560)).pack(fill="x",
-                                                                           pady=(px(6), 0))
-        self.grid_frame = tk.Frame(self, bg=T["bg"])
+            style(tk.Label(self, text=note, font=app.font(8, False), anchor="w", justify="left",
+                           wraplength=px(560)), bg='bg', fg='gold').pack(fill="x", pady=(px(6), 0))
+        self.grid_frame = style(tk.Frame(self), bg='bg')
         self.grid_frame.pack(fill="x", pady=(px(10), 0))
         self.values: List[tk.Label] = []
         per_col = max(1, math.ceil(len(stats) / 3))
         for i, (label, _fn) in enumerate(stats):
             col, row = divmod(i, per_col)
-            cell = tk.Frame(self.grid_frame, bg=T["bg"])
+            cell = style(tk.Frame(self.grid_frame), bg='bg')
             cell.grid(row=row, column=col, sticky="w", padx=(0, px(26)), pady=(0, px(6)))
-            tk.Label(cell, text=label.upper(), bg=T["bg"], fg=T["muted"], font=app.font(7),
-                     anchor="w").pack(fill="x")
-            value = tk.Label(cell, text="—", bg=T["bg"], fg=T["text"], font=app.font(11),
-                             anchor="w")
+            style(tk.Label(cell, text=label.upper(), font=app.font(7),
+                     anchor="w"), bg='bg', fg='muted').pack(fill="x")
+            value = style(tk.Label(cell, text="—", font=app.font(11),
+                             anchor="w"), bg='bg', fg='text')
             value.pack(fill="x")
             self.values.append(value)
 
@@ -144,13 +145,14 @@ class Pane(tk.Frame):
 
 class PerfView(tk.Frame):
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
-        self.side = tk.Frame(self, bg=T["bg"], width=px(250))
+        self.side = style(tk.Frame(self, width=px(250)), bg='bg')
         self.side.pack(side="left", fill="y", padx=(px(6), 0), pady=px(10))
-        tk.Frame(self, bg=T["line"], width=1).pack(side="left", fill="y", pady=px(10))
-        self.right = tk.Frame(self, bg=T["bg"])
+        style(tk.Frame(self, width=1), bg='line').pack(side="left", fill="y", pady=px(10))
+        self.right = style(tk.Frame(self), bg='bg')
         self.right.pack(side="left", fill="both", expand=True, padx=px(18), pady=px(12))
         self.items: Dict[str, SideItem] = {}
         self.panes: Dict[str, Pane] = {}

@@ -97,7 +97,7 @@ class Window(unittest.TestCase):
                 with self.subTest(tab=tab):
                     self.assertEqual(clipped(app.root), [])
                 for key in ('status.paused', 'status.test_data', 'status.crashed'):
-                    app.set_status(text.t(key), 'white')
+                    app.set_status(text.t(key), 'text')
                     with self.subTest(tab=tab, status=key):
                         self.assertEqual(clipped(app.root), [])
             finally:
