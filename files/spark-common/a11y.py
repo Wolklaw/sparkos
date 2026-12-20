@@ -329,7 +329,9 @@ class Live:
     does it again whenever appearance.json changes. `css(settings)` returns the CSS text;
     `on_change(settings)` runs after a change (not at start) so a window can rebuild."""
 
-    def __init__(self, css, on_change=None, environ=None):
+    def __init__(self, css, on_change=None, environ=None, create_dirs=True):
+        """`create_dirs=False` is for reading only (the sign-in screen): a missing config folder
+        is left missing, and the watch is set up only if it already exists."""
         from gi.repository import Gdk, Gio, Gtk
         self._css, self._on_change, self._environ = css, on_change, environ
         self._display = Gdk.Display.get_default()
@@ -346,10 +348,12 @@ class Live:
         path = appearance_path(environ)
         self._monitor = None
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            self._monitor = Gio.File.new_for_path(os.path.dirname(path)).monitor_directory(
-                Gio.FileMonitorFlags.NONE, None)
-            self._monitor.connect('changed', self._changed)
+            if create_dirs:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+            if os.path.isdir(os.path.dirname(path)):
+                self._monitor = Gio.File.new_for_path(os.path.dirname(path)).monitor_directory(
+                    Gio.FileMonitorFlags.NONE, None)
+                self._monitor.connect('changed', self._changed)
         except Exception:
             self._monitor = None
         self._target = os.path.basename(path)

@@ -191,6 +191,13 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(changes[0][0].theme, 'dark')
         self.assertEqual(changes[0][1].theme, 'light')
 
+    def test_read_only_live_never_creates_the_config_dir(self):
+        # The sign-in screen (greeter) reads from /nonexistent and must not create it, even as root.
+        missing = os.path.join(self.tmp.name, 'missing')
+        env = {'XDG_CONFIG_HOME': missing, 'SPARK_APPEARANCE_SYSTEM': self.sys_path}
+        a11y.Live(lambda s: 'label { }', environ=env, create_dirs=False)
+        self.assertFalse(os.path.exists(missing))
+
     def test_live_watches_system_file(self):
         changes = []
         live = a11y.Live(
