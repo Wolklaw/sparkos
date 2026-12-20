@@ -1,0 +1,10 @@
+{
+  "call": "bus_connect",
+  "status": "PASS",
+  "args": {
+    "address_file": "/run/anaconda/bus.address"
+  },
+  "reply": {
+    "address": "unix:path=/tmp/dbus-T7IRgA55OI,guid=497f95857f11fec86985dee76b27152b"
+  }
+}

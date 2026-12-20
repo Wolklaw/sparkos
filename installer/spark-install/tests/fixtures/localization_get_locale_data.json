@@ -1,0 +1,22 @@
+{
+  "call": "localization_get_locale_data",
+  "status": "PASS",
+  "args": [
+    "fr_FR.UTF-8"
+  ],
+  "reply": {
+    "english-name": "French (France)",
+    "language-id": "fr",
+    "locale-id": "fr_FR.UTF-8",
+    "native-name": "Français (France)"
+  },
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Localization",
+    "path": "/org/fedoraproject/Anaconda/Modules/Localization",
+    "interface": "org.fedoraproject.Anaconda.Modules.Localization",
+    "method": "GetLocaleData",
+    "in_sig": "s",
+    "out_sig": "a{sv}",
+    "reply_type": "(a{sv})"
+  }
+}

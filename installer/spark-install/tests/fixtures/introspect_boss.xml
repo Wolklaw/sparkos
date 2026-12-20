@@ -1,0 +1,94 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- GDBus 2.90.2 -->
+<node>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="Get">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <method name="GetAll">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="a{sv}" name="properties" direction="out"/>
+    </method>
+    <method name="Set">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="in"/>
+    </method>
+    <signal name="PropertiesChanged">
+      <arg type="s" name="interface_name"/>
+      <arg type="a{sv}" name="changed_properties"/>
+      <arg type="as" name="invalidated_properties"/>
+    </signal>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg type="s" name="xml_data" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg type="s" name="machine_uuid" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.fedoraproject.Anaconda.Boss">
+    <method name="CollectConfigureBootloaderTasks">
+      <arg type="as" name="kernel_versions" direction="in">
+      </arg>
+      <arg type="a(so)" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="CollectConfigureRuntimeTasks">
+      <arg type="a(so)" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="CollectInstallSystemTasks">
+      <arg type="a(so)" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="CollectRequirements">
+      <arg type="aa{sv}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GenerateKickstart">
+      <arg type="s" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetModules">
+      <arg type="as" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="InstallWithTasks">
+      <arg type="ao" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="Quit">
+    </method>
+    <method name="ReadKickstartFile">
+      <arg type="s" name="path" direction="in">
+      </arg>
+      <arg type="a{sv}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="SetLocale">
+      <arg type="s" name="locale" direction="in">
+      </arg>
+    </method>
+    <method name="StartModulesWithTask">
+      <arg type="o" name="return" direction="out">
+      </arg>
+    </method>
+    <property type="s" name="ActiveInstallationTask" access="read">
+    </property>
+    <property type="s" name="InstallationStatus" access="read">
+    </property>
+    <property type="s" name="PendingErrorMessage" access="read">
+    </property>
+    <property type="s" name="PendingErrorType" access="read">
+    </property>
+  </interface>
+  <node name="Task"/>
+</node>

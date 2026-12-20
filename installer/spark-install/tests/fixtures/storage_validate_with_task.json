@@ -1,0 +1,15 @@
+{
+  "call": "storage_validate_with_task",
+  "status": "PASS",
+  "args": null,
+  "reply": "/org/fedoraproject/Anaconda/Modules/Storage/Task/4",
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/Partitioning/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.Partitioning",
+    "method": "ValidateWithTask",
+    "in_sig": "",
+    "out_sig": "o",
+    "reply_type": "(o)"
+  }
+}

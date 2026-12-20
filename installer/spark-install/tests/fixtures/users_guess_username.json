@@ -1,0 +1,17 @@
+{
+  "call": "users_guess_username",
+  "status": "PASS",
+  "args": [
+    "Élodie Test"
+  ],
+  "reply": "etest",
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Users",
+    "path": "/org/fedoraproject/Anaconda/Modules/Users",
+    "interface": "org.fedoraproject.Anaconda.Modules.Users",
+    "method": "GuessUsernameFromFullName",
+    "in_sig": "s",
+    "out_sig": "s",
+    "reply_type": "(s)"
+  }
+}

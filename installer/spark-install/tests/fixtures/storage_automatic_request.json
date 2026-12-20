@@ -1,0 +1,53 @@
+{
+  "call": "storage_automatic_request",
+  "status": "PASS",
+  "args": {
+    "partitioning-scheme": 1,
+    "keys": [
+      "backup-passphrase-enabled",
+      "cipher",
+      "encrypted",
+      "escrow-certificate",
+      "excluded-mount-points",
+      "file-system-type",
+      "hibernation",
+      "luks-version",
+      "opal-admin-passphrase",
+      "partitioning-scheme",
+      "passphrase",
+      "pbkdf",
+      "pbkdf-iterations",
+      "pbkdf-memory",
+      "pbkdf-time",
+      "reformatted-mount-points",
+      "removed-mount-points",
+      "reused-mount-points"
+    ]
+  },
+  "reply": {
+    "backup-passphrase-enabled": false,
+    "cipher": "",
+    "encrypted": false,
+    "escrow-certificate": "",
+    "excluded-mount-points": [],
+    "file-system-type": "",
+    "hibernation": false,
+    "luks-version": "",
+    "opal-admin-passphrase": "",
+    "partitioning-scheme": 1,
+    "passphrase": "",
+    "pbkdf": "",
+    "pbkdf-iterations": 0,
+    "pbkdf-memory": 0,
+    "pbkdf-time": 0,
+    "reformatted-mount-points": [],
+    "removed-mount-points": [],
+    "reused-mount-points": []
+  },
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/Partitioning/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.Partitioning.Automatic",
+    "property": "Request"
+  }
+}

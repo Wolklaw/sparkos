@@ -1,0 +1,15 @@
+{
+  "call": "storage_scan_devices_with_task",
+  "status": "PASS",
+  "args": null,
+  "reply": "/org/fedoraproject/Anaconda/Modules/Storage/Task/2",
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage",
+    "method": "ScanDevicesWithTask",
+    "in_sig": "",
+    "out_sig": "o",
+    "reply_type": "(o)"
+  }
+}

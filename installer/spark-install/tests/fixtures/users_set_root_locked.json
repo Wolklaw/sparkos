@@ -1,0 +1,16 @@
+{
+  "call": "users_set_root_locked",
+  "status": "PASS",
+  "args": {
+    "property": "IsRootAccountLocked",
+    "value": true
+  },
+  "reply": true,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Users",
+    "path": "/org/fedoraproject/Anaconda/Modules/Users",
+    "interface": "org.fedoraproject.Anaconda.Modules.Users",
+    "property": "IsRootAccountLocked",
+    "variant_type": "b"
+  }
+}

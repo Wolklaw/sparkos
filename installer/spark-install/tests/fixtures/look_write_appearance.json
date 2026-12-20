@@ -1,0 +1,11 @@
+{
+  "call": "look_write_appearance",
+  "status": "PASS",
+  "args": {
+    "path": "/run/spark-install/appearance.json"
+  },
+  "reply": {
+    "theme": "light",
+    "glitch": false
+  }
+}

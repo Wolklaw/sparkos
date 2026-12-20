@@ -1,0 +1,219 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- GDBus 2.90.2 -->
+<node>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="Get">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <method name="GetAll">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="a{sv}" name="properties" direction="out"/>
+    </method>
+    <method name="Set">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="in"/>
+    </method>
+    <signal name="PropertiesChanged">
+      <arg type="s" name="interface_name"/>
+      <arg type="a{sv}" name="changed_properties"/>
+      <arg type="as" name="invalidated_properties"/>
+    </signal>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg type="s" name="xml_data" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg type="s" name="machine_uuid" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Handler">
+    <method name="FindDevicesWithTask">
+      <arg type="o" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="FindExistingSystemsWithTask">
+      <arg type="o" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="FindMountablePartitions">
+      <arg type="as" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="FindOpticalMedia">
+      <arg type="as" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="FindUnconfiguredLUKS">
+      <arg type="as" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetDeviceMountOptions">
+      <arg type="s" name="device_id" direction="in">
+      </arg>
+      <arg type="s" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="MountDevice">
+      <arg type="s" name="device_id" direction="in">
+      </arg>
+      <arg type="s" name="mount_point" direction="in">
+      </arg>
+      <arg type="s" name="options" direction="in">
+      </arg>
+    </method>
+    <method name="MountExistingSystemWithTask">
+      <arg type="s" name="device_id" direction="in">
+      </arg>
+      <arg type="b" name="read_only" direction="in">
+      </arg>
+      <arg type="o" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="SetDeviceMountOptions">
+      <arg type="s" name="device_id" direction="in">
+      </arg>
+      <arg type="s" name="mount_options" direction="in">
+      </arg>
+    </method>
+    <method name="SetDevicePassphrase">
+      <arg type="s" name="device_id" direction="in">
+      </arg>
+      <arg type="s" name="passphrase" direction="in">
+      </arg>
+    </method>
+    <method name="UnlockDevice">
+      <arg type="s" name="device_id" direction="in">
+      </arg>
+      <arg type="s" name="passphrase" direction="in">
+      </arg>
+      <arg type="b" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="UnmountDevice">
+      <arg type="s" name="device_id" direction="in">
+      </arg>
+      <arg type="s" name="mount_point" direction="in">
+      </arg>
+    </method>
+  </interface>
+  <interface name="org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Viewer">
+    <method name="GetActions">
+      <arg type="aa{sv}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetAncestors">
+      <arg type="as" name="device_ids" direction="in">
+      </arg>
+      <arg type="as" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetBootDevice">
+      <arg type="s" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetDeviceData">
+      <arg type="s" name="device_id" direction="in">
+      </arg>
+      <arg type="a{sv}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetDevices">
+      <arg type="as" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetDiskFreeSpace">
+      <arg type="as" name="disk_ids" direction="in">
+      </arg>
+      <arg type="t" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetDiskReclaimableSpace">
+      <arg type="as" name="disk_ids" direction="in">
+      </arg>
+      <arg type="t" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetDiskTotalSpace">
+      <arg type="as" name="disk_ids" direction="in">
+      </arg>
+      <arg type="t" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetDisks">
+      <arg type="as" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetExistingSystems">
+      <arg type="aa{sv}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetFileSystemFreeSpace">
+      <arg type="as" name="mount_points" direction="in">
+      </arg>
+      <arg type="t" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetFormatData">
+      <arg type="s" name="device_id" direction="in">
+      </arg>
+      <arg type="a{sv}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetFormatTypeData">
+      <arg type="s" name="name" direction="in">
+      </arg>
+      <arg type="a{sv}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetFreeSpaceForSystem">
+      <arg type="as" name="mount_points" direction="in">
+      </arg>
+      <arg type="t" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetFstabSpec">
+      <arg type="s" name="device_id" direction="in">
+      </arg>
+      <arg type="s" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetMountPointConstraints">
+      <arg type="as" name="disk_ids" direction="in">
+      </arg>
+      <arg type="aa{sv}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetMountPoints">
+      <arg type="a{ss}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetRequiredDeviceSize">
+      <arg type="t" name="required_space" direction="in">
+      </arg>
+      <arg type="t" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetRootDevice">
+      <arg type="s" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetSupportedFileSystems">
+      <arg type="as" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="ResolveDevice">
+      <arg type="s" name="dev_spec" direction="in">
+      </arg>
+      <arg type="s" name="return" direction="out">
+      </arg>
+    </method>
+  </interface>
+</node>

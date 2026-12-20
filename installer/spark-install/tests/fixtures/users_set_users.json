@@ -1,0 +1,43 @@
+{
+  "call": "users_set_users",
+  "status": "PASS",
+  "args": {
+    "property": "Users",
+    "value": [
+      {
+        "name": "sparktest",
+        "gecos": "Spark Test",
+        "groups": [
+          "wheel"
+        ],
+        "password": "$6$hKIJY6lsI5HJ03mM$X/uMPJDTrYB3JZ0u4BKw6B8FsIwmAMyGKRCTDM.FuW1/th1DxP32dNXQ5.GgsjA4IgUvwAJmUe8LaX9kje2Sq0",
+        "is-crypted": true
+      }
+    ]
+  },
+  "reply": [
+    {
+      "gecos": "Spark Test",
+      "gid": 0,
+      "gid-mode": "ID_MODE_USE_DEFAULT",
+      "groups": [
+        "wheel"
+      ],
+      "homedir": "",
+      "is-crypted": true,
+      "lock": false,
+      "name": "sparktest",
+      "password": "$6$hKIJY6lsI5HJ03mM$X/uMPJDTrYB3JZ0u4BKw6B8FsIwmAMyGKRCTDM.FuW1/th1DxP32dNXQ5.GgsjA4IgUvwAJmUe8LaX9kje2Sq0",
+      "shell": "",
+      "uid": 0,
+      "uid-mode": "ID_MODE_USE_DEFAULT"
+    }
+  ],
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Users",
+    "path": "/org/fedoraproject/Anaconda/Modules/Users",
+    "interface": "org.fedoraproject.Anaconda.Modules.Users",
+    "property": "Users",
+    "variant_type": "aa{sv}"
+  }
+}

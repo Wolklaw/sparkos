@@ -1,0 +1,14 @@
+{
+  "call": "storage_configure_task_run",
+  "status": "PASS",
+  "args": {
+    "task": "/org/fedoraproject/Anaconda/Modules/Storage/Task/3"
+  },
+  "reply": {
+    "progress": [],
+    "succeeded": true,
+    "failed": false,
+    "stopped": true,
+    "timed_out": false
+  }
+}

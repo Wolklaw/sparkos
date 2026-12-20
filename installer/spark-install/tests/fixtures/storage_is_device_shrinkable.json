@@ -1,0 +1,17 @@
+{
+  "call": "storage_is_device_shrinkable",
+  "status": "PASS",
+  "args": [
+    "nvme0n1p3"
+  ],
+  "reply": true,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Resizable",
+    "method": "IsDeviceShrinkable",
+    "in_sig": "s",
+    "out_sig": "b",
+    "reply_type": "(b)"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "call": "boss_installation_status",
+  "status": "PASS",
+  "args": {
+    "when": "before_and_after_install"
+  },
+  "reply": {
+    "before": "not_started",
+    "after": "succeeded"
+  }
+}

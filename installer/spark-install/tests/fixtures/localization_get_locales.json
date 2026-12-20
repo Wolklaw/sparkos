@@ -1,0 +1,23 @@
+{
+  "call": "localization_get_locales",
+  "status": "PASS",
+  "args": [
+    "fr"
+  ],
+  "reply": [
+    "fr_FR.UTF-8",
+    "fr_CA.UTF-8",
+    "fr_BE.UTF-8",
+    "fr_CH.UTF-8",
+    "fr_LU.UTF-8"
+  ],
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Localization",
+    "path": "/org/fedoraproject/Anaconda/Modules/Localization",
+    "interface": "org.fedoraproject.Anaconda.Modules.Localization",
+    "method": "GetLocales",
+    "in_sig": "s",
+    "out_sig": "as",
+    "reply_type": "(as)"
+  }
+}

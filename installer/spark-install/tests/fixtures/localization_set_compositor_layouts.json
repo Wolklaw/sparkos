@@ -1,0 +1,20 @@
+{
+  "call": "localization_set_compositor_layouts",
+  "status": "PASS",
+  "args": [
+    [
+      "fr"
+    ],
+    []
+  ],
+  "reply": null,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Localization",
+    "path": "/org/fedoraproject/Anaconda/Modules/Localization",
+    "interface": "org.fedoraproject.Anaconda.Modules.Localization",
+    "method": "SetCompositorLayouts",
+    "in_sig": "asas",
+    "out_sig": "",
+    "reply_type": null
+  }
+}

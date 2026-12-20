@@ -1,0 +1,16 @@
+{
+  "call": "task_get_steps",
+  "status": "PASS",
+  "args": {
+    "tasks": [
+      "/org/fedoraproject/Anaconda/Boss/Task/2"
+    ]
+  },
+  "reply": [
+    {
+      "task": "/org/fedoraproject/Anaconda/Boss/Task/2",
+      "via": "property Steps",
+      "steps": 0
+    }
+  ]
+}

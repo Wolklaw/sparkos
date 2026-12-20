@@ -1,0 +1,20 @@
+{
+  "call": "localization_set_x_layouts",
+  "status": "PASS",
+  "args": {
+    "property": "XLayouts",
+    "value": [
+      "fr"
+    ]
+  },
+  "reply": [
+    "fr"
+  ],
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Localization",
+    "path": "/org/fedoraproject/Anaconda/Modules/Localization",
+    "interface": "org.fedoraproject.Anaconda.Modules.Localization",
+    "property": "XLayouts",
+    "variant_type": "as"
+  }
+}

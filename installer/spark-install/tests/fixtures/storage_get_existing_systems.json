@@ -1,0 +1,25 @@
+{
+  "call": "storage_get_existing_systems",
+  "status": "PASS",
+  "args": null,
+  "reply": [
+    {
+      "devices": [
+        "nvme0n1p2",
+        "nvme0n1p3",
+        "nvme0n1p1"
+      ],
+      "mount-points": {},
+      "os-name": "Windows"
+    }
+  ],
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Viewer",
+    "method": "GetExistingSystems",
+    "in_sig": "",
+    "out_sig": "aa{sv}",
+    "reply_type": "(aa{sv})"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "call": "task_signal_succeeded",
+  "status": "PASS",
+  "args": {
+    "tasks": [
+      "/org/fedoraproject/Anaconda/Boss/Task/2"
+    ]
+  },
+  "reply": {
+    "all_succeeded": true
+  }
+}

@@ -1,0 +1,182 @@
+{
+  "call": "storage_get_actions",
+  "status": "PASS",
+  "args": null,
+  "reply": [
+    {
+      "action-description": "supprimer un format",
+      "action-type": "destroy",
+      "attrs": {
+        "serial": "QEMU_NVMe_Ctrl_SPARKDATA_1"
+      },
+      "device-description": "nvme0n1p4 sur QEMU NVMe Ctrl",
+      "device-id": "nvme0n1p4",
+      "device-name": "nvme0n1p4",
+      "object-description": "ext4",
+      "object-type": "format"
+    },
+    {
+      "action-description": "supprimer un périphérique",
+      "action-type": "destroy",
+      "attrs": {
+        "serial": "QEMU_NVMe_Ctrl_SPARKDATA_1"
+      },
+      "device-description": "nvme0n1p4 sur QEMU NVMe Ctrl",
+      "device-id": "nvme0n1p4",
+      "device-name": "nvme0n1p4",
+      "object-description": "partition",
+      "object-type": "device"
+    },
+    {
+      "action-description": "redimensionner un format",
+      "action-type": "resize",
+      "attrs": {
+        "serial": "QEMU_NVMe_Ctrl_SPARKDATA_1"
+      },
+      "device-description": "nvme0n1p3 sur QEMU NVMe Ctrl",
+      "device-id": "nvme0n1p3",
+      "device-name": "nvme0n1p3",
+      "object-description": "ntfs",
+      "object-type": "format"
+    },
+    {
+      "action-description": "redimensionner un périphérique",
+      "action-type": "resize",
+      "attrs": {
+        "serial": "QEMU_NVMe_Ctrl_SPARKDATA_1"
+      },
+      "device-description": "nvme0n1p3 sur QEMU NVMe Ctrl",
+      "device-id": "nvme0n1p3",
+      "device-name": "nvme0n1p3",
+      "object-description": "partition",
+      "object-type": "device"
+    },
+    {
+      "action-description": "créer un périphérique",
+      "action-type": "create",
+      "attrs": {
+        "mount-point": "/boot",
+        "serial": "QEMU_NVMe_Ctrl_SPARKDATA_1"
+      },
+      "device-description": "nvme0n1p4 sur QEMU NVMe Ctrl",
+      "device-id": "nvme0n1p4",
+      "device-name": "nvme0n1p4",
+      "object-description": "partition",
+      "object-type": "device"
+    },
+    {
+      "action-description": "créer un format",
+      "action-type": "create",
+      "attrs": {
+        "mount-point": "/boot",
+        "serial": "QEMU_NVMe_Ctrl_SPARKDATA_1"
+      },
+      "device-description": "nvme0n1p4 sur QEMU NVMe Ctrl",
+      "device-id": "nvme0n1p4",
+      "device-name": "nvme0n1p4",
+      "object-description": "ext4",
+      "object-type": "format"
+    },
+    {
+      "action-description": "créer un périphérique",
+      "action-type": "create",
+      "attrs": {
+        "serial": "QEMU_NVMe_Ctrl_SPARKDATA_1"
+      },
+      "device-description": "nvme0n1p5 sur QEMU NVMe Ctrl",
+      "device-id": "nvme0n1p5",
+      "device-name": "nvme0n1p5",
+      "object-description": "partition",
+      "object-type": "device"
+    },
+    {
+      "action-description": "créer un format",
+      "action-type": "create",
+      "attrs": {
+        "serial": "QEMU_NVMe_Ctrl_SPARKDATA_1"
+      },
+      "device-description": "nvme0n1p5 sur QEMU NVMe Ctrl",
+      "device-id": "nvme0n1p5",
+      "device-name": "nvme0n1p5",
+      "object-description": "btrfs",
+      "object-type": "format"
+    },
+    {
+      "action-description": "créer un périphérique",
+      "action-type": "create",
+      "attrs": {},
+      "device-description": "sparkos",
+      "device-id": "BTRFS-b037201e-3e47-4250-b6d1-3d945d0d7610",
+      "device-name": "sparkos",
+      "object-description": "btrfs volume",
+      "object-type": "device"
+    },
+    {
+      "action-description": "créer un format",
+      "action-type": "create",
+      "attrs": {},
+      "device-description": "sparkos",
+      "device-id": "BTRFS-b037201e-3e47-4250-b6d1-3d945d0d7610",
+      "device-name": "sparkos",
+      "object-description": "btrfs",
+      "object-type": "format"
+    },
+    {
+      "action-description": "créer un périphérique",
+      "action-type": "create",
+      "attrs": {
+        "mount-point": "/home"
+      },
+      "device-description": "home",
+      "device-id": "BTRFS-b037201e-3e47-4250-b6d1-3d945d0d7610-home",
+      "device-name": "home",
+      "object-description": "btrfs subvolume",
+      "object-type": "device"
+    },
+    {
+      "action-description": "créer un format",
+      "action-type": "create",
+      "attrs": {
+        "mount-point": "/home"
+      },
+      "device-description": "home",
+      "device-id": "BTRFS-b037201e-3e47-4250-b6d1-3d945d0d7610-home",
+      "device-name": "home",
+      "object-description": "btrfs",
+      "object-type": "format"
+    },
+    {
+      "action-description": "créer un périphérique",
+      "action-type": "create",
+      "attrs": {
+        "mount-point": "/"
+      },
+      "device-description": "root",
+      "device-id": "BTRFS-b037201e-3e47-4250-b6d1-3d945d0d7610-root",
+      "device-name": "root",
+      "object-description": "btrfs subvolume",
+      "object-type": "device"
+    },
+    {
+      "action-description": "créer un format",
+      "action-type": "create",
+      "attrs": {
+        "mount-point": "/"
+      },
+      "device-description": "root",
+      "device-id": "BTRFS-b037201e-3e47-4250-b6d1-3d945d0d7610-root",
+      "device-name": "root",
+      "object-description": "btrfs",
+      "object-type": "format"
+    }
+  ],
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Viewer",
+    "method": "GetActions",
+    "in_sig": "",
+    "out_sig": "aa{sv}",
+    "reply_type": "(aa{sv})"
+  }
+}

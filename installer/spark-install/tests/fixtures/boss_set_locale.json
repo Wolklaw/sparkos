@@ -1,0 +1,17 @@
+{
+  "call": "boss_set_locale",
+  "status": "PASS",
+  "args": [
+    "fr_FR.UTF-8"
+  ],
+  "reply": null,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Boss",
+    "path": "/org/fedoraproject/Anaconda/Boss",
+    "interface": "org.fedoraproject.Anaconda.Boss",
+    "method": "SetLocale",
+    "in_sig": "s",
+    "out_sig": "",
+    "reply_type": null
+  }
+}
