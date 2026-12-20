@@ -19,7 +19,7 @@ from tkinter import ttk
 from . import BIG_FILE, HUGE_LINE, LONG_LINE, fileio, syntax
 from .fileio import Format
 from .search import Lines
-from .widgets import T, mix
+from .widgets import T, follow, mix, style
 
 if TYPE_CHECKING:
     from .app import App
@@ -30,12 +30,12 @@ FIRST_SCREEN = 96 * 1024  # inserted at once, before the window gets control bac
 MARGIN = 40              # lines coloured above and below the screen
 CATCHUP_SYNC = 3000      # lines lexed at once to learn the state at the top of the screen
 
-COLOURS = {
-    'comment': T["muted"], 'string': T["gold"], 'keyword': T["accent"],
-    'constant': "#ff9ebb", 'number': "#b9a6ff", 'type': "#ff9ebb", 'func': "#8ec9ff",
-    'def': T["ch_b"], 'meta': T["pink"], 'key': "#8ec9ff", 'heading': T["accent"],
-    'tag': T["accent"], 'attr': "#8ec9ff", 'var': "#b9a6ff", 'code': T["gold"],
-    'link': T["ch_b"], 'emph': T["text"],
+COLOURS = {      # syntax tag -> palette key (read when drawn, so a switch recolours the text)
+    'comment': 'muted', 'string': 'gold', 'keyword': 'accent',
+    'constant': 'pink', 'number': 'lilac', 'type': 'pink', 'func': 'sky',
+    'def': 'sky', 'meta': 'pink', 'key': 'sky', 'heading': 'accent',
+    'tag': 'accent', 'attr': 'sky', 'var': 'lilac', 'code': 'gold',
+    'link': 'sky', 'emph': 'text',
 }
 
 
@@ -167,16 +167,16 @@ class Buffer:
         self.first_screen_at: Optional[float] = None
 
         px = app.px
-        self.frame = tk.Frame(app.body, bg=T["bg"])
-        self.gutter = tk.Canvas(self.frame, bg=T["bg"], highlightthickness=0, bd=0, width=px(40),
-                                takefocus=0)
-        self.text = tk.Text(
+        self.frame = style(tk.Frame(app.body), bg='bg')
+        self.gutter = style(tk.Canvas(self.frame, highlightthickness=0, bd=0, width=px(40),
+                                      takefocus=0), bg='bg')
+        self.text = style(tk.Text(
             self.frame, wrap='word' if self.wrap else 'none', undo=True, autoseparators=True,
-            maxundo=-1, font=app.editor_font, bg=T["bg"], fg=T["text"],
-            insertbackground=T["accent"], insertwidth=max(2, px(2)), insertofftime=500,
-            insertontime=700, selectbackground=T["line2"], inactiveselectbackground=T["line"],
-            relief='flat', bd=0, highlightthickness=0, padx=px(8), pady=px(4),
-            exportselection=True, spacing1=0, spacing3=0, takefocus=1)
+            maxundo=-1, font=app.editor_font, insertwidth=max(2, px(2)), insertofftime=500,
+            insertontime=700, relief='flat', bd=0, highlightthickness=0, padx=px(8), pady=px(4),
+            exportselection=True, spacing1=0, spacing3=0, takefocus=1),
+            bg='bg', fg='text', insertbackground='accent', selectbackground='line2',
+            inactiveselectbackground='line')
         self.vbar = ttk.Scrollbar(self.frame, orient='vertical', command=self._scrollbar,
                                   style="Spark.Vertical.TScrollbar")
         self.hbar = ttk.Scrollbar(self.frame, orient='horizontal', command=self.text.xview,
@@ -190,13 +190,10 @@ class Buffer:
         self._place_hbar()
         self.set_tabs()
 
-        self.text.tag_configure('curline', background=T["panel"])
-        for tag in syntax.TAGS:
-            self.text.tag_configure('sx_' + tag, foreground=COLOURS[tag])
         self.text.tag_configure('sx_heading', font=app.editor_bold)
         self.text.tag_configure('sx_emph', font=app.editor_bold)
-        self.text.tag_configure('found', background=mix(T["gold"], T["bg"], 0.72))
-        self.text.tag_configure('found_cur', background=T["gold"], foreground=T["on_accent"])
+        self._gutter_range = (1, 1)
+        follow(self.text, self._restyle)
         self.text.tag_lower('curline')
         self.text.tag_raise('found')
         self.text.tag_raise('sel')
@@ -209,6 +206,17 @@ class Buffer:
         self.highlighter = Highlighter(self)
         self._install_proxy()
         self._bind()
+
+    def _restyle(self) -> None:
+        """Colours of the tags and the gutter, from the current palette (on a switch too)."""
+        tx = self.text
+        tx.tag_configure('curline', background=T["panel"])
+        for tag in syntax.TAGS:
+            tx.tag_configure('sx_' + tag, foreground=T[COLOURS[tag]])
+        tx.tag_configure('found', background=mix(T["gold"], T["bg"], 0.72))
+        tx.tag_configure('found_cur', background=T["gold"], foreground=T["on_accent"])
+        if hasattr(self, '_orig'):               # not while the buffer is still being built
+            self._draw_gutter(*self._gutter_range)
 
     # ─── The proxy: every change to the text comes through here ────
 
@@ -245,6 +253,8 @@ class Buffer:
                 self._cursor_moved()
             return result
         except tk.TclError:
+            if cmd in ('configure', 'cget'):
+                raise                            # an unknown option is the caller's to see
             # Tk's own bindings call some commands expecting an error to be caught
             # (deleting a selection that isn't there); answer them the way IDLE does
             return ''
@@ -481,6 +491,7 @@ class Buffer:
         if digits != self._gutter_digits:
             self._gutter_digits = digits
             g.configure(width=app.gutter_font.measure('0' * digits) + app.px(18))
+        self._gutter_range = (first, last)
         g.delete('all')
         width = int(g.cget('width'))
         current = self._curline

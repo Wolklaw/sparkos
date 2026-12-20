@@ -23,7 +23,8 @@ from .findbar import FindBar
 from .instance import Listener
 from .text import t
 from .ui import StatusItem, TabStrip, ask, menu, style_scrollbars
-from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, IconButton, Mark, Strip, WolkButton
+from .widgets import (MONO_FAMILIES, T, Glitch, GlitchText, IconButton, Mark, Strip, WolkButton,
+                      follow, style)
 
 SYNC_OPEN = 1024 * 1024          # files up to this size are read before the tab shows
 
@@ -109,6 +110,7 @@ class App:
         self.root.withdraw()
         self.root.title(APP_NAME)
         self.root.report_callback_exception = self._on_tk_error
+        T.watch(self.root)                        # follow the theme and glitch switches live
         self.scale = detect_scale(self.root)
         try:
             self.root.tk.call('tk', 'scaling', self.scale * 96 / 72)
@@ -158,7 +160,7 @@ class App:
         elif self.current is None:
             self.select(self.buffers[-1])
         if restored:
-            self.status(t('status.restored', n=restored), T["gold"])
+            self.status(t('status.restored', n=restored), 'gold')
         self.root.deiconify()
         self.glitch.add(self.title, self.mark, self.strip)
         if not bench:
@@ -180,17 +182,17 @@ class App:
 
     def _build(self) -> None:
         root, px = self.root, self.px
-        root.configure(bg=T["bg"])
-        self.main = tk.Frame(root, bg=T["bg"])
+        style(root, bg='bg')
+        self.main = style(tk.Frame(root), bg='bg')
         self.main.pack(fill='both', expand=True)
 
-        header = tk.Frame(self.main, bg=T["bg"], padx=px(10))
+        header = style(tk.Frame(self.main, padx=px(10)), bg='bg')
         header.pack(fill='x', side='top')
-        self.mark = Mark(header, px(26), T["bg"])
+        self.mark = Mark(header, px(26), 'bg')
         self.mark.pack(side='left', pady=px(6))
-        self.title = GlitchText(header, APP_NAME.upper(), self.font(10, True), bg=T["bg"])
+        self.title = GlitchText(header, APP_NAME.upper(), self.font(10, True), bg='bg')
         self.title.pack(side='left', padx=(px(6), px(12)))
-        buttons = tk.Frame(header, bg=T["bg"])
+        buttons = style(tk.Frame(header), bg='bg')
         buttons.pack(side='right')
         size = px(28)
         self.menu_button = IconButton(buttons, 'menu', self.show_menu, size, tip=t('tip.menu'))
@@ -211,12 +213,12 @@ class App:
         self.strip.pack(fill='x', side='top')
 
         # status bar (packed before the body so it keeps its place at the bottom)
-        bar = tk.Frame(self.main, bg=T["panel"])
+        bar = style(tk.Frame(self.main), bg='panel')
         bar.pack(fill='x', side='bottom')
-        tk.Frame(bar, bg=T["line"], height=1).pack(fill='x', side='top')
+        style(tk.Frame(bar, height=1), bg='line').pack(fill='x', side='top')
         label = self.font(8, True)
-        self.st_message = tk.Label(bar, text='', font=label, bg=T["panel"], fg=T["muted"],
-                                   anchor='w', padx=px(10), pady=px(3))
+        self.st_message = style(tk.Label(bar, text='', font=label, anchor='w', padx=px(10),
+                                         pady=px(3)), bg='panel', fg='muted')
         self.st_zoom = StatusItem(bar, label, px, lambda _e: self.zoom(0))
         self.st_wrap = StatusItem(bar, label, px, lambda _e: self.toggle_wrap())
         self.st_newline = StatusItem(bar, label, px, self._newline_menu)
@@ -230,7 +232,7 @@ class App:
         # packed last, so a long message is the one cut short, not the items on the right
         self.st_message.pack(side='left', fill='x', expand=True)
 
-        self.body = tk.Frame(self.main, bg=T["bg"])
+        self.body = style(tk.Frame(self.main), bg='bg')
         self.body.pack(fill='both', expand=True)
         self.findbar = FindBar(self)
         self.start = self._build_start()
@@ -241,21 +243,21 @@ class App:
 
     def _build_start(self) -> tk.Frame:
         px = self.px
-        frame = tk.Frame(self.body, bg=T["bg"])
-        inner = tk.Frame(frame, bg=T["bg"])
+        frame = style(tk.Frame(self.body), bg='bg')
+        inner = style(tk.Frame(frame), bg='bg')
         inner.place(relx=0.5, rely=0.42, anchor='center')
         self.start_title = GlitchText(inner, t('start.title').upper(), self.font(14, True),
-                                      bg=T["bg"])
+                                      bg='bg')
         self.start_title.pack(anchor='w')
-        row = tk.Frame(inner, bg=T["bg"])
+        row = style(tk.Frame(inner), bg='bg')
         row.pack(anchor='w', pady=(px(10), px(18)))
         WolkButton(row, t('start.new') + '  Ctrl+N', self.new_buffer, self.font(9, True),
                    variant='primary').pack(side='left', padx=(0, px(8)))
         WolkButton(row, t('start.open') + '  Ctrl+O', self.open_dialog,
                    self.font(9, True)).pack(side='left')
-        tk.Label(inner, text=t('start.recent').upper(), font=self.font(8, True), bg=T["bg"],
-                 fg=T["muted"]).pack(anchor='w')
-        self.recent_box = tk.Frame(inner, bg=T["bg"])
+        style(tk.Label(inner, text=t('start.recent').upper(), font=self.font(8, True)),
+              bg='bg', fg='muted').pack(anchor='w')
+        self.recent_box = style(tk.Frame(inner), bg='bg')
         self.recent_box.pack(anchor='w', fill='x', pady=(px(4), 0))
         return frame
 
@@ -264,24 +266,24 @@ class App:
             w.destroy()
         recent = [p for p in core.load_recent() if os.path.exists(p)][:10]
         if not recent:
-            tk.Label(self.recent_box, text=t('start.no_recent'), font=self.font(9, False),
-                     bg=T["bg"], fg=T["dim"]).pack(anchor='w')
+            style(tk.Label(self.recent_box, text=t('start.no_recent'), font=self.font(9, False)),
+                  bg='bg', fg='dim').pack(anchor='w')
         for path in recent:
-            row = tk.Frame(self.recent_box, bg=T["bg"], cursor='hand2')
+            row = style(tk.Frame(self.recent_box, cursor='hand2'), bg='bg')
             row.pack(anchor='w', fill='x')
-            name = tk.Label(row, text=os.path.basename(path), font=self.font(10, False),
-                            bg=T["bg"], fg=T["text"], anchor='w', padx=self.px(4),
-                            pady=self.px(2))
-            folder = tk.Label(row, text=core.home_short(os.path.dirname(path)),
-                              font=self.font(9, False), bg=T["bg"], fg=T["dim"], anchor='w')
+            name = style(tk.Label(row, text=os.path.basename(path), font=self.font(10, False),
+                                  anchor='w', padx=self.px(4), pady=self.px(2)),
+                         bg='bg', fg='text')
+            folder = style(tk.Label(row, text=core.home_short(os.path.dirname(path)),
+                                    font=self.font(9, False), anchor='w'), bg='bg', fg='dim')
             name.pack(side='left')
             folder.pack(side='left', padx=(self.px(6), 0))
             parts = (row, name, folder)
 
             def hover(on, parts=parts):
                 for w in parts:
-                    w.configure(bg=T["panel"] if on else T["bg"])
-                parts[1].configure(fg=T["accent"] if on else T["text"])
+                    style(w, bg='panel' if on else 'bg')
+                style(parts[1], fg='accent' if on else 'text')
             for w in parts:
                 w.bind('<Enter>', lambda _e, h=hover: h(True))
                 w.bind('<Leave>', lambda _e, h=hover: h(False))
@@ -523,7 +525,7 @@ class App:
                     buf.goto_line(line, max(0, col - 1))
                 return buf
         if os.path.isdir(path):
-            self.status(f"{core.home_short(path)}: {t('error.is_folder')}", T["pink"])
+            self.status(f"{core.home_short(path)}: {t('error.is_folder')}", 'pink')
             return None
         # an untouched, empty Untitled tab makes way for the file
         spare = self.current if (self.current and not self.current.path
@@ -542,7 +544,7 @@ class App:
             buf.load('', Format())
             if cursor:
                 buf.goto_index(cursor)
-            self.status(t('status.new_file', path=core.home_short(path)), T["gold"])
+            self.status(t('status.new_file', path=core.home_short(path)), 'gold')
             self.update_status()
             return buf
         try:
@@ -599,7 +601,7 @@ class App:
         elif len(text) > BIG_FILE:
             self.status(t('status.big', name=buf.title, size=core.size_text(st.st_size)))
         elif fmt.mixed:
-            self.status(t('status.mixed', name=buf.title, nl=fmt.newline_label()), T["gold"])
+            self.status(t('status.mixed', name=buf.title, nl=fmt.newline_label()), 'gold')
         self.update_status()
         self._save_session_soon()
 
@@ -635,7 +637,7 @@ class App:
                 return
         result = self._read(buf.path, encoding, force=True)
         if isinstance(result, BaseException):
-            self.status(str(result), T["pink"])
+            self.status(str(result), 'pink')
             return
         text, fmt, st = result
         cursor = buf.text.index('insert')
@@ -729,7 +731,7 @@ class App:
                 [('ok', t('button.ok'), 'primary')], cancel='ok')
             return False
         self._saved(buf, path, st.st_mtime, version)
-        self.status(t('status.saved', path=core.home_short(path)), T["accent"])
+        self.status(t('status.saved', path=core.home_short(path)), 'accent')
         if then:
             then()
         return True
@@ -751,7 +753,7 @@ class App:
                 self._save_to(buf, path, check_disk=False)
                 return
         version = buf.version if version is None else version
-        self.status(t('status.admin_wait'), T["gold"])
+        self.status(t('status.admin_wait'), 'gold')
 
         def work():
             error = fileio.admin_write(path, data, core.cache_dir())
@@ -764,7 +766,7 @@ class App:
                 except OSError:
                     mtime = None
                 self._saved(buf, path, mtime, version)
-                self.status(t('status.saved_admin', path=core.home_short(path)), T["accent"])
+                self.status(t('status.saved_admin', path=core.home_short(path)), 'accent')
                 if then:
                     then()
             elif error == 'cancelled':
@@ -1000,7 +1002,7 @@ class App:
         if record.path and record.disk_mtime is not None:
             try:
                 if os.stat(record.path).st_mtime != record.disk_mtime:
-                    self.status(t('status.restored_changed', name=title), T["gold"])
+                    self.status(t('status.restored_changed', name=title), 'gold')
             except OSError:
                 pass
         self.update_tab(buf)
@@ -1027,7 +1029,8 @@ class App:
         if buf is self.current and buf.load_total:
             pct = int(100 * buf.load_done / buf.load_total)
             self.st_message.configure(text=f"{t('status.loading', pct=pct)}  "
-                                           f"{buf.title}".upper(), fg=T["gold"])
+                                           f"{buf.title}".upper())
+            style(self.st_message, fg='gold')
 
     def on_loaded(self, buf: Buffer) -> None:
         self.update_tab(buf)
@@ -1040,7 +1043,7 @@ class App:
             self.update_title()
 
     def on_huge(self, buf: Buffer) -> None:
-        self.status(t('status.huge', name=buf.title), T["gold"])
+        self.status(t('status.huge', name=buf.title), 'gold')
         self.update_status()
 
     def on_refresh(self, buf: Buffer, first: int, last: int) -> None:
@@ -1050,17 +1053,21 @@ class App:
     # ─── Status bar ────────────────────────────────────────────
 
     def status(self, text: str, colour: Optional[str] = None) -> None:
+        """colour is a palette key ('gold', 'pink', 'accent'), or None for muted."""
         self.message = text
-        self.st_message.configure(text=text.upper(), fg=colour or T["muted"])
-        if colour == T["pink"]:
+        self.st_message.configure(text=text.upper())
+        style(self.st_message, fg=colour or 'muted')
+        if colour == 'pink':
             self.glitch.now(self.strip, strong=True)
 
     def hint(self, text: Optional[str]) -> None:
         """A tab's path or a button's shortcut, shown while the pointer is on it."""
         if text:
-            self.st_message.configure(text=text, fg=T["text"])
+            self.st_message.configure(text=text)
+            style(self.st_message, fg='text')
         else:
-            self.st_message.configure(text=self.message.upper(), fg=T["muted"])
+            self.st_message.configure(text=self.message.upper())
+            style(self.st_message, fg='muted')
 
     def _update_position(self) -> None:
         self._status_id = None
@@ -1085,14 +1092,14 @@ class App:
                 item.set('')
             return
         self.st_wrap.set(t('status.wrap') if buf.wrap else t('status.nowrap'),
-                         T["accent"] if buf.wrap else None)
+                         'accent' if buf.wrap else None)
         self.st_newline.set(buf.fmt.newline_label())
         self.st_encoding.set(buf.fmt.label())
         self.st_lang.set(syntax.name_of(buf.lang))
         access = ''
         if buf.path and os.path.exists(buf.path) and not fileio.can_write(buf.path):
             access = t('status.read_only')
-        self.st_access.set(access, T["gold"])
+        self.st_access.set(access, 'gold')
         self._update_position()
 
     def _popup(self, m: tk.Menu, event) -> None:
@@ -1199,7 +1206,7 @@ class App:
         if buf is None:
             return
         if not buf.set_wrap(not buf.wrap):
-            self.status(t('status.huge', name=buf.title), T["gold"])
+            self.status(t('status.huge', name=buf.title), 'gold')
         else:
             self.settings['wrap'] = buf.wrap
         self.update_status()
@@ -1299,10 +1306,10 @@ class App:
                 continue
             if buf.dirty:
                 buf.disk_mtime = mtime         # ask once; saving later asks again
-                self.status(t('ask.changed_title') + ': ' + buf.title, T["gold"])
+                self.status(t('ask.changed_title') + ': ' + buf.title, 'gold')
             else:
                 self.reload(buf)
-                self.status(t('status.reloaded', name=buf.title), T["gold"])
+                self.status(t('status.reloaded', name=buf.title), 'gold')
 
     def _configured(self, event) -> None:
         if event.widget is self.root:
@@ -1337,7 +1344,7 @@ class App:
         import traceback
         log.error("interface error: %s", ''.join(traceback.format_exception(exc, value, tb)))
         try:
-            self.status(f"{exc.__name__}: {value}", T["pink"])
+            self.status(f"{exc.__name__}: {value}", 'pink')
         except tk.TclError:
             pass
         if self.bench or os.environ.get('SPARK_EDIT_RAISE'):
