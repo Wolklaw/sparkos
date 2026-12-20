@@ -26,6 +26,8 @@ __pycache__/
 /files/spark-link/sparklink/lang.py
 /files/spark-monitor/sparkmonitor/lang.py
 /files/spark-notes/sparknotes/lang.py
+/files/spark-notes/sparknotes/a11y.py
+/files/spark-notes/sparknotes/palettes.py
 /files/spark-run/sparkrun/lang.py
 /files/spark-session/sparksession/lang.py
 /files/spark-session/sparksession/palettes.py
