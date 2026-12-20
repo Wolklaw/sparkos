@@ -9,11 +9,15 @@ on:
     branches: [main]
     paths:
       - "files/spark-compositor/**"
+      - "files/spark-common/palettes.py"
+      - "files/spark-common/a11y.py"
       - ".github/scripts/spark-compositor/**"
       - ".github/workflows/spark-compositor.yml"
   pull_request:
     paths:
       - "files/spark-compositor/**"
+      - "files/spark-common/palettes.py"
+      - "files/spark-common/a11y.py"
       - ".github/scripts/spark-compositor/**"
       - ".github/workflows/spark-compositor.yml"
   workflow_dispatch:
@@ -42,6 +46,11 @@ jobs:
 
       - name: Build it
         run: make -C files/spark-compositor && make -C files/spark-compositor/spark-wl-windows
+
+      # palette.h up to date with files/spark-common/palettes.py, and the appearance.json reader
+      # (look.h) reading the cases the way files/spark-common/a11y.py does
+      - name: Check the palette and the appearance reader
+        run: make -C files/spark-compositor check
 
       - name: Run it headless with test clients
         run: |

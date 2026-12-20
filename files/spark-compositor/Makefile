@@ -50,13 +50,26 @@ wlr-output-power-management-unstable-v1-protocol.h: $(WLRP)/wlr-output-power-man
 
 PROTO_C  = ext-image-capture-source-v1-protocol.c ext-foreign-toplevel-list-v1-protocol.c
 
-spark-compositor: spark-compositor.c $(PROTO_C) $(PROTO_H)
+# palette.h is generated from ../spark-common/palettes.py by gen_palette.py and committed: the
+# image build (Containerfile, compositor-build) sees only this folder. `make palette` writes it
+# again after palettes.py changes; `make check` (CI) fails while it is out of date.
+palette:
+	python3 gen_palette.py > palette.h.tmp && mv palette.h.tmp palette.h
+
+spark-compositor: spark-compositor.c look.h palette.h $(PROTO_C) $(PROTO_H)
 	$(CC) $(CFLAGS) -o $@ spark-compositor.c $(PROTO_C) $(LIBS)
+
+# the reader on its own (no wlroots), held to files/spark-common/a11y.py by tests/test_look.py
+look-probe: tests/look-probe.c look.h palette.h
+	$(CC) -O2 -Wall -Wextra -Werror -std=gnu11 -I. -o $@ tests/look-probe.c
+
+check: look-probe
+	python3 tests/test_look.py ./look-probe
 
 install: spark-compositor
 	install -Dm755 spark-compositor $(DESTDIR)$(PREFIX)/bin/spark-compositor
 
 clean:
-	rm -f spark-compositor $(PROTO_C) $(PROTO_H)
+	rm -f spark-compositor look-probe palette.h.tmp $(PROTO_C) $(PROTO_H)
 
-.PHONY: all install clean
+.PHONY: all install clean check palette
