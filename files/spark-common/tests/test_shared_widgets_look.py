@@ -268,6 +268,18 @@ class LiveTkTest(unittest.TestCase):
         self.assertIs(sw.style(lbl, bg='panel'), lbl)
         self.assertIs(sw.style(lbl, fg='text'), lbl)
 
+    def test_follow_runs_on_switch_and_stops_when_destroyed(self):
+        canvas = self.tk.Canvas(self.root)
+        seen = []
+        sw.follow(canvas, lambda: seen.append(sw.T['accent']))
+        self.assertEqual(len(seen), 1)
+        looktest.switch(self.root, 'light', True)
+        self.assertEqual(seen[-1], palettes.LIGHT['ACCENT'])
+        canvas.destroy()
+        n = len(seen)
+        looktest.switch(self.root, 'dark', True)
+        self.assertEqual(len(seen), n)
+
     def test_bg_key_follows_the_parent(self):
         parent = sw.style(self.tk.Frame(self.root), bg='panel')
         child = sw.style(self.tk.Label(parent), bg=sw.bg_key(parent))

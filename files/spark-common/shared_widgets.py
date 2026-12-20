@@ -312,6 +312,15 @@ def _register_widget(widget: tk.Misc, callback: Callable[[], None]) -> None:
         pass
 
 
+def follow(widget: tk.Misc, callback: Callable[[], None]) -> Callable[[], None]:
+    """Run `callback` now and after every palette change, until `widget` is destroyed. For
+    drawing and derived colours (a mix of two keys) that style() cannot express; the callback
+    reads T at call time."""
+    _register_widget(widget, callback)
+    callback()
+    return callback
+
+
 def style(widget: tk.Misc, **keys: str):
     """Configure `widget` with option->palette-key pairs now and on every palette change.
     Registration is dropped when the widget is destroyed. Returns the widget, so a
