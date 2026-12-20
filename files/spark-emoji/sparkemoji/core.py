@@ -9,18 +9,24 @@ import unicodedata
 from logging.handlers import RotatingFileHandler
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
+from . import a11y
+
 from . import APP_NAME, APP_SLUG, VERSION
 from .lang import ui_language
 
 log = logging.getLogger(APP_SLUG)
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
 
-CHROME = {
-    'bg': '#0a0919', 'bg2': '#100f26', 'surface': '#141233', 'surface2': '#1b1948',
-    'line': 'rgba(236,233,255,.14)', 'line_strong': 'rgba(236,233,255,.3)',
-    'text': '#f1efff', 'muted': '#b3b0d2', 'accent': '#9be8b8', 'on_accent': '#0a0919',
-    'pink': '#ff9ebb', 'ch_a': '#ff2e88', 'ch_b': '#22d8ff',
-}
+def chrome(settings=None) -> Dict[str, str]:
+    """The window colours for the look settings: the shared palette (a11y.palette), with the
+    keys the picker uses. Without settings: the default look (Dark, glitch on)."""
+    c = a11y.palette(settings or a11y.Settings())
+    return {
+        'bg': c['BG'], 'bg2': c['PANEL2'], 'surface': c['PANEL'], 'surface2': c['HOVER'],
+        'line': c['LINE'], 'line_strong': c['LINE2'], 'text': c['TEXT'], 'muted': c['MUTED'],
+        'accent': c['ACCENT'], 'on_accent': c['ON_ACCENT'], 'pink': c['PINK'],
+        'ch_a': c['CH_A'], 'ch_b': c['CH_B'],
+    }
 
 # ─── Folders and the log ────────────────────────────────────
 

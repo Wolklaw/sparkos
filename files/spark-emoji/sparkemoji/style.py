@@ -6,9 +6,20 @@ import random
 
 from gi.repository import Gdk, GLib, Gtk
 
-from .core import CHROME as C
+from . import a11y, core
 
-CSS = f"""
+def build(settings=None) -> str:
+    """The CSS for one set of look settings (theme, glitch, text size)."""
+    settings = settings or a11y.Settings()
+    C = core.chrome(settings)
+    on = C['ch_a'] != 'transparent'
+    SPLIT = f"2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']}" if on else 'none'
+
+    def slip(prop: str, decl: str) -> str:
+        """The channel-slip shadow, or nothing when glitch is off."""
+        return f"{prop}: {decl};" if on else ''
+
+    css = f"""
 window.spark-emoji {{
   background: {C['bg']};
   color: {C['text']};
@@ -26,7 +37,7 @@ window.spark-emoji {{
 }}
 .spark-emoji entry.search:focus-within {{
   border-color: {C['accent']};
-  box-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']};
+  box-shadow: {SPLIT};
 }}
 .spark-emoji .tabs {{ border-bottom: 1px solid {C['line']}; padding-bottom: 4px; }}
 .spark-emoji button.tab, .spark-emoji menubutton.tab > button {{
@@ -37,7 +48,7 @@ window.spark-emoji {{
 }}
 .spark-emoji button.tab:hover, .spark-emoji menubutton.tab > button:hover {{
   border-color: {C['line_strong']}; color: {C['text']};
-  box-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']};
+  box-shadow: {SPLIT};
 }}
 .spark-emoji button.tab:checked {{
   border-color: {C['accent']}; color: {C['text']}; background: {C['surface']};
@@ -52,7 +63,7 @@ window.spark-emoji {{
 }}
 .spark-emoji flowboxchild.cellbox:hover, .spark-emoji flowboxchild.cellbox:focus-visible {{
   background: {C['surface']}; border-color: {C['line_strong']};
-  box-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']};
+  box-shadow: {SPLIT};
 }}
 .spark-emoji label.cell.first {{ outline: 1px solid {C['accent']}; outline-offset: -2px; }}
 button.cell {{
@@ -62,7 +73,7 @@ button.cell {{
 }}
 button.cell:hover {{
   background: {C['surface2']}; border-color: {C['line_strong']};
-  box-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']};
+  box-shadow: {SPLIT};
 }}
 .spark-emoji label.group-title {{
   font-family: monospace; font-size: 8pt; font-weight: 700; letter-spacing: 1px;
@@ -78,7 +89,7 @@ button.cell:hover {{
   border: 1px solid {C['line_strong']}; background: transparent; color: {C['text']};
   box-shadow: none; font-family: monospace; font-size: 9pt;
 }}
-.spark-emoji button.link:hover {{ box-shadow: 2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']}; }}
+.spark-emoji button.link:hover {{ box-shadow: {SPLIT}; }}
 .spark-emoji scrollbar {{ background: transparent; border: none; }}
 .spark-emoji scrollbar slider {{
   background: {C['surface2']}; border-radius: 3px; min-width: 6px; border: none;
@@ -92,37 +103,56 @@ popover > contents {{
 popover modelbutton:hover, popover modelbutton:selected {{ background: {C['surface2']}; }}
 
 .burst {{
-  box-shadow: 4px 0 0 {C['ch_a']}, -4px 0 0 {C['ch_b']};
-  text-shadow: 3px 0 0 {C['ch_a']}, -3px 0 0 {C['ch_b']};
+  {slip('box-shadow', f"4px 0 0 {C['ch_a']}, -4px 0 0 {C['ch_b']}")}
+  {slip('text-shadow', f"3px 0 0 {C['ch_a']}, -3px 0 0 {C['ch_b']}")}
 }}
 .burst-2 {{
-  box-shadow: -3px 0 0 {C['ch_a']}, 3px 0 0 {C['ch_b']};
-  text-shadow: -2px 0 0 {C['ch_a']}, 2px 0 0 {C['ch_b']};
+  {slip('box-shadow', f"-3px 0 0 {C['ch_a']}, 3px 0 0 {C['ch_b']}")}
+  {slip('text-shadow', f"-2px 0 0 {C['ch_a']}, 2px 0 0 {C['ch_b']}")}
 }}
 """
+    return a11y.scale_css(css, settings.scale)
 
-_installed = False
+
+_live = None
+_on_change = None
 
 
-def install() -> None:
-    global _installed
-    if _installed:
-        return
+def current() -> a11y.Settings:
+    """The settings in use now (the live watcher's copy once installed)."""
+    return _live.settings if _live is not None else a11y.load()
+
+
+def _prefer_scheme(settings) -> None:
+    """Tells GTK the light or dark scheme, so its own widgets (file choosers, menus) match."""
     display = Gdk.Display.get_default()
-    if display is None:
+    gtk_settings = Gtk.Settings.get_for_display(display) if display else None
+    if gtk_settings is None:
         return
-    settings = Gtk.Settings.get_for_display(display)
-    if settings is not None:
-        if settings.find_property('gtk-interface-color-scheme') is not None:
-            settings.set_property('gtk-interface-color-scheme', Gtk.InterfaceColorScheme.DARK)
-        else:
-            settings.set_property('gtk-application-prefer-dark-theme', True)
-    provider = Gtk.CssProvider()
-    provider.load_from_string(CSS) if hasattr(provider, 'load_from_string') \
-        else provider.load_from_data(CSS.encode())
-    Gtk.StyleContext.add_provider_for_display(display, provider,
-                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-    _installed = True
+    if gtk_settings.find_property('gtk-interface-color-scheme') is not None:
+        scheme = Gtk.InterfaceColorScheme.LIGHT if settings.theme == 'light' \
+            else Gtk.InterfaceColorScheme.DARK
+        gtk_settings.set_property('gtk-interface-color-scheme', scheme)
+    else:
+        gtk_settings.set_property('gtk-application-prefer-dark-theme', settings.theme != 'light')
+
+
+def _changed(new, old) -> None:
+    _prefer_scheme(new)
+    if _on_change:
+        _on_change(new, old)
+
+
+def install(on_change=None) -> None:
+    """Installs the window CSS and keeps it live. on_change(new, old) runs after a switch."""
+    global _live, _on_change
+    if _live is not None:
+        return
+    if Gdk.Display.get_default() is None:
+        return
+    _on_change = on_change
+    _live = a11y.Live(build, on_change=_changed)
+    _prefer_scheme(_live.settings)
 
 
 def animations_on() -> bool:

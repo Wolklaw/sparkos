@@ -20,6 +20,8 @@ __pycache__/
 /files/spark-disks/sparkdisks/lang.py
 /files/spark-edit/sparkedit/lang.py
 /files/spark-emoji/sparkemoji/lang.py
+/files/spark-emoji/sparkemoji/a11y.py
+/files/spark-emoji/sparkemoji/palettes.py
 /files/spark-files/sparkfiles/lang.py
 /files/spark-firewall/sparkfirewall/lang.py
 /files/spark-fonts/sparkfonts/lang.py
