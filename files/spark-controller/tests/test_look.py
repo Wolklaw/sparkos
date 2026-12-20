@@ -100,6 +100,9 @@ class LookTest(unittest.TestCase):
     def test_mouse_tab_follows_both_switches(self):
         self.check(self.make('mouse'), 'mouse')
 
+    def test_pads_tab_follows_both_switches(self):
+        self.check(self.make('pads'), 'pads')
+
     def test_status_line_follows_both_switches(self):
         from sparkcontroller.text import t
         app = self.make('rgb')
