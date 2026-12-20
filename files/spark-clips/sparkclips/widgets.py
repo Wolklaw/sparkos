@@ -10,71 +10,24 @@ import tkinter as tk
 import tkinter.font as tkfont
 from .shared_widgets import (  # noqa: F401
     T, MONO_FAMILIES, pick_mono, mix, Glitch, GlitchText, WolkButton, Segmented, Strip,
-    GlitchPanel, Toggle, IconButton as _IconButton,
+    GlitchPanel, Toggle, IconButton as _IconButton, MarkBase, follow, style,
 )
 
 
-class Mark(tk.Canvas):
+class Mark(MarkBase):
     """Spark Clips's mark: two triangles pointing back (rewind, the replay), split into
     channels. Same 32-unit geometry as make_icons.py."""
 
     TRIANGLES = (((16.0, 9.0), (16.0, 23.0), (6.5, 16.0)),
                  ((25.5, 9.0), (25.5, 23.0), (16.0, 16.0)))
 
-    def __init__(self, parent: tk.Misc, size: int, bg: str):
-        super().__init__(parent, width=size, height=size, bg=bg, highlightthickness=0, bd=0)
-        self.size = size
-        self.running = False
-        self.bind("<Enter>", lambda _e: self.micro())
-        self.draw()
-
-    def draw(self, a=(-1.0, 0.0), b=(1.0, 0.0), c=(0.0, 0.0), bars=()):
-        self.delete("all")
-        s = self.size
-        k = s / 32
-        self.create_rectangle(0, 0, s - 1, s - 1, fill=T["tile"], outline=T["line2"])
-
-        def shape(offset, colour):
-            ox, oy = offset[0] * k, offset[1] * k
-            for tri in self.TRIANGLES:
-                points = []
-                for x, y in tri:
-                    points += [x * k + ox, y * k + oy]
-                self.create_polygon(*points, fill=colour, outline="")
-
-        shape(a, T["ch_a"])
-        shape(b, T["ch_b"])
-        shape(c, T["accent"])
-        for y0, h, colour in bars:
-            self.create_rectangle(1, y0, s - 1, y0 + h, fill=colour, stipple="gray50", width=0)
-
-    def micro(self):
-        if not self.running:
-            self.draw(a=(-2.6, 0.4), b=(2.6, -0.4))
-            self._root().after(130, lambda: None if self.running else self.draw())
-
-    def burst(self, strong: bool = False):
-        if self.running:
-            return
-        self.running = True
-        frames = [((random.uniform(-5, -2), random.uniform(-1, 1)),
-                   (random.uniform(2, 5), random.uniform(-1, 1)),
-                   (random.uniform(-1.2, 1.2), 0.0),
-                   [(random.randint(2, self.size - 4), random.randint(1, 3),
-                     random.choice([T["ch_a"], T["ch_b"]])) for _ in range(random.randint(1, 3))])
-                  for _ in range(8 if strong else 6)]
-
-        def step(i=0):
-            if not self.winfo_exists():
-                return
-            if i < len(frames):
-                self.draw(*frames[i])
-                self._root().after(48, lambda: step(i + 1))
-            else:
-                self.draw()
-                self.running = False
-
-        step()
+    def shape(self, offset, colour, k, width):
+        ox, oy = offset[0] * k, offset[1] * k
+        for tri in self.TRIANGLES:
+            points = []
+            for x, y in tri:
+                points += [x * k + ox, y * k + oy]
+            self.create_polygon(*points, fill=colour, outline="")
 
 
 class IconButton(_IconButton):
@@ -120,33 +73,35 @@ class IconButton(_IconButton):
 
 
 def style_tables(root: tk.Misc, font, heading_font, row_height: int) -> None:
+    """The Treeview and scrollbar styles; the owner runs it through follow() so it is redone
+    on every palette change."""
     from tkinter import ttk
-    style = ttk.Style(root)
+    ttk_style = ttk.Style(root)
     try:
-        style.theme_use('clam')
+        ttk_style.theme_use('clam')
     except tk.TclError:
         pass
-    style.configure("Spark.Treeview", background=T["panel"], fieldbackground=T["panel"],
-                    foreground=T["text"], bordercolor=T["line"], lightcolor=T["panel"],
-                    darkcolor=T["panel"], rowheight=row_height, font=font, borderwidth=0)
-    style.map("Spark.Treeview", background=[("selected", T["hover"])],
-              foreground=[("selected", T["accent"])])
-    style.configure("Spark.Treeview.Heading", background=T["panel2"], foreground=T["muted"],
-                    bordercolor=T["line"], lightcolor=T["panel2"], darkcolor=T["panel2"],
-                    font=heading_font, relief="flat", padding=(6, 4))
-    style.map("Spark.Treeview.Heading", background=[("active", T["hover"])],
-              foreground=[("active", T["text"])])
-    style.layout("Spark.Treeview", [("Spark.Treeview.treearea", {"sticky": "nswe"})])
-    style.configure("Spark.Vertical.TScrollbar", background=T["panel2"], troughcolor=T["bg"],
-                    bordercolor=T["bg"], arrowcolor=T["muted"], lightcolor=T["panel2"],
-                    darkcolor=T["panel2"], gripcount=0)
-    style.map("Spark.Vertical.TScrollbar", background=[("active", T["line2"])])
+    ttk_style.configure("Spark.Treeview", background=T["panel"], fieldbackground=T["panel"],
+                        foreground=T["text"], bordercolor=T["line"], lightcolor=T["panel"],
+                        darkcolor=T["panel"], rowheight=row_height, font=font, borderwidth=0)
+    ttk_style.map("Spark.Treeview", background=[("selected", T["hover"])],
+                  foreground=[("selected", T["accent"])])
+    ttk_style.configure("Spark.Treeview.Heading", background=T["panel2"], foreground=T["muted"],
+                        bordercolor=T["line"], lightcolor=T["panel2"], darkcolor=T["panel2"],
+                        font=heading_font, relief="flat", padding=(6, 4))
+    ttk_style.map("Spark.Treeview.Heading", background=[("active", T["hover"])],
+                  foreground=[("active", T["text"])])
+    ttk_style.layout("Spark.Treeview", [("Spark.Treeview.treearea", {"sticky": "nswe"})])
+    ttk_style.configure("Spark.Vertical.TScrollbar", background=T["panel2"], troughcolor=T["bg"],
+                        bordercolor=T["bg"], arrowcolor=T["muted"], lightcolor=T["panel2"],
+                        darkcolor=T["panel2"], gripcount=0)
+    ttk_style.map("Spark.Vertical.TScrollbar", background=[("active", T["line2"])])
 
 
 def make_table(parent: tk.Misc, columns, show: str = "tree headings"):
     """A styled Treeview in a frame, with a scrollbar. Returns (frame, tree)."""
     from tkinter import ttk
-    frame = tk.Frame(parent, bg=T["line"], padx=1, pady=1)
+    frame = style(tk.Frame(parent, padx=1, pady=1), bg='line')
     tree = ttk.Treeview(frame, columns=columns, style="Spark.Treeview", show=show,
                         selectmode="browse")
     bar = ttk.Scrollbar(frame, orient="vertical", command=tree.yview,
@@ -154,10 +109,14 @@ def make_table(parent: tk.Misc, columns, show: str = "tree headings"):
     tree.configure(yscrollcommand=bar.set)
     bar.pack(side="right", fill="y")
     tree.pack(side="left", fill="both", expand=True)
-    tree.tag_configure("muted", foreground=T["muted"])
-    tree.tag_configure("warn", foreground=T["gold"])
-    tree.tag_configure("hint", foreground=T["gold"])
-    tree.tag_configure("off", foreground=T["dim"])
+
+    def tags():
+        tree.tag_configure("muted", foreground=T["muted"])
+        tree.tag_configure("warn", foreground=T["gold"])
+        tree.tag_configure("hint", foreground=T["gold"])
+        tree.tag_configure("off", foreground=T["dim"])
+
+    follow(tree, tags)
     return frame, tree
 
 
@@ -165,12 +124,13 @@ class Choice(tk.Frame):
     """A drop-down: the current choice on a flat button, a menu of the others under it."""
 
     def __init__(self, parent: tk.Misc, font, command: Callable[[str], None], width: int = 24):
-        super().__init__(parent, bg=T["line2"], padx=1, pady=1)
+        super().__init__(parent, padx=1, pady=1)
         self.command, self.font, self.enabled = command, font, True
+        self.hovered = False
         self.items: List[Tuple[str, str]] = []
         self.value = ''
-        self.label = tk.Label(self, text="", bg=T["panel"], fg=T["text"], font=font, anchor="w",
-                              padx=8, pady=4, cursor="hand2", takefocus=1, width=width)
+        self.label = tk.Label(self, text="", font=font, anchor="w", padx=8, pady=4,
+                              cursor="hand2", takefocus=1, width=width)
         self.label.pack(fill="x")
         for seq, fn in (("<Enter>", lambda _e: self._paint(True)),
                         ("<Leave>", lambda _e: self._paint(False)),
@@ -179,12 +139,20 @@ class Choice(tk.Frame):
                         ("<ButtonRelease-1>", self._open), ("<Return>", self._open),
                         ("<space>", self._open), ("<Down>", self._open)):
             self.label.bind(seq, fn)
+        follow(self, self._colour)
+
+    def _colour(self):
+        """Colour the button from the palette, for the state it is in (on, hovered, off)."""
+        hot = self.hovered and self.enabled
+        self.label.configure(fg=T["text"] if self.enabled else T["dim"],
+                             bg=T["hover"] if hot else T["panel"])
+        self.configure(bg=T["accent"] if hot else T["line2"] if self.enabled else T["line"])
 
     def _paint(self, hover: bool):
         if not self.enabled:
             return
-        self.label.config(bg=T["hover"] if hover else T["panel"])
-        self.config(bg=T["accent"] if hover else T["line2"])
+        self.hovered = hover
+        self._colour()
 
     def set_items(self, items: List[Tuple[str, str]], value: str = '') -> None:
         """items: (text, value). The first one is picked when value isn't among them."""
@@ -202,9 +170,9 @@ class Choice(tk.Frame):
 
     def set_enabled(self, on: bool) -> None:
         self.enabled = on
-        self.label.config(fg=T["text"] if on else T["dim"], bg=T["panel"],
-                          cursor="hand2" if on else "arrow", takefocus=1 if on else 0)
-        self.config(bg=T["line2"] if on else T["line"])
+        self.hovered = False
+        self.label.config(cursor="hand2" if on else "arrow", takefocus=1 if on else 0)
+        self._colour()
 
     def _open(self, event=None):
         if not self.enabled or not self.items:
@@ -212,9 +180,9 @@ class Choice(tk.Frame):
         if event is not None and str(event.type) == 'ButtonRelease':
             if self.winfo_containing(event.x_root, event.y_root) is not self.label:
                 return "break"
-        menu = tk.Menu(self, tearoff=0, bg=T["panel"], fg=T["text"], font=self.font,
-                       activebackground=T["hover"], activeforeground=T["accent"], bd=1,
-                       relief="flat", activeborderwidth=0)
+        menu = style(tk.Menu(self, tearoff=0, font=self.font, bd=1, relief="flat",
+                             activeborderwidth=0),
+                     bg='panel', fg='text', activebackground='hover', activeforeground='accent')
         for text, value in self.items:
             menu.add_command(label=("■ " if value == self.value else "   ") + text,
                              command=lambda v=value: self.set(v, fire=True))

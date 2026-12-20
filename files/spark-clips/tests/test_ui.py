@@ -240,7 +240,8 @@ class Window(unittest.TestCase):
         buffer.free_bytes = lambda _folder: 1_000_000_000
         self.addCleanup(setattr, buffer, 'free_bytes', real)
         self.app.change(seconds=300, bitrate=60)
-        self.assertEqual(self.app.memory.cget('fg'), '#f4c95d')
+        from sparkclips.shared_widgets import T
+        self.assertEqual(self.app.memory.cget('fg'), T['gold'])
 
     def test_the_shortcut_is_shown(self):
         self.app.show_shortcut()
