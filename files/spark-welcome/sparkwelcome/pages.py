@@ -10,20 +10,22 @@ import tkinter as tk
 
 from . import APP_NAME, catalog as catalog_mod, checks, core, drives, flatpak, switch, windows
 from .strings import LANG, t
-from .widgets import T, GlitchPanel, GlitchText, Segmented, Strip, Toggle, WolkButton
+from .widgets import (T, GlitchPanel, GlitchText, Segmented, Strip, Toggle, WolkButton, bg_key,
+                      style)
 
 
 class Scroller(tk.Frame):
     """A page that scrolls: the wheel anywhere in the window, or the thin bar on the right."""
 
     def __init__(self, parent: tk.Misc, app):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.app = app
-        self.bar = tk.Canvas(self, width=app.px(6), bg=T["bg"], highlightthickness=0, bd=0)
+        self.bar = style(tk.Canvas(self, width=app.px(6), highlightthickness=0, bd=0), bg='bg')
         self.bar.pack(side="right", fill="y", padx=(0, app.px(4)))
-        self.canvas = tk.Canvas(self, bg=T["bg"], highlightthickness=0, bd=0)
+        self.canvas = style(tk.Canvas(self, highlightthickness=0, bd=0), bg='bg')
         self.canvas.pack(side="left", fill="both", expand=True)
-        self.inner = tk.Frame(self.canvas, bg=T["bg"])
+        self.inner = style(tk.Frame(self.canvas), bg='bg')
         self.window = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
         self.inner.bind("<Configure>", lambda _e: self._region())
         self.canvas.bind("<Configure>", self._resized)
@@ -31,6 +33,10 @@ class Scroller(tk.Frame):
         self.bar.bind("<ButtonPress-1>", self._drag)
         self.bar.bind("<B1-Motion>", self._drag)
         self.lo, self.hi = 0.0, 1.0
+        T.on_change(self._restyle)      # the thin bar is drawn with the current palette
+
+    def _restyle(self):
+        self._yset(self.lo, self.hi)
 
     def _resized(self, event):
         self.canvas.itemconfigure(self.window, width=event.width)
@@ -70,18 +76,19 @@ class Page(tk.Frame):
     key = ''
 
     def __init__(self, parent: tk.Misc, app):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.app = app
         self.px = app.px
         self.heading: Optional[GlitchText] = None
         self.scroller = Scroller(self, app)
         self.scroller.pack(fill="both", expand=True)
-        self.col = tk.Frame(self.scroller.inner, bg=T["bg"])
+        self.col = style(tk.Frame(self.scroller.inner), bg='bg')
         self.col.pack(fill="both", expand=True, padx=self.px(28), pady=(self.px(22), self.px(28)))
         self.wrap = self.px(660)
         if self.key in self.app.order:
             self.micro(t('nav.step', n=self.app.order.index(self.key) + 1, total=len(self.app.order)),
-                       colour=T["accent"], pady=(0, 4))
+                       colour='accent', pady=(0, 4))
         self.build()
 
     def build(self):
@@ -96,7 +103,7 @@ class Page(tk.Frame):
     # building blocks
     def title(self, text: str, parent: Optional[tk.Misc] = None) -> GlitchText:
         parent = parent or self.col
-        heading = GlitchText(parent, text.upper(), self.app.tkfont(17), parent.cget("bg"))
+        heading = GlitchText(parent, text.upper(), self.app.tkfont(17), bg_key(parent))
         heading.pack(anchor="w", pady=(0, self.px(10)))
         if self.heading is None:
             self.heading = heading
@@ -107,18 +114,18 @@ class Page(tk.Frame):
              size: int = 10, pady=(0, 10), colour: Optional[str] = None,
              wrap: Optional[int] = None) -> tk.Label:
         parent = parent or self.col
-        label = tk.Label(parent, text=text, bg=parent.cget("bg"),
-                         fg=colour or (T["muted"] if muted else T["text"]),
-                         font=self.app.font(size, False), justify="left", anchor="w",
-                         wraplength=wrap or self.wrap)
+        label = style(tk.Label(parent, text=text, font=self.app.font(size, False),
+                               justify="left", anchor="w", wraplength=wrap or self.wrap),
+                      bg=bg_key(parent), fg=colour or ('muted' if muted else 'text'))
         label.pack(anchor="w", fill="x", pady=(self.px(pady[0]), self.px(pady[1])))
         return label
 
-    def micro(self, text: str, parent: Optional[tk.Misc] = None, colour: str = T["dim"],
+    def micro(self, text: str, parent: Optional[tk.Misc] = None, colour: str = 'dim',
               pady=(14, 6)) -> tk.Label:
+        """colour is a palette key."""
         parent = parent or self.col
-        label = tk.Label(parent, text=text.upper(), bg=parent.cget("bg"), fg=colour,
-                         font=self.app.font(8), anchor="w")
+        label = style(tk.Label(parent, text=text.upper(), font=self.app.font(8), anchor="w"),
+                      bg=bg_key(parent), fg=colour)
         label.pack(anchor="w", fill="x", pady=(self.px(pady[0]), self.px(pady[1])))
         return label
 
@@ -130,40 +137,42 @@ class Page(tk.Frame):
 
     def row(self, parent: Optional[tk.Misc] = None, pady=(6, 0)) -> tk.Frame:
         parent = parent or self.col
-        frame = tk.Frame(parent, bg=parent.cget("bg"))
+        frame = style(tk.Frame(parent), bg=bg_key(parent))
         frame.pack(anchor="w", fill="x", pady=(self.px(pady[0]), self.px(pady[1])))
         return frame
 
     def panel(self, parent: Optional[tk.Misc] = None, pady=(0, 8)) -> GlitchPanel:
         parent = parent or self.col
-        box = GlitchPanel(parent, T["panel"])
+        box = GlitchPanel(parent, 'panel')
+        style(box.inner, bg='panel')          # so children can ask bg_key(box.inner)
         box.pack(fill="x", pady=(self.px(pady[0]), self.px(pady[1])))
         return box
 
     def todo(self, text: str, parent: Optional[tk.Misc] = None) -> GlitchPanel:
         """The "what to do here" box under a step's introduction."""
         box = self.panel(parent, pady=(4, 12))
-        inner = tk.Frame(box.inner, bg=T["panel"])
+        inner = style(tk.Frame(box.inner), bg='panel')
         inner.pack(fill="x", padx=self.px(12), pady=self.px(9))
-        self.micro(t('step.todo'), inner, colour=T["gold"], pady=(0, 3))
+        self.micro(t('step.todo'), inner, colour='gold', pady=(0, 3))
         self.para(text, inner, size=9, pady=(0, 0), wrap=self.px(620))
         return box
 
     def card(self, title: str, text: str, parent: Optional[tk.Misc] = None,
-             button: Optional[tuple] = None, title_colour: str = T["accent"]) -> tk.Frame:
-        """A panel with a title line, a paragraph and, if given, one (label, command) button."""
+             button: Optional[tuple] = None, title_colour: str = 'accent') -> tk.Frame:
+        """A panel with a title line, a paragraph and, if given, one (label, command) button.
+        title_colour is a palette key."""
         box = self.panel(parent, pady=(0, 6))
-        inner = tk.Frame(box.inner, bg=T["panel"])
+        inner = style(tk.Frame(box.inner), bg='panel')
         inner.pack(fill="x", padx=self.px(12), pady=self.px(8))
-        head = tk.Frame(inner, bg=T["panel"])
+        head = style(tk.Frame(inner), bg='panel')
         head.pack(fill="x")
-        tk.Label(head, text=title, bg=T["panel"], fg=title_colour, font=self.app.font(9),
-                 anchor="w", justify="left", wraplength=self.px(470)).pack(side="left")
+        style(tk.Label(head, text=title, font=self.app.font(9), anchor="w", justify="left",
+                       wraplength=self.px(470)), bg='panel', fg=title_colour).pack(side="left")
         if button:
             WolkButton(head, button[0], button[1], self.app.font(8), padx=8,
                        pady=2).pack(side="right")
-        tk.Label(inner, text=text, bg=T["panel"], fg=T["text"], font=self.app.font(8, False),
-                 anchor="w", justify="left", wraplength=self.px(600)).pack(
+        style(tk.Label(inner, text=text, font=self.app.font(8, False),
+                 anchor="w", justify="left", wraplength=self.px(600)), bg='panel', fg='text').pack(
                      fill="x", pady=(self.px(2), 0))
         return inner
 
@@ -180,7 +189,7 @@ class WelcomePage(Page):
 
     def build(self):
         px = self.px
-        top = tk.Frame(self.col, bg=T["bg"])
+        top = style(tk.Frame(self.col), bg='bg')
         top.pack(fill="x")
         self.bot = None
         size = 320 if self.app.scale >= 1.75 else 240 if self.app.scale >= 1.25 else 160
@@ -189,11 +198,11 @@ class WelcomePage(Page):
         if os.path.isfile(image_path):
             try:
                 self.bot = tk.PhotoImage(master=self, file=image_path)
-                tk.Label(top, image=self.bot, bg=T["bg"]).pack(side="left", anchor="n",
+                style(tk.Label(top, image=self.bot), bg='bg').pack(side="left", anchor="n",
                                                                 padx=(0, px(22)))
             except tk.TclError:
                 self.bot = None
-        text = tk.Frame(top, bg=T["bg"])
+        text = style(tk.Frame(top), bg='bg')
         text.pack(side="left", fill="both", expand=True)
         self.title(t('welcome.title'), text)
         wrap = self.px(460)
@@ -201,17 +210,17 @@ class WelcomePage(Page):
         self.para(t('welcome.guide'), text, wrap=wrap)
         self.micro(t('welcome.steps'))
         for i, name in enumerate(self.app.order[1:], 2):
-            line = tk.Frame(self.col, bg=T["bg"])
+            line = style(tk.Frame(self.col), bg='bg')
             line.pack(fill="x", pady=(0, px(4)))
-            tk.Label(line, text=f"{i:02d}", bg=T["bg"], fg=T["accent"], font=self.app.font(9),
-                     anchor="nw", width=3).pack(side="left", anchor="n")
-            body = tk.Frame(line, bg=T["bg"])
+            style(tk.Label(line, text=f"{i:02d}", font=self.app.font(9),
+                     anchor="nw", width=3), bg='bg', fg='accent').pack(side="left", anchor="n")
+            body = style(tk.Frame(line), bg='bg')
             body.pack(side="left", fill="x", expand=True)
-            tk.Label(body, text=t(f'nav.{name}'), bg=T["bg"], fg=T["text"],
-                     font=self.app.font(9), anchor="w").pack(fill="x")
-            tk.Label(body, text=t(f'welcome.step.{name}'), bg=T["bg"], fg=T["muted"],
+            style(tk.Label(body, text=t(f'nav.{name}'),
+                     font=self.app.font(9), anchor="w"), bg='bg', fg='text').pack(fill="x")
+            style(tk.Label(body, text=t(f'welcome.step.{name}'),
                      font=self.app.font(8, False), anchor="w", justify="left",
-                     wraplength=px(600)).pack(fill="x")
+                     wraplength=px(600)), bg='bg', fg='muted').pack(fill="x")
         bar = self.row(pady=(14, 0))
         self.start_btn = self.button(bar, t('welcome.start'), self.app.next, "primary")
         self.micro(t('welcome.how'))
@@ -254,35 +263,34 @@ class FamiliarPage(Page):
             self.card(t(f'same.{key}.title'), t(f'same.{key}'))
         self.micro(t('same.keys'))
         box = self.panel(pady=(0, 6))
-        grid = tk.Frame(box.inner, bg=T["panel"])
+        grid = style(tk.Frame(box.inner), bg='panel')
         grid.pack(fill="x", padx=px(12), pady=px(8))
         grid.columnconfigure(1, weight=1)
         for row, key in enumerate(SHORTCUTS):
-            tk.Label(grid, text=t(f'key.{key}'), bg=T["panel"], fg=T["accent"],
-                     font=self.app.font(8), anchor="w", justify="left").grid(
+            style(tk.Label(grid, text=t(f'key.{key}'),
+                     font=self.app.font(8), anchor="w", justify="left"), bg='panel', fg='accent').grid(
                          row=row, column=0, sticky="nw", padx=(0, px(14)), pady=px(2))
-            tk.Label(grid, text=t(f'key.{key}.what'), bg=T["panel"], fg=T["text"],
+            style(tk.Label(grid, text=t(f'key.{key}.what'),
                      font=self.app.font(8, False), anchor="w", justify="left",
-                     wraplength=px(380)).grid(row=row, column=1, sticky="nw", pady=px(2))
+                     wraplength=px(380)), bg='panel', fg='text').grid(row=row, column=1, sticky="nw", pady=px(2))
         self.micro(t('welcome.swaps'))
         self.para(t('welcome.swaps.intro'), muted=True, size=9)
         for item in switch.SWAPS:
             box = self.panel(pady=(0, 6))
-            inner = tk.Frame(box.inner, bg=T["panel"])
+            inner = style(tk.Frame(box.inner), bg='panel')
             inner.pack(fill="x", padx=px(12), pady=px(8))
-            head = tk.Frame(inner, bg=T["panel"])
+            head = style(tk.Frame(inner), bg='panel')
             head.pack(fill="x")
-            tk.Label(head, text=item.name.upper(), bg=T["panel"], fg=T["accent"],
-                     font=self.app.font(9), anchor="w").pack(side="left")
+            style(tk.Label(head, text=item.name.upper(),
+                     font=self.app.font(9), anchor="w"), bg='panel', fg='accent').pack(side="left")
             if switch.swap_installed(item):
                 WolkButton(head, t('open'), lambda c=item.command: self.app.action(f'open:{c}'),
                            self.app.font(8), padx=8, pady=2).pack(side="right")
-            tk.Label(inner, text=t('welcome.instead', win=t(f'swap.{item.key}.win')),
-                     bg=T["panel"], fg=T["muted"], font=self.app.font(8, False), anchor="w",
-                     justify="left", wraplength=px(600)).pack(fill="x", pady=(px(2), 0))
-            tk.Label(inner, text=t(f'swap.{item.key}.what'), bg=T["panel"], fg=T["text"],
+            style(tk.Label(inner, text=t('welcome.instead', win=t(f'swap.{item.key}.win')), font=self.app.font(8, False), anchor="w",
+                     justify="left", wraplength=px(600)), bg='panel', fg='muted').pack(fill="x", pady=(px(2), 0))
+            style(tk.Label(inner, text=t(f'swap.{item.key}.what'),
                      font=self.app.font(9, False), anchor="w", justify="left",
-                     wraplength=px(600)).pack(fill="x", pady=(px(2), 0))
+                     wraplength=px(600)), bg='panel', fg='text').pack(fill="x", pady=(px(2), 0))
 
 
 # ─── 4. Your drives ───────────────────────────────────────────
@@ -295,16 +303,16 @@ class DrivesPage(Page):
         self.para(t('drives.intro'))
         self.todo(t('drives.todo'))
         self.micro(t('drives.win'))
-        self.win_area = tk.Frame(self.col, bg=T["bg"])
+        self.win_area = style(tk.Frame(self.col), bg='bg')
         self.win_area.pack(fill="x")
         self.micro(t('drives.other'), pady=(20, 6))
         self.para(t('drives.other.intro'), muted=True, size=9, pady=(0, 6))
-        self.other_area = tk.Frame(self.col, bg=T["bg"])
+        self.other_area = style(tk.Frame(self.col), bg='bg')
         self.other_area.pack(fill="x")
         bar = self.row(pady=(8, 0))
         self.add_btn = self.button(bar, t('drives.add_none'), self.add, "primary")
         self.again_btn = self.button(bar, t('drives.again'), self.scan)
-        self.result = tk.Frame(self.col, bg=T["bg"])
+        self.result = style(tk.Frame(self.col), bg='bg')
         self.result.pack(fill="x")
         self.ticks: Dict[str, Toggle] = {}
         self.others: List[drives.OtherDrive] = []
@@ -340,41 +348,42 @@ class DrivesPage(Page):
             return
         for d in found:
             box = self.panel(area, pady=(0, 6))
-            inner = tk.Frame(box.inner, bg=T["panel"])
+            inner = style(tk.Frame(box.inner), bg='panel')
             inner.pack(fill="x", padx=self.px(12), pady=self.px(8))
-            head = tk.Frame(inner, bg=T["panel"])
+            head = style(tk.Frame(inner), bg='panel')
             head.pack(fill="x")
             name = d.name + (f"  ·  {d.label}" if d.letter and d.label else '')
-            tk.Label(head, text=name, bg=T["panel"], fg=T["text"], font=self.app.font(9),
-                     anchor="w").pack(side="left")
+            style(tk.Label(head, text=name, font=self.app.font(9),
+                     anchor="w"), bg='panel', fg='text').pack(side="left")
             if d.mountpoint:
                 WolkButton(head, t('open'), lambda p=d.mountpoint: self.open_folder(p),
                            self.app.font(8), padx=8, pady=2).pack(side="right")
-            badge, colour = {'rw': (t('drives.rw'), T["accent"]),
-                             'ro': (t('drives.ro'), T["gold"])}.get(
-                                 d.mode, (t('drives.off'), T["pink"]))
-            tk.Label(head, text=badge, bg=T["panel"], fg=colour, font=self.app.font(8),
-                     padx=self.px(6), highlightthickness=1,
-                     highlightbackground=colour).pack(side="right", padx=(0, self.px(8)))
+            badge, colour = {'rw': (t('drives.rw'), 'accent'),
+                             'ro': (t('drives.ro'), 'gold')}.get(
+                                 d.mode, (t('drives.off'), 'pink'))
+            style(tk.Label(head, text=badge, font=self.app.font(8), padx=self.px(6),
+                           highlightthickness=1),
+                  bg='panel', fg=colour, highlightbackground=colour).pack(
+                      side="right", padx=(0, self.px(8)))
             if d.mountpoint:
-                tk.Label(inner, text=f"→ {d.mountpoint}", bg=T["panel"], fg=T["muted"],
-                         font=self.app.font(8, False), anchor="w").pack(fill="x",
+                style(tk.Label(inner, text=f"→ {d.mountpoint}",
+                         font=self.app.font(8, False), anchor="w"), bg='panel', fg='muted').pack(fill="x",
                                                                        pady=(self.px(2), 0))
-            note, colour = '', T["gold"]
+            note, colour = '', 'gold'
             if d.locked:
                 note = t('drives.win.locked')
             elif d.hibernated:
                 note = t('drives.win.hibernated')
             elif d.by_choice:
                 note, colour = t('drives.win.ro_choice', letter=d.letter or '?',
-                                 conf=drives.CONF), T["muted"]
+                                 conf=drives.CONF), 'muted'
             elif d.problem:
-                note, colour = t('drives.win.problem', problem=d.problem), T["pink"]
+                note, colour = t('drives.win.problem', problem=d.problem), 'pink'
             if note:
-                tk.Label(inner, text=note, bg=T["panel"], fg=colour, font=self.app.font(8, False),
-                         anchor="w", justify="left", wraplength=self.px(600)).pack(
-                             fill="x", pady=(self.px(4), 0))
-                box.burst(colour == T["pink"])
+                style(tk.Label(inner, text=note, font=self.app.font(8, False), anchor="w",
+                               justify="left", wraplength=self.px(600)),
+                      bg='panel', fg=colour).pack(fill="x", pady=(self.px(4), 0))
+                box.burst(colour == 'pink')
         if any(d.letter for d in found):
             self.para(t('drives.win.keep'), area, muted=True, size=9, pady=(4, 0))
 
@@ -386,7 +395,7 @@ class DrivesPage(Page):
         found, problem = result
         self.others, self.ticks = found, {}
         if problem:
-            self.para(t('drives.lsblk_failed', error=problem), self.other_area, colour=T["pink"])
+            self.para(t('drives.lsblk_failed', error=problem), self.other_area, colour='pink')
             self.app.event(error=True)
             return
         if not found:
@@ -396,16 +405,16 @@ class DrivesPage(Page):
         taken = drives.taken_names()
         for d in found:
             box = self.panel(self.other_area, pady=(0, 6))
-            inner = tk.Frame(box.inner, bg=T["panel"])
+            inner = style(tk.Frame(box.inner), bg='panel')
             inner.pack(fill="x", padx=self.px(12), pady=self.px(8))
-            head = tk.Frame(inner, bg=T["panel"])
+            head = style(tk.Frame(inner), bg='panel')
             head.pack(fill="x")
             text = f"{d.title}  ·  {core.human_size(d.size)}  ·  {d.fstype}"
             if d.added:
-                tk.Label(head, text=text, bg=T["panel"], fg=T["text"], font=self.app.font(9),
-                         anchor="w").pack(side="left")
-                tk.Label(head, text=t('drives.added'), bg=T["panel"], fg=T["accent"],
-                         font=self.app.font(8)).pack(side="right")
+                style(tk.Label(head, text=text, font=self.app.font(9),
+                         anchor="w"), bg='panel', fg='text').pack(side="left")
+                style(tk.Label(head, text=t('drives.added'),
+                         font=self.app.font(8)), bg='panel', fg='accent').pack(side="right")
                 where = d.open_now
             else:
                 tick = Toggle(head, text, True, lambda _v: self.update_add(), self.app.font(9))
@@ -414,8 +423,8 @@ class DrivesPage(Page):
                 where = drives.folder_for(d, taken)
                 d.target = where
             if where:
-                tk.Label(inner, text=f"→ {where}", bg=T["panel"], fg=T["muted"],
-                         font=self.app.font(8, False), anchor="w").pack(fill="x",
+                style(tk.Label(inner, text=f"→ {where}",
+                         font=self.app.font(8, False), anchor="w"), bg='panel', fg='muted').pack(fill="x",
                                                                        pady=(self.px(4), 0))
         self.update_add()
         self.app.event()
@@ -446,7 +455,7 @@ class DrivesPage(Page):
         self.again_btn.set_enabled(True)
         self.clear(self.result)
         if isinstance(results, Exception):
-            self.para(t('drives.err.generic') + f" {results}", self.result, colour=T["pink"],
+            self.para(t('drives.err.generic') + f" {results}", self.result, colour='pink',
                       pady=(10, 0))
             self.update_add()
             self.app.event(error=True)
@@ -455,9 +464,9 @@ class DrivesPage(Page):
         for d, where, problem in results:
             if where:
                 line = t('drives.added_at', name=d.title, where=where)
-                colour = T["gold"] if problem else T["accent"]
+                colour = 'gold' if problem else 'accent'
             else:
-                line, colour = f"{d.title}: {problem}", T["pink"]
+                line, colour = f"{d.title}: {problem}", 'pink'
                 failed = True
             self.para(line, self.result, size=9, colour=colour, pady=(8, 0))
             if where and problem:
@@ -470,7 +479,7 @@ class DrivesPage(Page):
         if core.open_url(path):
             self.app.set_status(t('status.opened'))
         else:
-            self.app.set_status(t('status.cant_open'), T["pink"], 6000)
+            self.app.set_status(t('status.cant_open'), 'pink', 6000)
 
 
 # ─── 6 and 7. Games and Apps ──────────────────────────────────
@@ -499,36 +508,36 @@ class AppRow(GlitchPanel):
 
     def __init__(self, parent: tk.Misc, page: 'InstallPage', entry: catalog_mod.Entry,
                  note: str = ''):
-        super().__init__(parent, T["panel"])
+        super().__init__(parent, 'panel')
         app, px = page.app, page.px
         self.page, self.app, self.entry = page, app, entry
-        body = tk.Frame(self.inner, bg=T["panel"])
+        body = style(tk.Frame(self.inner), bg='panel')
         body.pack(fill="x", padx=px(10), pady=px(8))
-        right = tk.Frame(body, bg=T["panel"])
+        right = style(tk.Frame(body), bg='panel')
         right.pack(side="right", anchor="n")
-        self.state = tk.Label(right, text="", bg=T["panel"], fg=T["muted"], font=app.font(8))
+        self.state = style(tk.Label(right, text="", font=app.font(8)), bg='panel', fg='muted')
         self.state.pack(side="right", anchor="n", pady=(px(4), 0))
         self.retry_btn = WolkButton(right, t('apps.retry'), lambda: app.retry(entry.id),
                                     app.font(8), "danger", padx=8, pady=2)
-        left = tk.Frame(body, bg=T["panel"])
+        left = style(tk.Frame(body), bg='panel')
         left.pack(side="left", fill="x", expand=True)
-        top = tk.Frame(left, bg=T["panel"])
+        top = style(tk.Frame(left), bg='panel')
         top.pack(anchor="w", fill="x")
         self.tick = Tick(top, entry.label(LANG), lambda on: app.choose(entry, on), app.font(9))
         self.tick.pack(side="left")
         if entry.id in app.chosen:                  # ticked on an earlier visit
             self.tick.set(True)
-        tk.Label(top, text=t('apps.by', who=entry.who(LANG)), bg=T["panel"], fg=T["dim"],
-                 font=app.font(8, False)).pack(side="left", padx=(px(10), 0))
-        tk.Label(left, text=entry.text(LANG), bg=T["panel"], fg=T["muted"],
+        style(tk.Label(top, text=t('apps.by', who=entry.who(LANG)),
+                 font=app.font(8, False)), bg='panel', fg='dim').pack(side="left", padx=(px(10), 0))
+        style(tk.Label(left, text=entry.text(LANG),
                  font=app.font(9, False), anchor="w", justify="left",
-                 wraplength=px(520)).pack(anchor="w", fill="x", pady=(px(4), 0))
+                 wraplength=px(520)), bg='panel', fg='muted').pack(anchor="w", fill="x", pady=(px(4), 0))
         if note:
-            tk.Label(left, text=note, bg=T["panel"], fg=T["dim"], font=app.font(8, False),
-                     anchor="w", justify="left", wraplength=px(520)).pack(
+            style(tk.Label(left, text=note, font=app.font(8, False),
+                     anchor="w", justify="left", wraplength=px(520)), bg='panel', fg='dim').pack(
                          anchor="w", fill="x", pady=(px(3), 0))
-        self.error = tk.Label(left, text="", bg=T["panel"], fg=T["pink"], font=app.font(8, False),
-                              anchor="w", justify="left", wraplength=px(520))
+        self.error = style(tk.Label(left, text="", font=app.font(8, False),
+                              anchor="w", justify="left", wraplength=px(520)), bg='panel', fg='pink')
         app.rows[entry.id] = self
         if entry.id in app.installed:
             self.set_installed()
@@ -538,7 +547,8 @@ class AppRow(GlitchPanel):
 
     def set_installed(self):
         self.tick.lock(True)
-        self.state.config(text=f"■ {t('apps.state.installed')}", fg=T["accent"])
+        style(self.state, fg='accent')
+        self.state.config(text=f"■ {t('apps.state.installed')}")
         self.retry_btn.pack_forget()
         self.error.pack_forget()
 
@@ -549,14 +559,16 @@ class AppRow(GlitchPanel):
             return
         self.tick.lock(job.state in (flatpak.QUEUED, flatpak.WORKING))
         if job.state == flatpak.QUEUED:
-            self.state.config(text=t('apps.state.queued'), fg=T["muted"])
+            style(self.state, fg='muted')
+            self.state.config(text=t('apps.state.queued'))
         elif job.state == flatpak.WORKING:
             pct = f" {job.percent}%" if job.percent is not None else "…"
-            self.state.config(text=t('apps.state.installing') + pct, fg=T["accent"])
+            style(self.state, fg='accent')
+            self.state.config(text=t('apps.state.installing') + pct)
         elif job.state in (flatpak.FAILED, flatpak.CANCELLED):
             failed = job.state == flatpak.FAILED
-            self.state.config(text=t('apps.state.failed' if failed else 'apps.state.stopped'),
-                              fg=T["pink"])
+            style(self.state, fg='pink')
+            self.state.config(text=t('apps.state.failed' if failed else 'apps.state.stopped'))
             self.retry_btn.pack(side="right", padx=(0, self.page.px(8)))
             if failed:
                 self.error.config(text=job.error)
@@ -588,9 +600,9 @@ class GamesPage(InstallPage):
         self.title(t('games.title'))
         self.para(t('games.intro'))
         box = self.panel(pady=(4, 8))
-        inner = tk.Frame(box.inner, bg=T["panel"])
+        inner = style(tk.Frame(box.inner), bg='panel')
         inner.pack(fill="x", padx=self.px(12), pady=self.px(10))
-        self.micro('Spark Games', inner, colour=T["accent"], pady=(0, 6))
+        self.micro('Spark Games', inner, colour='accent', pady=(0, 6))
         self.para(t('games.spark'), inner, size=9, pady=(0, 6), wrap=self.px(620))
         self.para(t('games.spark.stores'), inner, size=9, muted=True, pady=(0, 8),
                   wrap=self.px(620))
@@ -599,9 +611,9 @@ class GamesPage(InstallPage):
         self.micro(t('games.launchers'))
         self.add_rows(self.app.catalog.launchers)
         self.para(t('games.steam_move'), muted=True, pady=(6, 0))
-        self.micro(t('games.anticheat.label'), colour=T["gold"], pady=(22, 6))
+        self.micro(t('games.anticheat.label'), colour='gold', pady=(22, 6))
         box = self.panel()
-        inner = tk.Frame(box.inner, bg=T["panel"])
+        inner = style(tk.Frame(box.inner), bg='panel')
         inner.pack(fill="x", padx=self.px(12), pady=self.px(10))
         self.para(t('games.anticheat'), inner, size=9, pady=(0, 8), wrap=self.px(620))
         self.button(inner, t('games.anticheat.button'), lambda: self.app.action('anticheat'))
@@ -652,11 +664,11 @@ class WindowsPage(Page):
         self.para(t('win.safe'), muted=True)
         bar = self.row(pady=(4, 0))
         self.scan_btn = self.button(bar, t('win.scan'), self.scan)
-        self.drives = tk.Frame(self.col, bg=T["bg"])
+        self.drives = style(tk.Frame(self.col), bg='bg')
         self.drives.pack(fill="x", pady=(self.px(10), 0))
-        self.area = tk.Frame(self.col, bg=T["bg"])
+        self.area = style(tk.Frame(self.col), bg='bg')
         self.area.pack(fill="x")
-        self.extra = tk.Frame(self.col, bg=T["bg"])     # programs and Steam games found
+        self.extra = style(tk.Frame(self.col), bg='bg')     # programs and Steam games found
         self.extra.pack(fill="x")
         self.scanned = False
         self.parts: List[windows.Partition] = []
@@ -692,7 +704,7 @@ class WindowsPage(Page):
         parts, problem = result
         self.parts = parts
         if problem:
-            self.para(t('win.lsblk_failed', error=problem), self.drives, colour=T["pink"])
+            self.para(t('win.lsblk_failed', error=problem), self.drives, colour='pink')
             self.app.event(error=True)
             return
         if not parts:
@@ -701,15 +713,14 @@ class WindowsPage(Page):
         self.micro(t('win.drives'), self.drives, pady=(4, 6))
         for part in parts:
             box = self.panel(self.drives, pady=(0, 6))
-            line = tk.Frame(box.inner, bg=T["panel"])
+            line = style(tk.Frame(box.inner), bg='panel')
             line.pack(fill="x", padx=self.px(12), pady=self.px(8))
             name = part.label or part.name
-            tk.Label(line, text=f"{name}  ·  {core.human_size(part.size)}  ·  {part.path}",
-                     bg=T["panel"], fg=T["text"], font=self.app.font(9),
-                     anchor="w").pack(side="left")
+            style(tk.Label(line, text=f"{name}  ·  {core.human_size(part.size)}  ·  {part.path}", font=self.app.font(9),
+                     anchor="w"), bg='panel', fg='text').pack(side="left")
             if part.locked:
-                tk.Label(line, text=t('win.locked'), bg=T["panel"], fg=T["gold"],
-                         font=self.app.font(8)).pack(side="right")
+                style(tk.Label(line, text=t('win.locked'),
+                         font=self.app.font(8)), bg='panel', fg='gold').pack(side="right")
             else:
                 WolkButton(line, t('win.open'), lambda p=part: self.mount(p), self.app.font(8),
                            padx=8, pady=2).pack(side="right")
@@ -750,7 +761,7 @@ class WindowsPage(Page):
             self.show_programs(programs)
             self.show_steam(steam)
         if not point:
-            self.para(problem, self.area, colour=T["pink"], pady=(12, 0))
+            self.para(problem, self.area, colour='pink', pady=(12, 0))
             self.app.event(error=True)
             return
         if not users:
@@ -765,7 +776,7 @@ class WindowsPage(Page):
             pick.pack(anchor="w", pady=(0, self.px(8)))
         else:
             self.para(users[0].name, self.area, pady=(0, 4))
-        self.folders = tk.Frame(self.area, bg=T["bg"])
+        self.folders = style(tk.Frame(self.area), bg='bg')
         self.folders.pack(fill="x")
         self.pick_user(users[0].name)
         self.app.event()
@@ -778,31 +789,31 @@ class WindowsPage(Page):
         self.ticks, self.sizes = {}, {}
         for folder in self.user.folders:
             box = self.panel(self.folders, pady=(0, 6))
-            line = tk.Frame(box.inner, bg=T["panel"])
+            line = style(tk.Frame(box.inner), bg='panel')
             line.pack(fill="x", padx=self.px(12), pady=self.px(7))
             tick = Toggle(line, folder.key, folder.key != 'Downloads',
                           lambda _v: self.update_copy(), self.app.font(9))
             tick.pack(side="left")
             self.ticks[folder.key] = tick
-            size = tk.Label(line, text=t('win.measuring'), bg=T["panel"], fg=T["dim"],
-                            font=self.app.font(8, False))
+            size = style(tk.Label(line, text=t('win.measuring'),
+                            font=self.app.font(8, False)), bg='panel', fg='dim')
             size.pack(side="left", padx=(self.px(10), 0))
             self.sizes[folder.key] = size
-            tk.Label(line, text=f"→ {windows.destination(folder)}", bg=T["panel"], fg=T["muted"],
-                     font=self.app.font(8, False)).pack(side="right")
+            style(tk.Label(line, text=f"→ {windows.destination(folder)}",
+                     font=self.app.font(8, False)), bg='panel', fg='muted').pack(side="right")
             if folder.where:
-                tk.Label(box.inner, text=folder.where, bg=T["panel"], fg=T["dim"],
-                         font=self.app.font(8, False), anchor="w").pack(
+                style(tk.Label(box.inner, text=folder.where,
+                         font=self.app.font(8, False), anchor="w"), bg='panel', fg='dim').pack(
                     fill="x", padx=self.px(12), pady=(0, self.px(6)))
         bar = self.row(self.folders, pady=(10, 0))
         self.copy_btn = self.button(bar, '', self.copy, "primary")
         self.update_copy()
         self.cancel_btn = WolkButton(bar, t('win.cancel'), self.cancel.set, self.app.font(9),
                                      "danger")
-        self.progress_label = tk.Label(self.folders, text="", bg=T["bg"], fg=T["muted"],
-                                       font=self.app.font(8), anchor="w")
+        self.progress_label = style(tk.Label(self.folders, text="",
+                                       font=self.app.font(8), anchor="w"), bg='bg', fg='muted')
         self.progress = Strip(self.folders, height=self.px(3))
-        self.result = tk.Frame(self.folders, bg=T["bg"])
+        self.result = style(tk.Frame(self.folders), bg='bg')
         self.result.pack(fill="x")
         user = self.user
 
@@ -831,7 +842,7 @@ class WindowsPage(Page):
             return
         chosen = [f for f in self.user.folders if self.ticks[f.key].value]
         if not chosen:
-            self.app.set_status(t('win.tick_one'), T["gold"])
+            self.app.set_status(t('win.tick_one'), 'gold')
             return
         self.copying = True
         self.cancel.clear()
@@ -839,7 +850,8 @@ class WindowsPage(Page):
         self.scan_btn.set_enabled(False)
         self.cancel_btn.pack(side="left")
         self.clear(self.result)
-        self.progress_label.config(text=t('win.planning'), fg=T["muted"])
+        style(self.progress_label, fg='muted')
+        self.progress_label.config(text=t('win.planning'))
         self.progress_label.pack(fill="x", pady=(self.px(12), self.px(4)), before=self.result)
         self.progress.pack(fill="x", before=self.result)
         self.progress.draw(fraction=0)
@@ -870,9 +882,10 @@ class WindowsPage(Page):
         if not self.progress.winfo_exists():
             return
         self.progress.draw(fraction=done / total if total else 1.0)
+        style(self.progress_label, fg='accent')
         self.progress_label.config(text=t('win.copying', name=name or '…',
                                           done=core.human_size(done),
-                                          total=core.human_size(total)), fg=T["accent"])
+                                          total=core.human_size(total)))
 
     def _copied(self, summary):
         self.copying = False
@@ -885,21 +898,21 @@ class WindowsPage(Page):
         self.progress_label.pack_forget()
         self.clear(self.result)
         if isinstance(summary, Exception):
-            self.para(t('win.copy_failed', error=summary), self.result, colour=T["pink"],
+            self.para(t('win.copy_failed', error=summary), self.result, colour='pink',
                       pady=(12, 0))
             self.app.event(error=True)
             return
         if summary.no_space:
             need, free = summary.no_space
             self.para(t('win.no_space', need=core.human_size(need), free=core.human_size(free)),
-                      self.result, colour=T["pink"], pady=(12, 0))
+                      self.result, colour='pink', pady=(12, 0))
             self.app.event(error=True)
             return
         box = self.panel(self.result, pady=(12, 0))
-        inner = tk.Frame(box.inner, bg=T["panel"])
+        inner = style(tk.Frame(box.inner), bg='panel')
         inner.pack(fill="x", padx=self.px(12), pady=self.px(10))
         head = 'win.done.cancelled' if summary.cancelled else 'win.done'
-        self.micro(t(head), inner, colour=T["gold"] if summary.cancelled else T["accent"],
+        self.micro(t(head), inner, colour='gold' if summary.cancelled else 'accent',
                    pady=(0, 6))
         lines = [t('win.done.copied', n=summary.copied,
                    size=core.human_size(summary.copied_bytes))]
@@ -911,10 +924,10 @@ class WindowsPage(Page):
             lines.append(t('win.done.failed', n=len(summary.failed)))
         self.para('\n'.join(lines), inner, size=9, pady=(0, 4))
         for path, error in summary.failed[:6]:
-            self.para(f"{path}: {error}", inner, size=8, colour=T["pink"], pady=(0, 2))
+            self.para(f"{path}: {error}", inner, size=8, colour='pink', pady=(0, 2))
         if len(summary.failed) > 6:
             self.para(t('win.done.more', n=len(summary.failed) - 6), inner, size=8,
-                      colour=T["pink"])
+                      colour='pink')
         box.burst(bool(summary.failed))
         self.app.event(error=bool(summary.failed))
 
@@ -929,14 +942,14 @@ class WindowsPage(Page):
             self.program_row(program)
         if found.others:
             box = self.panel(self.extra, pady=(4, 6))
-            inner = tk.Frame(box.inner, bg=T["panel"])
+            inner = style(tk.Frame(box.inner), bg='panel')
             inner.pack(fill="x", padx=self.px(12), pady=self.px(10))
             self.para(t('win.others', n=len(found.others)), inner, size=9, pady=(0, 6),
                       wrap=self.px(620))
-            names = tk.Label(inner, text=', '.join(found.others), bg=T["panel"], fg=T["muted"],
+            names = style(tk.Label(inner, text=', '.join(found.others),
                              font=self.app.font(8, False), anchor="w", justify="left",
-                             wraplength=self.px(620))
-            bar = tk.Frame(inner, bg=T["panel"])
+                             wraplength=self.px(620)), bg='panel', fg='muted')
+            bar = style(tk.Frame(inner), bg='panel')
             bar.pack(fill="x")
             btn = WolkButton(bar, t('win.others.show'), lambda: None, self.app.font(8),
                              padx=8, pady=2)
@@ -953,12 +966,12 @@ class WindowsPage(Page):
     def program_row(self, program: switch.Program):
         kind, key = program.answer
         box = self.panel(self.extra, pady=(0, 6))
-        inner = tk.Frame(box.inner, bg=T["panel"])
+        inner = style(tk.Frame(box.inner), bg='panel')
         inner.pack(fill="x", padx=self.px(12), pady=self.px(8))
-        head = tk.Frame(inner, bg=T["panel"])
+        head = style(tk.Frame(inner), bg='panel')
         head.pack(fill="x")
-        tk.Label(head, text=program.name, bg=T["panel"], fg=T["text"], font=self.app.font(9),
-                 anchor="w").pack(side="left")
+        style(tk.Label(head, text=program.name, font=self.app.font(9),
+                 anchor="w"), bg='panel', fg='text').pack(side="left")
         text, button = '', None
         if kind == 'spark':
             item = switch.swap(key)
@@ -980,8 +993,8 @@ class WindowsPage(Page):
                     button = (t('prog.install'), lambda e=entry: self.queue(e))
         else:
             text = t(key)
-        tk.Label(inner, text=text, bg=T["panel"], fg=T["muted"], font=self.app.font(8, False),
-                 anchor="w", justify="left", wraplength=self.px(600)).pack(
+        style(tk.Label(inner, text=text, font=self.app.font(8, False),
+                 anchor="w", justify="left", wraplength=self.px(600)), bg='panel', fg='muted').pack(
                      fill="x", pady=(self.px(2), 0))
         if button:
             btn = WolkButton(head, button[0], button[1], self.app.font(8), padx=8, pady=2)
@@ -1001,17 +1014,17 @@ class WindowsPage(Page):
             return
         self.micro(t('win.steam'), self.extra, pady=(22, 6))
         box = self.panel(self.extra)
-        inner = tk.Frame(box.inner, bg=T["panel"])
+        inner = style(tk.Frame(box.inner), bg='panel')
         inner.pack(fill="x", padx=self.px(12), pady=self.px(10))
         games = sum(len(lib.games) for lib in libraries)
         self.para(t('win.steam.found', n=games) if games else t('win.steam.none'), inner,
                   size=9, pady=(0, 6), wrap=self.px(620))
         for lib in libraries:
-            head = tk.Frame(inner, bg=T["panel"])
+            head = style(tk.Frame(inner), bg='panel')
             head.pack(fill="x", pady=(self.px(4), self.px(2)))
             line = lib.where + (f"  ·  {len(lib.games)}" if lib.games else '')
-            tk.Label(head, text=line, bg=T["panel"], fg=T["muted"], font=self.app.font(8),
-                     anchor="w").pack(side="left")
+            style(tk.Label(head, text=line, font=self.app.font(8),
+                     anchor="w"), bg='panel', fg='muted').pack(side="left")
             if lib.common:
                 WolkButton(head, t('win.steam.open'), lambda c=lib.common: self.open_folder(c),
                            self.app.font(8), padx=8, pady=2).pack(side="right")
@@ -1019,7 +1032,7 @@ class WindowsPage(Page):
                 shown = ', '.join(lib.games[:12])
                 if len(lib.games) > 12:
                     shown += ' ' + t('win.steam.more', n=len(lib.games) - 12)
-                self.para(shown, inner, size=8, colour=T["dim"], pady=(0, 4), wrap=self.px(620))
+                self.para(shown, inner, size=8, colour='dim', pady=(0, 4), wrap=self.px(620))
         self.para(t('win.steam.how', common=switch.STEAM_FLATPAK_COMMON), inner, size=9,
                   pady=(8, 0), wrap=self.px(620))
 
@@ -1027,7 +1040,7 @@ class WindowsPage(Page):
         if core.open_url(path):
             self.app.set_status(t('status.opened'))
         else:
-            self.app.set_status(t('status.cant_open'), T["pink"], 6000)
+            self.app.set_status(t('status.cant_open'), 'pink', 6000)
 
 
 # ─── 8. Check this PC ─────────────────────────────────────────
@@ -1040,7 +1053,7 @@ class ChecksPage(Page):
         self.para(t('checks.intro'))
         bar = self.row(pady=(0, 6))
         self.again = self.button(bar, t('checks.again'), self.run)
-        self.list = tk.Frame(self.col, bg=T["bg"])
+        self.list = style(tk.Frame(self.col), bg='bg')
         self.list.pack(fill="x", pady=(self.px(8), 0))
         self.running = False
         self.ran = False
@@ -1062,12 +1075,12 @@ class ChecksPage(Page):
             key = fn.__name__[6:]
             box = self.panel(self.list, pady=(0, 6))
             self.boxes[key] = box
-            line = tk.Frame(box.inner, bg=T["panel"])
+            line = style(tk.Frame(box.inner), bg='panel')
             line.pack(fill="x", padx=self.px(12), pady=self.px(9))
-            tk.Label(line, text=f"○ {t('check.' + key).upper()}", bg=T["panel"], fg=T["dim"],
-                     font=self.app.font(9)).pack(side="left")
-            tk.Label(line, text=t('checks.checking'), bg=T["panel"], fg=T["dim"],
-                     font=self.app.font(8, False)).pack(side="right")
+            style(tk.Label(line, text=f"○ {t('check.' + key).upper()}",
+                     font=self.app.font(9)), bg='panel', fg='dim').pack(side="left")
+            style(tk.Label(line, text=t('checks.checking'),
+                     font=self.app.font(8, False)), bg='panel', fg='dim').pack(side="right")
 
         def work():
             for fn in checks.CHECKS:
@@ -1087,20 +1100,20 @@ class ChecksPage(Page):
             return
         self.clear(box.inner)
         ok = check.status == checks.OK
-        colour = T["accent"] if ok else T["gold"]
-        inner = tk.Frame(box.inner, bg=T["panel"])
+        colour = 'accent' if ok else 'gold'
+        inner = style(tk.Frame(box.inner), bg='panel')
         inner.pack(fill="x", padx=self.px(12), pady=self.px(9))
-        top = tk.Frame(inner, bg=T["panel"])
+        top = style(tk.Frame(inner), bg='panel')
         top.pack(fill="x")
-        tk.Label(top, text=f"● {check.title.upper()}", bg=T["panel"], fg=colour,
-                 font=self.app.font(9)).pack(side="left")
-        tk.Label(top, text=t('checks.ok') if ok else t('checks.look'), bg=T["panel"], fg=colour,
-                 font=self.app.font(8)).pack(side="right")
+        style(tk.Label(top, text=f"● {check.title.upper()}", font=self.app.font(9)),
+              bg='panel', fg=colour).pack(side="left")
+        style(tk.Label(top, text=t('checks.ok') if ok else t('checks.look'),
+                       font=self.app.font(8)), bg='panel', fg=colour).pack(side="right")
         self.para(check.summary, inner, size=9, pady=(5, 0), wrap=self.px(620))
         if check.detail:
             self.para(check.detail, inner, size=8, muted=True, pady=(3, 0), wrap=self.px(620))
         if check.fixes:
-            bar = tk.Frame(inner, bg=T["panel"])
+            bar = style(tk.Frame(inner), bg='panel')
             bar.pack(anchor="w", pady=(self.px(8), 0))
             for label, key in check.fixes:
                 WolkButton(bar, label, lambda k=key: self.app.action(k), self.app.font(8),
@@ -1123,16 +1136,16 @@ class ErasePage(Page):
         self.para(t('erase.intro'))
         self.todo(t('erase.todo'))
         self.micro(t('erase.drives'), pady=(6, 6))
-        self.drive_area = tk.Frame(self.col, bg=T["bg"])
+        self.drive_area = style(tk.Frame(self.col), bg='bg')
         self.drive_area.pack(fill="x")
-        self.micro(t('win.before'), colour=T["gold"], pady=(16, 6))
+        self.micro(t('win.before'), colour='gold', pady=(16, 6))
         self.para(t('win.before.intro'), muted=True, size=9, pady=(0, 6))
         for n in range(1, 10):
             self.card(t(f'win.before.{n}.title'), t(f'win.before.{n}'))
         self.micro(t('erase.how'), pady=(16, 6))
         self.card(t('erase.how.title'), t('erase.how.text'),
                   button=(t('erase.disks'), lambda: self.app.action('open:spark-disks')))
-        self.card(t('erase.efi.title'), t('erase.efi'), title_colour=T["gold"])
+        self.card(t('erase.efi.title'), t('erase.efi'), title_colour='gold')
 
     def shown(self):
         self.clear(self.drive_area)
@@ -1142,7 +1155,7 @@ class ErasePage(Page):
             return
         stay = [d for d in found if d.letter != 'C' and d.mountpoint]
         if any(d.letter == 'C' for d in found):
-            self.card(t('erase.c.title'), t('erase.c'), self.drive_area, title_colour=T["gold"])
+            self.card(t('erase.c.title'), t('erase.c'), self.drive_area, title_colour='gold')
         if stay:
             lines = '\n'.join(f"{d.name}  →  {d.mountpoint}" for d in stay)
             self.card(t('erase.stay.title'), t('erase.stay', drives=lines), self.drive_area)
@@ -1155,16 +1168,16 @@ class DonePage(Page):
 
     def build(self):
         self.title(t('done.title'))
-        self.top = tk.Frame(self.col, bg=T["bg"])     # what's left to install; packed when any
+        self.top = style(tk.Frame(self.col), bg='bg')     # what's left to install; packed when any
         self.intro = self.para(t('done.intro'))
         self.retry_btns: Dict[str, WolkButton] = {}
         self.install_btn: Optional[WolkButton] = None
         self.drawn: Optional[tuple] = None             # what the panel shows now
         for key, action in (('store', 'store'), ('keys', ''), ('settings', 'settings')):
             box = self.panel(pady=(0, 8))
-            inner = tk.Frame(box.inner, bg=T["panel"])
+            inner = style(tk.Frame(box.inner), bg='panel')
             inner.pack(fill="x", padx=self.px(12), pady=self.px(10))
-            self.micro(t(f'done.{key}.title'), inner, colour=T["accent"], pady=(0, 4))
+            self.micro(t(f'done.{key}.title'), inner, colour='accent', pady=(0, 4))
             self.para(t(f'done.{key}'), inner, size=9, pady=(0, 8 if action else 0),
                       wrap=self.px(620))
             if action:
@@ -1207,11 +1220,11 @@ class DonePage(Page):
             return
         self.top.pack(fill="x", pady=(0, self.px(10)), before=self.intro)
         box = self.panel(self.top, pady=(0, 0))
-        inner = tk.Frame(box.inner, bg=T["panel"])
+        inner = style(tk.Frame(box.inner), bg='panel')
         inner.pack(fill="x", padx=self.px(12), pady=self.px(10))
         if state == 'list':
             chosen = list(self.app.chosen.values())
-            self.micro(t('done.list.title', n=len(chosen)), inner, colour=T["accent"],
+            self.micro(t('done.list.title', n=len(chosen)), inner, colour='accent',
                        pady=(0, 4))
             for entry in chosen:
                 self.para(f"■ {entry.label(LANG)}", inner, size=9, pady=(0, 2), wrap=self.px(620))
@@ -1220,10 +1233,10 @@ class DonePage(Page):
             self.install_btn.pack(anchor="w", pady=(self.px(8), 0))
         elif state == 'busy':
             self.para(t('done.list.busy', done=min(finished + 1, total), total=total), inner,
-                      size=9, pady=(0, 0), colour=T["gold"], wrap=self.px(620))
+                      size=9, pady=(0, 0), colour='gold', wrap=self.px(620))
         else:
             for job in self.failed():
-                line = tk.Frame(inner, bg=T["panel"])
+                line = style(tk.Frame(inner), bg='panel')
                 line.pack(fill="x", pady=(0, self.px(4)))
                 btn = WolkButton(line, t('apps.retry'),
                                  lambda a=job.app_id: self.app.retry(a), self.app.font(8),
@@ -1231,7 +1244,7 @@ class DonePage(Page):
                 btn.pack(side="right")
                 self.retry_btns[job.app_id] = btn
                 self.para(t('done.list.failed', name=job.name), line, size=9, pady=(0, 0),
-                          colour=T["pink"], wrap=self.px(480))
+                          colour='pink', wrap=self.px(480))
 
 
 PAGE_CLASSES: Dict[str, Any] = {

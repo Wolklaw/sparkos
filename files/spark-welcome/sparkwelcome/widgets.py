@@ -10,7 +10,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from .shared_widgets import (  # noqa: F401
     T, MONO_FAMILIES, pick_mono, mix, Glitch, GlitchText, WolkButton, Segmented, Strip,
-    GlitchPanel, MarkBase, IconButton as _IconButton,
+    GlitchPanel, MarkBase, IconButton as _IconButton, style, bg_key,
 )
 
 
@@ -36,14 +36,15 @@ class Toggle(tk.Frame):
 
     def __init__(self, parent: tk.Misc, text: str, value: bool,
                  command: Callable[[bool], None], font):
-        self.pbg = parent.cget("bg")
-        super().__init__(parent, bg=self.pbg)
+        self.pbg = bg_key(parent)       # a palette key: the colour behind the chip
+        super().__init__(parent)
+        style(self, bg=self.pbg)
         self.text, self.value, self.command = text, value, command
         self.enabled, self.hover = True, False
         f = font if isinstance(font, tkfont.Font) else tkfont.Font(root=parent, font=font)
         self.size = max(12, int(f.metrics("linespace") * 0.85))
-        self.lbar = tk.Frame(self, bg=self.pbg, width=3)
-        self.rbar = tk.Frame(self, bg=self.pbg, width=3)
+        self.lbar = style(tk.Frame(self, width=3), bg=self.pbg)
+        self.rbar = style(tk.Frame(self, width=3), bg=self.pbg)
         self.lbar.pack(side="left", fill="y")
         self.rbar.pack(side="right", fill="y")
         self.edge = tk.Frame(self, padx=1, pady=1)
@@ -65,7 +66,13 @@ class Toggle(tk.Frame):
         self.label.bind("<FocusOut>", self._leave)
         self.label.bind("<Return>", self._click)
         self.label.bind("<space>", self._click)
+        T.on_change(self._restyle)      # the tick is drawn with the current palette
+        self.bind("<Destroy>", lambda e: T.off_change(self._restyle) if e.widget is self else None,
+                  add="+")
         self._paint()
+
+    def _restyle(self):
+        self._paint(self.hover)
 
     def _enter(self, _e=None):
         self._paint(hover=True)
@@ -84,20 +91,23 @@ class Toggle(tk.Frame):
     def _paint(self, hover: bool = False):
         self.hover = hover and self.enabled
         on, live = self.value, self.enabled
-        body = T["hover"] if self.hover else T["panel2"]
+        body = 'hover' if self.hover else 'panel2'
         if not live:
-            body, edge, mark, text = T["panel"], T["line"], T["dim"], T["dim"]
+            body, edge, mark, text = 'panel', 'line', 'dim', 'dim'
         else:
-            edge = T["accent"] if (on or self.hover) else T["line2"]
-            mark = T["accent"] if (on or self.hover) else T["muted"]
-            text = T["accent"] if on else T["text"]
-        self.lbar.config(bg=T["ch_a"] if self.hover else self.pbg)
-        self.rbar.config(bg=T["ch_b"] if self.hover else self.pbg)
-        self.edge.config(bg=edge)
-        self.body.config(bg=body, cursor="hand2" if live else "arrow")
-        self.label.config(bg=body, fg=text, cursor="hand2" if live else "arrow",
-                          takefocus=1 if live else 0)
-        self.box.config(bg=body, cursor="hand2" if live else "arrow")
+            edge = 'accent' if (on or self.hover) else 'line2'
+            mark = 'accent' if (on or self.hover) else 'muted'
+            text = 'accent' if on else 'text'
+        slip = self.hover and T.glitch
+        style(self.lbar, bg='ch_a' if slip else self.pbg)
+        style(self.rbar, bg='ch_b' if slip else self.pbg)
+        style(self.edge, bg=edge)
+        style(self.body, bg=body)
+        self.body.config(cursor="hand2" if live else "arrow")
+        style(self.label, bg=body, fg=text)
+        self.label.config(cursor="hand2" if live else "arrow", takefocus=1 if live else 0)
+        style(self.box, bg=body)
+        self.box.config(cursor="hand2" if live else "arrow")
         c, s = self.box, self.size
         c.delete("all")
         if on and live:
@@ -107,7 +117,7 @@ class Toggle(tk.Frame):
                           fill=T["on_accent"], width=w, capstyle="projecting",
                           joinstyle="miter")
         else:
-            c.create_rectangle(1, 1, s - 2, s - 2, outline=mark, width=2)
+            c.create_rectangle(1, 1, s - 2, s - 2, outline=T[mark], width=2)
 
     def set(self, value: bool, fire: bool = False):
         self.value = value
