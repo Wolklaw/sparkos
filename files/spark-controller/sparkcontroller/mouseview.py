@@ -11,7 +11,8 @@ from .mouse import Mouse, MouseError, Profile
 from .text import t
 from .ui import scrollable
 from .viewkit import View
-from .widgets import T, Segmented, Toggle
+from .viewkit import paint
+from .widgets import Segmented, Toggle, style
 
 
 class MouseView(View):
@@ -27,47 +28,47 @@ class MouseView(View):
 
         outer, body = scrollable(self, "bg")
         outer.pack(fill="both", expand=True)
-        pad = tk.Frame(body, bg=T["bg"])
+        pad = style(tk.Frame(body), bg="bg")
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
 
-        top = tk.Frame(pad, bg=T["bg"])
+        top = style(tk.Frame(pad), bg="bg")
         top.pack(fill="x")
         self.title = self.text(top, t("mouse.scanning"), 11, True)
         self.title.pack(side="left")
         self.rescan_button = self.button(top, t("mouse.rescan"), self.scan)
         self.rescan_button.pack(side="right")
-        self.mice_row = tk.Frame(pad, bg=T["bg"])      # a picker, only with two mice or more
+        self.mice_row = style(tk.Frame(pad), bg="bg")      # a picker, only with two mice or more
         self.mice_row.pack(fill="x")
         self.message = self.note(pad, "", px(720))
         self.message.pack(anchor="w", pady=(px(4), 0))
 
-        self.controls = tk.Frame(pad, bg=T["bg"])
+        self.controls = style(tk.Frame(pad), bg="bg")
         self.heading(self.controls, t("mouse.profiles")).pack(anchor="w", pady=(px(8), 0))
-        self.profile_row = tk.Frame(self.controls, bg=T["bg"])
+        self.profile_row = style(tk.Frame(self.controls), bg="bg")
         self.profile_row.pack(anchor="w", pady=(px(4), 0))
-        line = tk.Frame(self.controls, bg=T["bg"])
+        line = style(tk.Frame(self.controls), bg="bg")
         line.pack(fill="x", pady=(px(6), 0))
         self.profile_state = self.note(line, "", px(520))
         self.profile_state.pack(side="left")
         self.use_button = self.button(line, t("mouse.use_profile"), self.use_profile)
         self.use_button.pack(side="left", padx=(px(10), 0))
 
-        self.warn_box = tk.Frame(self.controls, bg=T["bg"])      # empty (no height) unless warned
+        self.warn_box = style(tk.Frame(self.controls), bg="bg")      # empty (no height) unless warned
         self.warn_box.pack(fill="x")
-        self.warning = self.text(self.warn_box, "", 9, True, T["gold"], justify="left",
+        self.warning = self.text(self.warn_box, "", 9, True, "gold", justify="left",
                                  wraplength=px(720))
-        self.warning_row = tk.Frame(self.warn_box, bg=T["bg"])
+        self.warning_row = style(tk.Frame(self.warn_box), bg="bg")
         self.fix_button = self.button(self.warning_row, "", self.fix_dpi, "primary")
 
         self.heading(self.controls, t("mouse.slots")).pack(anchor="w", pady=(px(14), px(4)))
-        self.slots = tk.Frame(self.controls, bg=T["panel"], highlightthickness=1,
-                              highlightbackground=T["line"])
+        self.slots = style(tk.Frame(self.controls, highlightthickness=1), bg="panel",
+                           highlightbackground="line")
         self.slots.pack(fill="x")
         self.heading(self.controls, t("mouse.rate")).pack(anchor="w", pady=(px(14), px(4)))
-        self.rate_row = tk.Frame(self.controls, bg=T["bg"])
+        self.rate_row = style(tk.Frame(self.controls), bg="bg")
         self.rate_row.pack(anchor="w")
 
-        bar = tk.Frame(self.controls, bg=T["bg"])
+        bar = style(tk.Frame(self.controls), bg="bg")
         bar.pack(fill="x", pady=(px(16), 0))
         self.apply_button = self.button(bar, t("mouse.apply"), self.apply, "primary")
         self.apply_button.pack(side="left")
@@ -116,7 +117,8 @@ class MouseView(View):
                      mouse.DENIED: "mouse.denied", mouse.BUSY: "mouse.busy"}
             text = t(known[kind]) if kind in known else t("mouse.failed", error=str(error))
         self.title.config(text=t("tab.mouse"))
-        self.message.config(text=text, fg=T["gold"])
+        self.message.config(text=text)
+        paint(self.message, fg="gold")
 
     @staticmethod
     def _clear(frame: tk.Misc) -> None:
@@ -179,7 +181,7 @@ class MouseView(View):
 
     def _slot_row(self, profile: Profile, slot) -> None:
         px = self.app.px
-        row = tk.Frame(self.slots, bg=T["panel"])
+        row = style(tk.Frame(self.slots), bg="panel")
         row.pack(fill="x", padx=px(8), pady=px(3))
         i = slot.index
         on = Toggle(row, t("mouse.on"), slot.enabled, lambda v, i=i: self.set_enabled(i, v),
@@ -187,14 +189,14 @@ class MouseView(View):
         on.pack(side="left")
         if not slot.can_disable:
             on.config(state="disabled")
-        self.text(row, t("mouse.slot_n", n=i + 1), 9, False, T["muted"], width=8).pack(
+        self.text(row, t("mouse.slot_n", n=i + 1), 9, False, "muted", width=8).pack(
             side="left", padx=(px(10), 0))
         self.button(row, "-", lambda i=i: self.step_slot(i, -1)).pack(side="left")
         self.text(row, t("mouse.dpi", dpi=slot.value), 10, True,
-                  T["text"] if slot.enabled else T["dim"], width=11, justify="center").pack(
+                  "text" if slot.enabled else "dim", width=11, justify="center").pack(
             side="left", padx=px(4))
         self.button(row, "+", lambda i=i: self.step_slot(i, 1)).pack(side="left")
-        tk.Frame(row, bg=T["panel"]).pack(side="left", expand=True, fill="x")
+        style(tk.Frame(row), bg="panel").pack(side="left", expand=True, fill="x")
         Toggle(row, t("mouse.active"), slot.active, lambda _v, i=i: self.make_active(i),
                self.app.font(8)).pack(side="left", padx=(0, px(6)))
         Toggle(row, t("mouse.default"), slot.default, lambda _v, i=i: self.make_default(i),
@@ -225,7 +227,8 @@ class MouseView(View):
         self.apply_button.set_enabled(bool(changes) and not self.applying)
         self.revert_button.set_enabled(bool(changes) and not self.applying)
         if changes and note:
-            self.result.config(text=t("mouse.unsaved"), fg=T["gold"])
+            self.result.config(text=t("mouse.unsaved"))
+            paint(self.result, fg="gold")
         elif self.result.cget("text") == t("mouse.unsaved"):
             self.result.config(text="")
 
@@ -259,7 +262,8 @@ class MouseView(View):
         if not on:
             others = [s for s in self.profile.slots if s.enabled and s.index != index]
             if slot.active or slot.default or not others:
-                self.result.config(text=t("mouse.keep_on"), fg=T["gold"])
+                self.result.config(text=t("mouse.keep_on"))
+                paint(self.result, fg="gold")
                 self._show()
                 return
         slot.enabled = on
@@ -307,7 +311,8 @@ class MouseView(View):
         problems = mouse.validate(edited, original)
         if problems:
             key, blanks = problems[0]
-            self.result.config(text=t(key, **blanks), fg=T["pink"])
+            self.result.config(text=t(key, **blanks))
+            paint(self.result, fg="pink")
             return
         if not mouse.diff_ops(original, edited):
             return
@@ -328,17 +333,20 @@ class MouseView(View):
                 return
             wanted = edited
             if fresh is None:
-                self.result.config(text=t("mouse.applied_unread"), fg=T["gold"])
+                self.result.config(text=t("mouse.applied_unread"))
+                paint(self.result, fg="gold")
                 self.app.set_status(t("status.saved"), "accent", 4000)
                 self._adopt(wanted.clone(), wanted)
                 return
             missing = mouse.differences(wanted, fresh)
             if missing:
-                self.result.config(text=t("mouse.not_kept", n=len(missing)), fg=T["pink"])
+                self.result.config(text=t("mouse.not_kept", n=len(missing)))
+                paint(self.result, fg="pink")
                 self.app.set_status(t("status.failed"), "pink", 6000)
                 self.app.glitch.now(self.app.title, strong=True)
             else:
-                self.result.config(text=t("mouse.applied"), fg=T["accent"])
+                self.result.config(text=t("mouse.applied"))
+                paint(self.result, fg="accent")
                 self.app.set_status(t("status.saved"), "accent", 4000)
                 self.app.glitch.now(self.app.title)
             self._adopt(fresh, fresh.clone())
@@ -358,7 +366,8 @@ class MouseView(View):
         known = {mouse.BUSY: "mouse.busy", mouse.DENIED: "mouse.denied",
                  mouse.NO_DAEMON: "mouse.no_daemon", mouse.NO_GIO: "mouse.no_gio"}
         text = t(known[kind]) if kind in known else t("mouse.apply_failed", error=str(error))
-        self.result.config(text=text, fg=T["pink"])
+        self.result.config(text=text)
+        paint(self.result, fg="pink")
         self.app.set_status(t("status.failed"), "pink", 6000)
         self.app.glitch.now(self.app.title, strong=True)
         self._sync(note=False)

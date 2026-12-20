@@ -97,6 +97,9 @@ class LookTest(unittest.TestCase):
                     if colour and colour != 'transparent':
                         self.assertIn(colour, allowed, (theme, glitch, opt))
 
+    def test_mouse_tab_follows_both_switches(self):
+        self.check(self.make('mouse'), 'mouse')
+
     def test_status_line_follows_both_switches(self):
         from sparkcontroller.text import t
         app = self.make('rgb')
