@@ -274,7 +274,7 @@ class SettingsStore:
         return appearance_values(self.environ)
 
     def _file_changed(self, *_args):
-        s = a11y._load_strict(_a11y_env(self.environ))
+        s = a11y.load_strict(_a11y_env(self.environ))
         if s is None:
             return
         now = self._file_values()

@@ -123,7 +123,7 @@ def load(environ=None) -> Settings:
     return parse(data, base)
 
 
-def _load_strict(environ=None):
+def load_strict(environ=None):
     """Like load(), but returns None when an existing file cannot be parsed (e.g. mid-write)."""
     sys_data = _read_json(system_path(environ))
     if sys_data is _BAD:
@@ -394,7 +394,7 @@ class Live:
             wanted = (self._target, self._sys_target)
         if not any(t in names for t in wanted):
             return
-        new = _load_strict(self._environ)
+        new = load_strict(self._environ)
         if new is None or new == self.settings:
             return
         old, self.settings = self.settings, new

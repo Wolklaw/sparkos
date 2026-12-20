@@ -110,6 +110,13 @@ class SettingsTest(unittest.TestCase):
                           theme='dark', glitch=False),
         )
 
+    def test_load_strict_is_public(self):
+        user = os.path.join(self.xdg, 'spark', 'appearance.json')
+        self._write(user, {'theme': 'light'})
+        self.assertEqual(a11y.load_strict(self.env).theme, 'light')
+        self._write(user, '{"theme": "li')
+        self.assertIsNone(a11y.load_strict(self.env))
+
     def test_palette_uses_pick(self):
         self.assertEqual(a11y.palette(a11y.Settings(theme='light'))['BG'],
                          palettes.LIGHT['BG'])

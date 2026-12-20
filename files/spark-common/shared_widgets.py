@@ -283,8 +283,8 @@ def _later(widget: tk.Misc, ms: int, fn: Callable[[], None]) -> None:
             if e.widget is widget:
                 for i in list(ids):
                     try:
-                        # cancel only the timer; tkinter deletes the command with the widget
-                        widget.tk.call('after', 'cancel', i)
+                        # the timers live on the root, so cancel there (also frees the command)
+                        widget._root().after_cancel(i)
                     except tk.TclError:
                         pass
                 ids.clear()
