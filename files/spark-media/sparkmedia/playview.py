@@ -13,7 +13,7 @@ from PIL import Image, ImageTk
 from . import player as gst
 from .core import clock, folder_cover, load_json, log, save_json
 from .text import tr
-from .widgets import T, IconButton, Seek
+from .widgets import T, bg_key, follow, style, IconButton, Seek
 
 POLL_MS = 250          # while playing
 POLL_FAST_MS = 100     # briefly after a seek or load, so a paused view catches up
@@ -40,22 +40,23 @@ class Transport(tk.Frame):
     def __init__(self, parent: tk.Misc, app, on_seek: Callable[[float], None],
                  on_drag: Callable[[float], None], on_prev, on_toggle, on_next,
                  on_volume: Callable[[float], None], on_mute):
-        super().__init__(parent, bg=T["panel"])
+        super().__init__(parent)
+        style(self, bg='panel')
         self.app = app
         px = app.px
-        tk.Frame(self, bg=T["line"], height=1).pack(fill="x")
-        seek_row = tk.Frame(self, bg=T["panel"])
+        style(tk.Frame(self, height=1), bg='line').pack(fill="x")
+        seek_row = style(tk.Frame(self), bg='panel')
         seek_row.pack(fill="x", padx=px(10), pady=(px(6), 0))
-        self.time_label = tk.Label(seek_row, text="0:00", bg=T["panel"], fg=T["text"],
-                                   font=app.font(8), width=8, anchor="w")
+        self.time_label = style(tk.Label(seek_row, text="0:00",
+                                   font=app.font(8), width=8, anchor="w"), bg='panel', fg='text')
         self.time_label.pack(side="left")
-        self.total_label = tk.Label(seek_row, text="--:--", bg=T["panel"], fg=T["muted"],
-                                    font=app.font(8), width=8, anchor="e")
+        self.total_label = style(tk.Label(seek_row, text="--:--",
+                                    font=app.font(8), width=8, anchor="e"), bg='panel', fg='muted')
         self.total_label.pack(side="right")
         self.seek = Seek(seek_row, px(18), on_seek, on_drag)
         self.seek.pack(side="left", fill="x", expand=True)
 
-        row = tk.Frame(self, bg=T["panel"])
+        row = style(tk.Frame(self), bg='panel')
         row.pack(fill="x", padx=px(10), pady=(px(2), px(8)))
         size = px(30)
         self.btn = {"prev": IconButton(row, "prev", on_prev, size, tip=tr('tip.prev')),
@@ -64,13 +65,13 @@ class Transport(tk.Frame):
                     "next": IconButton(row, "next", on_next, size, tip=tr('tip.next'))}
         for name in ("prev", "play", "next"):
             self.btn[name].pack(side="left", padx=(0, px(4)))
-        self.title_label = tk.Label(row, text="", bg=T["panel"], fg=T["text"], font=app.font(9),
-                                    anchor="w")
+        self.title_label = style(tk.Label(row, text="", font=app.font(9),
+                                    anchor="w"), bg='panel', fg='text')
         self.title_label.pack(side="left", padx=(px(10), 0))
-        self.sub_label = tk.Label(row, text="", bg=T["panel"], fg=T["muted"],
-                                  font=app.font(8, False), anchor="w")
+        self.sub_label = style(tk.Label(row, text="",
+                                  font=app.font(8, False), anchor="w"), bg='panel', fg='muted')
         self.sub_label.pack(side="left", padx=(px(10), 0), fill="x", expand=True)
-        self.extras = tk.Frame(row, bg=T["panel"])
+        self.extras = style(tk.Frame(row), bg='panel')
         self.extras.pack(side="right")
         self.volume = Seek(row, px(18), on_volume, on_volume, width=px(90))
         self.volume.pack(side="right", padx=(0, px(10)))
@@ -99,9 +100,11 @@ class Transport(tk.Frame):
     def set_playing(self, playing: bool) -> None:
         self.btn["play"].set_icon("pause" if playing else "play")
 
-    def set_title(self, title: str, sub: str = '', colour: str = T["muted"]) -> None:
+    def set_title(self, title: str, sub: str = '', colour: str = 'muted') -> None:
+        """colour is a palette key."""
         self.title_label.config(text=fit_text(self.app, title, self.app.px(420), 9, True))
-        self.sub_label.config(text=sub, fg=colour)
+        self.sub_label.config(text=sub)
+        style(self.sub_label, fg=colour)
 
     def paint_mute(self, muted: bool, volume: float) -> None:
         self.btn["mute"].set_icon("mute" if muted or volume == 0 else "volume")
@@ -120,12 +123,11 @@ class _Stage:
     def _show_problem(self, title: str, detail: str, error: bool = True):
         self._hide_problem()
         px = self.app.px
-        box = tk.Frame(self.stage, bg=T["panel"], highlightthickness=1,
-                       highlightbackground=T["pink"] if error else T["line2"])
-        tk.Label(box, text=title, bg=T["panel"], fg=T["pink"] if error else T["text"],
-                 font=self.app.font(10)).pack(padx=px(18), pady=(px(12), px(4)))
-        tk.Label(box, text=detail, bg=T["panel"], fg=T["muted"], font=self.app.font(8, False),
-                 wraplength=px(460), justify="center").pack(padx=px(18), pady=(0, px(12)))
+        box = style(tk.Frame(self.stage, highlightthickness=1), bg='panel', highlightbackground='pink' if error else 'line2')
+        style(tk.Label(box, text=title,
+                 font=self.app.font(10)), bg='panel', fg='pink' if error else 'text').pack(padx=px(18), pady=(px(12), px(4)))
+        style(tk.Label(box, text=detail, font=self.app.font(8, False),
+                 wraplength=px(460), justify="center"), bg='panel', fg='muted').pack(padx=px(18), pady=(0, px(12)))
         box.place(relx=0.5, rely=0.5, anchor="center")
         self.message = box
 
@@ -141,7 +143,8 @@ class PlayerView(tk.Frame, _Stage):
     kind = 'video'
 
     def __init__(self, app, path: str, playlist: List[str]):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         self.files = playlist
         self.index = playlist.index(path) if path in playlist else 0
@@ -149,7 +152,7 @@ class PlayerView(tk.Frame, _Stage):
         app.pause_music()
 
         # bg "" : Tk paints nothing here, so it never draws over the frames the sink puts in
-        self.stage = tk.Frame(self, bg="#000000")
+        self.stage = tk.Frame(self, bg="#000000")      # content: the video stage
         self.stage.pack(fill="both", expand=True)
         self.surface = tk.Frame(self.stage, bg="", width=app.px(640), height=app.px(360))
         self.surface.pack(fill="both", expand=True)
@@ -228,7 +231,7 @@ class PlayerView(tk.Frame, _Stage):
         self.btn["prev"].set_enabled(True)
         self.btn["next"].set_enabled(len(self.files) > 1)
         if start:
-            self.app.set_status(tr('status.resumed', time=clock(start)), T["accent"])
+            self.app.set_status(tr('status.resumed', time=clock(start)), 'accent')
         self.app.glitch.now(self.app.title)
 
     def _on_event(self, what: str, data: Any):
@@ -237,7 +240,7 @@ class PlayerView(tk.Frame, _Stage):
         elif what == 'error':
             self.bar.set_playing(False)
             self._show_problem(tr('play.cant'), str(data))
-            self.app.set_status(tr('status.play_error'), T["pink"])
+            self.app.set_status(tr('status.play_error'), 'pink')
             self.app.glitch.now(self.app.title, strong=True)
         elif what in ('tags', 'ready'):
             self._update_track_buttons()
@@ -253,7 +256,7 @@ class PlayerView(tk.Frame, _Stage):
             self.next()
         else:
             self.bar.set_playing(False)
-            self.app.set_status(tr('status.finished'), T["muted"])
+            self.app.set_status(tr('status.finished'), 'muted')
 
     def _wake(self):
         """Poll for a moment (and for as long as it plays). Idle otherwise."""
@@ -280,7 +283,7 @@ class PlayerView(tk.Frame, _Stage):
         self._wake()
         self.bar.set_playing(self.player.playing)
         self.app.set_status(tr('status.playing') if self.player.playing else tr('status.paused'),
-                            T["accent"] if self.player.playing else T["muted"])
+                            'accent' if self.player.playing else 'muted')
 
     def next(self):
         if len(self.files) > 1:
@@ -324,7 +327,7 @@ class PlayerView(tk.Frame, _Stage):
             self.bar.volume.set(max(0.0, min(1.0, self.player.volume + delta)))
             self._volume_set(self.bar.volume.value)
             self.app.set_status(tr('status.volume', n=round(self.player.volume * 100)),
-                                T["accent"])
+                                'accent')
 
     def toggle_mute(self):
         if self.player:
@@ -332,18 +335,18 @@ class PlayerView(tk.Frame, _Stage):
             self.app.settings["muted"] = self.player.muted
             self.bar.paint_mute(self.player.muted, self.player.volume)
             self.app.set_status(tr('status.muted') if self.player.muted else tr('status.sound_on'),
-                                T["muted"])
+                                'muted')
 
     def toggle_subtitles(self):
         if self.player:
             on = self.player.toggle_subtitles()
-            self.app.set_status(tr('status.subs_on') if on else tr('status.subs_off'), T["accent"])
+            self.app.set_status(tr('status.subs_on') if on else tr('status.subs_off'), 'accent')
 
     def next_audio(self):
         if self.player:
             index = self.player.next_audio_track()
             if index is not None:
-                self.app.set_status(tr('status.audio_track', n=index + 1), T["accent"])
+                self.app.set_status(tr('status.audio_track', n=index + 1), 'accent')
 
     def _update_track_buttons(self):
         if self.player is None:
@@ -459,7 +462,9 @@ class PlayerView(tk.Frame, _Stage):
 
 def draw_note(c: tk.Canvas, cx: float, cy: float, k: float):
     """The no-cover mark: a note split into the two channels."""
-    for dx, colour in ((-1.5, T["ch_a"]), (1.5, T["ch_b"]), (0, T["accent"])):
+    channels = ((-1.5, T["ch_a"]), (1.5, T["ch_b"]), (0, T["accent"])) if T.glitch \
+        else ((0, T["accent"]),)
+    for dx, colour in channels:
         c.create_line(cx - 3 * k + dx, cy + 6 * k, cx - 3 * k + dx, cy - 7 * k,
                       cx + 6 * k + dx, cy - 9 * k, cx + 6 * k + dx, cy + 4 * k,
                       fill=colour, width=max(2, round(1.2 * k)))
@@ -474,7 +479,8 @@ class MusicPlayerView(tk.Frame, _Stage):
     kind = 'music'
 
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         self.session = app.music
         self.message: Optional[tk.Frame] = None
@@ -485,33 +491,32 @@ class MusicPlayerView(tk.Frame, _Stage):
         self._rows: List[int] = []
         px = app.px
 
-        self.stage = tk.Frame(self, bg=T["bg"])
+        self.stage = style(tk.Frame(self), bg='bg')
         self.stage.pack(fill="both", expand=True)
-        wrap = tk.Frame(self.stage, bg=T["bg"])
+        wrap = style(tk.Frame(self.stage), bg='bg')
         wrap.pack(fill="both", expand=True, padx=px(16), pady=px(16))
-        left = tk.Frame(wrap, bg=T["bg"])
+        left = style(tk.Frame(wrap), bg='bg')
         left.pack(side="left", fill="both", expand=True)
-        self.cover_canvas = tk.Canvas(left, bg=T["bg"], highlightthickness=0, bd=0)
+        self.cover_canvas = style(tk.Canvas(left, highlightthickness=0, bd=0), bg='bg')
         self.cover_canvas.pack(fill="both", expand=True)
         self.cover_canvas.bind("<Configure>", lambda _e: self._draw_cover())
-        right = tk.Frame(wrap, bg=T["bg"], width=px(340))
+        right = style(tk.Frame(wrap, width=px(340)), bg='bg')
         right.pack(side="right", fill="y", padx=(px(16), 0))
         right.pack_propagate(False)
-        head = tk.Frame(right, bg=T["bg"])
+        head = style(tk.Frame(right), bg='bg')
         head.pack(fill="x", pady=(0, px(6)))
-        tk.Label(head, text=tr('music.up_next'), bg=T["bg"], fg=T["dim"], font=app.font(7),
-                 anchor="w").pack(side="left")
+        style(tk.Label(head, text=tr('music.up_next'), font=app.font(7),
+                 anchor="w"), bg='bg', fg='dim').pack(side="left")
         from .widgets import WolkButton
         WolkButton(head, tr('music.clear'), self._clear, app.font(7), padx=px(6),
                    pady=px(1)).pack(side="right")
         WolkButton(head, tr('music.save_queue'), self._save_queue, app.font(7), padx=px(6),
                    pady=px(1)).pack(side="right", padx=(0, px(4)))
-        edge = tk.Frame(right, bg=T["line"], padx=1, pady=1)
+        edge = style(tk.Frame(right, padx=1, pady=1), bg='line')
         edge.pack(fill="both", expand=True)
-        self.queue_list = tk.Listbox(
-            edge, bg=T["panel"], fg=T["text"], font=app.font(8, False), bd=0,
-            highlightthickness=0, activestyle="none", selectbackground=T["hover"],
-            selectforeground=T["text"], exportselection=False, takefocus=1)
+        self.queue_list = style(tk.Listbox(
+            edge, font=app.font(8, False), bd=0,
+            highlightthickness=0, activestyle="none", exportselection=False, takefocus=1), bg='panel', fg='text', selectbackground='hover', selectforeground='text')
         self.queue_list.pack(fill="both", expand=True)
         self.queue_list.bind("<Double-Button-1>", self._queue_pick)
         self.queue_list.bind("<Return>", self._queue_pick)
@@ -537,7 +542,14 @@ class MusicPlayerView(tk.Frame, _Stage):
         self.session.listen(self._on_session)
         self._refresh_queue()
         self._refresh_track()
+        follow(self.cover_canvas, self._look)
         self.session._ensure_poll()
+
+    def _look(self):
+        """The cover frame, the note and the queue's current row read T: do them again."""
+        self._draw_cover()
+        if self.queue_list.size() and self.session.queue.pos >= 0:
+            self.queue_list.itemconfig(0, fg=T["accent"])
 
     @property
     def player(self) -> Optional[gst.Player]:
@@ -564,11 +576,11 @@ class MusicPlayerView(tk.Frame, _Stage):
             self._paint_modes()
         elif what == 'finished':
             self.bar.set_playing(False)
-            self.app.set_status(tr('status.finished'), T["muted"])
+            self.app.set_status(tr('status.finished'), 'muted')
         elif what == 'error':
             self.bar.set_playing(False)
             self._show_problem(tr('play.cant'), str(data))
-            self.app.set_status(tr('status.play_error'), T["pink"])
+            self.app.set_status(tr('status.play_error'), 'pink')
             self.app.glitch.now(self.app.title, strong=True)
 
     def _refresh_track(self, cover_only: bool = False):
@@ -720,7 +732,7 @@ class MusicPlayerView(tk.Frame, _Stage):
         if p:
             self.bar.volume.set(max(0.0, min(1.0, p.volume + delta)))
             self._volume_set(self.bar.volume.value)
-            self.app.set_status(tr('status.volume', n=round(p.volume * 100)), T["accent"])
+            self.app.set_status(tr('status.volume', n=round(p.volume * 100)), 'accent')
 
     def toggle_mute(self):
         p = self.session.player
@@ -728,19 +740,19 @@ class MusicPlayerView(tk.Frame, _Stage):
             self.session.set_muted(not p.muted)
             self.bar.paint_mute(p.muted, p.volume)
             self.app.set_status(tr('status.muted') if p.muted else tr('status.sound_on'),
-                                T["muted"])
+                                'muted')
 
     def toggle_shuffle(self):
         self.session.set_shuffle(not self.session.queue.shuffle)
         self._paint_modes()
         self.app.set_status(tr('status.shuffle_on') if self.session.queue.shuffle
-                            else tr('status.shuffle_off'), T["accent"])
+                            else tr('status.shuffle_off'), 'accent')
 
     def toggle_repeat(self):
         self.session.set_repeat(not self.session.queue.repeat)
         self._paint_modes()
         self.app.set_status(tr('status.repeat_on') if self.session.queue.repeat
-                            else tr('status.repeat_off'), T["accent"])
+                            else tr('status.repeat_off'), 'accent')
 
     def _paint_modes(self):
         for name, on in (("shuffle", self.session.queue.shuffle),
