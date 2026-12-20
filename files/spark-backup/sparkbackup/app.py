@@ -21,7 +21,7 @@ from .log import cache_dir, config_dir, log
 from .runner import Runner
 from .text import t
 from .ui import TabBar, style_tables
-from .widgets import T, Glitch, GlitchText, Mark, Strip, pick_mono
+from .widgets import T, style, Glitch, GlitchText, Mark, Strip, pick_mono
 
 TABS = ("backups", "browse", "settings")
 DRIVES_EVERY_S = 15
@@ -164,6 +164,7 @@ class App:
     def __init__(self, tab: Optional[str] = None, drives: Optional[List[targets.Drive]] = None,
                  source: str = ""):
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
         self.scale = self._detect_scale()
@@ -257,39 +258,38 @@ class App:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb) -> None:
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(t("status.crashed"), T["pink"])
+        self.set_status(t("status.crashed"), 'pink')
         self.glitch.now(self.title, strong=True)
 
     def _build(self) -> None:
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(700), px(480))
         icon = self._load_icon()
         if icon is not None:
             root.iconphoto(True, icon)
             self._icon = icon
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK BACKUP", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="", bg=bg, fg=T["accent"], font=self.font(7), anchor="w")
+        self.status = style(tk.Label(col, text="", font=self.font(7), anchor="w"), bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        self.set_status(t("status.ready"), T["accent"])
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        self.set_status(t("status.ready"), 'accent')
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7),
+                 padx=px(6), pady=px(2), highlightthickness=1), bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
         self.tabs = TabBar(root, [(k, t(f"tab.{k}")) for k in TABS], self.show, self.font(9), px)
         self.tabs.pack(fill="x", padx=px(10), pady=(px(6), 0))
-        tk.Frame(root, bg=T["line"], height=1).pack(fill="x")
-        self.body = tk.Frame(root, bg=bg)
+        style(tk.Frame(root, height=1), bg='line').pack(fill="x")
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True)
         geometry = self.settings.get("geometry")
         if isinstance(geometry, str) and re.fullmatch(r"\d+x\d+(\+-?\d+\+-?\d+)?", geometry):
@@ -310,13 +310,14 @@ class App:
         return None
 
     def set_status(self, text: str, colour: str = "", hold_ms: int = 0) -> None:
-        self.status.config(text="● " + text.upper(), fg=colour or T["accent"])
+        self.status.config(text="● " + text.upper())
+        style(self.status, fg=colour or 'accent')
         if self._status_id:
             self.root.after_cancel(self._status_id)
             self._status_id = None
         if hold_ms:
             self._status_id = self.root.after(
-                hold_ms, lambda: self.set_status(t("status.ready"), T["accent"]))
+                hold_ms, lambda: self.set_status(t("status.ready"), 'accent'))
 
     # — tabs —
     def view(self, tab: str) -> tk.Frame:
@@ -390,11 +391,11 @@ class App:
         if progress:
             phase = progress.get("phase", "")
             key = f"status.{phase}" if phase in ("snapshot", "copy", "prune") else "status.working"
-            self.set_status(t(key), T["gold"])
+            self.set_status(t(key), 'gold')
         elif self.status.cget("text").lower().startswith("● " + t("status.working").lower()[:4]) \
                 or any(self.status.cget("text").lower() == "● " + t(f"status.{k}").lower()
                        for k in ("snapshot", "copy", "prune", "working")):
-            self.set_status(t("status.ready"), T["accent"])
+            self.set_status(t("status.ready"), 'accent')
 
     def refresh_drives(self) -> None:
         import time
@@ -450,7 +451,7 @@ class App:
     # — actions that need root —
     def helper(self, args: List[str], done: Callable[[int, str], None],
                stdin: Optional[str] = None) -> None:
-        self.set_status(t("status.password"), T["gold"])
+        self.set_status(t("status.password"), 'gold')
 
         def finished(value, error):
             if error is not None:
@@ -458,7 +459,7 @@ class App:
             else:
                 code, message = value
             self.set_status(t("status.done") if code == 0 else t("status.failed"),
-                            T["accent"] if code == 0 else T["pink"], hold_ms=4000)
+                            'accent' if code == 0 else 'pink', hold_ms=4000)
             self.take_sample()
             done(code, message)
 

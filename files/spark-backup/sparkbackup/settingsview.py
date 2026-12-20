@@ -11,7 +11,7 @@ from .app import human
 from .text import t
 from .ui import make_table, scrollable
 from .viewkit import View
-from .widgets import T, Segmented
+from .widgets import Segmented, style
 
 NONE_ROW = "none"
 
@@ -20,9 +20,9 @@ class SettingsView(View):
     def __init__(self, app):
         super().__init__(app)
         px = app.px
-        outer, body = scrollable(self, T["bg"])
+        outer, body = scrollable(self, 'bg')
         outer.pack(fill="both", expand=True)
-        pad = tk.Frame(body, bg=T["bg"])
+        pad = style(tk.Frame(body), bg='bg')
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
 
         self.heading(pad, t("settings.drive")).pack(anchor="w", pady=(0, px(4)))
@@ -42,7 +42,7 @@ class SettingsView(View):
         self.drive_note.pack(anchor="w")
 
         self.heading(pad, t("settings.schedule")).pack(anchor="w", pady=(px(14), px(4)))
-        row = tk.Frame(pad, bg=T["bg"])
+        row = style(tk.Frame(pad), bg='bg')
         row.pack(anchor="w")
         self.every = Segmented(row, [(t("settings.daily").upper(), "daily"),
                                      (t("settings.weekly").upper(), "weekly")],
@@ -50,27 +50,25 @@ class SettingsView(View):
         self.every.pack(side="left")
         self.weekday = Segmented(row, [(t(f"day.{d}").upper(), d) for d in config.WEEKDAYS],
                                  "Sun", lambda _v: None, app.font(8))
-        self.at = self.text(row, t("settings.at"), 9, False, T["muted"])
+        self.at = self.text(row, t("settings.at"), 9, False, 'muted')
         self.at.pack(side="left", padx=(px(14), px(6)))
-        self.time = tk.Entry(row, width=6, font=app.font(10), bg=T["panel"], fg=T["text"],
-                             insertbackground=T["accent"], relief="flat", highlightthickness=1,
-                             highlightbackground=T["line2"], highlightcolor=T["accent"])
+        self.time = style(tk.Entry(row, width=6, font=app.font(10), relief="flat", highlightthickness=1), bg='panel', fg='text', insertbackground='accent', highlightbackground='line2', highlightcolor='accent')
         self.time.pack(side="left")
 
         self.heading(pad, t("settings.keep")).pack(anchor="w", pady=(px(14), px(4)))
-        keep = tk.Frame(pad, bg=T["bg"])
+        keep = style(tk.Frame(pad), bg='bg')
         keep.pack(anchor="w")
         self.keep_local = self._spin(keep, t("settings.keep_here"))
         self.keep_target = self._spin(keep, t("settings.keep_drive"))
         self.note(pad, t("settings.keep_note"), wrap=px(820)).pack(anchor="w", pady=(px(4), 0))
 
-        bar = tk.Frame(pad, bg=T["bg"])
+        bar = style(tk.Frame(pad), bg='bg')
         bar.pack(anchor="w", pady=(px(16), 0))
         self.save_button = self.button(bar, t("btn.save"), self.save, "primary")
         self.save_button.pack(side="left")
         self.off_button = self.button(bar, t("btn.turn_off"), self.turn_off)
         self.off_button.pack(side="left", padx=(px(8), 0))
-        self.message = self.text(bar, "", 8, False, T["muted"])
+        self.message = self.text(bar, "", 8, False, 'muted')
         self.message.pack(side="left", padx=(px(14), 0))
         self.note(pad, t("settings.password_note"), wrap=px(820)).pack(anchor="w",
                                                                          pady=(px(6), 0))
@@ -80,11 +78,8 @@ class SettingsView(View):
 
     def _spin(self, parent: tk.Misc, text: str) -> tk.Spinbox:
         px = self.app.px
-        self.text(parent, text, 9, False, T["muted"]).pack(side="left", padx=(0, px(6)))
-        box = tk.Spinbox(parent, from_=1, to=365, width=5, font=self.app.font(10),
-                         bg=T["panel"], fg=T["text"], insertbackground=T["accent"],
-                         buttonbackground=T["panel2"], relief="flat", highlightthickness=1,
-                         highlightbackground=T["line2"], highlightcolor=T["accent"])
+        self.text(parent, text, 9, False, 'muted').pack(side="left", padx=(0, px(6)))
+        box = style(tk.Spinbox(parent, from_=1, to=365, width=5, font=self.app.font(10), relief="flat", highlightthickness=1), bg='panel', fg='text', insertbackground='accent', buttonbackground='panel2', highlightbackground='line2', highlightcolor='accent')
         box.pack(side="left", padx=(0, px(18)))
         return box
 
@@ -152,7 +147,8 @@ class SettingsView(View):
 
     # — saving —
     def say(self, text: str, colour: str = "") -> None:
-        self.message.config(text=text, fg=colour or T["muted"])
+        self.message.config(text=text)
+        style(self.message, fg=colour or 'muted')
 
     def current_drive(self) -> str:
         sel = self.tree.selection()
@@ -179,20 +175,20 @@ class SettingsView(View):
         try:
             cfg = self._read(enabled)
         except (config.ConfigError, ValueError, KeyError) as exc:
-            self.say(t("settings.invalid", error=str(exc)), T["pink"])
+            self.say(t("settings.invalid", error=str(exc)), 'pink')
             return
         drive = next((d for d in self.app.model.drives if d.uuid == self.current_drive()), None)
         if drive is not None and not drive.usable:
-            self.say(t("settings.cannot_use", drive=drive.name), T["pink"])
+            self.say(t("settings.cannot_use", drive=drive.name), 'pink')
             return
-        self.say(t("status.password"), T["gold"])
+        self.say(t("status.password"), 'gold')
 
         def done(code: int, message: str) -> None:
             if code == 0:
-                self.say(t("settings.saved") if enabled else t("settings.turned_off"), T["accent"])
+                self.say(t("settings.saved") if enabled else t("settings.turned_off"), 'accent')
                 self._loaded = False
             else:
-                self.say(t("settings.not_saved", error=message), T["pink"])
+                self.say(t("settings.not_saved", error=message), 'pink')
             self.refresh()
 
         self.app.helper(["save-config"], done, stdin=json.dumps(cfg))
