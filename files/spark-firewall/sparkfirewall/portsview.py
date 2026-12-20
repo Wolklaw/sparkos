@@ -8,7 +8,7 @@ from . import ops as opsmod
 from .text import t
 from .ui import make_table
 from .viewkit import View
-from .widgets import T, Segmented
+from .widgets import style, Segmented
 from .zonebar import ZoneBar
 
 
@@ -16,7 +16,7 @@ class PortsView(View):
     def __init__(self, app):
         super().__init__(app)
         px = app.px
-        pad = tk.Frame(self, bg=T["bg"])
+        pad = style(tk.Frame(self), bg='bg')
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
         self.zonebar = ZoneBar(pad, self)
         self.zonebar.pack(anchor="w")
@@ -29,7 +29,7 @@ class PortsView(View):
             self.tree.column(column, width=px(width), anchor=anchor, stretch=column == "ports")
         frame.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._buttons())
-        bar = tk.Frame(pad, bg=T["bg"])
+        bar = style(tk.Frame(pad), bg='bg')
         bar.pack(fill="x", pady=(px(8), 0))
         self.remove_button = self.button(bar, t("ports.remove"), self.remove, "danger")
         self.remove_button.pack(side="left")
@@ -37,12 +37,10 @@ class PortsView(View):
         self.keep_button.pack(side="left", padx=(px(8), 0))
 
         self.heading(pad, t("ports.add")).pack(anchor="w", pady=(px(14), px(4)))
-        add = tk.Frame(pad, bg=T["bg"])
+        add = style(tk.Frame(pad), bg='bg')
         add.pack(fill="x")
-        self.entry = tk.Entry(add, width=14, font=app.font(10), bg=T["panel2"], fg=T["text"],
-                              insertbackground=T["accent"], relief="flat",
-                              highlightthickness=1, highlightbackground=T["line2"],
-                              highlightcolor=T["accent"])
+        self.entry = style(tk.Entry(add, width=14, font=app.font(10), relief="flat",
+                              highlightthickness=1), bg='panel2', fg='text', insertbackground='accent', highlightbackground='line2', highlightcolor='accent')
         self.entry.pack(side="left", ipady=px(3))
         self.entry.bind("<Return>", lambda _e: self.add())
         self.proto = Segmented(add, [("TCP", "tcp"), ("UDP", "udp")], "tcp", lambda _v: None,
@@ -135,12 +133,15 @@ class PortsView(View):
         try:
             port = opsmod.normalise_port(raw)
         except opsmod.OpError:
-            self.message.config(text=t("ports.bad"), fg=T["pink"])
+            self.message.config(text=t("ports.bad"))
+            style(self.message, fg='pink')
             self.app.glitch.now(self.app.title)
             return
         if self.app.port_state(self.app.zone_name, port) in ("open", "adding"):
-            self.message.config(text=t("ports.already", port=port), fg=T["gold"])
+            self.message.config(text=t("ports.already", port=port))
+            style(self.message, fg='gold')
             return
         self.app.set_port(self.app.zone_name, port, True)
         self.entry.delete(0, "end")
-        self.message.config(text=t("ports.format"), fg=T["muted"])
+        self.message.config(text=t("ports.format"))
+        style(self.message, fg='muted')

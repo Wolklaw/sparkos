@@ -9,7 +9,7 @@ from .fw import Network, covered
 from .text import t
 from .ui import make_table, scrollable
 from .viewkit import View
-from .widgets import T, GlitchPanel, Segmented
+from .widgets import style, GlitchPanel, Segmented
 
 WIDE = ["1025-65535/tcp", "1025-65535/udp"]
 
@@ -32,30 +32,29 @@ class OverviewView(View):
     def __init__(self, app):
         super().__init__(app)
         px = app.px
-        outer, body = scrollable(self, T["bg"])
+        outer, body = scrollable(self, 'bg')
         outer.pack(fill="both", expand=True)
-        pad = tk.Frame(body, bg=T["bg"])
+        pad = style(tk.Frame(body), bg='bg')
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
         self.pad = pad
-        self.banner = tk.Label(pad, text="", font=app.font(8), fg=T["gold"], bg=T["panel"],
-                               anchor="w", justify="left", wraplength=px(900), padx=px(10),
-                               pady=px(6), highlightthickness=1, highlightbackground=T["line"])
-        self.tile_row = tk.Frame(pad, bg=T["bg"])
+        self.banner = style(tk.Label(pad, text="", font=app.font(8), anchor="w", justify="left", wraplength=px(900), padx=px(10),
+                               pady=px(6), highlightthickness=1), fg='gold', bg='panel', highlightbackground='line')
+        self.tile_row = style(tk.Frame(pad), bg='bg')
         self.tile_row.pack(fill="x", pady=(0, px(10)))
         self.tiles = {}
         self.panels: List[GlitchPanel] = []
         for key in ("state", "boot", "default", "open"):
-            panel = GlitchPanel(self.tile_row, T["panel"])
+            panel = GlitchPanel(self.tile_row, 'panel')
             panel.pack(side="left", fill="x", expand=True, padx=(0, px(8)))
             self.panels.append(panel)
-            self.text(panel.inner, t(f"tile.{key}").upper(), 7, True, T["muted"]).pack(
+            self.text(panel.inner, t(f"tile.{key}").upper(), 7, True, 'muted').pack(
                 anchor="w", padx=px(10), pady=(px(8), 0))
-            value = self.text(panel.inner, "--", 15, True, T["accent"])
+            value = self.text(panel.inner, "--", 15, True, 'accent')
             value.pack(anchor="w", padx=px(10), pady=(0, px(8)))
             self.tiles[key] = value
         app.glitch.add(*self.panels)
 
-        power = tk.Frame(pad, bg=T["bg"])
+        power = style(tk.Frame(pad), bg='bg')
         power.pack(fill="x", pady=(0, px(4)))
         self.power_button = self.button(power, t("power.off"), self.power, "danger")
         self.power_button.pack(side="left")
@@ -76,10 +75,10 @@ class OverviewView(View):
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._picked())
         self.none = self.note(pad, t("net.none"))
 
-        self.pick = tk.Frame(pad, bg=T["bg"])
+        self.pick = style(tk.Frame(pad), bg='bg')
         self.pick_title = self.heading(self.pick, "")
         self.pick_title.pack(anchor="w", pady=(px(10), px(4)))
-        self.pick_row = tk.Frame(self.pick, bg=T["bg"])
+        self.pick_row = style(tk.Frame(self.pick), bg='bg')
         self.pick_row.pack(anchor="w")
         self.pick_note = self.note(self.pick, "", px(860))
         self.pick_note.pack(anchor="w", pady=(px(6), 0))
@@ -89,10 +88,10 @@ class OverviewView(View):
         self.default_head = self.heading(pad, t("default.heading"))
         self.default_head.pack(anchor="w", pady=(px(16), px(2)))
         self.note(pad, t("default.note"), px(860)).pack(anchor="w", pady=(0, px(4)))
-        self.default_row = tk.Frame(pad, bg=T["bg"])
+        self.default_row = style(tk.Frame(pad), bg='bg')
         self.default_row.pack(anchor="w")
         self.default_segment: Optional[Segmented] = None
-        self.error = self.note(pad, "", px(860), T["pink"])
+        self.error = self.note(pad, "", px(860), 'pink')
         self._shown = None
 
     # — pieces —
@@ -164,15 +163,16 @@ class OverviewView(View):
     def refresh(self) -> None:
         app, snap = self.app, self.app.snap
         if not snap.available:
-            state, colour = t("state.missing"), T["pink"]
+            state, colour = t("state.missing"), 'pink'
         elif snap.running:
-            state, colour = t("state.on"), T["accent"]
+            state, colour = t("state.on"), 'accent'
         else:
-            state, colour = t("state.off"), T["pink"]
-        self.tiles["state"].config(text=state, fg=colour)
+            state, colour = t("state.off"), 'pink'
+        self.tiles["state"].config(text=state)
+        style(self.tiles["state"], fg=colour)
         boot = snap.at_boot
-        self.tiles["boot"].config(text="--" if boot is None else (t("yes") if boot else t("no")),
-                                  fg=T["accent"] if boot else T["gold"])
+        self.tiles["boot"].config(text="--" if boot is None else (t("yes") if boot else t("no")))
+        style(self.tiles["boot"], fg='accent' if boot else 'gold')
         self.tiles["default"].config(text=zone_label(app.default_zone()))
         info = snap.zone.get(app.zone_name)
         count = len(info.services) + len(info.ports) if info else 0

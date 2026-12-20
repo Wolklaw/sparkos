@@ -6,16 +6,17 @@ import tkinter as tk
 
 from .text import t
 from .viewkit import View
-from .widgets import T, Segmented
+from .widgets import style, Segmented
 
 
 class ZoneBar(tk.Frame):
     def __init__(self, parent: tk.Misc, view: View):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.view = view
-        self.label = view.text(self, "", 8, True, T["muted"])
+        self.label = view.text(self, "", 8, True, 'muted')
         self.label.pack(side="left")
-        self.holder = tk.Frame(self, bg=T["bg"])
+        self.holder = style(tk.Frame(self), bg='bg')
         self.holder.pack(side="left", padx=(view.app.px(10), 0))
         self.segment: Optional[Segmented] = None
         self.names = ()

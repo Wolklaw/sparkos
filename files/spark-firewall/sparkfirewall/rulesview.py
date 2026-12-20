@@ -10,7 +10,7 @@ from .overviewview import wide_open
 from .text import t
 from .ui import scrollable
 from .viewkit import View
-from .widgets import T, Toggle
+from .widgets import style, Toggle
 from .zonebar import ZoneBar
 
 
@@ -18,15 +18,15 @@ class RulesView(View):
     def __init__(self, app):
         super().__init__(app)
         px = app.px
-        outer, body = scrollable(self, T["bg"])
+        outer, body = scrollable(self, 'bg')
         outer.pack(fill="both", expand=True)
-        pad = tk.Frame(body, bg=T["bg"])
+        pad = style(tk.Frame(body), bg='bg')
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
         self.zonebar = ZoneBar(pad, self)
         self.zonebar.pack(anchor="w")
         self.note(pad, t("rules.intro"), px(860)).pack(anchor="w", pady=(px(6), px(8)))
-        self.info = self.note(pad, "", px(860), T["gold"])
-        self.list = tk.Frame(pad, bg=T["bg"])
+        self.info = self.note(pad, "", px(860), 'gold')
+        self.list = style(tk.Frame(pad), bg='bg')
         self.list.pack(fill="x")
         self.rows: Dict[str, dict] = {}
         self.built = ()
@@ -37,18 +37,17 @@ class RulesView(View):
         self.rows = {}
         px = self.app.px
         for rule in rules:
-            panel = tk.Frame(self.list, bg=T["panel"], highlightthickness=1,
-                             highlightbackground=T["line"])
+            panel = style(tk.Frame(self.list, highlightthickness=1), bg='panel', highlightbackground='line')
             panel.pack(fill="x", pady=(0, px(6)))
             toggle = Toggle(panel, t("rules.allow"), False,
                             lambda on, r=rule: self._toggle(r, on), self.app.font(8))
             toggle.pack(side="left", padx=px(10), pady=px(10), anchor="n")
-            col = tk.Frame(panel, bg=T["panel"])
+            col = style(tk.Frame(panel), bg='panel')
             col.pack(side="left", fill="x", expand=True, pady=px(8))
             title = self.text(col, t(f"rule.{rule.id}.title"), 10, True)
             title.pack(anchor="w")
             self.note(col, t(f"rule.{rule.id}.detail"), px(640)).pack(anchor="w")
-            state = self.text(col, "", 8, False, T["muted"], justify="left", wraplength=px(640))
+            state = self.text(col, "", 8, False, 'muted', justify="left", wraplength=px(640))
             state.pack(anchor="w", pady=(px(2), 0))
             self.rows[rule.service] = {"toggle": toggle, "state": state, "panel": panel,
                                        "rule": rule}
@@ -82,11 +81,12 @@ class RulesView(View):
             waiting = app.pending.get("service", zone.name, service) is not None
             ports = snap.service_ports.get(service, [])
             if waiting:
-                text, colour = t("rules.waiting_on" if on else "rules.waiting_off"), T["gold"]
+                text, colour = t("rules.waiting_on" if on else "rules.waiting_off"), 'gold'
             elif not on and ports and covered(ports, zone.ports):
-                text, colour = t("rules.covered"), T["gold"]
+                text, colour = t("rules.covered"), 'gold'
             else:
                 text = (t("rules.open") if on else t("rules.closed")) + \
                     ("  ·  " + ", ".join(ports) if ports else "")
-                colour = T["accent"] if on else T["dim"]
-            row["state"].config(text=text, fg=colour)
+                colour = 'accent' if on else 'dim'
+            row["state"].config(text=text)
+            style(row["state"], fg=colour)
