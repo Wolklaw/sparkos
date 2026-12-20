@@ -12,7 +12,7 @@ from .jobs import CANCELLED, DONE, FAILED, RUNNING, WAITING, Job
 from .pages import clear, notice, section, wrap_on_resize
 from .text import t
 from .ui import Card, Progress, chip, scrollable
-from .widgets import T, WolkButton
+from .widgets import T, WolkButton, bg_key, style
 
 if TYPE_CHECKING:
     from .app import Store
@@ -25,18 +25,18 @@ def row_card(store: 'Store', parent: tk.Misc, app_id: str, name: str, sub: str,
     card = Card(parent, command=on_open)
     card.pack(fill="x", padx=px(14), pady=px(2))
     inner = card.inner
-    bg = inner.cget("bg")
-    icon = tk.Label(inner, bg=bg, bd=0)
+    bg = bg_key(inner)
+    icon = style(tk.Label(inner, bd=0), bg=bg)
     icon.pack(side="left", padx=px(10), pady=px(8))
     store.icons.put(icon, app_id, icon_path, px(32))
-    card.right = tk.Frame(inner, bg=bg)
+    card.right = style(tk.Frame(inner), bg=bg)
     card.right.pack(side="right", padx=(0, px(10)))
-    col = tk.Frame(inner, bg=bg)
+    col = style(tk.Frame(inner), bg=bg)
     col.pack(side="left", fill="x", expand=True)
-    tk.Label(col, text=name, font=store.font(10), bg=bg, fg=T["text"], anchor="w"
-             ).pack(fill="x")
-    sub_label = tk.Label(col, text=sub, font=store.font(8, False), bg=bg, fg=T["muted"],
-                         anchor="w", justify="left")
+    style(tk.Label(col, text=name, font=store.font(10), anchor="w"
+             ), fg='text', bg=bg).pack(fill="x")
+    sub_label = style(tk.Label(col, text=sub, font=store.font(8, False),
+                         anchor="w", justify="left"), fg='muted', bg=bg)
     sub_label.pack(fill="x")
     card.sub = sub_label
     card.col = col
@@ -54,7 +54,7 @@ def own_click(widget: tk.Misc) -> tk.Misc:
 class InstalledPage:
     def __init__(self, store: 'Store'):
         self.store = store
-        self.frame, self.inner, self.canvas = scrollable(store.body, T["bg"], store.px)
+        self.frame, self.inner, self.canvas = scrollable(store.body, 'bg', store.px)
         self.built_for = None
 
     def refresh(self, force: bool = False):
@@ -81,14 +81,17 @@ class InstalledPage:
         section(store, self.inner, t('installed.flatpak'),
                 t('installed.count', n=len(apps), size=fmt_size(total)) if apps else '')
         if not store.flatpak_ok:
-            tk.Label(self.inner, text=t('flatpak.missing'), font=store.font(9, False),
-                     bg=T["bg"], fg=T["muted"], anchor="w").pack(fill="x", padx=px(16))
+            style(tk.Label(self.inner, text=t('flatpak.missing'), font=store.font(9, False),
+                           anchor="w"),
+                  bg='bg', fg='muted').pack(fill="x", padx=px(16))
         elif not store.installed_loaded:
-            tk.Label(self.inner, text=t('app.checking'), font=store.font(9, False),
-                     bg=T["bg"], fg=T["muted"], anchor="w").pack(fill="x", padx=px(16))
+            style(tk.Label(self.inner, text=t('app.checking'), font=store.font(9, False),
+                           anchor="w"),
+                  bg='bg', fg='muted').pack(fill="x", padx=px(16))
         elif not apps:
-            tk.Label(self.inner, text=t('installed.none'), font=store.font(9, False),
-                     bg=T["bg"], fg=T["muted"], anchor="w").pack(fill="x", padx=px(16))
+            style(tk.Label(self.inner, text=t('installed.none'), font=store.font(9, False),
+                           anchor="w"),
+                  bg='bg', fg='muted').pack(fill="x", padx=px(16))
         for inst in apps:
             scope = t('scope.user') if inst.scope == 'user' else t('scope.system')
             bits = [scope]
@@ -107,8 +110,9 @@ class InstalledPage:
             card.wire()
         if store.flatpak_ok and store.installed_loaded:
             section(store, self.inner, t('unused.title'))
-            note = tk.Label(self.inner, text=t('unused.note'), font=store.font(8, False),
-                            bg=T["bg"], fg=T["muted"], anchor="w", justify="left")
+            note = style(tk.Label(self.inner, text=t('unused.note'), font=store.font(8, False),
+                                  anchor="w", justify="left"),
+                         bg='bg', fg='muted')
             note.pack(fill="x", padx=px(16))
             wrap_on_resize(self.inner, [note], px(32), slack=px(40))
             job = store.queue.for_app('unused-user')
@@ -117,7 +121,7 @@ class InstalledPage:
             button.pack(anchor="w", padx=px(14), pady=(px(6), 0))
             if job is not None and job.state in (RUNNING, WAITING):
                 button.set_enabled(False)
-        tk.Frame(self.inner, bg=T["bg"], height=px(20)).pack()
+        style(tk.Frame(self.inner, height=px(20)), bg='bg').pack()
         if y:
             self.inner.after_idle(lambda: self.canvas.yview_moveto(y))
 
@@ -125,7 +129,7 @@ class InstalledPage:
 class UpdatesPage:
     def __init__(self, store: 'Store'):
         self.store = store
-        self.frame, self.inner, self.canvas = scrollable(store.body, T["bg"], store.px)
+        self.frame, self.inner, self.canvas = scrollable(store.body, 'bg', store.px)
         self.built_for = None
 
     def refresh(self, force: bool = False):
@@ -136,10 +140,10 @@ class UpdatesPage:
             return
         self.built_for = key
         clear(self.inner)
-        head = tk.Frame(self.inner, bg=T["bg"])
+        head = style(tk.Frame(self.inner), bg='bg')
         head.pack(fill="x")
         section(store, head, t('updates.title'), self.checked_note())
-        bar = tk.Frame(self.inner, bg=T["bg"])
+        bar = style(tk.Frame(self.inner), bg='bg')
         bar.pack(fill="x", padx=px(16), pady=(0, px(6)))
         check = WolkButton(bar, t('updates.check'), store.check_updates, store.font(8))
         check.pack(side="left")
@@ -152,14 +156,16 @@ class UpdatesPage:
                        variant="primary").pack(side="left", padx=(px(8), 0))
         if store.updates_error:
             notice(store, self.inner, t('updates.error_title'),
-                   t('updates.error', error=store.updates_error), T["pink"])
+                   t('updates.error', error=store.updates_error), 'pink')
         if not store.flatpak_ok:
-            tk.Label(self.inner, text=t('flatpak.missing'), font=store.font(9, False),
-                     bg=T["bg"], fg=T["muted"], anchor="w").pack(fill="x", padx=px(16))
+            style(tk.Label(self.inner, text=t('flatpak.missing'), font=store.font(9, False),
+                           anchor="w"),
+                  bg='bg', fg='muted').pack(fill="x", padx=px(16))
         elif not store.updates and not spark and store.updates_checked and \
                 not store.updates_error:
-            tk.Label(self.inner, text=t('updates.none'), font=store.font(9, False), bg=T["bg"],
-                     fg=T["accent"], anchor="w").pack(fill="x", padx=px(16), pady=(px(6), 0))
+            style(tk.Label(self.inner, text=t('updates.none'), font=store.font(9, False),
+                           anchor="w"),
+                  bg='bg', fg='accent').pack(fill="x", padx=px(16), pady=(px(6), 0))
         for sp in spark:                      # the image brought a newer copy: no download
             bits = [t('scope.user'), t('updates.spark_newer')]
             if sp.version:
@@ -168,8 +174,8 @@ class UpdatesPage:
             card = row_card(store, self.inner, sp.id, sp.name, " · ".join(bits),
                             sparkapps.icon_path(sp), lambda s=sp: store.open_app(s))
             if job is not None and job.state in (RUNNING, WAITING):
-                tk.Label(card.right, text=t(f'doing.{job.kind}').upper() + "…",
-                         font=store.font(8), bg=T["panel"], fg=T["accent"]).pack(side="right")
+                style(tk.Label(card.right, text=t(f'doing.{job.kind}').upper() + "…",
+                         font=store.font(8)), bg='panel', fg='accent').pack(side="right")
             else:
                 own_click(WolkButton(card.right, t('btn.update'),
                                      lambda s=sp: store.update_spark(s), store.font(8),
@@ -187,22 +193,23 @@ class UpdatesPage:
             card = row_card(store, self.inner, up.id, name, " · ".join(bits),
                             store.installed_icon(up.id), lambda u=up: store.open_app(u.id))
             if job is not None and job.state in (RUNNING, WAITING):
-                tk.Label(card.right, text=t(f'doing.{job.kind}').upper() + "…",
-                         font=store.font(8), bg=T["panel"], fg=T["accent"]).pack(side="right")
+                style(tk.Label(card.right, text=t(f'doing.{job.kind}').upper() + "…",
+                         font=store.font(8)), bg='panel', fg='accent').pack(side="right")
             else:
                 own_click(WolkButton(card.right, t('btn.update'),
                                      lambda u=up: store.update(u.id, u.scope), store.font(8),
                                      padx=10, pady=4)).pack(side="right")
             card.wire()
         if store.runtime_updates:
-            tk.Label(self.inner, text=t('updates.runtimes', n=store.runtime_updates),
-                     font=store.font(8, False), bg=T["bg"], fg=T["muted"], anchor="w",
-                     justify="left").pack(fill="x", padx=px(16), pady=(px(8), 0))
-        note = tk.Label(self.inner, text=t('updates.note'), font=store.font(8, False),
-                        bg=T["bg"], fg=T["dim"], anchor="w", justify="left")
+            style(tk.Label(self.inner, text=t('updates.runtimes', n=store.runtime_updates),
+                           font=store.font(8, False), anchor="w", justify="left"),
+                  bg='bg', fg='muted').pack(fill="x", padx=px(16), pady=(px(8), 0))
+        note = style(tk.Label(self.inner, text=t('updates.note'), font=store.font(8, False),
+                              anchor="w", justify="left"),
+                     bg='bg', fg='dim')
         note.pack(fill="x", padx=px(16), pady=(px(12), 0))
         wrap_on_resize(self.inner, [note], px(32))
-        tk.Frame(self.inner, bg=T["bg"], height=px(20)).pack()
+        style(tk.Frame(self.inner, height=px(20)), bg='bg').pack()
 
     def checked_note(self) -> str:
         store = self.store
@@ -215,7 +222,7 @@ class UpdatesPage:
 class QueuePage:
     def __init__(self, store: 'Store'):
         self.store = store
-        self.frame, self.inner, self.canvas = scrollable(store.body, T["bg"], store.px)
+        self.frame, self.inner, self.canvas = scrollable(store.body, 'bg', store.px)
         self.built_for = None
         self.rows: Dict[int, tuple] = {}
 
@@ -234,16 +241,16 @@ class QueuePage:
         clear(self.inner)
         section(store, self.inner, t('queue.title'), t('queue.note'))
         if not jobs:
-            tk.Label(self.inner, text=t('queue.empty'), font=store.font(9, False), bg=T["bg"],
-                     fg=T["muted"], anchor="w").pack(fill="x", padx=px(16))
+            style(tk.Label(self.inner, text=t('queue.empty'), font=store.font(9, False), anchor="w"),
+                  bg='bg', fg='muted').pack(fill="x", padx=px(16))
         for job in jobs:
             self.row(job)
         if any(j.finished for j in jobs):
-            bar = tk.Frame(self.inner, bg=T["bg"])
+            bar = style(tk.Frame(self.inner), bg='bg')
             bar.pack(fill="x", padx=px(16), pady=(px(10), 0))
             WolkButton(bar, t('queue.clear'), store.clear_finished, store.font(8)).pack(
                 side="left")
-        tk.Frame(self.inner, bg=T["bg"], height=px(20)).pack()
+        style(tk.Frame(self.inner, height=px(20)), bg='bg').pack()
         self.update_progress()
 
     def row(self, job: Job):
@@ -252,8 +259,8 @@ class QueuePage:
         card = row_card(store, self.inner, job.app_id, f"{verb} {job.title}", "",
                         store.icon_for_id(job.app_id),
                         lambda j=job: store.open_app(j.app_id) if j.kind != 'catalog' else None)
-        state_colour = {DONE: T["accent"], FAILED: T["pink"], CANCELLED: T["muted"],
-                        RUNNING: T["accent"], WAITING: T["muted"]}[job.state]
+        state_colour = {DONE: 'accent', FAILED: 'pink', CANCELLED: 'muted',
+                        RUNNING: 'accent', WAITING: 'muted'}[job.state]
         chip(card.right, t(f'state.{job.state}'), store.font(7), state_colour,
              job.state == RUNNING, px).pack(side="right", padx=(px(8), 0))
         bar = None
@@ -268,8 +275,9 @@ class QueuePage:
             bar = Progress(card.col, height=px(5))
             bar.pack(fill="x", pady=(px(4), px(6)), padx=(0, px(10)))
         if job.state == FAILED and job.error:
-            err = tk.Label(card.col, text=job.error, font=store.font(8, False),
-                           bg=T["panel"], fg=T["pink"], anchor="w", justify="left")
+            err = style(tk.Label(card.col, text=job.error, font=store.font(8, False), anchor="w",
+                                 justify="left"),
+                        bg='panel', fg='pink')
             err.pack(fill="x", pady=(px(2), px(6)))
             wrap_on_resize(card.col, [err], px(10))
         card.wire()

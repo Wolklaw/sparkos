@@ -16,7 +16,7 @@ from .jobs import FAILED, RUNNING, WAITING
 from .pages import clear, notice, wrap_on_resize
 from .text import t
 from .ui import Card, Progress, chip, scrollable
-from .widgets import T, GlitchText, IconButton, WolkButton
+from .widgets import T, GlitchText, IconButton, WolkButton, bg_key, follow, style
 
 if TYPE_CHECKING:
     from .app import Store
@@ -58,15 +58,15 @@ class Facts:
 class AppPage:
     def __init__(self, store: 'Store'):
         self.store = store
-        self.frame = tk.Frame(store.body, bg=T["bg"])
+        self.frame = style(tk.Frame(store.body), bg='bg')
         px = store.px
-        top = tk.Frame(self.frame, bg=T["bg"])
+        top = style(tk.Frame(self.frame), bg='bg')
         top.pack(fill="x", padx=px(10), pady=(px(6), 0))
         self.back = IconButton(top, "back", store.go_back, px(26), tip=t('nav.back'))
         self.back.pack(side="left")
-        self.crumb = tk.Label(top, text="", font=store.font(8), bg=T["bg"], fg=T["muted"])
+        self.crumb = style(tk.Label(top, text="", font=store.font(8)), bg='bg', fg='muted')
         self.crumb.pack(side="left", padx=(px(8), 0))
-        self.scroll, self.inner, self.canvas = scrollable(self.frame, T["bg"], px)
+        self.scroll, self.inner, self.canvas = scrollable(self.frame, 'bg', px)
         self.scroll.pack(fill="both", expand=True)
         self.subject: Optional[Subject] = None
         self.facts: Dict[str, Facts] = {}
@@ -155,9 +155,9 @@ class AppPage:
         self.action_key = None
         self.addon_frame, self.addon_key, self.addons_all = None, None, False
         self.addon_status = {}
-        head = tk.Frame(self.inner, bg=T["bg"])
+        head = style(tk.Frame(self.inner), bg='bg')
         head.pack(fill="x", padx=px(16), pady=(px(8), 0))
-        icon = tk.Label(head, bg=T["bg"], bd=0)
+        icon = style(tk.Label(head, bd=0), bg='bg')
         icon.pack(side="left", anchor="n")
         size = px(96)
         if s.kind == 'spark':
@@ -167,12 +167,12 @@ class AppPage:
         else:
             path = store.installed_icon(s.id)
         store.icons.put(icon, s.id, path, size)
-        col = tk.Frame(head, bg=T["bg"])
+        col = style(tk.Frame(head), bg='bg')
         col.pack(side="left", fill="x", expand=True, padx=(px(14), 0))
-        self.title = GlitchText(col, s.name, store.tkfont(17), T["bg"])
+        self.title = GlitchText(col, s.name, store.tkfont(17), 'bg')
         self.title.pack(anchor="w")
         store.headings.append(self.title)
-        who = tk.Frame(col, bg=T["bg"])
+        who = style(tk.Frame(col), bg='bg')
         who.pack(fill="x", pady=(px(2), 0))
         if s.kind == 'spark':
             byline = t('app.by_spark')
@@ -182,48 +182,49 @@ class AppPage:
             byline = t('app.from_remote', remote=s.developer or '?')
         else:
             byline = t('app.by', dev=s.developer) if s.developer else t('app.by_unknown')
-        tk.Label(who, text=byline, font=store.font(9, False), bg=T["bg"], fg=T["muted"]
-                 ).pack(side="left")
+        style(tk.Label(who, text=byline, font=store.font(9, False)
+                 ), bg='bg', fg='muted').pack(side="left")
         if s.kind == 'flathub' and s.verified:
-            chip(who, t('chip.verified'), store.font(7), T["accent"], px=px).pack(
+            chip(who, t('chip.verified'), store.font(7), 'accent', px=px).pack(
                 side="left", padx=(px(8), 0))
         if s.proprietary:
-            chip(who, t('chip.proprietary'), store.font(7), T["gold"], px=px).pack(
+            chip(who, t('chip.proprietary'), store.font(7), 'gold', px=px).pack(
                 side="left", padx=(px(6), 0))
         if s.kind == 'spark':
-            chip(who, t('chip.spark'), store.font(7), T["accent"], px=px).pack(
+            chip(who, t('chip.spark'), store.font(7), 'accent', px=px).pack(
                 side="left", padx=(px(8), 0))
         if s.summary:
-            summary = tk.Label(col, text=s.summary, font=store.font(10, False), bg=T["bg"],
-                               fg=T["text"], anchor="w", justify="left")
+            summary = style(tk.Label(col, text=s.summary, font=store.font(10, False), anchor="w",
+                                     justify="left"),
+                            bg='bg', fg='text')
             summary.pack(fill="x", pady=(px(6), 0))
             wrap_on_resize(col, [summary], px(4))
-        self.actions = tk.Frame(col, bg=T["bg"])
+        self.actions = style(tk.Frame(col), bg='bg')
         self.actions.pack(fill="x", pady=(px(10), 0))
         self.update_actions(force=True)
 
-        self.confirm = tk.Frame(self.inner, bg=T["bg"])
+        self.confirm = style(tk.Frame(self.inner), bg='bg')
         self.confirm.pack(fill="x")
 
         if s.proprietary:
             notice(store, self.inner, t('prop.title'),
                    t('prop.text', name=s.name, dev=s.developer or t('prop.the_maker')),
-                   T["gold"])
+                   'gold')
         if s.kind == 'flathub' and not s.verified:
             notice(store, self.inner, t('unverified.title'),
-                   t('unverified.text', dev=s.developer or t('prop.the_maker')), T["muted"])
+                   t('unverified.text', dev=s.developer or t('prop.the_maker')), 'muted')
         if s.kind == 'ref' and s.ref is not None and not s.ref.from_flathub:
             notice(store, self.inner, t('ref.title'),
-                   t('ref.text', host=s.ref.host, name=s.name), T["gold"])
+                   t('ref.text', host=s.ref.host, name=s.name), 'gold')
         if s.kind == 'repo' and s.repo is not None:
             if s.repo.is_flathub:
                 notice(store, self.inner, t('repo.flathub_title'), t('repo.flathub'),
-                       T["accent"])
+                       'accent')
             else:
                 notice(store, self.inner, t('repo.title'),
-                       t('repo.text', title=s.name, host=s.repo.host), T["gold"])
+                       t('repo.text', title=s.name, host=s.repo.host), 'gold')
 
-        self.facts_frame = tk.Frame(self.inner, bg=T["bg"])
+        self.facts_frame = style(tk.Frame(self.inner), bg='bg')
         self.facts_frame.pack(fill="x", padx=px(16), pady=(px(14), 0))
         self.update_facts()
 
@@ -237,21 +238,22 @@ class AppPage:
             self.build_spark_notes()
         if s.kind == 'repo' and s.repo is not None and s.repo.description:
             self._heading(t('about.title'))
-            about = tk.Label(self.inner, text=s.repo.description, font=store.font(9, False),
-                             bg=T["bg"], fg=T["text"], anchor="w", justify="left")
+            about = style(tk.Label(self.inner, text=s.repo.description, font=store.font(9, False),
+                                   anchor="w", justify="left"),
+                          bg='bg', fg='text')
             about.pack(fill="x", padx=px(16))
             wrap_on_resize(self.inner, [about], px(36))
         self.perm_frame = None
         if s.kind != 'repo':
-            self.perm_frame = tk.Frame(self.inner, bg=T["bg"])
+            self.perm_frame = style(tk.Frame(self.inner), bg='bg')
             self.perm_frame.pack(fill="x")
             self.update_permissions()
         self.build_links()
-        tk.Frame(self.inner, bg=T["bg"], height=px(24)).pack()
+        style(tk.Frame(self.inner, height=px(24)), bg='bg').pack()
 
     def _heading(self, text: str):
         px = self.store.px
-        label = GlitchText(self.inner, text.upper(), self.store.tkfont(10), T["bg"], split=1)
+        label = GlitchText(self.inner, text.upper(), self.store.tkfont(10), 'bg', split=1)
         label.pack(anchor="w", padx=px(14), pady=(px(18), px(4)))
         self.store.headings.append(label)
         return label
@@ -287,39 +289,40 @@ class AppPage:
             self.progress.stop()
             self.progress = None
         clear(self.actions)
-        row = tk.Frame(self.actions, bg=T["bg"])
+        row = style(tk.Frame(self.actions), bg='bg')
         row.pack(fill="x")
         f8 = store.font(9)
 
         if job is not None and job.state in (RUNNING, WAITING):
             verb = t(f'doing_name.{job.kind}', name=s.name)
-            self.status_label = tk.Label(row, text="", font=store.font(8), bg=T["bg"],
-                                         fg=T["accent"], anchor="w")
+            self.status_label = style(tk.Label(row, text="", font=store.font(8), anchor="w"),
+                                      bg='bg', fg='accent')
             self.status_label.pack(side="left")
             WolkButton(row, t('btn.cancel'), lambda: store.queue.cancel(job), store.font(8)
                        ).pack(side="right")
             self.progress = Progress(self.actions, height=px(6))
             self.progress.pack(fill="x", pady=(px(6), 0))
-            self.line_label = tk.Label(self.actions, text="", font=store.font(8, False),
-                                       bg=T["bg"], fg=T["muted"], anchor="w")
+            self.line_label = style(tk.Label(self.actions, text="", font=store.font(8, False),
+                                             anchor="w"),
+                                    bg='bg', fg='muted')
             self.line_label.pack(fill="x", pady=(px(3), 0))
             self.verb = verb
             self._progress(job)
             return
 
         if job is not None and job.state == FAILED and job.kind != 'catalog':
-            card = Card(self.actions, bg=T["panel"])
-            card.edge.config(bg=T["pink"])
+            card = Card(self.actions, bg='panel')
+            style(card.edge, bg='pink')
             card.pack(fill="x", pady=(0, px(8)), before=row)
-            tk.Label(card.inner, text=t(f'failed.{job.kind}', name=s.name).upper(),
-                     font=store.font(8), bg=T["panel"], fg=T["pink"], anchor="w"
-                     ).pack(fill="x", padx=px(10), pady=(px(6), 0))
-            err = tk.Label(card.inner, text=job.error or t('fail.unknown'),
-                           font=store.font(8, False), bg=T["panel"], fg=T["text"],
-                           anchor="w", justify="left")
+            style(tk.Label(card.inner, text=t(f'failed.{job.kind}', name=s.name).upper(),
+                     font=store.font(8), anchor="w"
+                     ), bg='panel', fg='pink').pack(fill="x", padx=px(10), pady=(px(6), 0))
+            err = style(tk.Label(card.inner, text=job.error or t('fail.unknown'),
+                           font=store.font(8, False),
+                           anchor="w", justify="left"), bg='panel', fg='text')
             err.pack(fill="x", padx=px(10), pady=(px(2), px(6)))
             wrap_on_resize(card.inner, [err], px(24))
-            buttons = tk.Frame(card.inner, bg=T["panel"])
+            buttons = style(tk.Frame(card.inner), bg='panel')
             buttons.pack(fill="x", padx=px(8), pady=(0, px(8)))
             WolkButton(buttons, t('btn.retry'), lambda: store.retry(job), f8,
                        variant="primary").pack(side="left")
@@ -384,8 +387,8 @@ class AppPage:
             self._note(row, t('install.for_you'))
 
     def _note(self, row: tk.Frame, text: str):
-        tk.Label(row, text=text, font=self.store.font(8, False), bg=T["bg"], fg=T["muted"],
-                 anchor="w", justify="left").pack(side="left", padx=(self.store.px(10), 0))
+        style(tk.Label(row, text=text, font=self.store.font(8, False), anchor="w", justify="left"),
+              bg='bg', fg='muted').pack(side="left", padx=(self.store.px(10), 0))
 
     def _progress(self, job):
         if self.progress is None:
@@ -407,8 +410,8 @@ class AppPage:
     def ask_remove(self):
         store, px, s = self.store, self.store.px, self.subject
         clear(self.confirm)
-        card = Card(self.confirm, bg=T["panel"])
-        card.edge.config(bg=T["pink"])
+        card = Card(self.confirm, bg='panel')
+        style(card.edge, bg='pink')
         card.pack(fill="x", padx=px(16), pady=(px(10), 0))
         inner = card.inner
         scope, _job, _u = self.state()
@@ -418,14 +421,16 @@ class AppPage:
             text = t('remove.flatpak', name=s.name, id=s.id)
             if scope == 'system':
                 text += "\n" + t('remove.system')
-        tk.Label(inner, text=t('remove.title', name=s.name).upper(), font=store.font(8),
-                 bg=T["panel"], fg=T["pink"], anchor="w").pack(fill="x", padx=px(10),
+        style(tk.Label(inner, text=t('remove.title', name=s.name).upper(), font=store.font(8),
+                       anchor="w"),
+              bg='panel', fg='pink').pack(fill="x", padx=px(10),
                                                                pady=(px(6), 0))
-        body = tk.Label(inner, text=text, font=store.font(9, False), bg=T["panel"],
-                        fg=T["text"], anchor="w", justify="left")
+        body = style(tk.Label(inner, text=text, font=store.font(9, False), anchor="w",
+                              justify="left"),
+                     bg='panel', fg='text')
         body.pack(fill="x", padx=px(10), pady=(px(2), px(6)))
         wrap_on_resize(inner, [body], px(24))
-        buttons = tk.Frame(inner, bg=T["panel"])
+        buttons = style(tk.Frame(inner), bg='panel')
         buttons.pack(fill="x", padx=px(8), pady=(0, px(8)))
 
         def go(delete_data: bool):
@@ -486,13 +491,14 @@ class AppPage:
             cells.append((t('fact.from'), origin))
         for i, (label, value) in enumerate(cells):
             self.facts_frame.columnconfigure(i, weight=1, uniform="facts")
-            cell = tk.Frame(self.facts_frame, bg=T["panel"], highlightthickness=1,
-                            highlightbackground=T["line"])
+            cell = style(tk.Frame(self.facts_frame, highlightthickness=1),
+                         bg='panel', highlightbackground='line')
             cell.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else px(4), 0))
-            tk.Label(cell, text=label.upper(), font=store.font(7), bg=T["panel"],
-                     fg=T["muted"], anchor="w").pack(fill="x", padx=px(10), pady=(px(6), 0))
-            value_label = tk.Label(cell, text=value, font=store.font(9), bg=T["panel"],
-                                   fg=T["text"], anchor="w", justify="left")
+            style(tk.Label(cell, text=label.upper(), font=store.font(7), anchor="w"),
+                  bg='panel', fg='muted').pack(fill="x", padx=px(10), pady=(px(6), 0))
+            value_label = style(tk.Label(cell, text=value, font=store.font(9), anchor="w",
+                                         justify="left"),
+                                bg='panel', fg='text')
             value_label.pack(fill="x", padx=px(10), pady=(0, px(6)))
             wrap_on_resize(cell, [value_label], px(20))
 
@@ -535,35 +541,36 @@ class AppPage:
         store, px, s = self.store, self.store.px, self.subject
         clear(self.perm_frame)
         frame = self.perm_frame
-        title = GlitchText(frame, t('perm.title').upper(), store.tkfont(10), T["bg"], split=1)
+        title = GlitchText(frame, t('perm.title').upper(), store.tkfont(10), 'bg', split=1)
         title.pack(anchor="w", padx=px(14), pady=(px(18), px(4)))
 
-        def para(text, colour=T["text"]):
-            label = tk.Label(frame, text=text, font=store.font(9, False), bg=T["bg"],
-                             fg=colour, anchor="w", justify="left")
+        def para(text, colour='text'):
+            label = style(tk.Label(frame, text=text, font=store.font(9, False), anchor="w",
+                                   justify="left"),
+                          bg='bg', fg=colour)
             label.pack(fill="x", padx=px(16), pady=(0, px(2)))
             wrap_on_resize(frame, [label], px(36))
 
         if s.kind == 'spark':
-            para(t('perm.spark'), T["muted"])
+            para(t('perm.spark'), 'muted')
             return
         facts = self.facts.get(s.id)
         if facts is None:
-            para(t('perm.checking'), T["muted"])
+            para(t('perm.checking'), 'muted')
             return
         if facts.lines is None:
             if s.kind == 'ref' and s.ref is not None and not s.ref.from_flathub:
-                para(t('perm.unknown_ref'), T["muted"])
+                para(t('perm.unknown_ref'), 'muted')
             else:
-                para(t('perm.failed', error=facts.error or t('fail.unknown')), T["pink"])
+                para(t('perm.failed', error=facts.error or t('fail.unknown')), 'pink')
             return
         lines = facts.lines
         if not lines:
-            para(t('perm.none'), T["accent"])
+            para(t('perm.none'), 'accent')
             return
         if permissions.broad(lines):
-            para(t('perm.broad_note'), T["muted"])
-        grid = tk.Frame(frame, bg=T["bg"])
+            para(t('perm.broad_note'), 'muted')
+        grid = style(tk.Frame(frame), bg='bg')
         grid.pack(fill="x", padx=px(16), pady=(px(4), 0))
         grid.columnconfigure(1, weight=1)
         r = 0
@@ -571,41 +578,45 @@ class AppPage:
             items = [(lvl, txt) for g, lvl, txt in lines if g == group]
             if not items:
                 continue
-            tk.Label(grid, text=t(f'perm.group.{group}').upper(), font=store.font(7),
-                     bg=T["bg"], fg=T["muted"], anchor="nw").grid(row=r, column=0, sticky="nw",
+            style(tk.Label(grid, text=t(f'perm.group.{group}').upper(), font=store.font(7),
+                           anchor="nw"),
+                  bg='bg', fg='muted').grid(row=r, column=0, sticky="nw",
                                                                 pady=(px(6), 0),
                                                                 padx=(0, px(14)))
             for n, (level, text) in enumerate(items):
                 mark = "!" if level == 'warn' else "·"
-                colour = T["pink"] if level == 'warn' else T["text"]
-                line = tk.Label(grid, text=f"{mark}  {text}", font=store.font(9, False),
-                                bg=T["bg"], fg=colour, anchor="w", justify="left")
+                colour = 'pink' if level == 'warn' else 'text'
+                line = style(tk.Label(grid, text=f"{mark}  {text}", font=store.font(9, False),
+                                      anchor="w", justify="left"),
+                             bg='bg', fg=colour)
                 line.grid(row=r, column=1, sticky="ew", pady=(px(6) if n == 0 else 0, 0))
                 r += 1
-        tk.Label(frame, text=t('perm.footer'), font=store.font(8, False), bg=T["bg"],
-                 fg=T["dim"], anchor="w", justify="left", wraplength=px(720)).pack(
+        style(tk.Label(frame, text=t('perm.footer'), font=store.font(8, False), anchor="w",
+                       justify="left", wraplength=px(720)),
+              bg='bg', fg='dim').pack(
             fill="x", padx=px(16), pady=(px(8), 0))
 
     # — screenshots —
     def build_shots(self):
         store, px = self.store, self.store.px
         self._heading(t('shots.title'))
-        box = tk.Frame(self.inner, bg=T["out_bg"], highlightthickness=1,
-                       highlightbackground=T["line"])
+        box = style(tk.Frame(self.inner, highlightthickness=1),
+                    bg='out_bg', highlightbackground='line')
         box.pack(fill="x", padx=px(16))
-        self.shot_view = tk.Label(box, bg=T["out_bg"], fg=T["muted"], font=store.font(8, False),
-                                  text=t('shots.loading'), height=1, cursor="hand2")
+        self.shot_view = style(tk.Label(box, font=store.font(8, False), text=t('shots.loading'),
+                                        height=1, cursor="hand2"),
+                               bg='out_bg', fg='muted')
         self.shot_view.pack(fill="both", expand=True, pady=px(6))
         self.shot_view.configure(height=0)
         self.shot_view.bind("<ButtonRelease-1>", lambda _e: self.step_shot(1))
-        bar = tk.Frame(self.inner, bg=T["bg"])
+        bar = style(tk.Frame(self.inner), bg='bg')
         bar.pack(fill="x", padx=px(16), pady=(px(4), 0))
         IconButton(bar, "prev", lambda: self.step_shot(-1), px(22)).pack(side="left")
-        self.shot_count = tk.Label(bar, text="", font=store.font(8), bg=T["bg"], fg=T["muted"])
+        self.shot_count = style(tk.Label(bar, text="", font=store.font(8)), bg='bg', fg='muted')
         self.shot_count.pack(side="left", padx=px(6))
         IconButton(bar, "next", lambda: self.step_shot(1), px(22)).pack(side="left")
-        self.shot_caption = tk.Label(bar, text="", font=store.font(8, False), bg=T["bg"],
-                                     fg=T["text"], anchor="w")
+        self.shot_caption = style(tk.Label(bar, text="", font=store.font(8, False), anchor="w"),
+                                  bg='bg', fg='text')
         self.shot_caption.pack(side="left", padx=(px(10), 0), fill="x", expand=True)
         self.show_shot()
 
@@ -673,7 +684,7 @@ class AppPage:
 
     def build_addons(self):
         self._heading(t('addons.title'))
-        self.addon_frame = tk.Frame(self.inner, bg=T["bg"])
+        self.addon_frame = style(tk.Frame(self.inner), bg='bg')
         self.addon_frame.pack(fill="x")
         self.update_addons()
 
@@ -698,9 +709,10 @@ class AppPage:
         self.addon_key = key
         self.addon_status = {}
         clear(frame)
-        note = tk.Label(frame, text=t('addons.note', name=s.name) if scope else
-                        t('addons.need_app', name=s.name), font=store.font(8, False),
-                        bg=T["bg"], fg=T["muted"], anchor="w", justify="left")
+        note = style(tk.Label(frame,
+                              text=t('addons.note', name=s.name) if scope else t('addons.need_app', name=s.name),
+                              font=store.font(8, False), anchor="w", justify="left"),
+                     bg='bg', fg='muted')
         note.pack(fill="x", padx=px(16), pady=(0, px(4)))
         wrap_on_resize(frame, [note], px(36), slack=px(40))
         shown = addons if self.addons_all else addons[:self.SHOWN_ADDONS]
@@ -715,43 +727,45 @@ class AppPage:
 
     def _addon_row(self, frame, addon, job, scope):
         store, px = self.store, self.store.px
-        bg = T["panel"]
-        row = tk.Frame(frame, bg=bg, highlightthickness=1, highlightbackground=T["line"])
+        bg = 'panel'
+        row = style(tk.Frame(frame, highlightthickness=1), highlightbackground='line', bg=bg)
         row.pack(fill="x", padx=px(16), pady=(px(3), 0))
-        right = tk.Frame(row, bg=bg)
+        right = style(tk.Frame(row), bg=bg)
         right.pack(side="right", padx=px(8), pady=px(6))
-        col = tk.Frame(row, bg=bg)
+        col = style(tk.Frame(row), bg=bg)
         col.pack(side="left", fill="x", expand=True, padx=px(10), pady=px(6))
-        head = tk.Frame(col, bg=bg)
+        head = style(tk.Frame(col), bg=bg)
         head.pack(fill="x")
-        tk.Label(head, text=addon.name, font=store.font(9), bg=bg, fg=T["text"],
-                 anchor="w").pack(side="left")
+        style(tk.Label(head, text=addon.name, font=store.font(9),
+                 anchor="w"), fg='text', bg=bg).pack(side="left")
         if addon.proprietary:
-            chip(head, t('chip.proprietary'), store.font(7), T["gold"], px=px).pack(
+            chip(head, t('chip.proprietary'), store.font(7), 'gold', px=px).pack(
                 side="left", padx=(px(8), 0))
         labels = []
         if addon.summary:
-            summary = tk.Label(col, text=addon.summary, font=store.font(8, False), bg=bg,
-                               fg=T["muted"], anchor="w", justify="left")
+            summary = style(tk.Label(col, text=addon.summary, font=store.font(8, False),
+                                     anchor="w", justify="left"),
+                            fg='muted', bg=bg)
             summary.pack(fill="x")
             labels.append(summary)
         installed = store.runtimes.get(addon.id)
         if job is not None and job.state in (RUNNING, WAITING):
-            status = tk.Label(right, text=t(f'doing.{job.kind}').upper() + "…",
-                              font=store.font(8), bg=bg, fg=T["gold"])
+            status = style(tk.Label(right, text=t(f'doing.{job.kind}').upper() + "…",
+                              font=store.font(8)), fg='gold', bg=bg)
             status.pack(side="right")
             self.addon_status[addon.id] = status
         elif installed:
             WolkButton(right, t('btn.remove'), lambda a=addon: store.remove_addon(a),
                        store.font(8), variant="danger", padx=10, pady=3).pack(side="right")
-            chip(right, t('addons.installed'), store.font(7), T["accent"], True, px).pack(
+            chip(right, t('addons.installed'), store.font(7), 'accent', True, px).pack(
                 side="right", padx=(0, px(8)))
         elif scope and store.flatpak_ok:
             WolkButton(right, t('btn.install'), lambda a=addon: store.install_addon(a),
                        store.font(8), variant="primary", padx=10, pady=3).pack(side="right")
         if job is not None and job.state == FAILED:
-            err = tk.Label(col, text=job.error or t('fail.unknown'), font=store.font(8, False),
-                           bg=bg, fg=T["pink"], anchor="w", justify="left")
+            err = style(tk.Label(col, text=job.error or t('fail.unknown'),
+                                 font=store.font(8, False), anchor="w", justify="left"),
+                        fg='pink', bg=bg)
             err.pack(fill="x", pady=(px(2), 0))
             labels.append(err)
             WolkButton(right, t('btn.retry'), lambda j=job: store.retry(j), store.font(8),
@@ -762,17 +776,19 @@ class AppPage:
     def build_description(self):
         store, px = self.store, self.store.px
         self._heading(t('about.title'))
-        box = tk.Frame(self.inner, bg=T["bg"])
+        box = style(tk.Frame(self.inner), bg='bg')
         box.pack(fill="x", padx=px(16))
         labels = []
         for kind, text in self.subject.details.description[:40]:
             if kind == 'li':
-                label = tk.Label(box, text=f"–  {text}", font=store.font(9, False), bg=T["bg"],
-                                 fg=T["text"], anchor="w", justify="left")
+                label = style(tk.Label(box, text=f"–  {text}", font=store.font(9, False),
+                                       anchor="w", justify="left"),
+                              bg='bg', fg='text')
                 label.pack(fill="x", padx=(px(10), 0), pady=(0, px(2)))
             else:
-                label = tk.Label(box, text=text, font=store.font(9, False), bg=T["bg"],
-                                 fg=T["text"], anchor="w", justify="left")
+                label = style(tk.Label(box, text=text, font=store.font(9, False), anchor="w",
+                                       justify="left"),
+                              bg='bg', fg='text')
                 label.pack(fill="x", pady=(px(4), px(4)))
             labels.append(label)
         wrap_on_resize(box, labels, px(16))
@@ -794,12 +810,12 @@ class AppPage:
         if optional:
             lines.append(t('spark.optional', items=', '.join(str(o) for o in optional)))
         lines.append(t('spark.updates'))
-        box = tk.Frame(self.inner, bg=T["bg"])
+        box = style(tk.Frame(self.inner), bg='bg')
         box.pack(fill="x", padx=px(16))
         labels = []
         for line in lines:
-            label = tk.Label(box, text=line, font=store.font(9, False), bg=T["bg"], fg=T["text"],
-                             anchor="w", justify="left")
+            label = style(tk.Label(box, text=line, font=store.font(9, False),
+                             anchor="w", justify="left"), bg='bg', fg='text')
             label.pack(fill="x", pady=(0, px(4)))
             labels.append(label)
         wrap_on_resize(box, labels, px(16))
@@ -822,13 +838,13 @@ class AppPage:
         if not present:
             return
         self._heading(t('links.title'))
-        row = tk.Frame(self.inner, bg=T["bg"])
+        row = style(tk.Frame(self.inner), bg='bg')
         row.pack(fill="x", padx=px(14))
         for url, label in present:
             WolkButton(row, t(label), lambda u=url: self.open_url(u), store.font(8),
                        padx=10, pady=4).pack(side="left", padx=(0, px(6)))
-        tk.Label(self.inner, text=t('links.note'), font=store.font(8, False), bg=T["bg"],
-                 fg=T["dim"], anchor="w").pack(fill="x", padx=px(16), pady=(px(6), 0))
+        style(tk.Label(self.inner, text=t('links.note'), font=store.font(8, False), anchor="w"),
+              bg='bg', fg='dim').pack(fill="x", padx=px(16), pady=(px(6), 0))
 
     def open_url(self, url: str):
         if url.startswith(('https://', 'http://')):
