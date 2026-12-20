@@ -13,8 +13,8 @@ from .viewkit import View
 from .widgets import Segmented, style
 
 # content: the device colours the user can pick
-SWATCHES = ("#3de8c8", "#ff2e88", "#22d8ff", "#f4c95d", "#b9a6ff", "#ff4d4d", "#4dff88",
-            "#ffffff")
+SWATCHES = ("#3de8c8", "#ff2e88", "#22d8ff", "#f4c95d", "#b9a6ff", "#ff4d4d", "#4dff88",  # content
+            "#ffffff")  # content
 
 
 class RgbView(View):
@@ -64,7 +64,7 @@ class RgbView(View):
         style(self.swatch, highlightbackground="line2")
         self.device_swatches: List[tk.Misc] = [self.swatch]
         self.swatch.pack(side="left", ipady=px(6))
-        self.hex = self.text(row, "#3DE8C8", 9, True)
+        self.hex = self.text(row, "#3DE8C8", 9, True)  # content
         self.hex.pack(side="left", padx=px(8))
         for colour in SWATCHES:
             # content: a device colour swatch
