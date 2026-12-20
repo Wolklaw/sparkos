@@ -263,6 +263,11 @@ class LiveTkTest(unittest.TestCase):
         lbl.destroy()
         looktest.switch(self.root, 'dark', True)  # no TclError
 
+    def test_style_returns_the_widget(self):
+        lbl = self.tk.Label(self.root)
+        self.assertIs(sw.style(lbl, bg='panel'), lbl)
+        self.assertIs(sw.style(lbl, fg='text'), lbl)
+
     def test_watch_picks_up_the_file(self):
         sw.T.watch(self.root)
         self._write_user({'theme': 'light'})

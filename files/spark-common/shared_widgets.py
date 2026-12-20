@@ -312,9 +312,10 @@ def _register_widget(widget: tk.Misc, callback: Callable[[], None]) -> None:
         pass
 
 
-def style(widget: tk.Misc, **keys: str) -> None:
+def style(widget: tk.Misc, **keys: str):
     """Configure `widget` with option->palette-key pairs now and on every palette change.
-    Registration is dropped when the widget is destroyed."""
+    Registration is dropped when the widget is destroyed. Returns the widget, so a
+    constructor can be wrapped: style(tk.Label(parent, text=t), bg='panel', fg='text')."""
     stored: Optional[Dict[str, str]] = getattr(widget, '_spark_style_keys', None)
     is_new = stored is None
     if stored is None:
@@ -336,6 +337,7 @@ def style(widget: tk.Misc, **keys: str) -> None:
         setattr(widget, '_spark_style_cb', apply)
         _register_widget(widget, apply)
     getattr(widget, '_spark_style_cb')()
+    return widget
 
 
 def _parent_bg_key(parent: tk.Misc) -> Optional[str]:
