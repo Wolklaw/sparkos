@@ -15,8 +15,8 @@ from .core import (PORT, eta, home_short, human_rate, human_size, log, pct, rati
 from .engine import BadTorrent, Engine, Peek, Snapshot, TorrentFile
 from .files import FilePicker, FilesBox
 from .text import t
-from .widgets import (T, Glitch, GlitchPanel, GlitchText, Mark, Segmented, Strip, Toggle,
-                      WolkButton, make_table, pick_mono, style_tables)
+from .widgets import (T, bg_key, style, Glitch, GlitchPanel, GlitchText, Mark, Segmented, Strip,
+                      Toggle, WolkButton, make_table, pick_mono, style_tables)
 
 TICK_MS = 1000
 QUEUE_MS = 200
@@ -91,10 +91,11 @@ class App:
         self.picking = False
 
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.report_callback_exception = self._report
         self.root.withdraw()
         self.root.title(APP_NAME)
-        self.root.configure(bg=T["bg"])
+        style(self.root, bg='bg')
         self.clipboard = clipboard or self._clipboard
         try:
             self.scale = max(1.0, self.root.winfo_fpixels('1i') / 96)
@@ -113,7 +114,7 @@ class App:
         self.glitch = Glitch(self.root, not reduced_motion())
 
         self._header()
-        self.body = tk.Frame(self.root, bg=T["bg"])
+        self.body = style(tk.Frame(self.root), bg='bg')
         self.body.pack(fill="both", expand=True)
         self.list_screen = ListScreen(self)
         self.settings_screen = SettingsScreen(self)
@@ -149,20 +150,21 @@ class App:
     # ── header ──
 
     def _header(self):
-        bar = tk.Frame(self.root, bg=T["bg"])
+        bar = style(tk.Frame(self.root), bg='bg')
         bar.pack(fill="x", padx=self.px(14), pady=(self.px(10), self.px(6)))
-        self.mark = Mark(bar, self.px(26), T["bg"])
+        self.mark = Mark(bar, self.px(26), 'bg')
         self.mark.pack(side="left")
-        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, T["bg"])
+        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, 'bg')
         self.title.pack(side="left", padx=(self.px(8), 0))
-        self.status = tk.Label(bar, text="", bg=T["bg"], fg=T["accent"], font=self.f_label)
+        self.status = style(tk.Label(bar, text="", font=self.f_label), bg='bg', fg='accent')
         self.status.pack(side="right")
         self.strip = Strip(self.root, height=2)
         self.strip.pack(fill="x")
         self.flash_until = 0          # ticks left that a message stays in the header
 
     def set_status(self, key: str, colour: Optional[str] = None, hold: int = 0, **kw):
-        self.status.config(text="● " + t(key, **kw), fg=colour or T["accent"])
+        self.status.config(text="● " + t(key, **kw))
+        style(self.status, fg=colour or 'accent')
         self.flash_until = hold
 
     def show(self, screen: tk.Frame):
@@ -199,9 +201,9 @@ class App:
                 self.set_status('status.finished', hold=6, name=short(name))
                 self.event(self.list_screen.panel)
             elif kind == 'ratio':
-                self.set_status('status.ratio', T["muted"], hold=6, name=short(name))
+                self.set_status('status.ratio', 'muted', hold=6, name=short(name))
             elif kind == 'error':
-                self.set_status('status.error', T["pink"], hold=10, name=short(name))
+                self.set_status('status.error', 'pink', hold=10, name=short(name))
                 self.event(self.list_screen.panel, strong=True)
         self.refresh()
         if not self.closed:
@@ -223,9 +225,9 @@ class App:
                             down=human_rate(sum(s.down for s in active)) or '0',
                             up=human_rate(sum(s.up for s in active)) or '0')
         elif snaps:
-            self.set_status('status.quiet', T["muted"], n=len(snaps))
+            self.set_status('status.quiet', 'muted', n=len(snaps))
         else:
-            self.set_status('status.idle', T["muted"])
+            self.set_status('status.idle', 'muted')
 
     # ── adding ──
 
@@ -274,7 +276,7 @@ class App:
             return None
         name = peek.name or links.magnet_name(item.value) or peek.id[:16]
         if peek.id in self.engine.handles:
-            self.set_status('status.exists', T["gold"], hold=4, name=short(name))
+            self.set_status('status.exists', 'gold', hold=4, name=short(name))
             self.list_screen.select(peek.id)
             return peek.id
         folder, wanted = save_folder(self.settings), None
@@ -365,7 +367,7 @@ class App:
             self.picking = False
         if wanted is None:
             if first:
-                self.set_status('status.choose_later', T["gold"], hold=6, name=short(snap.name))
+                self.set_status('status.choose_later', 'gold', hold=6, name=short(snap.name))
             return False
         self.engine.choose(tid, wanted)
         self.refresh()
@@ -439,10 +441,11 @@ class App:
 
 class ListScreen(tk.Frame):
     def __init__(self, app: App):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
-        tools = tk.Frame(self, bg=T["bg"])
+        tools = style(tk.Frame(self), bg='bg')
         tools.pack(fill="x", padx=px(14), pady=(px(12), px(8)))
         f = app.f_label
 
@@ -452,7 +455,7 @@ class ListScreen(tk.Frame):
             return b
         self.b_open = button('tool.open', app.open_file, "primary")
         self.b_paste = button('tool.paste', app.paste)
-        tk.Frame(tools, bg=T["line"], width=1, height=px(20)).pack(side="left", padx=px(6))
+        style(tk.Frame(tools, width=1, height=px(20)), bg='line').pack(side="left", padx=px(6))
         self.b_pause = button('tool.pause', lambda: self._on_selected(app.pause))
         self.b_resume = button('tool.resume', lambda: self._on_selected(app.resume))
         self.b_files = button('tool.files', lambda: self._on_selected(app.choose_files))
@@ -461,7 +464,7 @@ class ListScreen(tk.Frame):
         self.b_settings = button('tool.settings', lambda: app.show(app.settings_screen),
                                  side="right")
 
-        self.panel = GlitchPanel(self, T["panel"])
+        self.panel = GlitchPanel(self, 'panel')
         self.panel.pack(fill="both", expand=True, padx=px(14))
         self.table, self.tree = make_table(self.panel.inner, COLUMNS)
         for col in COLUMNS:
@@ -473,19 +476,17 @@ class ListScreen(tk.Frame):
         self.tree.bind("<Double-1>", lambda _e: self._on_selected(app.show_in_folder))
         self.tree.bind("<Button-3>", self._popup)
 
-        self.empty = tk.Frame(self.panel.inner, bg=T["panel"])
-        tk.Label(self.empty, text=t('empty.heading'), bg=T["panel"], fg=T["text"],
-                 font=app.f_head).pack(pady=(px(90), px(8)))
-        self.empty_body = tk.Label(self.empty, text=t('empty.body'), bg=T["panel"],
-                                   fg=T["muted"], font=app.f_body, wraplength=px(520),
-                                   justify="center")
+        self.empty = style(tk.Frame(self.panel.inner), bg='panel')
+        style(tk.Label(self.empty, text=t('empty.heading'),
+                 font=app.f_head), bg='panel', fg='text').pack(pady=(px(90), px(8)))
+        self.empty_body = style(tk.Label(self.empty, text=t('empty.body'), font=app.f_body, wraplength=px(520),
+                                   justify="center"), bg='panel', fg='muted')
         self.empty_body.pack()
-        tk.Label(self.empty, text=t('closing.body'), bg=T["panel"], fg=T["dim"],
-                 font=app.f_small, wraplength=px(520), justify="center").pack(pady=(px(14), 0))
+        style(tk.Label(self.empty, text=t('closing.body'),
+                 font=app.f_small, wraplength=px(520), justify="center"), bg='panel', fg='dim').pack(pady=(px(14), 0))
 
-        self.menu = tk.Menu(self, tearoff=0, bg=T["panel2"], fg=T["text"], bd=0,
-                            activebackground=T["hover"], activeforeground=T["accent"],
-                            font=app.f_body)
+        self.menu = style(tk.Menu(self, tearoff=0, bd=0,
+                            font=app.f_body), bg='panel2', fg='text', activebackground='hover', activeforeground='accent')
         self.menu.add_command(label=t('tool.pause'), command=lambda: self._on_selected(app.pause))
         self.menu.add_command(label=t('tool.resume'),
                               command=lambda: self._on_selected(app.resume))
@@ -499,10 +500,10 @@ class ListScreen(tk.Frame):
                               command=lambda: self._on_selected(
                                   lambda tid: app.remove(tid, delete_files=True)))
 
-        foot = tk.Frame(self, bg=T["bg"])
+        foot = style(tk.Frame(self), bg='bg')
         foot.pack(fill="x", padx=px(14), pady=(px(6), px(10)))
-        self.footer = tk.Label(foot, text="", bg=T["bg"], fg=T["muted"], font=app.f_small,
-                               anchor="w")
+        self.footer = style(tk.Label(foot, text="", font=app.f_small,
+                               anchor="w"), bg='bg', fg='muted')
         self.footer.pack(side="left")
         self.shown: Optional[str] = None       # 'table' or 'empty'
         self.update_footer()
@@ -592,31 +593,32 @@ class ListScreen(tk.Frame):
 
 class SettingsScreen(tk.Frame):
     def __init__(self, app: App):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
-        top = tk.Frame(self, bg=T["bg"])
+        top = style(tk.Frame(self), bg='bg')
         top.pack(fill="x", padx=px(14), pady=(px(12), px(8)))
         WolkButton(top, t('settings.back'), lambda: app.show(app.list_screen), app.f_label,
                    padx=px(10), pady=px(4)).pack(side="left")
-        self.heading = GlitchText(top, t('settings.heading'), app.f_title, T["bg"])
+        self.heading = GlitchText(top, t('settings.heading'), app.f_title, 'bg')
         self.heading.pack(side="left", padx=(px(12), 0))
 
-        self.panel = GlitchPanel(self, T["panel"])
+        self.panel = GlitchPanel(self, 'panel')
         self.panel.pack(fill="both", expand=True, padx=px(14), pady=(0, px(14)))
-        cols = tk.Frame(self.panel.inner, bg=T["panel"])
+        cols = style(tk.Frame(self.panel.inner), bg='panel')
         cols.pack(fill="both", expand=True, padx=px(18), pady=px(14))
-        left = tk.Frame(cols, bg=T["panel"])
+        left = style(tk.Frame(cols), bg='panel')
         left.pack(side="left", fill="both", expand=True, padx=(0, px(14)))
-        tk.Frame(cols, bg=T["line"], width=1).pack(side="left", fill="y")
-        right = tk.Frame(cols, bg=T["panel"])
+        style(tk.Frame(cols, width=1), bg='line').pack(side="left", fill="y")
+        right = style(tk.Frame(cols), bg='panel')
         right.pack(side="left", fill="both", expand=True, padx=(px(18), 0))
 
         self._label(left, 'settings.folder')
-        self.folder = tk.Label(left, text="", bg=T["panel"], fg=T["text"], font=app.f_body,
-                               anchor="w")
+        self.folder = style(tk.Label(left, text="", font=app.f_body,
+                               anchor="w"), bg='panel', fg='text')
         self.folder.pack(fill="x", pady=(px(4), 0))
-        row = tk.Frame(left, bg=T["panel"])
+        row = style(tk.Frame(left), bg='panel')
         row.pack(fill="x", pady=(px(6), 0))
         WolkButton(row, t('settings.change'), self.choose_folder, app.f_label,
                    padx=px(10), pady=px(3)).pack(side="left")
@@ -654,13 +656,13 @@ class SettingsScreen(tk.Frame):
         self._note(right, t('closing.body'))
 
     def _label(self, parent, key, top_pad=0):
-        tk.Label(parent, text=t(key), bg=T["panel"], fg=T["muted"], font=self.app.f_label,
-                 anchor="w").pack(fill="x", pady=(self.app.px(top_pad), 0))
+        style(tk.Label(parent, text=t(key), font=self.app.f_label,
+                 anchor="w"), bg='panel', fg='muted').pack(fill="x", pady=(self.app.px(top_pad), 0))
 
     def _note(self, parent, text):
         """Small print that wraps to the width of its column."""
-        note = tk.Label(parent, text=text, bg=T["panel"], fg=T["dim"], font=self.app.f_small,
-                        anchor="w", justify="left", wraplength=self.app.px(360))
+        note = style(tk.Label(parent, text=text, font=self.app.f_small,
+                        anchor="w", justify="left", wraplength=self.app.px(360)), bg='panel', fg='dim')
         note.pack(fill="x", pady=(self.app.px(3), 0))
         note.bind("<Configure>", lambda e: note.config(wraplength=max(e.width - 4, 100)))
 
@@ -695,42 +697,42 @@ class AddBox:
         self.app, self.folder, self.result = app, folder, None
         self.size, self.picker = peek.size, None
         px = app.px
-        top = self.top = tk.Toplevel(app.root, bg=T["line"])
+        top = self.top = style(tk.Toplevel(app.root), bg='line')
         top.withdraw()
         top.title(t('add.title'))
         many = len(peek.file_list) > 1
         top.resizable(many, many)
         top.transient(app.root)
-        inner = tk.Frame(top, bg=T["panel"])
+        inner = style(tk.Frame(top), bg='panel')
         inner.pack(fill="both", expand=True, padx=1, pady=1)
-        tk.Frame(inner, bg=T["accent"], height=px(2)).pack(fill="x")
-        body = tk.Frame(inner, bg=T["panel"])
+        style(tk.Frame(inner, height=px(2)), bg='accent').pack(fill="x")
+        body = style(tk.Frame(inner), bg='panel')
         body.pack(fill="both", expand=True, padx=px(18), pady=(px(14), px(8)))
-        self.heading = GlitchText(body, t('add.heading'), app.f_title, T["panel"])
+        self.heading = GlitchText(body, t('add.heading'), app.f_title, 'panel')
         self.heading.pack(anchor="w")
         wrap = px(460)
 
-        def field(key, value, colour=T["text"]):
-            tk.Label(body, text=t(key), bg=T["panel"], fg=T["muted"], font=app.f_label,
-                     anchor="w").pack(fill="x", pady=(px(10), 0))
-            label = tk.Label(body, text=value, bg=T["panel"], fg=colour, font=app.f_body,
-                             anchor="w", justify="left", wraplength=wrap)
+        def field(key, value, colour='text'):
+            style(tk.Label(body, text=t(key), font=app.f_label,
+                     anchor="w"), bg='panel', fg='muted').pack(fill="x", pady=(px(10), 0))
+            label = style(tk.Label(body, text=value, font=app.f_body,
+                             anchor="w", justify="left", wraplength=wrap), bg='panel', fg=colour)
             label.pack(fill="x", pady=(px(2), 0))
             return label
         field('add.name', peek.name)
         if peek.size is None:
-            field('add.size', t('add.size_magnet'), T["muted"])
+            field('add.size', t('add.size_magnet'), 'muted')
         elif not many:
             field('add.size', human_size(peek.size))
         self.folder_label = field('add.folder', home_short(folder))
         self.space = None
         if many:
-            tk.Label(body, text=t('add.files'), bg=T["panel"], fg=T["muted"], font=app.f_label,
-                     anchor="w").pack(fill="x", pady=(px(10), px(4)))
+            style(tk.Label(body, text=t('add.files'), font=app.f_label,
+                     anchor="w"), bg='panel', fg='muted').pack(fill="x", pady=(px(10), px(4)))
         else:
             self.space = field('add.space', '')
 
-        row = tk.Frame(inner, bg=T["panel"])
+        row = style(tk.Frame(inner), bg='panel')
         row.pack(side="bottom", fill="x", padx=px(18), pady=(px(8), px(14)))
         self.b_ok = WolkButton(row, t('add.ok'), self.ok, app.f_label, variant="primary",
                                padx=px(12), pady=px(4))
@@ -762,13 +764,15 @@ class AddBox:
         if self.space is not None:
             free = core.free_space(self.folder)
             if free is None:
-                self.space.config(text='', fg=T["muted"])
+                self.space.config(text='')
+                style(self.space, fg='muted')
             elif self.size is not None and self.size > free:
                 self.space.config(text=t('add.space_short', size=human_size(self.size),
-                                         free=human_size(free)), fg=T["pink"])
+                                         free=human_size(free)))
+                style(self.space, fg='pink')
             else:
-                self.space.config(text=t('add.space_free', free=human_size(free)),
-                                  fg=T["muted"])
+                self.space.config(text=t('add.space_free', free=human_size(free)))
+                style(self.space, fg='muted')
 
     def change(self):
         path = filedialog.askdirectory(parent=self.top, title=t('add.choose_title'),
