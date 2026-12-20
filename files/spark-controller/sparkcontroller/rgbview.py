@@ -10,8 +10,9 @@ from .rgb import EFFECTS, SPEEDS, RgbDevice
 from .text import t
 from .ui import make_table
 from .viewkit import View
-from .widgets import T, Segmented
+from .widgets import Segmented, style
 
+# content: the device colours the user can pick
 SWATCHES = ("#3de8c8", "#ff2e88", "#22d8ff", "#f4c95d", "#b9a6ff", "#ff4d4d", "#4dff88",
             "#ffffff")
 
@@ -26,14 +27,14 @@ class RgbView(View):
         self.setting = rgb.clean_setting(None)
         self.scanning = False
         self.scanned = False
-        body = tk.Frame(self, bg=T["bg"])
+        body = style(tk.Frame(self), bg="bg")
         body.pack(fill="both", expand=True, padx=px(14), pady=px(12))
-        left = tk.Frame(body, bg=T["bg"])
+        left = style(tk.Frame(body), bg="bg")
         left.pack(side="left", fill="y", padx=(0, px(12)))
         self.heading(left, t("rgb.devices")).pack(anchor="w", pady=(0, px(4)))
         # Packed before the list, from the bottom: a short window shrinks the list (it
         # scrolls) instead of pushing Rescan and the problems off screen.
-        self.problems = self.note(left, "", px(270), T["gold"])
+        self.problems = self.note(left, "", px(270), "gold")
         self.problems.pack(side="bottom", anchor="w", pady=(px(6), 0))
         self.rescan_button = self.button(left, t("rgb.rescan"), self.scan)
         self.rescan_button.pack(side="bottom", anchor="w", pady=(px(8), 0))
@@ -43,29 +44,34 @@ class RgbView(View):
         frame.pack(fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self._picked)
 
-        right = tk.Frame(body, bg=T["bg"])
+        right = style(tk.Frame(body), bg="bg")
         right.pack(side="left", fill="both", expand=True)
         self.title = self.text(right, t("rgb.scanning"), 11, True)
         self.title.pack(anchor="w")
-        self.kind = self.text(right, "", 8, False, T["muted"])
+        self.kind = self.text(right, "", 8, False, "muted")
         self.kind.pack(anchor="w", pady=(0, px(10)))
-        self.controls = tk.Frame(right, bg=T["bg"])
+        self.controls = style(tk.Frame(right), bg="bg")
         self.controls.pack(fill="x")
         self.heading(self.controls, t("rgb.effect")).pack(anchor="w")
         self.effect = Segmented(self.controls, [(t(f"effect.{e}").upper(), e) for e in EFFECTS],
                                 "static", self._effect, app.font(8))
         self.effect.pack(anchor="w", pady=(px(4), px(10)))
         self.heading(self.controls, t("rgb.colour")).pack(anchor="w")
-        row = tk.Frame(self.controls, bg=T["bg"])
+        row = style(tk.Frame(self.controls), bg="bg")
         row.pack(anchor="w", pady=(px(4), px(10)))
-        self.swatch = tk.Label(row, text="", width=6, bg=T["accent"], highlightthickness=1,
-                               highlightbackground=T["line2"])
+        # content: the colour the device is set to (the one picked above)
+        self.swatch = tk.Label(row, text="", width=6, bg=SWATCHES[0], highlightthickness=1)
+        style(self.swatch, highlightbackground="line2")
+        self.content: List[tk.Misc] = [self.swatch]
         self.swatch.pack(side="left", ipady=px(6))
         self.hex = self.text(row, "#3DE8C8", 9, True)
         self.hex.pack(side="left", padx=px(8))
         for colour in SWATCHES:
+            # content: a device colour swatch
             chip = tk.Label(row, text="", width=2, bg=colour, cursor="hand2",
-                            highlightthickness=1, highlightbackground=T["line2"])
+                            highlightthickness=1)
+            style(chip, highlightbackground="line2")
+            self.content.append(chip)
             chip.pack(side="left", padx=(px(3), 0), ipady=px(4))
             chip.bind("<ButtonRelease-1>", lambda _e, c=colour: self._colour(c))
         self.button(row, t("rgb.pick"), self._pick_colour).pack(side="left", padx=(px(10), 0))
@@ -73,7 +79,7 @@ class RgbView(View):
         self.speed = Segmented(self.controls, [(t(f"speed.{s}").upper(), s) for s in SPEEDS],
                                "normal", self._speed, app.font(8))
         self.speed.pack(anchor="w", pady=(px(4), px(12)))
-        bar = tk.Frame(right, bg=T["bg"])
+        bar = style(tk.Frame(right), bg="bg")
         bar.pack(fill="x")
         self.apply_button = self.button(bar, t("rgb.apply"), self.apply, "primary")
         self.apply_button.pack(side="left")
@@ -101,11 +107,11 @@ class RgbView(View):
         self.scanning = True
         self.title.config(text=t("rgb.scanning"))
         self.kind.config(text="")
-        self.app.set_status(t("status.scanning"), T["gold"])
+        self.app.set_status(t("status.scanning"), "gold")
 
         def found(devices, error) -> None:
             self.scanning, self.scanned = False, True
-            self.app.set_status(t("status.watching"), T["accent"])
+            self.app.set_status(t("status.watching"), "accent")
             self.devices = []
             self.problems.config(text="\n".join(manager.errors) if error is None
                                  else str(error))
@@ -165,7 +171,7 @@ class RgbView(View):
         manager = self.app.rgb
         if manager is None or not jobs:
             return
-        self.app.set_status(t("status.applying"), T["gold"])
+        self.app.set_status(t("status.applying"), "gold")
 
         def done(results, error) -> None:
             if error is not None:
@@ -177,12 +183,14 @@ class RgbView(View):
             rgb.save_saved(self.saved)
             if failed:
                 names = "; ".join(f"{d.name}: {m}" for d, m in failed)
-                self.result.config(text=t("rgb.failed", errors=names), fg=T["pink"])
-                self.app.set_status(t("status.failed"), T["pink"], 6000)
+                self.result.config(text=t("rgb.failed", errors=names))
+                style(self.result, fg="pink")
+                self.app.set_status(t("status.failed"), "pink", 6000)
                 self.app.glitch.now(self.app.title, strong=True)
             else:
-                self.result.config(text=message_ok, fg=T["accent"])
-                self.app.set_status(t("status.saved"), T["accent"], 4000)
+                self.result.config(text=message_ok)
+                style(self.result, fg="accent")
+                self.app.set_status(t("status.saved"), "accent", 4000)
                 self.app.glitch.now(self.app.title)
         self.app.worker.run(lambda: manager.apply_many(jobs), done)
 

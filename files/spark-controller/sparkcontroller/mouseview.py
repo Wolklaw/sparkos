@@ -25,7 +25,7 @@ class MouseView(View):
         self.profile: Optional[Profile] = None   # the edited profile on screen
         self.scanning = self.scanned = self.applying = False
 
-        outer, body = scrollable(self, T["bg"])
+        outer, body = scrollable(self, "bg")
         outer.pack(fill="both", expand=True)
         pad = tk.Frame(body, bg=T["bg"])
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
@@ -89,11 +89,11 @@ class MouseView(View):
             return
         self.scanning = True
         self.title.config(text=t("mouse.scanning"))
-        self.app.set_status(t("status.mouse_scanning"), T["gold"])
+        self.app.set_status(t("status.mouse_scanning"), "gold")
 
         def found(mice, error) -> None:
             self.scanning = self.scanned = True
-            self.app.set_status(t("status.watching"), T["accent"])
+            self.app.set_status(t("status.watching"), "accent")
             if error is not None:
                 self._problem(error)
                 return
@@ -314,7 +314,7 @@ class MouseView(View):
         self.applying = True
         self.apply_button.set_enabled(False)
         self.revert_button.set_enabled(False)
-        self.app.set_status(t("status.applying"), T["gold"])
+        self.app.set_status(t("status.applying"), "gold")
         backend = self.backend
 
         def job():
@@ -329,17 +329,17 @@ class MouseView(View):
             wanted = edited
             if fresh is None:
                 self.result.config(text=t("mouse.applied_unread"), fg=T["gold"])
-                self.app.set_status(t("status.saved"), T["accent"], 4000)
+                self.app.set_status(t("status.saved"), "accent", 4000)
                 self._adopt(wanted.clone(), wanted)
                 return
             missing = mouse.differences(wanted, fresh)
             if missing:
                 self.result.config(text=t("mouse.not_kept", n=len(missing)), fg=T["pink"])
-                self.app.set_status(t("status.failed"), T["pink"], 6000)
+                self.app.set_status(t("status.failed"), "pink", 6000)
                 self.app.glitch.now(self.app.title, strong=True)
             else:
                 self.result.config(text=t("mouse.applied"), fg=T["accent"])
-                self.app.set_status(t("status.saved"), T["accent"], 4000)
+                self.app.set_status(t("status.saved"), "accent", 4000)
                 self.app.glitch.now(self.app.title)
             self._adopt(fresh, fresh.clone())
         self.app.worker.run(job, done)
@@ -359,6 +359,6 @@ class MouseView(View):
                  mouse.NO_DAEMON: "mouse.no_daemon", mouse.NO_GIO: "mouse.no_gio"}
         text = t(known[kind]) if kind in known else t("mouse.apply_failed", error=str(error))
         self.result.config(text=text, fg=T["pink"])
-        self.app.set_status(t("status.failed"), T["pink"], 6000)
+        self.app.set_status(t("status.failed"), "pink", 6000)
         self.app.glitch.now(self.app.title, strong=True)
         self._sync(note=False)

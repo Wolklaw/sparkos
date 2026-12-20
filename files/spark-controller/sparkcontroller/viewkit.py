@@ -4,25 +4,39 @@ from typing import Callable
 
 import tkinter as tk
 
-from .widgets import T, WolkButton
+from .widgets import T, WolkButton, bg_key, style
+
+
+def paint(widget: tk.Misc, **opts: str) -> tk.Misc:
+    """Palette keys (fg='muted') follow the switches; a raw colour (a view not converted yet)
+    is set once."""
+    keys = {o: v for o, v in opts.items() if v and v.lower() in T}
+    raw = {o: v for o, v in opts.items() if v and o not in keys}
+    if keys:
+        style(widget, **keys)
+    if raw:
+        widget.configure(**raw)
+    return widget
 
 
 class View(tk.Frame):
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg="bg")
         self.app = app
 
     def text(self, parent: tk.Misc, value: str = "", size: int = 9, bold: bool = False,
              fg: str = "", bg: str = "", **kw) -> tk.Label:
-        return tk.Label(parent, text=value, font=self.app.font(size, bold),
-                        fg=fg or T["text"], bg=bg or parent.cget("bg"), anchor="w", **kw)
+        label = tk.Label(parent, text=value, font=self.app.font(size, bold), anchor="w", **kw)
+        return paint(label, fg=fg or "text", bg=bg or bg_key(parent))
 
     def heading(self, parent: tk.Misc, value: str) -> tk.Label:
-        return self.text(parent, value.upper(), 8, True, T["muted"])
+        return self.text(parent, value.upper(), 8, True, "muted")
 
     def note(self, parent: tk.Misc, value: str, wrap: int = 0, fg: str = "") -> tk.Label:
-        return self.text(parent, value, 8, False, fg or T["muted"], justify="left",
-                         wraplength=wrap or self.app.px(640))
+        label = self.text(parent, value, 8, False, fg or "muted", justify="left",
+                          wraplength=wrap or self.app.px(640))
+        return label
 
     def button(self, parent: tk.Misc, value: str, command: Callable[[], None],
                variant: str = "ghost") -> WolkButton:

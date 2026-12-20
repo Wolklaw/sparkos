@@ -46,7 +46,7 @@ class PadsView(View):
         self._arm_id: Optional[str] = None
         self.first_scan = True
 
-        outer, body = scrollable(self, T["bg"])
+        outer, body = scrollable(self, "bg")
         outer.pack(fill="both", expand=True)
         pad = tk.Frame(body, bg=T["bg"])
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
@@ -404,7 +404,7 @@ class PadsView(View):
             self.tester_note.config(text=t("pads.rumble_failed", error=str(exc)), fg=T["pink"])
             self.app.glitch.now(self.app.title, strong=True)
             return
-        self.app.set_status(t("status.rumble"), T["gold"], hold_ms=RUMBLE_MS)
+        self.app.set_status(t("status.rumble"), "gold", hold_ms=RUMBLE_MS)
         self.panel.burst()
         self.after(RUMBLE_MS + 250, motor.close)
 
@@ -454,7 +454,7 @@ class PadsView(View):
         self._fw_buttons()
         self._say(t("drivers.checking") if refresh else t("drivers.reading"))
         if refresh:
-            self.app.set_status(t("status.checking"), T["gold"])
+            self.app.set_status(t("status.checking"), "gold")
 
         def job():
             if refresh:
@@ -464,7 +464,7 @@ class PadsView(View):
         def done(value, error) -> None:
             self.fw_busy = False
             if refresh:
-                self.app.set_status(t("status.watching"), T["accent"])
+                self.app.set_status(t("status.watching"), "accent")
             if error is not None:
                 self._say(t("drivers.failed", error=str(error)), T["pink"])
                 if refresh:
@@ -514,11 +514,11 @@ class PadsView(View):
         self.fw_busy = True
         self._fw_buttons()
         self._say(t("drivers.installing"), T["gold"])
-        self.app.set_status(t("status.updating"), T["gold"])
+        self.app.set_status(t("status.updating"), "gold")
 
         def done(value, error) -> None:
             self.fw_busy = False
-            self.app.set_status(t("status.watching"), T["accent"])
+            self.app.set_status(t("status.watching"), "accent")
             if error is not None:
                 self._say(t("drivers.failed", error=str(error)), T["pink"])
                 self.app.glitch.now(self.app.title, strong=True)

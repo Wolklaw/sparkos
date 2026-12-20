@@ -22,7 +22,7 @@ class DriversView(View):
         self.updates: List[FwDevice] = []
         self.loaded = False
         self.busy = False
-        outer, body = scrollable(self, T["bg"])
+        outer, body = scrollable(self, "bg")
         outer.pack(fill="both", expand=True)
         pad = tk.Frame(body, bg=T["bg"])
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
@@ -152,7 +152,7 @@ class DriversView(View):
         self.busy = True
         self._set_buttons()
         self._say(t("drivers.checking"))
-        self.app.set_status(t("status.checking"), T["gold"])
+        self.app.set_status(t("status.checking"), "gold")
 
         def job():
             self.fwupd.refresh()
@@ -160,7 +160,7 @@ class DriversView(View):
 
         def done(value, error) -> None:
             self.busy = False
-            self.app.set_status(t("status.watching"), T["accent"])
+            self.app.set_status(t("status.watching"), "accent")
             if error is not None:
                 self._say(t("drivers.failed", error=str(error)), T["pink"])
                 self.app.glitch.now(self.app.title, strong=True)
@@ -176,11 +176,11 @@ class DriversView(View):
         self.busy = True
         self._set_buttons()
         self._say(t("drivers.installing"), T["gold"])
-        self.app.set_status(t("status.updating"), T["gold"])
+        self.app.set_status(t("status.updating"), "gold")
 
         def done(value, error) -> None:
             self.busy = False
-            self.app.set_status(t("status.watching"), T["accent"])
+            self.app.set_status(t("status.watching"), "accent")
             if error is not None:
                 self._say(t("drivers.failed", error=str(error)), T["pink"])
                 self.app.glitch.now(self.app.title, strong=True)

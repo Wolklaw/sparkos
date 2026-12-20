@@ -226,18 +226,18 @@ class FansView(View):
         if self.busy:
             return
         self.busy = True
-        self.app.set_status(t("status.saving"), T["gold"])
+        self.app.set_status(t("status.saving"), "gold")
 
         def finished(_value, error) -> None:
             self.busy = False
             if error is None:
                 self.saved = copy.deepcopy(self.cfg)
                 self.result.config(text=done_text, fg=T["accent"])
-                self.app.set_status(t("status.saved"), T["accent"], 4000)
+                self.app.set_status(t("status.saved"), "accent", 4000)
                 self.app.glitch.now(self.app.title)
             else:
                 self.result.config(text=t("fans.failed", error=str(error)), fg=T["pink"])
-                self.app.set_status(t("status.failed"), T["pink"], 6000)
+                self.app.set_status(t("status.failed"), "pink", 6000)
                 self.app.glitch.now(self.app.title, strong=True)
         self.app.worker.run(lambda: save_fan_config(cfg), finished)
 
