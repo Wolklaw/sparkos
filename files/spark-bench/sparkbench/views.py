@@ -10,12 +10,13 @@ from . import pickdialog as filedialog
 from . import core, dialogs, library, mangohud, watch
 from .frames import Stats
 from .text import t, tn
-from .widgets import T, GlitchPanel, GlitchText, Segmented, Toggle, WolkButton
+from .widgets import T, bg_key, follow, style, GlitchPanel, GlitchText, Segmented, Toggle, WolkButton
 
 
 class View(tk.Frame):
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         self.px = app.px
 
@@ -30,13 +31,13 @@ class View(tk.Frame):
         pass
 
     def label(self, parent, text='', size=8, bold=False, fg=None, **kw):
-        bg = kw.pop('bg', parent.cget('bg'))
-        return tk.Label(parent, text=text, bg=bg, fg=fg or T["text"],
-                        font=self.app.font(size, bold), anchor="w", justify="left", **kw)
+        bg = kw.pop('bg', None) or bg_key(parent)
+        return style(tk.Label(parent, text=text, font=self.app.font(size, bold), anchor="w",
+                              justify="left", **kw), bg=bg, fg=fg or 'text')
 
     def micro(self, parent, text, fg=None, **kw):
         """An UPPERCASE bold micro-label."""
-        return self.label(parent, text.upper(), size=7, bold=True, fg=fg or T["muted"], **kw)
+        return self.label(parent, text.upper(), size=7, bold=True, fg=fg or 'muted', **kw)
 
     def button(self, parent, text, command, variant="ghost"):
         return WolkButton(parent, text, command, self.app.font(8), variant=variant,
@@ -47,10 +48,11 @@ class ScrollFrame(tk.Frame):
     """A frame that scrolls with the wheel when its content is taller than the window."""
 
     def __init__(self, parent, bg):
-        super().__init__(parent, bg=bg)
-        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0)
+        super().__init__(parent)
+        style(self, bg=bg)
+        self.canvas = style(tk.Canvas(self, highlightthickness=0, bd=0), bg=bg)
         self.canvas.pack(fill="both", expand=True)
-        self.inner = tk.Frame(self.canvas, bg=bg)
+        self.inner = style(tk.Frame(self.canvas), bg=bg)
         self._win = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
         self.inner.bind("<Configure>", lambda _e: self._fit())
         self.canvas.bind("<Configure>", lambda e: (self.canvas.itemconfigure(
@@ -81,70 +83,70 @@ class SetupView(View):
     def __init__(self, app):
         super().__init__(app)
         px = self.px
-        self.scroll = ScrollFrame(self, T["bg"])
+        self.scroll = ScrollFrame(self, 'bg')
         self.scroll.pack(fill="both", expand=True)
         root = self.scroll.inner
         pad = dict(padx=px(18))
 
-        self.heading = GlitchText(root, t('setup.title').upper(), app.tkfont(11), T["bg"])
+        self.heading = GlitchText(root, t('setup.title').upper(), app.tkfont(11), 'bg')
         self.heading.pack(anchor="w", pady=(px(14), 0), padx=px(14))
-        self.label(root, t('setup.intro'), size=8, fg=T["muted"],
+        self.label(root, t('setup.intro'), size=8, fg='muted',
                    wraplength=px(900)).pack(fill="x", pady=(px(4), px(10)), **pad)
 
-        self.panel = GlitchPanel(root, T["panel"])
+        self.panel = GlitchPanel(root, 'panel')
         self.panel.pack(fill="x", **pad)
-        self.checks = tk.Frame(self.panel.inner, bg=T["panel"])
+        self.checks = style(tk.Frame(self.panel.inner), bg='panel')
         self.checks.pack(fill="x", padx=px(14), pady=px(12))
         app.glitch.add(self.heading)
 
         # what the fix writes
-        form = tk.Frame(root, bg=T["bg"])
+        form = style(tk.Frame(root), bg='bg')
         form.pack(fill="x", pady=(px(14), 0), **pad)
-        self.micro(form, t('setup.hotkey'), bg=T["bg"]).grid(row=0, column=0, sticky="w")
-        self.micro(form, t('setup.duration'), bg=T["bg"]).grid(row=0, column=1, sticky="w",
+        self.micro(form, t('setup.hotkey'), bg='bg').grid(row=0, column=0, sticky="w")
+        self.micro(form, t('setup.duration'), bg='bg').grid(row=0, column=1, sticky="w",
                                                                 padx=(px(18), 0))
-        self.micro(form, t('setup.folder'), bg=T["bg"]).grid(row=0, column=2, sticky="w",
+        self.micro(form, t('setup.folder'), bg='bg').grid(row=0, column=2, sticky="w",
                                                               padx=(px(18), 0))
-        entry = dict(bg=T["panel"], fg=T["text"], insertbackground=T["accent"], relief="flat",
-                     highlightthickness=1, highlightbackground=T["line"],
-                     highlightcolor=T["accent"], font=app.font(9, False))
+        entry = dict(relief="flat", highlightthickness=1, font=app.font(9, False))
+        look = dict(bg='panel', fg='text', insertbackground='accent', highlightbackground='line',
+                    highlightcolor='accent')
         self.hotkey = tk.StringVar(value=app.settings['hotkey'])
-        e = tk.Entry(form, textvariable=self.hotkey, width=16, **entry)
+        e = style(tk.Entry(form, textvariable=self.hotkey, width=16, **entry), **look)
         e.grid(row=1, column=0, sticky="w", pady=(px(3), 0), ipady=px(3))
         e.bind("<Return>", lambda _e: self._save_form())
         e.bind("<FocusOut>", lambda _e: self._save_form())
         self.duration = tk.StringVar(value=str(app.settings['duration']))
-        sp = tk.Spinbox(form, from_=10, to=3600, increment=10, textvariable=self.duration,
-                        width=6, buttonbackground=T["panel2"], command=self._save_form,
-                        **entry)
+        sp = style(tk.Spinbox(form, from_=10, to=3600, increment=10, textvariable=self.duration,
+                              width=6, command=self._save_form, **entry),
+                   **dict(look, buttonbackground='panel2'))
         sp.grid(row=1, column=1, sticky="w", padx=(px(18), 0), pady=(px(3), 0), ipady=px(3))
         sp.bind("<Return>", lambda _e: self._save_form())
         sp.bind("<FocusOut>", lambda _e: self._save_form())
-        frow = tk.Frame(form, bg=T["bg"])
+        frow = style(tk.Frame(form), bg='bg')
         frow.grid(row=1, column=2, sticky="w", padx=(px(18), 0), pady=(px(3), 0))
-        self.folder_label = self.label(frow, '', size=9, bg=T["bg"])
+        self.folder_label = self.label(frow, '', size=9, bg='bg')
         self.folder_label.pack(side="left")
         self.button(frow, t('setup.change'), self._pick_folder).pack(side="left",
                                                                       padx=(px(10), 0))
-        self.label(root, t('setup.hotkey_help'), size=7, fg=T["dim"],
+        self.label(root, t('setup.hotkey_help'), size=7, fg='dim',
                    wraplength=px(900)).pack(fill="x", pady=(px(4), 0), **pad)
 
-        row = tk.Frame(root, bg=T["bg"])
+        row = style(tk.Frame(root), bg='bg')
         row.pack(fill="x", pady=(px(14), 0), **pad)
         self.fix_button = self.button(row, t('setup.fix'), self.fix, "primary")
         self.fix_button.pack(side="left")
         self.undo_button = self.button(row, t('setup.undo'), self.undo)
         self.undo_button.pack(side="left", padx=(px(8), 0))
         self.button(row, t('setup.check'), app.refresh_all).pack(side="left", padx=(px(8), 0))
-        self.result = self.label(root, '', size=8, fg=T["muted"], wraplength=px(900))
+        self.result = self.label(root, '', size=8, fg='muted', wraplength=px(900))
         self.result.pack(fill="x", pady=(px(8), 0), **pad)
 
         # alerts
-        GlitchText(root, t('alerts.title').upper(), app.tkfont(11), T["bg"]).pack(
+        GlitchText(root, t('alerts.title').upper(), app.tkfont(11), 'bg').pack(
             anchor="w", pady=(px(18), 0), padx=px(14))
-        self.label(root, t('alerts.intro'), size=8, fg=T["muted"],
+        self.label(root, t('alerts.intro'), size=8, fg='muted',
                    wraplength=px(900)).pack(fill="x", pady=(px(4), px(8)), **pad)
-        arow = tk.Frame(root, bg=T["bg"])
+        arow = style(tk.Frame(root), bg='bg')
         arow.pack(fill="x", **pad)
         self.sound = Toggle(arow, t('alerts.sound'), bool(app.settings.get('sound', True)),
                             self._sound, app.font(8))
@@ -153,7 +155,7 @@ class SetupView(View):
                                  app.font(8))
         self.background.pack(side="left", padx=(px(8), 0))
         self.button(arow, t('alerts.try'), self._try).pack(side="left", padx=(px(8), 0))
-        self.bg_note = self.label(root, t('alerts.background_help'), size=7, fg=T["dim"],
+        self.bg_note = self.label(root, t('alerts.background_help'), size=7, fg='dim',
                                   wraplength=px(900))
         self.bg_note.pack(fill="x", pady=(px(6), px(18)), **pad)
         app.submit('background', lambda: ('state', watch.background_on(app.systemctl), ''))
@@ -164,8 +166,8 @@ class SetupView(View):
         for w in self.checks.winfo_children():
             w.destroy()
         if r is None:
-            self.label(self.checks, t('setup.checking'), size=9, fg=T["muted"],
-                       bg=T["panel"]).pack(anchor="w")
+            self.label(self.checks, t('setup.checking'), size=9, fg='muted',
+                       bg='panel').pack(anchor="w")
             self.fix_button.set_enabled(False)
             self.undo_button.set_enabled(False)
             return
@@ -206,14 +208,14 @@ class SetupView(View):
             rows.append((None, t('check.native'), t('check.native_help'), None))
         px = self.px
         for i, (ok, title, detail, action) in enumerate(rows):
-            colour = T["dim"] if ok is None else (T["accent"] if ok else T["pink"])
+            colour = 'dim' if ok is None else ('accent' if ok else 'pink')
             mark = "○" if ok is None else ("●" if ok else "■")
-            self.label(self.checks, mark, size=9, bold=True, fg=colour, bg=T["panel"]).grid(
+            self.label(self.checks, mark, size=9, bold=True, fg=colour, bg='panel').grid(
                 row=i, column=0, sticky="nw", pady=px(3))
             self.label(self.checks, title.upper(), size=7, bold=True,
-                       fg=T["text"] if ok is not None else T["muted"], bg=T["panel"]).grid(
+                       fg='text' if ok is not None else 'muted', bg='panel').grid(
                 row=i, column=1, sticky="nw", padx=(px(8), px(14)), pady=(px(5), px(3)))
-            self.label(self.checks, detail, size=8, fg=T["muted"], bg=T["panel"],
+            self.label(self.checks, detail, size=8, fg='muted', bg='panel',
                        wraplength=px(520)).grid(row=i, column=2, sticky="nw", pady=px(3))
             if action:
                 self.button(self.checks, action[0], action[1]).grid(row=i, column=3, sticky="ne",
@@ -256,7 +258,8 @@ class SetupView(View):
             return
         changes = mangohud.plan(r, self.app.settings)
         if not changes:
-            self.result.config(text=t('fix.nothing'), fg=T["muted"])
+            self.result.config(text=t('fix.nothing'))
+            style(self.result, fg='muted')
             return
         lines = []
         for ch in changes:
@@ -293,7 +296,8 @@ class SetupView(View):
         if not dialogs.askokcancel(t('layer.title'), t('layer.body', ref=ref), parent=self,
                                    detail=t('layer.detail')):
             return
-        self.result.config(text=t('layer.working'), fg=T["muted"])
+        self.result.config(text=t('layer.working'))
+        style(self.result, fg='muted')
         self.app.submit('layer', mangohud.install_layer, r, self.app.runner)
 
     def action_done(self, tag, result, error):
@@ -306,31 +310,36 @@ class SetupView(View):
             if not ok:
                 self.background.set(action == 'off')
                 self.result.config(text=t('alerts.background_failed', error=(out or '').strip()
-                                          or '?'), fg=T["pink"])
+                                          or '?'))
+                style(self.result, fg='pink')
                 app.glitch.now(self.heading, strong=True)
             else:
                 self.background.set(action == 'on')
-                self.result.config(text=t('alerts.background_' + action), fg=T["accent"])
+                self.result.config(text=t('alerts.background_' + action))
+                style(self.result, fg='accent')
             return
         if tag == 'layer':
             ok, out = result if result else (False, str(error))
             if ok:
-                self.result.config(text=t('layer.done'), fg=T["accent"])
+                self.result.config(text=t('layer.done'))
+                style(self.result, fg='accent')
             else:
-                self.result.config(text=t('layer.failed', error=out.strip()[-300:] or '?'),
-                                   fg=T["pink"])
+                self.result.config(text=t('layer.failed', error=out.strip()[-300:] or '?'))
+                style(self.result, fg='pink')
                 app.glitch.now(self.heading, strong=True)
             app.check_setup()
             return
         errors = result if error is None else [str(error)]
         if errors:
-            self.result.config(text=t(tag + '.failed', error='\n'.join(errors)), fg=T["pink"])
+            self.result.config(text=t(tag + '.failed', error='\n'.join(errors)))
+            style(self.result, fg='pink')
             app.glitch.now(self.heading, self.panel, strong=True)
         else:
             text = t(tag + '.done')
             if tag == 'fix' and getattr(self, '_pending_override', False):
                 text += ' ' + t('fix.restart_steam')
-            self.result.config(text=text, fg=T["accent"])
+            self.result.config(text=text)
+            style(self.result, fg='accent')
             app.set_status(t('status.' + tag + '_done'))
             app.glitch.now(self.heading, self.panel)
         app.check_setup()
@@ -360,21 +369,21 @@ class RecordingsView(View):
     def __init__(self, app):
         super().__init__(app)
         px = self.px
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
-        self.heading = GlitchText(bar, t('runs.title').upper(), app.tkfont(11), T["bg"])
+        self.heading = GlitchText(bar, t('runs.title').upper(), app.tkfont(11), 'bg')
         self.heading.pack(side="left")
         self.button(bar, t('runs.add_folder'), self.add_folder).pack(side="right")
         self.button(bar, t('runs.import'), self.import_files, "primary").pack(
             side="right", padx=(0, px(8)))
         app.glitch.add(self.heading)
 
-        main = tk.Frame(self, bg=T["bg"])
+        main = style(tk.Frame(self), bg='bg')
         main.pack(fill="both", expand=True, padx=px(14), pady=(0, px(12)))
         main.grid_columnconfigure(0, weight=1)
         main.grid_rowconfigure(0, weight=1)
         from tkinter import ttk
-        frame = tk.Frame(main, bg=T["line"], padx=1, pady=1)
+        frame = style(tk.Frame(main, padx=1, pady=1), bg='line')
         frame.grid(row=0, column=0, sticky="nsew")
         self.tree = ttk.Treeview(frame, columns=self.COLUMNS, style="Spark.Treeview",
                                  selectmode="browse")
@@ -393,16 +402,19 @@ class RecordingsView(View):
             base = {'#0': 210, 'system': 90, 'note': 110}.get(col, 70)
             self.tree.column(col, width=max(px(base), need), minwidth=need,
                              stretch=col in ('#0', 'note'), anchor="w")
-        self.tree.tag_configure("game", foreground=T["accent"], background=T["panel2"])
-        self.tree.tag_configure("off", foreground=T["dim"])
-        self.tree.tag_configure("busy", foreground=T["gold"])
+
+        def tags():
+            self.tree.tag_configure("game", foreground=T["accent"], background=T["panel2"])
+            self.tree.tag_configure("off", foreground=T["dim"])
+            self.tree.tag_configure("busy", foreground=T["gold"])
+        follow(self.tree, tags)
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self.show_detail())
-        self.empty = self.label(main, t('runs.empty'), size=9, fg=T["muted"], bg=T["panel"],
+        self.empty = self.label(main, t('runs.empty'), size=9, fg='muted', bg='panel',
                                 wraplength=px(460), padx=px(16), pady=px(14))
 
-        self.side = GlitchPanel(main, T["panel"])
+        self.side = GlitchPanel(main, 'panel')
         self.side.grid(row=0, column=1, sticky="ns", padx=(px(12), 0))
-        self.detail = tk.Frame(self.side.inner, bg=T["panel"], width=px(380))
+        self.detail = style(tk.Frame(self.side.inner, width=px(380)), bg='panel')
         self.detail.pack(fill="both", expand=True, padx=px(14), pady=px(12))
         self.detail.pack_propagate(False)
         self.selected: Optional[str] = None
@@ -489,7 +501,7 @@ class RecordingsView(View):
         run = self.selected_run()
         game = self.selected_game()
         if run is None and game is None:
-            self.label(d, t('runs.pick'), size=8, fg=T["muted"], wraplength=px(340)).pack(
+            self.label(d, t('runs.pick'), size=8, fg='muted', wraplength=px(340)).pack(
                 anchor="w")
             return
         if run is None:
@@ -501,17 +513,17 @@ class RecordingsView(View):
         mark = lib.mark(run.id)
         self.micro(d, f"{run.system} · {core.day_clock(run.when)}").pack(anchor="w")
         self.label(d, game, size=11, bold=True).pack(anchor="w", pady=(px(2), 0))
-        self.label(d, run.id, size=7, fg=T["dim"], wraplength=px(340)).pack(anchor="w")
+        self.label(d, run.id, size=7, fg='dim', wraplength=px(340)).pack(anchor="w")
         if run.recording_now:
-            self.label(d, t('runs.recording_help'), size=8, fg=T["gold"],
+            self.label(d, t('runs.recording_help'), size=8, fg='gold',
                        wraplength=px(340)).pack(anchor="w", pady=(px(10), 0))
             return
         if isinstance(s, str) or s is None:
             self.label(d, t('runs.unreadable_help', error=s) if s else t('runs.reading'),
-                       size=8, fg=T["pink"] if s else T["muted"], wraplength=px(340)).pack(
+                       size=8, fg='pink' if s else 'muted', wraplength=px(340)).pack(
                 anchor="w", pady=(px(10), 0))
             return
-        grid = tk.Frame(d, bg=T["panel"])
+        grid = style(tk.Frame(d), bg='panel')
         grid.pack(fill="x", pady=(px(10), 0))
         cells = [(t('stat.avg'), core.num(s.avg_fps)), (t('stat.low1'), core.num(s.low1)),
                  (t('stat.low01'), core.num(s.low01)),
@@ -519,37 +531,36 @@ class RecordingsView(View):
                  (t('stat.frames'), f"{s.frames}"),
                  (t('stat.worst'), t('stat.worst_value', ms=core.num(s.worst_ms)))]
         for i, (name, value) in enumerate(cells):
-            cell = tk.Frame(grid, bg=T["panel"])
+            cell = style(tk.Frame(grid), bg='panel')
             cell.grid(row=i // 3, column=i % 3, sticky="w", padx=(0, px(14)), pady=(0, px(6)))
             self.micro(cell, name).pack(anchor="w")
             self.label(cell, value, size=12 if i < 3 else 9, bold=True,
-                       fg=T["accent"] if i < 3 else T["text"]).pack(anchor="w")
+                       fg='accent' if i < 3 else 'text').pack(anchor="w")
         self.micro(d, t('runs.per_second')).pack(anchor="w", pady=(px(6), px(3)))
         self._strip(d, run, s, mark)
 
-        trim = tk.Frame(d, bg=T["panel"])
+        trim = style(tk.Frame(d), bg='panel')
         trim.pack(fill="x", pady=(px(10), 0))
         self.micro(trim, t('runs.trim')).grid(row=0, column=0, columnspan=4, sticky="w")
-        entry = dict(bg=T["panel2"], fg=T["text"], insertbackground=T["accent"], relief="flat",
-                     highlightthickness=1, highlightbackground=T["line"],
-                     highlightcolor=T["accent"], font=self.app.font(9, False),
-                     buttonbackground=T["panel2"], width=5, from_=0,
-                     to=max(0, int(s.total_seconds) - 1), increment=1)
+        entry = dict(relief="flat", highlightthickness=1, font=self.app.font(9, False),
+                     width=5, from_=0, to=max(0, int(s.total_seconds) - 1), increment=1)
+        look = dict(bg='panel2', fg='text', insertbackground='accent', highlightbackground='line',
+                    highlightcolor='accent', buttonbackground='panel2')
         self.trim_start = tk.StringVar(value=f"{mark['trim_start']:g}")
         self.trim_end = tk.StringVar(value=f"{mark['trim_end']:g}")
         for col, (text, var) in enumerate(((t('runs.trim_start'), self.trim_start),
                                            (t('runs.trim_end'), self.trim_end))):
-            self.label(trim, text, size=8, fg=T["muted"]).grid(row=1, column=col * 2,
+            self.label(trim, text, size=8, fg='muted').grid(row=1, column=col * 2,
                                                                sticky="w", padx=(0, px(6)))
-            sp = tk.Spinbox(trim, textvariable=var, command=lambda r=run: self._trim(r),
-                            **entry)
+            sp = style(tk.Spinbox(trim, textvariable=var, command=lambda r=run: self._trim(r),
+                                  **entry), **look)
             sp.grid(row=1, column=col * 2 + 1, sticky="w", padx=(0, px(14)), pady=px(3))
             sp.bind("<Return>", lambda _e, r=run: self._trim(r))
             sp.bind("<FocusOut>", lambda _e, r=run: self._trim(r))
         self.label(d, t('runs.trim_help', total=core.seconds(s.total_seconds)), size=7,
-                   fg=T["dim"], wraplength=px(340)).pack(anchor="w", pady=(px(2), 0))
+                   fg='dim', wraplength=px(340)).pack(anchor="w", pady=(px(2), 0))
 
-        row = tk.Frame(d, bg=T["panel"])
+        row = style(tk.Frame(d), bg='panel')
         row.pack(fill="x", pady=(px(10), 0))
         Toggle(row, t('runs.counted'), not mark['excluded'],
                lambda on, r=run: self._count(r, on), self.app.font(8)).pack(side="left")
@@ -563,8 +574,8 @@ class RecordingsView(View):
         from . import frames
         px = self.px
         width, height = px(340), px(70)
-        c = tk.Canvas(parent, width=width, height=height, bg=T["out_bg"], highlightthickness=1,
-                      highlightbackground=T["line"])
+        c = style(tk.Canvas(parent, width=width, height=height, highlightthickness=1),
+                  bg='out_bg', highlightbackground='line')
         c.pack(anchor="w")
         try:
             whole = frames.per_second(self.app.library.recording(run).frametimes)
@@ -575,15 +586,19 @@ class RecordingsView(View):
         top = max(whole) or 1
         n = len(whole)
         bar = width / n
-        for i, fps in enumerate(whole):
-            cut = i < mark['trim_start'] or i >= n - mark['trim_end']
-            h = (height - px(14)) * fps / top
-            c.create_rectangle(i * bar, height - h, (i + 1) * bar - (1 if bar > 3 else 0),
-                               height, fill=T["dim"] if cut else T["accent"], width=0)
         avg_y = height - (height - px(14)) * s.avg_fps / top
-        c.create_line(0, avg_y, width, avg_y, fill=T["gold"], dash=(3, 3))
-        c.create_text(px(4), px(2), anchor="nw", fill=T["muted"], font=self.app.font(7),
-                      text=t('runs.strip_top', fps=core.num(top, 0)))
+
+        def draw():                           # reads T now, so a theme switch redraws it
+            c.delete("all")
+            for i, fps in enumerate(whole):
+                cut = i < mark['trim_start'] or i >= n - mark['trim_end']
+                h = (height - px(14)) * fps / top
+                c.create_rectangle(i * bar, height - h, (i + 1) * bar - (1 if bar > 3 else 0),
+                                   height, fill=T["dim"] if cut else T["accent"], width=0)
+            c.create_line(0, avg_y, width, avg_y, fill=T["gold"], dash=(3, 3))
+            c.create_text(px(4), px(2), anchor="nw", fill=T["muted"], font=self.app.font(7),
+                          text=t('runs.strip_top', fps=core.num(top, 0)))
+        follow(c, draw)
 
     def _game_panel(self, game: str):
         d, px, lib = self.detail, self.px, self.app.library
@@ -595,26 +610,24 @@ class RecordingsView(View):
             counted = sum(1 for r in runs if r.system == system
                           and not lib.mark(r.id)['excluded'])
             self.label(d, t('runs.game_line', system=system, n=n, counted=counted), size=8,
-                       fg=T["muted"]).pack(anchor="w")
+                       fg='muted').pack(anchor="w")
         keys = list(dict.fromkeys(r.key for r in runs))
         programs = sorted({r.program for r in runs})
-        self.label(d, t('runs.programs', names=', '.join(programs)), size=7, fg=T["dim"],
+        self.label(d, t('runs.programs', names=', '.join(programs)), size=7, fg='dim',
                    wraplength=px(340)).pack(anchor="w", pady=(px(6), 0))
         self._rename(d, keys, game)
 
     def _rename(self, d, keys, game: str):
         px = self.px
         keys = [keys] if isinstance(keys, str) else keys
-        box = tk.Frame(d, bg=T["panel"])
+        box = style(tk.Frame(d), bg='panel')
         box.pack(fill="x", pady=(px(14), 0))
         self.micro(box, t('runs.rename')).pack(anchor="w")
-        row = tk.Frame(box, bg=T["panel"])
+        row = style(tk.Frame(box), bg='panel')
         row.pack(fill="x", pady=(px(3), 0))
         var = tk.StringVar(value=game)
-        e = tk.Entry(row, textvariable=var, width=22, bg=T["panel2"], fg=T["text"],
-                     insertbackground=T["accent"], relief="flat", highlightthickness=1,
-                     highlightbackground=T["line"], highlightcolor=T["accent"],
-                     font=self.app.font(9, False))
+        e = style(tk.Entry(row, textvariable=var, width=22, relief="flat", highlightthickness=1,
+                     font=self.app.font(9, False)), bg='panel2', fg='text', insertbackground='accent', highlightbackground='line', highlightcolor='accent')
         e.pack(side="left", ipady=px(3))
 
         def apply(_e=None):
@@ -626,7 +639,7 @@ class RecordingsView(View):
                 self.app.views['compare'].runs_changed()
         e.bind("<Return>", apply)
         self.button(row, t('runs.rename_button'), apply).pack(side="left", padx=(px(8), 0))
-        self.label(box, t('runs.rename_help'), size=7, fg=T["dim"], wraplength=px(340)).pack(
+        self.label(box, t('runs.rename_help'), size=7, fg='dim', wraplength=px(340)).pack(
             anchor="w", pady=(px(3), 0))
 
     def _trim(self, run):
@@ -693,15 +706,15 @@ class CompareView(View):
     def __init__(self, app):
         super().__init__(app)
         px = self.px
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
-        self.heading = GlitchText(bar, t('compare.title').upper(), app.tkfont(11), T["bg"])
+        self.heading = GlitchText(bar, t('compare.title').upper(), app.tkfont(11), 'bg')
         self.heading.pack(side="left")
         self.button(bar, t('compare.export'), self.export, "primary").pack(side="right")
-        self.base_row = tk.Frame(bar, bg=T["bg"])
+        self.base_row = style(tk.Frame(bar), bg='bg')
         self.base_row.pack(side="right", padx=(0, px(14)))
         app.glitch.add(self.heading)
-        self.scroll = ScrollFrame(self, T["bg"])
+        self.scroll = ScrollFrame(self, 'bg')
         self.scroll.pack(fill="both", expand=True, padx=px(14), pady=(0, px(12)))
         self._pending: Optional[str] = None
         self._systems: List[str] = []
@@ -736,7 +749,7 @@ class CompareView(View):
             for w in self.base_row.winfo_children():
                 w.destroy()
             if len(systems) > 1:
-                self.micro(self.base_row, t('compare.baseline'), bg=T["bg"]).pack(
+                self.micro(self.base_row, t('compare.baseline'), bg='bg').pack(
                     side="left", padx=(0, px(8)))
                 Segmented(self.base_row, [(s.upper(), s) for s in systems], base,
                           self._set_base, self.app.font(8)).pack(side="left")
@@ -748,16 +761,16 @@ class CompareView(View):
         waiting = sum(1 for r in self.app.library.runs
                       if r.id not in self.app.stats and not r.recording_now)
         if waiting:
-            self.label(inner, t('compare.reading', n=waiting), size=8, fg=T["gold"],
-                       bg=T["bg"]).pack(anchor="w", pady=(0, px(8)))
+            self.label(inner, t('compare.reading', n=waiting), size=8, fg='gold',
+                       bg='bg').pack(anchor="w", pady=(0, px(8)))
         if not table:
-            self.label(inner, t('compare.empty'), size=9, fg=T["muted"], bg=T["bg"],
+            self.label(inner, t('compare.empty'), size=9, fg='muted', bg='bg',
                        wraplength=px(700)).pack(anchor="w", pady=px(10))
             return
         for game, averages in table:
-            panel = GlitchPanel(inner, T["panel"])
+            panel = GlitchPanel(inner, 'panel')
             panel.pack(fill="x", pady=(0, px(10)))
-            box = tk.Frame(panel.inner, bg=T["panel"])
+            box = style(tk.Frame(panel.inner), bg='panel')
             box.pack(fill="x", padx=px(14), pady=px(10))
             self.label(box, game, size=11, bold=True).grid(row=0, column=0, columnspan=9,
                                                            sticky="w", pady=(0, px(6)))
@@ -770,7 +783,7 @@ class CompareView(View):
                 a = averages[system]
                 head = system.upper() + (' · ' + t('compare.base_tag') if system == base and
                                          len(order) > 1 else '')
-                self.micro(box, head, fg=T["text"]).grid(row=1, column=1 + j * 2, sticky="w",
+                self.micro(box, head, fg='text').grid(row=1, column=1 + j * 2, sticky="w",
                                                          padx=(px(18), 0))
                 self.micro(box, tn('compare.runs', a.runs)).grid(
                     row=2, column=1 + j * 2, sticky="w", padx=(px(18), 0))
@@ -782,19 +795,19 @@ class CompareView(View):
                 for j, system in enumerate(order):
                     value = getattr(averages[system], metric)
                     self.label(box, core.num(value), size=12, bold=True,
-                               fg=T["accent"] if j == 0 else T["text"]).grid(
+                               fg='accent' if j == 0 else 'text').grid(
                         row=3 + i, column=1 + j * 2, sticky="w", padx=(px(18), 0))
                     if system != base and base_avg is not None:
                         diff = library.difference(value, getattr(base_avg, metric))
-                        colour = T["muted"] if diff is None or abs(diff) < 0.05 else \
-                            (T["accent"] if diff > 0 else T["pink"])
+                        colour = 'muted' if diff is None or abs(diff) < 0.05 else \
+                            ('accent' if diff > 0 else 'pink')
                         self.label(box, core.pct(diff), size=9, bold=True, fg=colour).grid(
                             row=3 + i, column=2 + j * 2, sticky="w", padx=(px(6), 0))
             if base not in averages and len(systems) > 1:
                 self.label(box, t('compare.no_base', system=base), size=8,
-                           fg=T["muted"]).grid(row=6, column=0, columnspan=9, sticky="w",
+                           fg='muted').grid(row=6, column=0, columnspan=9, sticky="w",
                                                pady=(px(4), 0))
-        self.label(inner, t('compare.method'), size=7, fg=T["dim"], bg=T["bg"],
+        self.label(inner, t('compare.method'), size=7, fg='dim', bg='bg',
                    wraplength=px(860)).pack(anchor="w", pady=(px(4), 0))
 
     def export(self):
