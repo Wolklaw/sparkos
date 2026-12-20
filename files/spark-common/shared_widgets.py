@@ -9,6 +9,8 @@ else only it uses, and may override IconButton._shape_extra for icons only it dr
 import json
 import os
 import random
+import sys
+import traceback
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import tkinter as tk
@@ -106,7 +108,12 @@ class Palette:
 
     @staticmethod
     def _build(theme: str, high_contrast: bool, glitch: bool) -> Dict[str, str]:
-        return {k.lower(): v for k, v in palettes.pick(theme, high_contrast, glitch).items()}
+        data = {k.lower(): v for k, v in palettes.pick(theme, high_contrast, glitch).items()}
+        # Tk rejects 'transparent', so Tk code always gets the real channel colours; whether
+        # to draw them is T.glitch (False with glitch off or high contrast).
+        data['ch_a'] = palettes.DARK['CH_A']
+        data['ch_b'] = palettes.DARK['CH_B']
+        return data
 
     def __getitem__(self, key: str) -> str:
         return self._data[key.lower()]
@@ -149,6 +156,8 @@ class Palette:
         if not isinstance(colour, str) or not colour:
             return None
         needle = colour.lower()
+        if needle in self._data and not needle.startswith('#'):
+            return needle
         for k in prefer:
             if k in self._data and self._data[k].lower() == needle:
                 return k
@@ -168,12 +177,29 @@ class Palette:
         except ValueError:
             pass
 
+    def colour(self, value: str) -> str:
+        """A palette key name resolves to its current colour; anything else is returned as is."""
+        if isinstance(value, str) and not value.startswith('#') and value.lower() in self._data:
+            return self._data[value.lower()]
+        return value
+
+    @staticmethod
+    def _gone(exc: tk.TclError) -> bool:
+        msg = str(exc)
+        return 'invalid command name' in msg or 'bad window path name' in msg
+
     def _notify(self) -> None:
         for cb in list(self._callbacks):
             try:
                 cb()
-            except tk.TclError:
-                self.off_change(cb)
+            except tk.TclError as exc:
+                if self._gone(exc):
+                    self.off_change(cb)  # its widget was destroyed
+                else:
+                    print(f'spark palette: callback {cb!r} failed: {exc}', file=sys.stderr)
+            except Exception:
+                print(f'spark palette: callback {cb!r} raised:', file=sys.stderr)
+                traceback.print_exc()
 
     def _apply(self, theme: str, high_contrast: bool, glitch: bool, force: bool = False) -> bool:
         norm_theme = 'light' if theme == 'light' else 'dark'
@@ -218,16 +244,21 @@ class Palette:
             except tk.TclError:
                 self._stop_watch()
                 return
-            sig = (_stat_sig(_appearance_path(environ)), _stat_sig(_system_path(environ)))
-            if sig != state['sig']:
-                loaded = _load_strict(environ)
-                if loaded is not None:
-                    state['sig'] = sig
-                    self._apply(*loaded)
             try:
-                self._watch_after = root.after(250, poll)
-            except tk.TclError:
-                self._stop_watch()
+                sig = (_stat_sig(_appearance_path(environ)), _stat_sig(_system_path(environ)))
+                if sig != state['sig']:
+                    loaded = _load_strict(environ)
+                    if loaded is not None:
+                        state['sig'] = sig
+                        self._apply(*loaded)
+            except Exception:
+                traceback.print_exc()
+            finally:
+                try:
+                    if self._watch_root is root:
+                        self._watch_after = root.after(250, poll)
+                except tk.TclError:
+                    self._stop_watch()
 
         try:
             self._watch_after = root.after(250, poll)
@@ -238,6 +269,38 @@ class Palette:
 
 
 T = Palette()
+
+
+def _later(widget: tk.Misc, ms: int, fn: Callable[[], None]) -> None:
+    """widget.after() that is cancelled when the widget is destroyed, so no timer outlives
+    its window (a late callback would print "invalid command name")."""
+    ids = getattr(widget, '_spark_afters', None)
+    if ids is None:
+        ids = set()
+        setattr(widget, '_spark_afters', ids)
+
+        def cancel(e):
+            if e.widget is widget:
+                for i in list(ids):
+                    try:
+                        # cancel only the timer; tkinter deletes the command with the widget
+                        widget.tk.call('after', 'cancel', i)
+                    except tk.TclError:
+                        pass
+                ids.clear()
+
+        widget.bind('<Destroy>', cancel, add='+')
+
+    def run():
+        ids.discard(token[0])
+        fn()
+
+    token = [None]
+    try:
+        token[0] = widget._root().after(ms, run)
+        ids.add(token[0])
+    except tk.TclError:
+        pass
 
 
 def _register_widget(widget: tk.Misc, callback: Callable[[], None]) -> None:
@@ -288,6 +351,10 @@ def _parent_bg_key(parent: tk.Misc) -> Optional[str]:
 
 
 def _bg_key_for(parent: tk.Misc, bg: str) -> Optional[str]:
+    """The palette key behind `bg`. A key name (bg='panel') is preferred; a raw hex is
+    mapped back (ambiguous under high contrast, where several keys share one colour)."""
+    if isinstance(bg, str) and not bg.startswith('#') and bg.lower() in T:
+        return bg.lower()
     pkey = _parent_bg_key(parent)
     if pkey and T[pkey].lower() == bg.lower():
         return pkey
@@ -362,6 +429,7 @@ class MarkBase(tk.Canvas):
 
     def __init__(self, parent: tk.Misc, size: int, bg: str):
         self._bg_key = _bg_key_for(parent, bg)
+        bg = T.colour(bg)
         super().__init__(parent, width=size, height=size, bg=bg, highlightthickness=0, bd=0)
         self.size = size
         self.running = False
@@ -407,7 +475,7 @@ class MarkBase(tk.Canvas):
             return
         if not self.running:
             self.draw(a=(-2.6, 0.4), b=(2.6, -0.4))
-            self._root().after(130, lambda: None if (self.running or not self.winfo_exists()) else self.draw())
+            _later(self, 130, lambda: None if (self.running or not self.winfo_exists()) else self.draw())
 
     def burst(self, strong: bool = False):
         if not T.glitch:
@@ -434,7 +502,7 @@ class MarkBase(tk.Canvas):
                 return
             if i < len(frames):
                 self.draw(*frames[i])
-                self._root().after(48, lambda: step(i + 1))
+                _later(self, 48, lambda: step(i + 1))
             else:
                 self.draw()
                 self.running = False
@@ -448,11 +516,13 @@ class GlitchText(tk.Canvas):
     def __init__(self, parent: tk.Misc, text: str, font: tkfont.Font, bg: str,
                  fg: Optional[str] = None, split: int = 2):
         self._bg_key = _bg_key_for(parent, bg)
+        bg = T.colour(bg)
         if fg is None:
             self._fg_key: Optional[str] = 'text'
             fg = T['text']
         else:
             self._fg_key = T.key_for(fg, prefer=_TEXT_KEYS)
+            fg = T.colour(fg)
         self.font, self.text, self.fg, self.split = font, text, fg, split
         self.pad = 4 + split
         super().__init__(parent, bg=bg, highlightthickness=0, bd=0)
@@ -476,6 +546,7 @@ class GlitchText(tk.Canvas):
         self.text = text
         if fg is not None:
             self._fg_key = T.key_for(fg, prefer=_TEXT_KEYS)
+            fg = T.colour(fg)
             self.fg = fg
         self.w = self.font.measure(text) + 2 * self.pad + 6
         self.h = self.font.metrics("linespace") + 6
@@ -522,7 +593,7 @@ class GlitchText(tk.Canvas):
                          random.randint(0, self.w // 2), random.randint(self.w // 2, self.w))
                         for _ in range(random.randint(1, 3))]
                 self.draw(jitter=random.uniform(-5, 5), bars=bars, dy=random.choice([0, 0, -1, 1]))
-                self._root().after(45, lambda: step(i + 1))
+                _later(self, 45, lambda: step(i + 1))
             else:
                 self.draw()
                 self.running = False
@@ -542,7 +613,8 @@ def _button_style(variant: str) -> Tuple[str, str, str, str]:
         if T.theme == "light":
             return (mix(T["panel"], T["pink"], 0.06), T["pink"],
                     mix(T["panel"], T["pink"], 0.45), mix(T["panel"], T["pink"], 0.14))
-        return ("#1a0a12", T["pink"], "#4b1c34", "#2a0f1c")
+        return (mix(T["panel"], T["pink"], 0.06), T["pink"],
+                mix(T["panel"], T["pink"], 0.24), mix(T["panel"], T["pink"], 0.14))
     raise KeyError(variant)
 
 
@@ -734,7 +806,7 @@ class Strip(tk.Canvas):
                 self.draw(shift=0)
             return
         self.draw(shift=random.randint(0, 400))
-        self._root().after(160, lambda: self.draw(shift=0) if self.winfo_exists() else None)
+        _later(self, 160, lambda: self.draw(shift=0) if self.winfo_exists() else None)
 
 
 class GlitchPanel(tk.Frame):
@@ -744,6 +816,7 @@ class GlitchPanel(tk.Frame):
         self._pbg_key = _parent_bg_key(parent)
         self._fixed_pbg = parent.cget("bg")
         self._inner_bg_key = _bg_key_for(parent, bg)
+        bg = T.colour(bg)
         self._fixed_inner_bg = bg
         self.pbg = self._resolve_pbg()
         super().__init__(parent, bg=self.pbg)
@@ -809,7 +882,7 @@ class GlitchPanel(tk.Frame):
                 self.lbar.config(bg=random.choice([T["ch_a"], self.pbg, T["ch_a"]]))
                 self.rbar.config(bg=random.choice([T["ch_b"], self.pbg, T["ch_b"]]))
                 self.edge.config(bg=random.choice([T["ch_a"], T["ch_b"], T["line2"]]))
-                self._root().after(45, lambda: step(i + 1))
+                _later(self, 45, lambda: step(i + 1))
             else:
                 self.running = False
                 self._rest()

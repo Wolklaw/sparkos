@@ -171,10 +171,8 @@ def _show(kind: str, title: str, message: str, buttons: List[Tuple[str, object, 
         def paint(b=button, f=border, is_primary=primary, hov=hovered):
             try:
                 if not b.winfo_exists():
-                    T.off_change(paint)
-                    return
+                    return  # the <Destroy> binding below removes this callback
             except tk.TclError:
-                T.off_change(paint)
                 return
             if hov[0]:
                 b.config(bg=T['accent_hov'] if is_primary else T['hover'],

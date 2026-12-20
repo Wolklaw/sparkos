@@ -63,11 +63,14 @@ class PaletteUnitTest(unittest.TestCase):
         self.assertTrue(sw.T.high_contrast)
         self.assertFalse(sw.T.glitch)
         self.assertEqual(sw.T['bg'], palettes.LIGHT_HC['BG'])
-        self.assertEqual(sw.T['ch_a'], 'transparent')
+        # Tk code always gets real, Tk-valid channel colours; T.glitch says whether to draw them.
+        self.assertEqual(sw.T['ch_a'], palettes.DARK['CH_A'])
 
         sw.T.set_for_test('dark', False, False)
         self.assertFalse(sw.T.glitch)
-        self.assertEqual(sw.T['ch_b'], 'transparent')
+        self.assertEqual(sw.T['ch_b'], palettes.DARK['CH_B'])
+        self.assertEqual(sw.T['ch_a'], '#ff2e88')
+        self.assertEqual(sw.T['ch_b'], '#22d8ff')
 
         self.assertEqual(len(seen), 3)
 
@@ -195,12 +198,53 @@ class LiveTkTest(unittest.TestCase):
 
     def test_every_shared_widget_restyles(self):
         self._build_one_of_each()
+        looktest.switch(self.root, 'dark', True)
+        self.assertEqual(looktest.stale_colours(self.root, 'dark', True), [])
         looktest.switch(self.root, 'light', True)
         self.assertEqual(looktest.stale_colours(self.root, 'light', True), [])
         looktest.switch(self.root, 'light', False)
         self.assertEqual(looktest.stale_colours(self.root, 'light', False), [])
         looktest.switch(self.root, 'dark', True, high_contrast=True)
         self.assertEqual(looktest.stale_colours(self.root, 'dark', True, high_contrast=True), [])
+
+    def test_high_contrast_draws_no_slip_and_colours_are_tk_valid(self):
+        self._build_one_of_each()
+        looktest.switch(self.root, 'dark', True, high_contrast=True)
+        self.root.winfo_rgb(sw.T['ch_a'])
+        self.root.winfo_rgb(sw.T['ch_b'])
+        self.assertFalse(sw.T.glitch)
+        sw.mix(sw.T['ch_b'], sw.T['bg'], 0.5)
+
+    def test_bad_callback_does_not_stop_the_watcher(self):
+        seen = []
+
+        def bad():
+            raise RuntimeError('boom')
+
+        sw.T.on_change(bad)
+        sw.T.on_change(lambda: seen.append(sw.T.theme))
+        self.addCleanup(lambda: sw.T.off_change(bad))
+        sw.T.watch(self.root)
+        self._write_user({'theme': 'light'})
+        import io
+        import contextlib
+        with contextlib.redirect_stderr(io.StringIO()):
+            self._pump(0.6)
+            self.assertEqual(sw.T.theme, 'light')
+            self.assertIn('light', seen)
+            self._write_user({'theme': 'dark', 'glitch': False})
+            self._pump(0.6)
+        self.assertEqual(sw.T.theme, 'dark')
+
+    def test_panel_key_survives_high_contrast_round_trip(self):
+        looktest.switch(self.root, 'dark', True, high_contrast=True)
+        panel = sw.GlitchPanel(self.root, bg='panel')
+        panel.pack()
+        looktest.switch(self.root, 'dark', True)
+        self.assertEqual(panel.inner.cget('bg'), palettes.DARK['PANEL'])
+        looktest.switch(self.root, 'light', True, high_contrast=True)
+        looktest.switch(self.root, 'light', True)
+        self.assertEqual(panel.inner.cget('bg'), palettes.LIGHT['PANEL'])
 
     def test_glitch_off_draws_no_slip(self):
         font = self.tkfont.Font(root=self.root, family='TkFixedFont', size=10)

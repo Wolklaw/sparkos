@@ -46,6 +46,14 @@ def _stale_set(theme: str, glitch: bool, high_contrast: bool = False) -> Set[str
     return stale
 
 
+def _is_default(conf, val: str) -> bool:
+    """True when the option still holds Tk's own default (configure()[3]); it was never styled."""
+    try:
+        return str(conf[3]).lower() == val
+    except (IndexError, TypeError):
+        return False
+
+
 def switch(root: tk.Misc, theme: str, glitch: bool, high_contrast: bool = False) -> None:
     """Switch the live palette (including any vendored shared_widgets in sys.modules) and update."""
     for mod in list(sys.modules.values()):
@@ -73,8 +81,11 @@ def stale_colours(root: tk.Misc, theme: str, glitch: bool,
         wpath = str(widget)
         for opt in _WIDGET_COLOUR_OPTS:
             try:
+                conf = widget.configure(opt)
                 val = str(widget.cget(opt)).lower()
             except tk.TclError:
+                continue
+            if _is_default(conf, val):
                 continue
             if val in stale:
                 found.append(f'{wpath} {opt}={val}')
@@ -86,8 +97,11 @@ def stale_colours(root: tk.Misc, theme: str, glitch: bool,
             for item in items:
                 for opt in _CANVAS_ITEM_OPTS:
                     try:
+                        conf = widget.itemconfigure(item, opt)
                         val = str(widget.itemcget(item, opt)).lower()
                     except tk.TclError:
+                        continue
+                    if _is_default(conf, val):
                         continue
                     if val in stale:
                         found.append(f'{wpath} item#{item} {opt}={val}')
