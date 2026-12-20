@@ -14,7 +14,7 @@ from .core import show_in_file_manager
 from .jobs import ZIP, CompressJob, ExtractJob, Job, Result, unique_archives
 from .text import t
 from .ui import Look, Progress, home_short, middle, result_lines, version_chip
-from .widgets import T, Strip
+from .widgets import Strip, style
 
 SHOW_AFTER_MS = 350
 CLOSE_AFTER_MS = 900
@@ -34,24 +34,24 @@ class JobWindow(Look):
         self.root.after(10, self._next)
 
     def _build(self) -> None:
-        px, bg, root = self.px, T["bg"], self.root
+        px, bg, root = self.px, 'bg', self.root
         root.protocol("WM_DELETE_WINDOW", self._close_request)
         root.resizable(True, False)
         word = t('status.extracting' if self.action.startswith('extract')
                  else 'status.compressing')
-        frame = tk.Frame(root, bg=bg)
+        frame = style(tk.Frame(root), bg=bg)
         frame.pack(fill="both", expand=True)
         self.mark, self.title, self.status, head = self.header(frame, word, size=12)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         version_chip(self, head).pack(side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(frame, height=px(2))
         self.strip.pack(fill="x")
-        body = tk.Frame(frame, bg=bg)
+        body = style(tk.Frame(frame), bg=bg)
         body.pack(fill="both", expand=True, padx=px(16), pady=px(12))
         self.body = body
         self.progress = Progress(body, self, self.cancel)
         self.progress.pack(fill="x")
-        self.result_box = tk.Frame(body, bg=bg)
+        self.result_box = style(tk.Frame(body), bg=bg)
         root.geometry(f"{px(560)}x{px(200)}")
         root.minsize(px(420), px(160))
         root.bind('<Escape>', lambda _e: self.cancel())
@@ -117,7 +117,8 @@ class JobWindow(Look):
         self.progress.show_job(job, self._title())
         word = 'status.reading' if job.phase == 'reading' else (
             'status.compressing' if isinstance(job, CompressJob) else 'status.extracting')
-        self.status.config(text=f"● {t(word)}", fg=T["accent"])
+        self.status.config(text=f"● {t(word)}")
+        style(self.status, fg='accent')
         self.root.after(100, self._poll)
 
     def cancel(self) -> None:
@@ -153,14 +154,17 @@ class JobWindow(Look):
         failed = [r for r in self.results if not r.ok and not r.cancelled]
         self.exit_code = 0 if clean else (2 if cancelled else 1)
         self.progress.pack_forget()
-        px, bg = self.px, T["bg"]
+        px, bg = self.px, 'bg'
         kind = 'compress' if self.action.startswith('compress') else 'extract'
         if failed:
-            self.status.config(text=f"● {t('status.error')}", fg=T["pink"])
+            self.status.config(text=f"● {t('status.error')}")
+            style(self.status, fg='pink')
         elif cancelled:
-            self.status.config(text=f"● {t('status.cancelled')}", fg=T["gold"])
+            self.status.config(text=f"● {t('status.cancelled')}")
+            style(self.status, fg='gold')
         else:
-            self.status.config(text=f"● {t('status.done')}", fg=T["accent"])
+            self.status.config(text=f"● {t('status.done')}")
+            style(self.status, fg='accent')
         box = self.result_box
         box.pack(fill="both", expand=True)
         lines: List[str] = []
@@ -170,16 +174,17 @@ class JobWindow(Look):
             heads.append(head)
             lines += more
         for head in heads:
-            tk.Label(box, text=head, bg=bg, fg=T["text"], font=self.font(9, False),
-                     anchor="w", justify="left", wraplength=px(520)).pack(anchor="w", fill="x")
+            style(tk.Label(box, text=head, font=self.font(9, False), anchor="w",
+                           justify="left", wraplength=px(520)),
+                  bg=bg, fg='text').pack(anchor="w", fill="x")
         if lines:
-            text = tk.Text(box, height=min(8, len(lines)), bg=T["panel"], fg=T["muted"],
-                           relief="flat", font=self.font(8, False), wrap="none",
-                           highlightthickness=1, highlightbackground=T["line"])
+            text = style(tk.Text(box, height=min(8, len(lines)), relief="flat",
+                                 font=self.font(8, False), wrap="none", highlightthickness=1),
+                         bg='panel', fg='muted', highlightbackground='line')
             text.insert('1.0', '\n'.join(lines))
             text.configure(state='disabled')
             text.pack(fill="both", expand=True, pady=(px(8), 0))
-        buttons = tk.Frame(box, bg=bg)
+        buttons = style(tk.Frame(box), bg=bg)
         buttons.pack(fill="x", pady=(px(10), 0))
         close = self.button(buttons, t('button.close'), self.root.destroy,
                             "primary" if not clean else "ghost")

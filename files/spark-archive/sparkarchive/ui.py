@@ -19,8 +19,8 @@ from .core import load_json, log, reduced_motion, save_json
 from .jobs import (CANCEL, DEFAULT_PASSWORD_KIND, FORMATS, KEEP_BOTH, PASSWORD_KINDS,
                    REPLACE, SEVEN_Z, SKIP, TAR_ZST, ZIP, Job, Result)
 from .text import t, why
-from .widgets import (MONO_FAMILIES, T, Glitch, GlitchPanel, GlitchText, Mark, Segmented,
-                      Strip, Toggle, WolkButton, mix)
+from .widgets import (MONO_FAMILIES, T, Glitch, GlitchPanel, GlitchText, Mark, Segmented, Strip,
+                      Toggle, WolkButton, bg_key, follow, mix, style)
 
 
 def detect_scale(root: tk.Tk) -> float:
@@ -110,6 +110,7 @@ class Look:
         self.root = tk.Tk(className=APP_CLASS)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
+        T.watch(self.root)                        # follow the theme and glitch switches live
         self.scale = detect_scale(self.root)
         try:
             self.root.tk.call('tk', 'scaling', self.scale * 96 / 72)
@@ -120,7 +121,7 @@ class Look:
         self.settings = load_json('config.json')
         self.glitch = Glitch(self.root, enabled=not reduced_motion()
                              and self.settings.get("glitch", True) is not False)
-        self.root.configure(bg=T["bg"])
+        style(self.root, bg='bg')
         self.root.title(APP_NAME)
         icon = load_icon(self.root)
         if icon is not None:
@@ -150,40 +151,45 @@ class Look:
 
     def header(self, parent: tk.Misc, title: str, size: int = 14) -> Tuple[Mark, GlitchText,
                                                                          tk.Label, tk.Frame]:
-        px, bg = self.px, T["bg"]
-        head = tk.Frame(parent, bg=bg)
+        px, bg = self.px, 'bg'
+        head = style(tk.Frame(parent), bg=bg)
         mark = Mark(head, px(34 if size >= 13 else 28), bg)
         mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0), fill="x", expand=True)
         title_w = GlitchText(col, title, self.tkfont(size), bg)
         title_w.pack(anchor="w")
-        status = tk.Label(col, text="", bg=bg, fg=T["accent"], font=self.font(7), anchor="w")
+        status = style(tk.Label(col, text="", font=self.font(7), anchor="w"), bg=bg, fg='accent')
         status.pack(anchor="w", padx=(px(6), 0), fill="x")
         return mark, title_w, status, head
 
     def style_table(self) -> None:
-        style = ttk.Style(self.root)
+        """Style the table and scrollbar now, and again on every theme or glitch switch."""
+        ts = ttk.Style(self.root)
         try:
-            style.theme_use('clam')
+            ts.theme_use('clam')
         except tk.TclError:
             pass
-        style.configure("Spark.Treeview", background=T["panel"], fieldbackground=T["panel"],
-                        foreground=T["text"], bordercolor=T["line"], lightcolor=T["panel"],
-                        darkcolor=T["panel"], rowheight=self.px(24), font=self.font(9, False),
-                        borderwidth=0, indent=self.px(16))
-        style.map("Spark.Treeview", background=[("selected", T["hover"])],
-                  foreground=[("selected", T["accent"])])
-        style.configure("Spark.Treeview.Heading", background=T["panel2"], foreground=T["muted"],
-                        bordercolor=T["line"], lightcolor=T["panel2"], darkcolor=T["panel2"],
-                        font=self.font(8), relief="flat", padding=(6, 4))
-        style.map("Spark.Treeview.Heading", background=[("active", T["hover"])],
-                  foreground=[("active", T["text"])])
-        style.layout("Spark.Treeview", [("Spark.Treeview.treearea", {"sticky": "nswe"})])
-        style.configure("Spark.Vertical.TScrollbar", background=T["panel2"], troughcolor=T["bg"],
-                        bordercolor=T["bg"], arrowcolor=T["muted"], lightcolor=T["panel2"],
-                        darkcolor=T["panel2"], gripcount=0)
-        style.map("Spark.Vertical.TScrollbar", background=[("active", T["line2"])])
+        ts.layout("Spark.Treeview", [("Spark.Treeview.treearea", {"sticky": "nswe"})])
+        follow(self.root, self._table_colours)
+
+    def _table_colours(self) -> None:
+        ts = ttk.Style(self.root)
+        ts.configure("Spark.Treeview", background=T["panel"], fieldbackground=T["panel"],
+                     foreground=T["text"], bordercolor=T["line"], lightcolor=T["panel"],
+                     darkcolor=T["panel"], rowheight=self.px(24), font=self.font(9, False),
+                     borderwidth=0, indent=self.px(16))
+        ts.map("Spark.Treeview", background=[("selected", T["hover"])],
+               foreground=[("selected", T["accent"])])
+        ts.configure("Spark.Treeview.Heading", background=T["panel2"], foreground=T["muted"],
+                     bordercolor=T["line"], lightcolor=T["panel2"], darkcolor=T["panel2"],
+                     font=self.font(8), relief="flat", padding=(6, 4))
+        ts.map("Spark.Treeview.Heading", background=[("active", T["hover"])],
+               foreground=[("active", T["text"])])
+        ts.configure("Spark.Vertical.TScrollbar", background=T["panel2"], troughcolor=T["bg"],
+                     bordercolor=T["bg"], arrowcolor=T["muted"], lightcolor=T["panel2"],
+                     darkcolor=T["panel2"], gripcount=0)
+        ts.map("Spark.Vertical.TScrollbar", background=[("active", T["line2"])])
 
     # ─── dialogs ──────────────────────────────────────────────
 
@@ -191,16 +197,16 @@ class Look:
         px = self.px
         if not self.root.winfo_viewable():
             self.root.deiconify()
-        top = tk.Toplevel(self.root, bg=T["bg"])
+        top = style(tk.Toplevel(self.root), bg='bg')
         top.title(f"{title} - {APP_NAME}")
         top.transient(self.root)
         top.resizable(False, False)
-        panel = GlitchPanel(top, T["panel"])
+        panel = GlitchPanel(top, 'panel')
         panel.pack(fill="both", expand=True, padx=px(8), pady=px(8))
         inner = panel.inner
-        heading = GlitchText(inner, title.upper(), self.tkfont(11), T["panel"])
+        heading = GlitchText(inner, title.upper(), self.tkfont(11), 'panel')
         heading.pack(anchor="w", padx=px(14), pady=(px(12), px(4)))
-        body = tk.Frame(inner, bg=T["panel"])
+        body = style(tk.Frame(inner), bg='panel')
         body.pack(fill="both", expand=True, padx=px(16), pady=(0, px(14)))
         top.after(60, lambda: (self.glitch.now(heading, panel) if top.winfo_exists() else None))
         return top, body, heading
@@ -226,18 +232,18 @@ class Look:
         px = self.px
         top, body, heading = self._dialog(t('password.title'))
         msg = t('password.retry' if retry else 'password.body', archive=archive)
-        tk.Label(body, text=msg, bg=T["panel"], fg=T["pink"] if retry else T["text"],
-                 font=self.font(9, False), wraplength=px(380), justify="left",
-                 anchor="w").pack(anchor="w", fill="x")
+        style(tk.Label(body, text=msg, font=self.font(9, False), wraplength=px(380),
+                       justify="left", anchor="w"),
+              bg='panel', fg='pink' if retry else 'text').pack(anchor="w", fill="x")
         if retry:
             top.after(120, lambda: self.glitch.now(heading, strong=True))
         value = tk.StringVar()
-        row = tk.Frame(body, bg=T["panel"])
+        row = style(tk.Frame(body), bg='panel')
         row.pack(fill="x", pady=(px(10), px(4)))
-        entry = tk.Entry(row, textvariable=value, show='•', bg=T["out_bg"], fg=T["text"],
-                         insertbackground=T["accent"], relief="flat", font=self.font(10, False),
-                         highlightthickness=1, highlightbackground=T["line2"],
-                         highlightcolor=T["accent"], width=30)
+        entry = style(tk.Entry(row, textvariable=value, show='•', relief="flat",
+                               font=self.font(10, False), highlightthickness=1, width=30),
+                      bg='out_bg', fg='text', insertbackground='accent',
+                      highlightbackground='line2', highlightcolor='accent')
         entry.pack(side="left", fill="x", expand=True, ipady=px(4))
         Toggle(row, t('password.show'), False,
                lambda on: entry.configure(show='' if on else '•'), self.font(8)).pack(
@@ -248,7 +254,7 @@ class Look:
             answer['value'] = value.get()
             top.destroy()
 
-        buttons = tk.Frame(body, bg=T["panel"])
+        buttons = style(tk.Frame(body), bg='panel')
         buttons.pack(fill="x", pady=(px(12), 0))
         self.button(buttons, t('button.ok'), ok, "primary").pack(side="right")
         self.button(buttons, t('button.cancel'), top.destroy).pack(side="right",
@@ -268,15 +274,15 @@ class Look:
         password is asked twice; .tar.zst can't have one."""
         px = self.px
         top, body, heading = self._dialog(t('button.compress'))
-        tk.Label(body, text=t('compress.as', n=n), bg=T["panel"], fg=T["text"],
-                 font=self.font(9, False)).pack(anchor="w")
+        style(tk.Label(body, text=t('compress.as', n=n), font=self.font(9, False)),
+              bg='panel', fg='text').pack(anchor="w")
         kinds = {k: (f, enc) for k, f, enc in PASSWORD_KINDS}
         remembered = self.settings.get('password_kind')
         if kind not in kinds:
             kind = SEVEN_Z if fmt == SEVEN_Z else (
                 remembered if remembered in kinds else DEFAULT_PASSWORD_KIND)
         state = {'fmt': fmt if fmt in FORMATS else ZIP, 'pw': with_password, 'kind': kind}
-        formats = tk.Frame(body, bg=T["panel"])               # shown without a password
+        formats = style(tk.Frame(body), bg='panel')               # shown without a password
         formats.pack(anchor="w", fill="x")
         seg = Segmented(formats, [('.ZIP', ZIP), ('.7Z', SEVEN_Z), ('.TAR.ZST', TAR_ZST)],
                         state['fmt'], lambda v: state.update(fmt=v), self.font(9))
@@ -293,36 +299,35 @@ class Look:
 
         Toggle(body, t('compress.with_password'), with_password, password_on,
                self.font(8)).pack(anchor="w", pady=(px(12), 0))
-        fields = tk.Frame(body, bg=T["panel"])                # shown with a password
+        fields = style(tk.Frame(body), bg='panel')                # shown with a password
         radios = {}
         for k, _f, _enc in PASSWORD_KINDS:
             radios[k] = Toggle(fields, t('compress.kind_' + k.replace('-', '_')),
                                k == state['kind'], lambda _on, k=k: pick(k), self.font(8))
             radios[k].pack(anchor="w", pady=(px(8) if k == PASSWORD_KINDS[0][0] else px(4), 0))
-        note = tk.Label(fields, text='', bg=T["panel"], fg=T["dim"], font=self.font(8, False),
-                        wraplength=px(380), justify="left", anchor="w")
+        note = style(tk.Label(fields, text='', font=self.font(8, False), wraplength=px(380),
+                              justify="left", anchor="w"), bg='panel', fg='dim')
         note.pack(anchor="w", fill="x", pady=(px(6), 0))
         entries = []
         for key in ('compress.password', 'compress.again'):
-            tk.Label(fields, text=t(key), bg=T["panel"], fg=T["muted"],
-                     font=self.font(8, False)).pack(anchor="w", pady=(px(8), px(2)))
-            entry = tk.Entry(fields, show='•', bg=T["out_bg"], fg=T["text"],
-                             insertbackground=T["accent"], relief="flat",
-                             font=self.font(10, False), highlightthickness=1,
-                             highlightbackground=T["line2"], highlightcolor=T["accent"],
-                             width=34)
+            style(tk.Label(fields, text=t(key), font=self.font(8, False)),
+                  bg='panel', fg='muted').pack(anchor="w", pady=(px(8), px(2)))
+            entry = style(tk.Entry(fields, show='•', relief="flat", font=self.font(10, False),
+                                   highlightthickness=1, width=34),
+                          bg='out_bg', fg='text', insertbackground='accent',
+                          highlightbackground='line2', highlightcolor='accent')
             entry.pack(fill="x", ipady=px(4))
             entries.append(entry)
-        message = tk.Label(body, text='', bg=T["panel"], fg=T["pink"], font=self.font(8, False),
-                           wraplength=px(380), justify="left", anchor="w")
-        buttons = tk.Frame(body, bg=T["panel"])
+        message = style(tk.Label(body, text='', font=self.font(8, False), wraplength=px(380),
+                                 justify="left", anchor="w"), bg='panel', fg='pink')
+        buttons = style(tk.Frame(body), bg='panel')
 
         def pick(k: str) -> None:
             state['kind'] = k
             for other, radio in radios.items():
                 radio.set(other == k)
-            note.config(text=t('compress.note_' + k.replace('-', '_')),
-                        fg=T["gold"] if k == 'zip-any' else T["dim"])
+            note.config(text=t('compress.note_' + k.replace('-', '_')))
+            style(note, fg='gold' if k == 'zip-any' else 'dim')
 
         def refresh() -> None:
             message.config(text='')
@@ -380,17 +385,17 @@ class Look:
         px = self.px
         top, body, _heading = self._dialog(t('overwrite.title'))
         key = 'overwrite.link' if info.get('old_is_link') else 'overwrite.body'
-        tk.Label(body, text=t(key, name=middle(info.get('path') or info['name'], 70)),
-                 bg=T["panel"], fg=T["text"], font=self.font(9, False), wraplength=px(420),
-                 justify="left", anchor="w").pack(anchor="w", fill="x")
-        facts = tk.Frame(body, bg=T["panel"])
+        style(tk.Label(body, text=t(key, name=middle(info.get('path') or info['name'], 70)),
+                       font=self.font(9, False), wraplength=px(420), justify="left",
+                       anchor="w"), bg='panel', fg='text').pack(anchor="w", fill="x")
+        facts = style(tk.Frame(body), bg='panel')
         facts.pack(anchor="w", fill="x", pady=(px(8), 0))
         for line_key, size_key, when_key in (('overwrite.existing', 'old_size', 'old_mtime'),
                                              ('overwrite.new', 'new_size', 'new_mtime')):
-            tk.Label(facts, text=t(line_key, size=core.size(info.get(size_key)),
-                                   when=core.when(info.get(when_key))),
-                     bg=T["panel"], fg=T["muted"], font=self.font(8, False),
-                     anchor="w").pack(anchor="w")
+            style(tk.Label(facts, text=t(line_key, size=core.size(info.get(size_key)),
+                                         when=core.when(info.get(when_key))),
+                           font=self.font(8, False), anchor="w"),
+                  bg='panel', fg='muted').pack(anchor="w")
         every = {'on': False}
         Toggle(body, t('overwrite.all'), False, lambda on: every.update(on=on),
                self.font(8)).pack(anchor="w", pady=(px(10), 0))
@@ -400,7 +405,7 @@ class Look:
             answer['choice'] = choice
             top.destroy()
 
-        buttons = tk.Frame(body, bg=T["panel"])
+        buttons = style(tk.Frame(body), bg='panel')
         buttons.pack(fill="x", pady=(px(12), 0))
         replace = self.button(buttons, t('button.replace'), lambda: pick(REPLACE), "primary")
         replace.pack(side="right")
@@ -460,25 +465,26 @@ class Progress(tk.Frame):
     """A job's progress: a bar in the house strip colours, counts, the current name, Cancel."""
 
     def __init__(self, parent: tk.Misc, look: Look, on_cancel: Callable[[], None]):
-        super().__init__(parent, bg=parent.cget("bg"))
-        px, bg = look.px, parent.cget("bg")
+        super().__init__(parent)
+        px, bg = look.px, bg_key(parent)
+        style(self, bg=bg)
         self.look = look
-        top = tk.Frame(self, bg=bg)
+        top = style(tk.Frame(self), bg=bg)
         top.pack(fill="x")
-        self.label = tk.Label(top, text="", bg=bg, fg=T["text"], font=look.font(9), anchor="w")
+        self.label = style(tk.Label(top, text="", font=look.font(9), anchor="w"), bg=bg, fg='text')
         self.label.pack(side="left", fill="x", expand=True)
         self.cancel_btn = look.button(top, t('button.cancel'), on_cancel, "danger")
         self.cancel_btn.pack(side="right")
-        trough = tk.Frame(self, bg=T["line"], padx=1, pady=1)
+        trough = style(tk.Frame(self, padx=1, pady=1), bg='line')
         trough.pack(fill="x", pady=(px(8), px(6)))
         self.bar = Strip(trough, height=px(6))
-        self.bar.configure(bg=T["out_bg"])
+        follow(self.bar, lambda: self.bar.configure(bg=T["out_bg"]))   # after the Strip's own restyle
         self.bar.pack(fill="x")
-        self.counts = tk.Label(self, text="", bg=bg, fg=T["muted"], font=look.font(8, False),
-                               anchor="w")
+        self.counts = style(tk.Label(self, text="", font=look.font(8, False), anchor="w"),
+                            bg=bg, fg='muted')
         self.counts.pack(fill="x")
-        self.current = tk.Label(self, text="", bg=bg, fg=T["dim"], font=look.font(8, False),
-                                anchor="w")
+        self.current = style(tk.Label(self, text="", font=look.font(8, False), anchor="w"),
+                             bg=bg, fg='dim')
         self.current.pack(fill="x")
         self._pulse = 0
 
@@ -551,9 +557,9 @@ def _problem_lines(res: Result, limit: int = 8) -> List[str]:
 
 
 def version_chip(look: Look, parent: tk.Misc) -> tk.Label:
-    return tk.Label(parent, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"],
-                    font=look.font(7), padx=look.px(6), pady=look.px(2), highlightthickness=1,
-                    highlightbackground=T["line"])
+    return style(tk.Label(parent, text=f"V{VERSION}", font=look.font(7), padx=look.px(6),
+                          pady=look.px(2), highlightthickness=1),
+                 bg='panel', fg='muted', highlightbackground='line')
 
 
 __all__ = ['Look', 'Bridge', 'Progress', 'result_lines', 'middle', 'home_short', 'mix',
