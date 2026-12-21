@@ -149,6 +149,11 @@ def diagnose(vm, W, result):
            "echo MOUNTS-A; grep -a '^/dev/' /proc/self/mounts; echo MOUNTS-Z; "
            "echo RULES-A; ls /usr/lib/udev/rules.d/ | grep -a spark; "
            "udevadm info -q property -n /dev/nvme0n1p3 2>/dev/null | grep -a -E 'UDISKS|ID_FS_TYPE'; echo RULES-Z; "
+           "echo PROBE-A; ntfsresize --info --force --no-progress-bar /dev/nvme0n1p3 2>&1 | tail -6; "
+           "echo PROBE-B; ls -l /etc/mtab 2>&1; grep -a nvme /etc/mtab 2>/dev/null; "
+           "for h in /sys/class/block/nvme0n1p3/holders/*; do echo HOLDER $h; done 2>/dev/null; "
+           "for f in /proc/[0-9]*/fd/*; do case $(readlink $f 2>/dev/null) in /dev/nvme0n1p3*) echo OPEN $f;; esac; done 2>/dev/null | head -5; "
+           "echo PROBE-Z; "
            "echo UNMOUNT-A; cat /run/spark-install/unmount.log 2>/dev/null | tail -60; "
            "grep -a -h -i -E 'spark-install|unmount|umount' /tmp/anaconda.log /tmp/program.log "
            "2>/dev/null | tail -40; echo UNMOUNT-Z")
