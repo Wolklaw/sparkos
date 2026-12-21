@@ -159,4 +159,10 @@ mkdir /mnt
 mkdir -p /usr/lib/bootc-image-builder
 cp /src/iso.yaml /usr/lib/bootc-image-builder/iso.yaml
 
+# Spark Install replaces Firefox and yad: neither may be on the ISO. The hook removes Firefox; this
+# checks the image as built.
+for pkg in firefox yad; do
+    if rpm -q "$pkg" >/dev/null 2>&1; then echo "::error::$pkg is on the ISO"; exit 1; fi
+done
+
 dnf clean all

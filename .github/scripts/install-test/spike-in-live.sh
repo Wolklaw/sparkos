@@ -25,7 +25,7 @@ efibootmgr -v
 echo "--- live session setup"
 loginctl list-sessions --no-legend
 cat /etc/greetd/config.toml 2>&1 | head -40
-pgrep -a -f 'spark-compositor|spark-shell|liveinst|anaconda|firefox' | cut -c1-120 || true
+pgrep -a -f 'spark-compositor|spark-shell|liveinst|anaconda' | cut -c1-120 || true
 ls -la /usr/libexec/anaconda/ || true
 
 data=$(lsblk -dn -o NAME,SERIAL | awk '$2=="SPARKDATA"{print $1}')
@@ -168,7 +168,7 @@ KS_APPEND_EOF
 umount "$SRC"
 
 # Stop any liveinst / webui-desktop / anaconda already autostarted by the live desktop
-pkill -f '/usr/bin/liveinst|/usr/sbin/anaconda|/usr/libexec/anaconda/webui-desktop|firefox' || true
+pkill -f '/usr/bin/liveinst|/usr/sbin/anaconda|/usr/libexec/anaconda/webui-desktop' || true
 sleep 2
 rm -f /run/anaconda/backend_ready /run/anaconda/bus.address
 

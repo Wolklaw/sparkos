@@ -179,6 +179,12 @@ class TestSessionScripts(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+class TestSpikeScript(unittest.TestCase):
+    def test_the_live_spike_no_longer_probes_firefox(self):
+        spike = read(INSTALLER, "..", ".github", "scripts", "install-test", "spike-in-live.sh")
+        self.assertNotIn("firefox", spike)
+
+
 class TestDesktopAndPolkit(unittest.TestCase):
     def test_policy_is_well_formed_and_names_liveinst(self):
         path = os.path.join(SHARED, "usr", "share", "polkit-1", "actions",
@@ -200,6 +206,17 @@ class TestDesktopAndPolkit(unittest.TestCase):
                               timeout=30)
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn(b"no arguments", proc.stderr)
+
+    def test_session_has_the_same_video_and_java_env_as_the_spark_session(self):
+        session = read(SPARK_INSTALL, "spark-install-session")
+        self.assertIn("export SDL_VIDEODRIVER=wayland,x11", session)
+        self.assertIn("export _JAVA_AWT_WM_NONREPARENTING=1", session)
+        self.assertIn("SSH_AUTH_SOCK", session)
+
+    def test_build_refuses_an_image_with_firefox_or_yad(self):
+        build = read(INSTALLER, "build.sh")
+        self.assertIn("for pkg in firefox yad", build)
+        self.assertIn('rpm -q "$pkg"', build)
 
     def test_build_installs_the_wrapper_as_a_file_at_the_policy_path(self):
         build = read(INSTALLER, "build.sh")

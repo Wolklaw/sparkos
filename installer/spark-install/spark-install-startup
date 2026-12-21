@@ -4,6 +4,7 @@
 # between. After that the window comes back in safe mode (--failed-only): the Failed page with
 # the logs, and no install is started again. A clean exit (the window was closed, or the
 # install ended and the user chose Restart) ends the session.
+# SPARK_INSTALL_BIN is for the tests (a stub stands in for the window); the ISO never sets it.
 bin=${SPARK_INSTALL_BIN:-/usr/bin/spark-install}
 delay=${SPARK_INSTALL_RESTART_DELAY:-2}
 tries=0

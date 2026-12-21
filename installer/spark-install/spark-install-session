@@ -8,10 +8,15 @@ export XDG_CURRENT_DESKTOP=sparkwl:Spark
 export XDG_SESSION_DESKTOP=spark-wl
 export XDG_SESSION_TYPE=wayland
 export MOZ_ENABLE_WAYLAND=1
+export SDL_VIDEODRIVER=wayland,x11
+# Java's toolkit needs this under Xwayland, as in the Spark session (spark-wl-session).
+export _JAVA_AWT_WM_NONREPARENTING=1
 export QT_QPA_PLATFORM="wayland;xcb"
 export QT_QPA_PLATFORMTHEME=xdgdesktopportal
 export GTK_USE_PORTAL=1
 export GNOME_DESKTOP_SESSION_ID=this-is-deprecated
+# SSH keys: the same socket as the Spark session.
+[ -n "$XDG_RUNTIME_DIR" ] && export SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-$XDG_RUNTIME_DIR/ssh-agent.socket}"
 export PATH="$HOME/.local/bin:${PATH:-/usr/bin:/bin}"
 # The session's output goes to the journal; the compositor's own log is per session in the state
 # folder (the last ten), the same as the Spark session's.
