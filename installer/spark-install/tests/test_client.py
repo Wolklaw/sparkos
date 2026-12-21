@@ -110,6 +110,18 @@ class Offline(unittest.TestCase):
         self.assertEqual(got, [False])
 
 
+class Order(unittest.TestCase):
+    def test_done_then_close_gives_the_reply_then_one_gone(self):
+        w = Wire()
+        got, gone = [], []
+        w.client.on_event("gone", gone.append)
+        w.client.call("install", done=lambda ok, r: got.append(ok))
+        w.client.feed(b'{"id": 1, "ok": true, "result": null}')
+        w.client.closed()
+        self.assertEqual(got, [True])
+        self.assertEqual(len(gone), 1)
+
+
 class CallbacksThatRaise(unittest.TestCase):
     """A handler or a done callback that raises is logged and skipped; reading goes on."""
 
