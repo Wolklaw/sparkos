@@ -123,6 +123,8 @@ EN = {
     "disk_pass_mismatch": "The two passphrases do not match.",
     "disk_changed": "The disks changed since you chose. Check your choices.",
     "disk_scan_failed": "The disks could not be scanned. Try again.",
+    "disk_check_failed": "The disks could not be checked. Try again.",
+    "disk_try_again": "Try again",
     # Review, Installing, Done (Task 7)
     "review_title": "Review",
     "review_intro": ("This is what the install will do. Check the lines under Erases or changes "
@@ -267,6 +269,8 @@ FR = {
     "disk_pass_mismatch": "Les deux phrases secrètes ne correspondent pas.",
     "disk_changed": "Les disques ont changé depuis votre choix. Vérifiez vos choix.",
     "disk_scan_failed": "Les disques n'ont pas pu être analysés. Réessayez.",
+    "disk_check_failed": "Les disques n'ont pas pu être vérifiés. Réessayez.",
+    "disk_try_again": "Réessayer",
     # Review, Installing, Done (Task 7)
     "review_title": "Vérification",
     "review_intro": ("Voici ce que l'installation va faire. Vérifiez les lignes sous Modifie ou "

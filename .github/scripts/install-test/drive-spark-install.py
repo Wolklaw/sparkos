@@ -142,7 +142,12 @@ def diagnose(vm, W, result):
     is in serial-install.log and in diag-live.txt."""
     marker = "DIAG-" + str(int(time.time()))
     start = len(vm.ser.text())
-    cmd = ("journalctl -b --no-pager -o cat 2>/dev/null | grep -a -E 'spark-install|Anaconda|refused|"
+    # The backend's own lines first: the window names the call that was refused, and the backend
+    # names the refusal or the failed call. The serial read is short, so these come before the rest.
+    cmd = ("echo BACKEND-A; journalctl -b --no-pager -o cat 2>/dev/null | "
+           "grep -a -E 'spark-install: disk call|spark-install-backend|refused a call|request failed|"
+           "could not|did not finish' | tail -40; echo BACKEND-Z; "
+           "journalctl -b --no-pager -o cat 2>/dev/null | grep -a -E 'spark-install|Anaconda|refused|"
            "Traceback|failed|Error' | tail -80; "
            "grep -a -h -i -E 'error|traceback' /tmp/anaconda.log /tmp/storage.log /tmp/program.log "
            "2>/dev/null | tail -60; "
@@ -235,7 +240,16 @@ def _walk(vm, W, result):
     click_next(scr)
     if not wait_for(scr, [TITLES["disk"]], 60, "disk"):
         return step(result, "Time zone page goes to Disk", False, "no Disk title")
-    # 5. Disk: make room, shrink the NTFS partition to about half with the slider
+    # 5. Disk: make room, shrink the NTFS partition to about half with the slider. A scan error
+    # on the first try is recorded as a FAIL, then Try again is pressed once and the walk goes on.
+    end = time.time() + 60
+    while time.time() < end and not scr.has("room", "could not be"):
+        time.sleep(4)
+    if not scr.has("room") and scr.has("could not be scanned", "could not be checked"):
+        step(result, "Disk page: the first scan of the disks failed", False,
+             "scan error on the Disk page; Try again is pressed")
+        click_word(scr, "Try", last=True)
+        wait_for(scr, ["room"], 90, "make room after Try again")
     if not step(result, "Disk: make-room choice shown", click_word(scr, "Make") or scr.has("room"),
                 "'Make room' choice"):
         return False

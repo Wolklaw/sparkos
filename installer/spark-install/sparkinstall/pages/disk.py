@@ -8,6 +8,7 @@ the disks still match the ones it was made for; a change to the disks drops it.
 """
 
 import hashlib
+import sys
 
 from gi.repository import Gtk
 
@@ -21,6 +22,7 @@ from .. import mounts
 from .. import strings
 from ..app import Page
 
+FAILED_NOTICES = ("disk_scan_failed", "disk_check_failed")   # Next stays off while one shows
 HEADROOM = 256 * 1024 * 1024     # on top of Anaconda's minimum size, so a shrink leaves room
 MIN_PASSPHRASE = 8               # the backend refuses a shorter one (server.py PASSPHRASE)
 SCENARIO_KEYS = {"whole": "disk_scenario_whole", "free": "disk_scenario_free",
@@ -123,10 +125,15 @@ class DiskPage(Page):
         self.message = Gtk.Label(xalign=0, wrap=True)
         self.message.add_css_class("warn")
         self.message.set_visible(False)
+        self.try_again_button = Gtk.Button()
+        strings.show(self.try_again_button.set_label, "disk_try_again")
+        strings.show(lambda text: a11y.name(self.try_again_button, text), "disk_try_again")
+        self.try_again_button.set_visible(False)
+        self.try_again_button.connect("clicked", lambda _button: self.try_again())
 
         for widget in (self.intro, self._title("disk_list"), self.disk_list, self.bitlocker_box,
                        self.scenario_box, self.reclaim, self.encrypt_section, self.summary,
-                       self.message):
+                       self.message, self.try_again_button):
             self.append(widget)
         # the sentences of the choice are drawn again on a language switch (_relanguage)
         strings.follow(lambda _none: self._relanguage(), lambda: None, slot=("disk", "language"))
@@ -187,7 +194,14 @@ class DiskPage(Page):
             proceed(True)
         self._verify(checked)
 
+    def try_again(self) -> None:
+        """Reads the disks again after a failed scan or check. A new load drops the choices, as any
+        load does; the page says what happened until the scan answers."""
+        self._load()
+
     def can_next(self) -> bool:
+        if self._notice in FAILED_NOTICES:
+            return False
         plan, passphrase = self._current()
         if plan is None or not S.plan_valid(plan, self._disks) or not self._passphrase_ok():
             return False
@@ -211,6 +225,9 @@ class DiskPage(Page):
     def _load(self) -> None:
         self._gen += 1
         gen = self._gen
+        if self._notice in FAILED_NOTICES:
+            self._notice = ""       # a new load says what it finds; a failure sentence is replaced
+            self._notice_text = ""
         self._pending = None
         self._applied = None
         self._errors = []
@@ -357,7 +374,14 @@ class DiskPage(Page):
             self._after_send = lambda: finish("same")
             self._send(plan, passphrase, self._key(plan, passphrase))
 
-        self._collect(gen, got, lambda _message: finish("failed"))
+        def failed(_message):
+            # The disks could not be read again: the choice stays, Next stays off, Try again rescans.
+            if gen == self._gen:
+                self._notice = "disk_check_failed"
+                self._notice_text = ""
+                self._refresh()
+            finish("failed")
+        self._collect(gen, got, failed)
 
     # --- building the widgets -------------------------------------------------------------------
 
@@ -683,6 +707,7 @@ class DiskPage(Page):
                 if gen != self._gen:
                     return
                 if not ok:
+                    print(f"spark-install: disk call {name} refused: {result}", file=sys.stderr)
                     refused(str(result))
                     return
                 results.append(result)
@@ -718,6 +743,7 @@ class DiskPage(Page):
 
     def _show_message(self) -> None:
         plan, passphrase = self._current()
+        self.try_again_button.set_visible(self._notice in FAILED_NOTICES)
         text = (self._notice_text or strings.t(self._notice)) if self._notice else self._pass_problem()
         if not text and plan is not None and S.plan_valid(plan, self._disks):
             text = self._blocking(plan)

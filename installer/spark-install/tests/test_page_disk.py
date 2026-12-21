@@ -3,7 +3,9 @@ protected partitions, encryption (two matching passphrases), the backend's commi
 plan that is dropped when the disks change. Each test runs the page against a fake client whose
 answers come from the recorded storage fixtures."""
 
+import contextlib
 import copy
+import io
 import unittest
 
 import fakes
@@ -439,6 +441,54 @@ class Recheck(DiskPageTest):
         page.verify_for_install(app, results.append)
         self.assertEqual(results, [True])
         self.assertEqual(app.went, [])
+
+
+class Recovery(DiskPageTest):
+    """A failed scan on the Disk page is said in words, Next stays off, Try again rescans, and a
+    failed re-check on Next keeps the choice the user made. The refused call's name goes to stderr."""
+
+    def test_failed_load_shows_try_again_and_next_stays_off(self):
+        page, app, client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        client.answers["scan"] = (False, "boom")
+        page.enter(app)
+        self.assertEqual(page.message.get_text(), strings.t("disk_scan_failed"))
+        self.assertTrue(page.try_again_button.get_visible())
+        self.assertFalse(page.can_next())
+
+    def test_try_again_rescans_and_lists_the_disks(self):
+        page, app, client = self.page()
+        client.answers["scan"] = (False, "boom")
+        page.enter(app)
+        client.answers["scan"] = True
+        client.calls.clear()
+        page.try_again()
+        self.assertEqual(client.names()[0], "scan")
+        self.assertEqual([d.name for d in page._disks], ["nvme0n1"])
+        self.assertFalse(page.try_again_button.get_visible())
+        self.assertEqual(page._notice, "")
+
+    def test_failed_check_on_next_keeps_the_choice_and_blocks_next(self):
+        page, app, client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        client.answers["scan"] = (False, "boom")
+        self.assertFalse(page.leave(app))
+        self.assertEqual(app.nexts, 0)
+        self.assertIsNotNone(page.plan)
+        self.assertFalse(page.can_next())
+        self.assertEqual(page.message.get_text(), strings.t("disk_check_failed"))
+        self.assertTrue(page.try_again_button.get_visible())
+
+    def test_refused_call_is_named_on_stderr(self):
+        page, app, client = self.page()
+        client.answers["scan"] = (False, "boom")
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            page.enter(app)
+        self.assertIn("scan", err.getvalue())
+        self.assertIn("boom", err.getvalue())
 
 
 class Selection(DiskPageTest):
