@@ -312,7 +312,7 @@ class Icons:
     def tile(self, key: str, size: int) -> tk.PhotoImage:
         token = (f"tile:{key}", size)
         if token not in self.images:
-            # content: a generated icon is fixed art, drawn from the dark palette in any theme
+            # content: app-icon stand-in, fixed art drawn from the dark palette in any theme
             d = palettes.DARK
             colours = (d['ACCENT'], d['PINK'], d['GOLD'], d['LILAC'], d['CH_B'])
             colour = colours[zlib.crc32(key.encode()) % len(colours)]
