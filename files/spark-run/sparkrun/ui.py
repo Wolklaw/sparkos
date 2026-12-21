@@ -291,7 +291,10 @@ class Window:
                             fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
         self.status_idle()
-        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7), padx=px(6), pady=px(2), highlightthickness=1), bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7), padx=px(6), pady=px(2),
+                       highlightthickness=1),
+              bg='panel', fg='muted', highlightbackground='line').pack(
+            side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
         self.body = style(tk.Frame(root), bg=bg)
@@ -909,7 +912,10 @@ class OptionsDialog(Dialog):
             ui.label(self.body, text, 8, True, fg='muted').pack(anchor="w",
                                                                    pady=(px(12), px(4)))
         micro(t('opt.name'))
-        self.name = style(tk.Entry(self.body, font=ui.font(10, False), relief='flat', highlightthickness=1, width=44), bg='panel2', fg='text', insertbackground='accent', highlightbackground='line', highlightcolor='accent')
+        self.name = style(tk.Entry(self.body, font=ui.font(10, False), relief='flat',
+                                   highlightthickness=1, width=44),
+                          bg='panel2', fg='text', insertbackground='accent',
+                          highlightbackground='line', highlightcolor='accent')
         self.name.insert(0, app.name)
         self.name.pack(anchor="w", ipady=px(3))
 
