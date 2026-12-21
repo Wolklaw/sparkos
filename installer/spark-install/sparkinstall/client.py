@@ -18,7 +18,7 @@ except ImportError:
     import strings
 
 RETRY_MS = 1000
-CALL_TIMEOUT_S = 120        # a call with no reply in this time fails with call_timeout
+CALL_TIMEOUT_S = 960        # longer than the backend's 900 s task wait (anaconda.TASK_TIMEOUT_S); a dead backend is caught by "gone"
 
 
 def _run(cb, *args) -> None:

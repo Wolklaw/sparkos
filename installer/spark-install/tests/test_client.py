@@ -4,6 +4,7 @@ handlers, and a closed socket fails what is waiting and says 'gone'."""
 import contextlib
 import io
 import json
+import os
 import time
 import unittest
 
@@ -199,3 +200,12 @@ class CallTimeouts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CallTimeoutOutlastsBackendTasks(unittest.TestCase):
+    def test_window_waits_longer_than_a_backend_task(self):
+        import re
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sparkinstall", "anaconda.py")).read()
+        task = int(re.search(r"^TASK_TIMEOUT_S = (\d+)", src, re.M).group(1))
+        from sparkinstall import client
+        self.assertGreater(client.CALL_TIMEOUT_S, task)
