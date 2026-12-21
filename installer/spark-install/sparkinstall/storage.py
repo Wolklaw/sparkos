@@ -135,7 +135,7 @@ def disks_from(devices, usable, formats=None, shrinkable=None, min_sizes=None, l
             fstype = fmt.get("type", "")
             protected = bool(data.get("protected"))
             bitlocker = fstype == "BitLocker"
-            has_minimum = child in min_sizes
+            has_minimum = child in min_sizes and min_sizes[child] < int(data.get("size", 0))
             can_shrink = (bool(shrinkable.get(child, False)) and has_minimum and not protected
                           and not bitlocker and fstype not in LOCKED_FORMATS)
             parts.append(Part(

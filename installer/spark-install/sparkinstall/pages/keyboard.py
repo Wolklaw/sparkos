@@ -137,7 +137,12 @@ class Keyboard(Page):
             self._say("keyboard_refused")
             return
         layout, variant = split_layout(layout_id)
-        write_conf(self._conf_path, layout, variant)
+        try:
+            write_conf(self._conf_path, layout, variant)
+        except OSError:
+            self._reload()
+            self._say("keyboard_write_failed")
+            return
         self._reload()
         self.message.set_visible(False)
 

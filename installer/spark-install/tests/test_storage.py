@@ -272,3 +272,11 @@ class SentencesNameTheDiskAndItsSize(unittest.TestCase):
         self.assertIn("Réduit Windows sur Samsung SSD (512 Go) de 200 Go à 100 Go", texts)
         self.assertIn("Supprime nvme0n1p4 (10 Go) sur Samsung SSD (512 Go)", texts)
         self.assertIn("Installe SparkOS dans l'espace libre sur Samsung SSD (512 Go)", texts)
+
+
+class ShrinkNeedsRoom(unittest.TestCase):
+    def test_a_minimum_at_or_above_the_size_is_not_shrinkable(self):
+        size = DEVICES["nvme0n1p3"]["size"]
+        found = disks(shrinkable={"nvme0n1p3": True}, min_sizes={"nvme0n1p3": size})
+        part = [p for d in found for p in d.partitions if p.name == "nvme0n1p3"][0]
+        self.assertFalse(part.shrinkable)

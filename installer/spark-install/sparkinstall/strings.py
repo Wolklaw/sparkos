@@ -56,6 +56,8 @@ EN = {
     "keyboard_layout": "Layout",
     "keyboard_try": "Try it here",
     "keyboard_refused": "The installer did not accept this layout.",
+    "keyboard_write_failed": ("The layout is set for this session, but the compositor setting could "
+                              "not be saved."),
     # Time zone
     "timezone_title": "Time zone",
     "timezone_intro": "Type a city or a region, for example Paris or Europe.",
@@ -170,6 +172,8 @@ FR = {
     "keyboard_layout": "Disposition",
     "keyboard_try": "Essayez ici",
     "keyboard_refused": "L'installateur n'a pas accepté cette disposition.",
+    "keyboard_write_failed": ("La disposition est active pour cette session, mais le réglage du "
+                              "compositeur n'a pas pu être enregistré."),
     # Fuseau horaire
     "timezone_title": "Fuseau horaire",
     "timezone_intro": "Tapez une ville ou une région, par exemple Paris ou Europe.",

@@ -404,3 +404,22 @@ class InstallerLanguage(GtkCase):
         self.assertEqual(page.intro.get_text(), strings.t("welcome_intro", strings.current()))
         self.assertEqual(page.gparted.get_label(), strings.t("welcome_gparted", strings.current()))
         self.assertEqual([c[0] for c in client.calls if c[0] in ("set_language", "locales")], [])
+
+
+class SmallFixes(GtkCase):
+    def test_system_accounts_are_reserved(self):
+        for user in ("adm", "operator", "shutdown", "halt", "ftp", "gdm"):
+            self.assertIn("account_err_reserved",
+                          account.account_errors("Test", user, "correct horse", "correct horse"), user)
+
+    def test_compositor_write_failure_is_said(self):
+        client = FakeClient({"keyboard_layouts": Keyboard.LAYOUTS})
+        blocker = os.path.join(self.tmp, "blocked")   # a file where the config directory should be
+        with open(blocker, "w", encoding="utf-8") as f:
+            f.write("")
+        page = keyboard.Keyboard(conf_path=os.path.join(blocker, "compositor.conf"),
+                                 reload=lambda: None)
+        page.enter(FakeApp(client))
+        page._layout_set("us", True, None)
+        self.assertTrue(page.message.get_visible())
+        self.assertEqual(page.message.get_text(), strings.t("keyboard_write_failed"))

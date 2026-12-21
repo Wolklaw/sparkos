@@ -18,7 +18,8 @@ MAX_NAME = 128
 USER = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 RESERVED = {"root", "daemon", "bin", "sys", "sync", "games", "man", "lp", "mail", "news", "uucp",
             "proxy", "www-data", "backup", "list", "irc", "gnats", "nobody", "sshd", "polkitd",
-            "dbus", "tss", "liveuser", "nfsnobody"}
+            "dbus", "tss", "liveuser", "nfsnobody", "adm", "operator", "shutdown", "halt", "ftp",
+            "gdm"}
 
 
 def account_errors(full_name: str, user: str, password: str, confirm: str) -> list:
