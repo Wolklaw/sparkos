@@ -1482,6 +1482,31 @@ class UITests(unittest.TestCase):
         self.app.next()
         self.assertEqual(self.app.page, 'games')
 
+    def test_welcome_page_sets_theme_and_glitch(self):
+        from sparkwelcome.widgets import Segmented
+        user = os.path.join(self.config, 'spark', 'appearance.json')
+        os.makedirs(os.path.dirname(user))
+        with open(user, 'w') as f:
+            json.dump({'text_scale': 1.5}, f)                  # keys it doesn't set are kept
+        self.app = self.App()
+        self.pump()
+
+        def walk(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from walk(child)
+        page = self.app.pages['welcome']
+        segs = [w for w in walk(page) if isinstance(w, Segmented)]
+        themes = [w for w in segs if set(w.labels) == {'dark', 'light'}]
+        glitches = [w for w in segs if set(w.labels) == {'on', 'off'}]
+        self.assertEqual((len(themes), len(glitches)), (1, 1))
+        themes[0].set('light', fire=True)
+        glitches[0].set('off', fire=True)
+        self.pump(0.2)
+        with open(user) as f:
+            data = json.load(f)
+        self.assertEqual((data['theme'], data['glitch'], data['text_scale']), ('light', False, 1.5))
+
     def test_every_page_renders(self):
         self.app = self.App()
         self.pump()

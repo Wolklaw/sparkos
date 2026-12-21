@@ -208,6 +208,7 @@ class WelcomePage(Page):
         wrap = self.px(460)
         self.para(t('welcome.intro'), text, wrap=wrap)
         self.para(t('welcome.guide'), text, wrap=wrap)
+        self.look_controls()
         self.micro(t('welcome.steps'))
         for i, name in enumerate(self.app.order[1:], 2):
             line = style(tk.Frame(self.col), bg='bg')
@@ -225,6 +226,24 @@ class WelcomePage(Page):
         self.start_btn = self.button(bar, t('welcome.start'), self.app.next, "primary")
         self.micro(t('welcome.how'))
         self.para(t('welcome.skip'), muted=True)
+
+
+    def look_controls(self):
+        """Theme and glitch, here and in Spark Settings: the same user file, so both show it."""
+        theme, glitch = core.look_now()
+        self.micro(t('look.title'))
+        r = self.row(pady=(0, 4))
+        style(tk.Label(r, text=t('look.theme'), font=self.app.font(9), anchor='w', width=10),
+              bg='bg', fg='text').pack(side='left')
+        Segmented(r, [(t('look.dark'), 'dark'), (t('look.light'), 'light')], theme,
+                  lambda v: core.save_appearance(theme=v), self.app.font(9)).pack(side='left')
+        r = self.row(pady=(0, 4))
+        style(tk.Label(r, text=t('look.glitch'), font=self.app.font(9), anchor='w', width=10),
+              bg='bg', fg='text').pack(side='left')
+        Segmented(r, [(t('look.on'), 'on'), (t('look.off'), 'off')], 'on' if glitch else 'off',
+                  lambda v: core.save_appearance(glitch=(v == 'on')),
+                  self.app.font(9)).pack(side='left')
+        self.para(t('look.note'), muted=True, size=8, pady=(4, 6))
 
 
 # ─── 2. What's different ──────────────────────────────────────
