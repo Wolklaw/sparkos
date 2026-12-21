@@ -22,8 +22,8 @@ def _a(hex_colour: str, alpha: float) -> str:
 
 def build(settings=None) -> str:
     settings = settings or a11y.Settings()
-    C = core.chrome(settings.theme, settings.glitch)
-    scheme_bg = core.scheme(settings.theme)['background']
+    C = core.chrome(settings.theme, settings.glitch, settings.high_contrast)
+    scheme_bg = core.scheme(settings.theme, settings.high_contrast)['background']
     on = C['ch_a'] != 'transparent'
     bell = C['ch_a'] if on else C['pink']
 

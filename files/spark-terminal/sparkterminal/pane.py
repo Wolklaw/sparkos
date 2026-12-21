@@ -102,7 +102,8 @@ class Pane(Gtk.Box):
 
     def apply_settings(self, settings: Dict[str, Any]) -> None:
         self.settings = settings
-        self.apply_look(style.current().theme)
+        look = style.current()
+        self.apply_look(look.theme, look.high_contrast)
         term = self.terminal
         font = Pango.FontDescription.from_string(settings['font'])
         font.set_size(settings['font_size'] * Pango.SCALE)
@@ -114,10 +115,10 @@ class Pane(Gtk.Box):
                                    else Vte.CursorBlinkMode.OFF)
         term.set_audible_bell(settings['bell'] == 'sound')
 
-    def apply_look(self, theme: str) -> None:
+    def apply_look(self, theme: str, high_contrast: bool = False) -> None:
         """Sets the terminal colours for the theme. Runs at start and on every theme switch."""
         term = self.terminal
-        scheme = core.scheme(theme)
+        scheme = core.scheme(theme, high_contrast)
         term.set_colors(rgba(scheme['foreground']), rgba(scheme['background']),
                         [rgba(c) for c in scheme['palette']])
         term.set_color_cursor(rgba(scheme['cursor']))

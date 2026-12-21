@@ -625,7 +625,7 @@ class Window(Gtk.ApplicationWindow):
         self.glitch.enabled = bool(self.app.settings.get('glitch', True)) and look.glitch
         for tab in self.tabs():
             for pane in tab.panes():
-                pane.apply_look(look.theme)
+                pane.apply_look(look.theme, look.high_contrast)
 
     def show_keys(self) -> None:
         dialog = Gtk.Window(title=t('keys.title'), transient_for=self, modal=True)
