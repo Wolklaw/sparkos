@@ -30,6 +30,7 @@ EN = {
     "welcome_title": "Welcome",
     "welcome_intro": ("This installs SparkOS on this computer. No disk changes until you confirm "
                       "the list at the end."),
+    "welcome_installer_language": "Installer language",
     "welcome_language": "System language",
     "welcome_language_failed": "The system language could not be set.",
     "welcome_graphics": "Graphics",
@@ -143,6 +144,7 @@ FR = {
     "welcome_title": "Bienvenue",
     "welcome_intro": ("Ceci installe SparkOS sur cet ordinateur. Aucun disque ne change avant que "
                       "vous confirmiez la liste à la fin."),
+    "welcome_installer_language": "Langue de l'installateur",
     "welcome_language": "Langue du système",
     "welcome_language_failed": "La langue du système n'a pas pu être réglée.",
     "welcome_graphics": "Graphismes",
@@ -236,12 +238,46 @@ FR = {
 
 TABLES = {"en": EN, "fr": FR}
 
+_chosen = None      # the installer's own language, once the user picks one (Welcome's switch)
+_live = {}          # slot -> (apply, render): what follows the language, see follow()
+
+
+def set_language(code) -> None:
+    """The installer's language: 'en' or 'fr'. None goes back to the PC's language. The pages
+    are not redrawn until retranslate() runs."""
+    global _chosen
+    _chosen = None if code is None else ("fr" if code == "fr" else "en")
+
+
+def current() -> str:
+    """The language the installer speaks now: 'fr' or 'en'."""
+    return _chosen or ("fr" if _lang.ui_language() == "fr" else "en")
+
 
 def table(language=None) -> dict:
-    """The table for a language code; anything but 'fr' is English."""
-    return TABLES.get(language or _lang.ui_language(), EN)
+    """The table for a language code; anything but 'fr' is English. No code: the current one."""
+    return TABLES.get(language or current(), EN)
 
 
 def t(key: str, language=None, **fields) -> str:
     text = table(language)[key]
     return text.format(**fields) if fields else text
+
+
+def follow(apply, render, slot=None) -> None:
+    """Shows render() through apply(text) now, and again on every retranslate(). A label, button
+    or accessible name that must follow the language is set through here. A slot replaces the
+    entry it names (a message label keeps only its latest text); without one the entry is new."""
+    _live[slot if slot is not None else object()] = (apply, render)
+    apply(render())
+
+
+def show(apply, key, **fields) -> None:
+    """follow() for a catalogue key: apply(strings.t(key, **fields)), kept in the current language."""
+    follow(apply, lambda: t(key, **fields))
+
+
+def retranslate() -> None:
+    """Re-renders everything set through follow(), in the current language."""
+    for apply, render in list(_live.values()):
+        apply(render())

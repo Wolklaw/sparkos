@@ -24,6 +24,8 @@ HEADROOM = 256 * 1024 * 1024     # on top of Anaconda's minimum size, so a shrin
 MIN_PASSPHRASE = 8               # the backend refuses a shorter one (server.py PASSPHRASE)
 SCENARIO_KEYS = {"whole": "disk_scenario_whole", "free": "disk_scenario_free",
                  "make-room": "disk_scenario_room"}
+BITLOCKER_KEYS = ("welcome_bitlocker_title", "welcome_bitlocker_lead", "welcome_bitlocker_a",
+                  "welcome_bitlocker_b", "welcome_bitlocker_c")
 
 
 def _rgb(hex_color):
@@ -32,7 +34,7 @@ def _rgb(hex_color):
 
 
 def _size(n):
-    return _lang.local_units(S._size(n), _lang.ui_language())
+    return _lang.local_units(S._size(n), strings.current())
 
 
 class DiskPage(Page):
@@ -56,10 +58,11 @@ class DiskPage(Page):
         self._checking = False    # a re-check of the disks is in flight
         self._verified = False    # the re-check passed; the next leave may go on
         self._after_send = None   # called once the choice is sent (accepted or refused)
+        self._inputs = None       # (usable, devices, formats, shrink) of the last load
 
         self.intro = Gtk.Label(xalign=0, wrap=True)
         self.intro.add_css_class("body")
-        self.intro.set_text(strings.t("disk_intro"))
+        strings.show(self.intro.set_text, "disk_intro")
 
         self.disk_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
         self.disk_checks = {}
@@ -73,26 +76,28 @@ class DiskPage(Page):
         self.scenario_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         first = None
         for key in S.SCENARIOS:
-            check = Gtk.CheckButton(label=strings.t(SCENARIO_KEYS[key]))
+            check = Gtk.CheckButton()
+            strings.show(check.set_label, SCENARIO_KEYS[key])
             if first is None:
                 first = check
             else:
                 check.set_group(first)
             check.connect("toggled", self._changed)
-            a11y.name(check, strings.t(SCENARIO_KEYS[key]))
+            strings.show(lambda text, box=check: a11y.name(box, text), SCENARIO_KEYS[key])
             self.scenario_checks[key] = check
             self.scenario_box.append(check)
 
         self.reclaim = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
 
-        self.encrypt = Gtk.CheckButton(label=strings.t("disk_encrypt"))
+        self.encrypt = Gtk.CheckButton()
+        strings.show(self.encrypt.set_label, "disk_encrypt")
         self.encrypt.connect("toggled", self._changed)
         self.encrypt_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.pass_one = self._entry("disk_pass")
         self.pass_two = self._entry("disk_pass_again")
         self.encrypt_warn = Gtk.Label(xalign=0, wrap=True)
         self.encrypt_warn.add_css_class("warn")
-        self.encrypt_warn.set_text(strings.t("disk_pass_warn"))
+        strings.show(self.encrypt_warn.set_text, "disk_pass_warn")
         for widget in (self._title("disk_pass"), self.pass_one, self._title("disk_pass_again"),
                        self.pass_two, self.encrypt_warn):
             self.encrypt_box.append(widget)
@@ -107,9 +112,8 @@ class DiskPage(Page):
         self.bitlocker_box.set_visible(False)
         self.bitlocker_text = Gtk.Label(xalign=0, wrap=True)
         self.bitlocker_text.add_css_class("warn")
-        self.bitlocker_text.set_text("\n".join(strings.t(k) for k in (
-            "welcome_bitlocker_title", "welcome_bitlocker_lead", "welcome_bitlocker_a",
-            "welcome_bitlocker_b", "welcome_bitlocker_c")))
+        strings.follow(self.bitlocker_text.set_text,
+                       lambda: "\n".join(strings.t(k) for k in BITLOCKER_KEYS), slot=("disk", "bitlocker"))
         self.bitlocker_box.append(self.bitlocker_text)
 
         self.summary = Gtk.Label(xalign=0, wrap=True)
@@ -122,17 +126,19 @@ class DiskPage(Page):
                        self.scenario_box, self.reclaim, self.encrypt_section, self.summary,
                        self.message):
             self.append(widget)
+        # the sentences of the choice are drawn again on a language switch (_relanguage)
+        strings.follow(lambda _none: self._relanguage(), lambda: None, slot=("disk", "language"))
 
     def _title(self, key) -> Gtk.Label:
         label = Gtk.Label(xalign=0)
         label.add_css_class("micro")
-        label.set_text(strings.t(key))
+        strings.show(label.set_text, key)
         return label
 
     def _entry(self, key) -> Gtk.Entry:
         entry = Gtk.Entry()
         entry.set_visibility(False)
-        a11y.name(entry, strings.t(key))
+        strings.show(lambda text: a11y.name(entry, text), key)
         return entry
 
     # --- the page -----------------------------------------------------------------------------
@@ -210,8 +216,9 @@ class DiskPage(Page):
             if gen == self._gen:
                 self._disks = []
                 self._fingerprint = None
+                self._inputs = None
                 self._build(clear=True)
-                self._notice = strings.t("disk_scan_failed")
+                self._notice = "disk_scan_failed"
                 self._refresh()
         return fail
 
@@ -228,7 +235,7 @@ class DiskPage(Page):
                   lambda r: self._got_formats(gen, usable, devices, r[0], r[1], done, fail), fail)
 
     def _got_formats(self, gen, usable, devices, formats, required, done, fail) -> None:
-        offered = S.disks_from(devices, usable, formats=formats, lang=_lang.ui_language())
+        offered = S.disks_from(devices, usable, formats=formats, lang=strings.current())
         if not offered:
             done(usable, devices, formats, required, offered, {}, {})
             return
@@ -260,7 +267,8 @@ class DiskPage(Page):
         if gen != self._gen:
             return
         self._disks = S.disks_from(devices, usable, formats=formats, shrinkable=shrink,
-                                   min_sizes=self._min_sizes(formats), lang=_lang.ui_language())
+                                   min_sizes=self._min_sizes(formats), lang=strings.current())
+        self._inputs = (usable, devices, formats, shrink)
         self._free = free
         self._required = int(required) if required is not None else None
         fingerprint = S.fingerprint(self._disks)
@@ -268,7 +276,7 @@ class DiskPage(Page):
         self._fingerprint = fingerprint
         self._build(clear=True)
         if changed:
-            self._notice = strings.t("disk_changed")
+            self._notice = "disk_changed"
         self._refresh()
 
     def _verify(self, done) -> None:
@@ -284,12 +292,12 @@ class DiskPage(Page):
 
         def got(usable, devices, formats, required, offered, shrink, free):
             disks = S.disks_from(devices, usable, formats=formats, shrinkable=shrink,
-                                 min_sizes=self._min_sizes(formats), lang=_lang.ui_language())
+                                 min_sizes=self._min_sizes(formats), lang=strings.current())
             plan, passphrase = self._current()
             changed = (self._fingerprint is None or S.fingerprint(disks) != self._fingerprint
                        or (plan is not None and not S.plan_valid(plan, disks)))
             if changed:
-                self._notice = strings.t("disk_changed")
+                self._notice = "disk_changed"
                 finish("changed")
                 return
             if plan is None or not S.plan_valid(plan, self._disks) or not self._passphrase_ok():
@@ -344,7 +352,7 @@ class DiskPage(Page):
         self.disk_list.append(row)
 
         panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        panel.append(self._title("disk_partitions"))
+        panel.append(self._title_text(strings.t("disk_partitions")))
         for part in disk.partitions:
             panel.append(self._partition_row(part))
         self.disk_parts[disk.name] = panel
@@ -434,6 +442,46 @@ class DiskPage(Page):
         self.pass_one.set_text("")
         self.pass_two.set_text("")
 
+    def _relanguage(self) -> None:
+        """Draws the disk rows and their sentences again in the current language. The choices stay."""
+        if self._inputs is None:
+            return
+        usable, devices, formats, shrink = self._inputs
+        self._disks = S.disks_from(devices, usable, formats=formats, shrinkable=shrink,
+                                   min_sizes=self._min_sizes(formats), lang=strings.current())
+        snap = self._snapshot()
+        self._build(clear=False)
+        self._restore(snap)
+        self._sync_visibility()
+        self._show_message()
+        plan, passphrase = self._current()
+        self._show_summary(plan, passphrase)
+
+    def _snapshot(self) -> dict:
+        return {"selected": self._selected(), "scenario": self._scenario(),
+                "deleted": {n for n, c in self.delete_checks.items() if c.get_active()},
+                "shrink": {n: scale.get_value() for n, scale in self.shrink_scales.items()},
+                "encrypt": self.encrypt.get_active(),
+                "pass": (self.pass_one.get_text(), self.pass_two.get_text())}
+
+    def _restore(self, snap) -> None:
+        self._quiet = True
+        try:
+            for name, check in self.disk_checks.items():
+                check.set_active(name in snap["selected"])
+            for key, check in self.scenario_checks.items():
+                check.set_active(key == snap["scenario"])
+            for name, check in self.delete_checks.items():
+                check.set_active(name in snap["deleted"])
+            for name, value in snap["shrink"].items():
+                if name in self.shrink_scales:
+                    self.shrink_scales[name].set_value(value)
+            self.encrypt.set_active(snap["encrypt"])
+            self.pass_one.set_text(snap["pass"][0])
+            self.pass_two.set_text(snap["pass"][1])
+        finally:
+            self._quiet = False
+
     # --- the choices ----------------------------------------------------------------------------
 
     def _changed(self, *_args) -> None:
@@ -507,7 +555,7 @@ class DiskPage(Page):
     def _blocking(self, plan) -> str:
         if self._required is None:
             return ""
-        return plan.blocking(self._free_for(plan), self._required, lang=_lang.ui_language())
+        return plan.blocking(self._free_for(plan), self._required, lang=strings.current())
 
     @staticmethod
     def _key(plan, passphrase) -> tuple:
@@ -620,7 +668,7 @@ class DiskPage(Page):
 
     def _show_message(self) -> None:
         plan, passphrase = self._current()
-        text = self._notice or self._pass_problem()
+        text = strings.t(self._notice) if self._notice else self._pass_problem()
         if not text and plan is not None and S.plan_valid(plan, self._disks):
             text = self._blocking(plan)
         if not text and plan is not None and self._errors:
@@ -635,6 +683,6 @@ class DiskPage(Page):
         Anaconda has accepted it. The same sentences the Review page shows."""
         valid = plan is not None and S.plan_valid(plan, self._disks)
         accepted = valid and self._passphrase_ok() and self._key(plan, passphrase) == self._applied
-        lines = S.review_lines(plan, self._disks, lang=_lang.ui_language()) if accepted else []
+        lines = S.review_lines(plan, self._disks, lang=strings.current()) if accepted else []
         self.summary.set_text("\n".join(text for _flag, text in lines))
         self.summary.set_visible(bool(lines))

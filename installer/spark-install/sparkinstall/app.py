@@ -73,8 +73,8 @@ class App:
 
         self.window = Gtk.Window()
         self.window.add_css_class("spark-install")
-        self.window.set_title(strings.t("window_title"))
-        a11y.name(self.window, strings.t("window_title"))
+        strings.show(self.window.set_title, "window_title")
+        strings.show(lambda text: a11y.name(self.window, text), "window_title")
         self.window.fullscreen()
         self.window.connect("close-request", self._close_requested)
 
@@ -82,6 +82,7 @@ class App:
         self.heading.add_css_class("heading")
         self.notice = Gtk.Label(xalign=0, wrap=True)
         self.notice.add_css_class("warn")
+        strings.show(self.notice.set_text, "install_running")
         self.notice.set_visible(False)
         self.stack = Gtk.Stack(vexpand=True)
         self._names = {}
@@ -89,11 +90,13 @@ class App:
             self._add(page, f"page-{i}")
         self._add(self.failed, "failed")
 
-        self.back_button = Gtk.Button(label=strings.t("back"))
-        a11y.name(self.back_button, strings.t("back"))
-        self.next_button = Gtk.Button(label=strings.t("next"))
+        self.back_button = Gtk.Button()
+        strings.show(self.back_button.set_label, "back")
+        strings.show(lambda text: a11y.name(self.back_button, text), "back")
+        self.next_button = Gtk.Button()
+        strings.show(self.next_button.set_label, "next")
         self.next_button.add_css_class("suggested")
-        a11y.name(self.next_button, strings.t("next"))
+        strings.show(lambda text: a11y.name(self.next_button, text), "next")
         self.back_button.connect("clicked", lambda *_: self.back())
         self.next_button.connect("clicked", lambda *_: self.next())
 
@@ -162,7 +165,9 @@ class App:
         page = self.current
         terminal = page is None or page.terminal
         blocked = not terminal and page.blocked()
-        self.heading.set_text(strings.t(page.title_key) if page and page.title_key else "")
+        title = page.title_key if page and page.title_key else ""
+        strings.follow(self.heading.set_text, lambda: strings.t(title) if title else "",
+                       slot=("app", "heading"))
         self.back_button.set_visible(not terminal and self.index > 0)
         self.next_button.set_visible(not terminal and not blocked)
         can_go_on = (not terminal and not blocked and page.can_next()
@@ -182,7 +187,6 @@ class App:
         install runs in the backend, and a closed window would leave the user blind to it); without
         one the loop ends and the window closes."""
         if self._installing:
-            self.notice.set_text(strings.t("install_running"))
             self.notice.set_visible(True)
             return True
         self.quit()

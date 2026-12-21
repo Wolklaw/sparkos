@@ -434,3 +434,32 @@ class Selection(DiskPageTest):
         page.scenario_checks["whole"].set_active(True)
         selects = [c[1][0] for c in client.calls if c[0] == "select_disks"]
         self.assertEqual(selects, [["nvme0n1"]])
+
+
+class LanguageSwitch(DiskPageTest):
+    """A switch of the installer's language redraws the page's labels and sentences, and keeps
+    the choice the user made."""
+
+    def setUp(self):
+        super().setUp()
+        strings.set_language("en")
+
+    def tearDown(self):
+        strings.set_language(None)
+        strings.retranslate()
+
+    def test_labels_and_sentences_change_and_the_choice_stays(self):
+        page, _app, _client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        english_sentence = page.summary.get_text()
+        strings.set_language("fr")
+        strings.retranslate()
+        self.assertEqual(page.scenario_checks["whole"].get_label(),
+                         strings.t("disk_scenario_whole", "fr"))
+        self.assertEqual(page.intro.get_text(), strings.t("disk_intro", "fr"))
+        self.assertIn("Efface tout sur", page.summary.get_text())
+        self.assertNotEqual(page.summary.get_text(), english_sentence)
+        self.assertTrue(page.disk_checks["nvme0n1"].get_active())
+        self.assertTrue(page.scenario_checks["whole"].get_active())
+        self.assertIsNotNone(page.plan)

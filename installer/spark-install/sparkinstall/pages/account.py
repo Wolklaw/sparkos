@@ -51,12 +51,12 @@ class Account(Page):
 
         self.intro = Gtk.Label(xalign=0, wrap=True)
         self.intro.add_css_class("body")
-        self.intro.set_text(strings.t("account_intro"))
+        strings.show(self.intro.set_text, "account_intro")
         self.full_name = self._entry("account_name", visible=True)
         self.user = self._entry("account_user", visible=True)
         self.user_hint = Gtk.Label(xalign=0)
         self.user_hint.add_css_class("dim")
-        self.user_hint.set_text(strings.t("account_user_hint"))
+        strings.show(self.user_hint.set_text, "account_user_hint")
         self.password = self._entry("account_password", visible=False)
         self.confirm = self._entry("account_confirm", visible=False)
         self.message = Gtk.Label(xalign=0, wrap=True)
@@ -77,13 +77,13 @@ class Account(Page):
     def _title(self, key) -> Gtk.Label:
         label = Gtk.Label(xalign=0)
         label.add_css_class("micro")
-        label.set_text(strings.t(key))
+        strings.show(label.set_text, key)
         return label
 
     def _entry(self, key, visible) -> Gtk.Entry:
         entry = Gtk.Entry()
         entry.set_visibility(visible)
-        a11y.name(entry, strings.t(key))
+        strings.show(lambda text: a11y.name(entry, text), key)
         return entry
 
     # --- the page -----------------------------------------------------------------------------
@@ -117,7 +117,8 @@ class Account(Page):
             self._accepted = True
             app.next()
             return
-        self.message.set_text(f"{strings.t('account_refused')} {result}")
+        strings.follow(self.message.set_text,
+                       lambda: f"{strings.t('account_refused')} {result}", slot=("account", "message"))
         self.message.set_visible(True)
 
     # --- field handlers -----------------------------------------------------------------------
@@ -127,10 +128,9 @@ class Account(Page):
                               self.password.get_text(), self.confirm.get_text())
 
     def _show(self, key) -> None:
-        if key == "account_err_short":
-            self.message.set_text(strings.t(key, min=MIN_PASSWORD))
-        else:
-            self.message.set_text(strings.t(key))
+        fields = {"min": MIN_PASSWORD} if key == "account_err_short" else {}
+        strings.follow(self.message.set_text, lambda: strings.t(key, **fields),
+                       slot=("account", "message"))
         self.message.set_visible(True)
 
     def _edited(self) -> None:

@@ -7,6 +7,7 @@ import subprocess
 
 from gi.repository import GLib, Gtk
 
+import lang as _lang
 try:
     from .. import a11y
 except ImportError:
@@ -60,16 +61,25 @@ class Welcome(Page):
         self._loading = False
         self.language_ids = []
 
+        self._problem_keys = []     # the start-check sentences (keys) shown in the blocker
+        self._bitlocker_keys = []   # the BitLocker block (keys) when it is shown
+
         self.intro = _label("welcome_intro", "body")
+        self.installer_title = _label("welcome_installer_language", "micro")
+        self.installer_language = Gtk.DropDown.new_from_strings(["English", "Français"])
+        self.installer_language.set_selected(1 if strings.current() == "fr" else 0)
+        _named(self.installer_language, "welcome_installer_language")
+        self.installer_language.connect("notify::selected", self._installer_chosen)
         self.language_title = _label("welcome_language", "micro")
         self.language = Gtk.DropDown()
-        a11y.name(self.language, strings.t("welcome_language"))
+        _named(self.language, "welcome_language")
         self.language.connect("notify::selected", self._language_chosen)
         self.graphics_title = _label("welcome_graphics", "micro")
         self.reason = _label("", "body")
         self.blocker = _label("", "warn")
-        self.shutdown = Gtk.Button(label=strings.t("welcome_shut_down"))
-        a11y.name(self.shutdown, strings.t("welcome_shut_down"))
+        self.shutdown = Gtk.Button()
+        strings.show(self.shutdown.set_label, "welcome_shut_down")
+        _named(self.shutdown, "welcome_shut_down")
         self.shutdown.connect("clicked", lambda *_: self._probe.poweroff())
         self.bitlocker = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.bitlocker.add_css_class("panel")
@@ -79,11 +89,13 @@ class Welcome(Page):
         self.message = _label("", "warn")
         self.message.set_visible(False)
         self.gparted_text = _label("welcome_gparted_text", "dim")
-        self.gparted = Gtk.Button(label=strings.t("welcome_gparted"))
-        a11y.name(self.gparted, strings.t("welcome_gparted"))
+        self.gparted = Gtk.Button()
+        strings.show(self.gparted.set_label, "welcome_gparted")
+        _named(self.gparted, "welcome_gparted")
         self.gparted.connect("clicked", lambda *_: self._edit_partitions())
 
-        for widget in (self.intro, self.language_title, self.language, self.graphics_title,
+        for widget in (self.intro, self.installer_title, self.installer_language,
+                       self.language_title, self.language, self.graphics_title,
                        self.reason, self.blocker, self.shutdown, self.bitlocker, self.message,
                        self.gparted_text, self.gparted):
             self.append(widget)
@@ -102,11 +114,12 @@ class Welcome(Page):
 
         problems = []
         if not self._probe.uefi():
-            problems.append(strings.t("welcome_no_uefi"))
+            problems.append("welcome_no_uefi")
         if not self._probe.memory_ok():
-            problems.append(strings.t("welcome_low_memory"))
+            problems.append("welcome_low_memory")
         self._blocked = bool(problems)
-        self.blocker.set_text("\n".join(problems))
+        self._problem_keys = problems
+        self._show_blocker()
         self.blocker.set_visible(self._blocked)
         self._show_bitlocker()
         self.shutdown.set_visible(self._blocked or self.bitlocker.get_visible())
@@ -116,21 +129,41 @@ class Welcome(Page):
     def can_next(self) -> bool:
         return not self._blocked
 
+    def _show_blocker(self) -> None:
+        strings.follow(self.blocker.set_text,
+                       lambda: "\n".join(strings.t(k) for k in self._problem_keys),
+                       slot=("welcome", "blocker"))
+
     def _show_bitlocker(self) -> None:
         try:
             found = self._probe.bitlocker()
         except Exception:  # noqa: BLE001 - a failed check is not "no BitLocker"
-            self.bitlocker_text.set_text(strings.t("welcome_bitlocker_unknown"))
+            self._bitlocker_keys = ["welcome_bitlocker_unknown"]
+            self._show_bitlocker_text()
             self.bitlocker.set_visible(True)
             return
         if not found:
             self.bitlocker.set_visible(False)
             return
-        self.bitlocker_text.set_text("\n".join([
-            strings.t("welcome_bitlocker_title"), strings.t("welcome_bitlocker_lead"),
-            strings.t("welcome_bitlocker_a"), strings.t("welcome_bitlocker_b"),
-            strings.t("welcome_bitlocker_c")]))
+        self._bitlocker_keys = ["welcome_bitlocker_title", "welcome_bitlocker_lead",
+                                "welcome_bitlocker_a", "welcome_bitlocker_b", "welcome_bitlocker_c"]
+        self._show_bitlocker_text()
         self.bitlocker.set_visible(True)
+
+    def _show_bitlocker_text(self) -> None:
+        strings.follow(self.bitlocker_text.set_text,
+                       lambda: "\n".join(strings.t(k) for k in self._bitlocker_keys),
+                       slot=("welcome", "bitlocker"))
+
+    # --- the installer's own language -----------------------------------------------------------
+
+    def _installer_chosen(self, dropdown, _param) -> None:
+        """Switches the installer's text (not the system language) and re-renders every page."""
+        code = "fr" if dropdown.get_selected() == 1 else "en"
+        if code == strings.current():
+            return
+        strings.set_language(code)
+        strings.retranslate()
 
     # --- system language ----------------------------------------------------------------------
 
@@ -141,7 +174,7 @@ class Welcome(Page):
         items.sort(key=lambda d: str(d.get("english-name", "")))
         self.language_ids = [d["language-id"] for d in items]
         labels = [_language_label(d) for d in items]
-        wanted = "fr" if strings.table() is strings.FR else "en"
+        wanted = _lang.ui_language()
         self._loading = True
         self.language.set_model(Gtk.StringList.new(labels))
         if wanted in self.language_ids:
@@ -186,7 +219,7 @@ class Welcome(Page):
             self._say("welcome_scan_failed")
 
     def _say(self, key) -> None:
-        self.message.set_text(strings.t(key))
+        strings.follow(self.message.set_text, lambda: strings.t(key), slot=("welcome", "message"))
         self.message.set_visible(True)
 
 
@@ -194,8 +227,13 @@ def _label(key, css) -> Gtk.Label:
     label = Gtk.Label(xalign=0, wrap=True)
     label.add_css_class(css)
     if key:
-        label.set_text(strings.t(key))
+        strings.show(label.set_text, key)
     return label
+
+
+def _named(widget, key) -> None:
+    """The accessible name of a control, kept in the current language."""
+    strings.show(lambda text: a11y.name(widget, text), key)
 
 
 def _language_label(d) -> str:

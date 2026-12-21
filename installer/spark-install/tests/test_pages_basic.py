@@ -366,3 +366,41 @@ class LookPage(GtkCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InstallerLanguage(GtkCase):
+    """The installer's own EN/FR switch (on Welcome) re-renders every page's text: titles, labels,
+    buttons and sentences. The system language dropdown is separate."""
+
+    def setUp(self):
+        super().setUp()
+        strings.set_language("en")
+
+    def tearDown(self):
+        strings.set_language(None)
+        strings.retranslate()
+        super().tearDown()
+
+    def test_switch_relabels_two_pages_and_a_button(self):
+        from sparkinstall.pages import account, failed, timezone
+        acc, tz, fail = account.Account(), timezone.Timezone(), failed.Failed()
+        self.assertEqual(acc.intro.get_text(), strings.t("account_intro", "en"))
+        strings.set_language("fr")
+        strings.retranslate()
+        self.assertEqual(acc.intro.get_text(), strings.t("account_intro", "fr"))
+        self.assertEqual(tz.intro.get_text(), strings.t("timezone_intro", "fr"))
+        self.assertEqual(fail.close_button.get_label(), strings.t("failed_close", "fr"))
+        self.assertNotEqual(tz.intro.get_text(), strings.t("timezone_intro", "en"))
+        strings.set_language("en")
+        strings.retranslate()
+        self.assertEqual(tz.intro.get_text(), strings.t("timezone_intro", "en"))
+
+    def test_welcome_switch_relabels_and_leaves_the_system_language(self):
+        probe = Probe()
+        page, _app, client = Welcome.page(self, probe=probe)
+        target = 1 if strings.current() == "en" else 0
+        page.installer_language.set_selected(target)
+        self.assertEqual(strings.current(), "fr" if target == 1 else "en")
+        self.assertEqual(page.intro.get_text(), strings.t("welcome_intro", strings.current()))
+        self.assertEqual(page.gparted.get_label(), strings.t("welcome_gparted", strings.current()))
+        self.assertEqual([c[0] for c in client.calls if c[0] in ("set_language", "locales")], [])

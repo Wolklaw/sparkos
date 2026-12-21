@@ -25,10 +25,10 @@ class Timezone(Page):
 
         self.intro = Gtk.Label(xalign=0, wrap=True)
         self.intro.add_css_class("body")
-        self.intro.set_text(strings.t("timezone_intro"))
+        strings.show(self.intro.set_text, "timezone_intro")
         self.search = Gtk.Entry()
-        self.search.set_placeholder_text(strings.t("timezone_search"))
-        a11y.name(self.search, strings.t("timezone_search"))
+        strings.show(self.search.set_placeholder_text, "timezone_search")
+        strings.show(lambda text: a11y.name(self.search, text), "timezone_search")
         self.search.connect("changed", lambda *_: self._refresh())
         self.list = Gtk.ListBox()
         self.list.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -37,7 +37,7 @@ class Timezone(Page):
         scroll.set_child(self.list)
         self.none = Gtk.Label(xalign=0)
         self.none.add_css_class("dim")
-        self.none.set_text(strings.t("timezone_none"))
+        strings.show(self.none.set_text, "timezone_none")
         self.none.set_visible(False)
         self.message = Gtk.Label(xalign=0, wrap=True)
         self.message.add_css_class("warn")
@@ -92,9 +92,10 @@ class Timezone(Page):
         if not ok:
             self._say("timezone_refused")
             return
-        self.message.set_text(strings.t("timezone_chosen", zone=zone))
+        strings.follow(self.message.set_text, lambda: strings.t("timezone_chosen", zone=zone),
+                       slot=("timezone", "message"))
         self.message.set_visible(True)
 
     def _say(self, key) -> None:
-        self.message.set_text(strings.t(key))
+        strings.follow(self.message.set_text, lambda: strings.t(key), slot=("timezone", "message"))
         self.message.set_visible(True)
