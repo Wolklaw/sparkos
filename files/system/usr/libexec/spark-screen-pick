@@ -334,21 +334,28 @@ def ask_gtk(outs, wins, strings):
 # ---- Tk (when GTK 4 is missing) -------------------------------------------------------------
 
 def ask_tk(outs, wins, strings):
+    """The Tk picker. Its colours are the shared palette's (shared_widgets.T), so it follows the
+    theme like the rest of the look; style() keeps each widget on its palette keys."""
     import tkinter as tk
+
+    import shared_widgets as sw
 
     root = tk.Tk()
     root.title(strings['title'])
-    root.configure(bg='#04090b', padx=16, pady=14)
+    root.configure(padx=16, pady=14)
+    sw.style(root, bg='bg')
     chosen = {'value': None}
     keys = []
-    tk.Label(root, text=strings['heading'], bg='#04090b', fg='#3de8c8',
-             font=('monospace', 9, 'bold')).pack(anchor='w')
-    tk.Label(root, text=strings['sub'], bg='#04090b', fg='#6f9f98',
-             font=('monospace', 9)).pack(anchor='w', pady=(2, 8))
-    lb = tk.Listbox(root, width=60, height=min(16, max(4, len(outs) + len(wins) + 2)),
-                    bg='#0a1517', fg='#d4f1ec', selectbackground='#3de8c8',
-                    selectforeground='#02130f', highlightthickness=1,
-                    highlightbackground='#1f6a66', bd=0, font=('monospace', 10), activestyle='none')
+    heading = sw.style(tk.Label(root, text=strings['heading'], font=('monospace', 9, 'bold')),
+                       bg='bg', fg='accent')
+    heading.pack(anchor='w')
+    sub = sw.style(tk.Label(root, text=strings['sub'], font=('monospace', 9)), bg='bg', fg='muted')
+    sub.pack(anchor='w', pady=(2, 8))
+    lb = sw.style(tk.Listbox(root, width=60, height=min(16, max(4, len(outs) + len(wins) + 2)),
+                             highlightthickness=1, bd=0, font=('monospace', 10),
+                             activestyle='none'),
+                  bg='panel', fg='text', selectbackground='accent', selectforeground='on_accent',
+                  highlightbackground='line2')
     for o in outs:
         lb.insert('end', f"[{strings['screens'][:1]}] {o['name']}   {o['size']}   {o['desc']}")
         keys.append(('Monitor', o['name']))
@@ -365,12 +372,12 @@ def ask_tk(outs, wins, strings):
         if sel:
             chosen['value'] = keys[sel[0]]
             root.destroy()
-    row = tk.Frame(root, bg='#04090b')
+    row = sw.style(tk.Frame(root), bg='bg')
     row.pack(anchor='e', pady=(10, 0))
-    tk.Button(row, text=strings['cancel'], command=root.destroy, bd=0, bg='#0e1f22',
-              fg='#d4f1ec').pack(side='left', padx=6)
-    tk.Button(row, text=strings['share'], command=share, bd=0, bg='#3de8c8',
-              fg='#02130f').pack(side='left')
+    sw.style(tk.Button(row, text=strings['cancel'], command=root.destroy, bd=0),
+             bg='panel2', fg='text').pack(side='left', padx=6)
+    sw.style(tk.Button(row, text=strings['share'], command=share, bd=0),
+             bg='accent', fg='on_accent').pack(side='left')
     lb.bind('<Double-Button-1>', share)
     root.bind('<Return>', share)
     root.bind('<Escape>', lambda _e: root.destroy())

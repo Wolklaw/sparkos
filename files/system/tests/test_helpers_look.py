@@ -11,7 +11,9 @@ import json
 import os
 import sys
 import tempfile
+import tkinter as tk
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILES = os.path.normpath(os.path.join(HERE, '..', '..'))
@@ -99,6 +101,55 @@ class TkHelperColours(unittest.TestCase):
         got = share.colours(self.palette_for('dark', False))
         for value in got.values():
             self.assertNotIn(str(value).lower(), SLIP_HEX)
+
+
+STRINGS = {'title': 'Share', 'heading': 'SHARE', 'sub': 'pick one', 'screens': 'Screens',
+           'windows': 'Windows', 'untitled': 'untitled', 'cancel': 'Cancel', 'share': 'Share'}
+
+
+class TkAskColours(unittest.TestCase):
+    """spark-screen-pick's Tk fallback takes its colours from shared_widgets.T, not hex.
+    It needs a display (run under xvfb-run); it skips without one."""
+
+    def setUp(self):
+        try:
+            tk.Tk().destroy()
+        except tk.TclError:
+            self.skipTest('no display')
+        import shared_widgets
+        self.sw = shared_widgets
+        self.addCleanup(shared_widgets.T.set_for_test, 'dark', False, True)
+
+    def colours_for(self, theme: str, high_contrast: bool = False):
+        self.sw.T.set_for_test(theme, high_contrast, True)
+        pick = load('system/usr/libexec/spark-screen-pick', 'spark_screen_pick')
+        seen = {}
+
+        def fake_mainloop(root, n=0):
+            seen['root'] = root.cget('bg')
+            seen['widgets'] = [w.cget('bg') for w in root.winfo_children()]
+            seen['listbox'] = next(w for w in root.winfo_children()
+                                   if isinstance(w, tk.Listbox)).cget('bg')
+            root.destroy()
+
+        outs = [{'name': 'DP-1', 'size': '1920x1080', 'desc': 'panel'}]
+        with mock.patch.object(tk.Tk, 'mainloop', fake_mainloop):
+            pick.ask_tk(outs, [], STRINGS)
+        return seen
+
+    def test_light_window_uses_the_light_palette(self):
+        seen = self.colours_for('light')
+        self.assertEqual(seen['root'], palettes.LIGHT['BG'])
+        self.assertEqual(seen['listbox'], palettes.LIGHT['PANEL'])
+
+    def test_dark_window_uses_the_dark_palette(self):
+        seen = self.colours_for('dark')
+        self.assertEqual(seen['root'], palettes.DARK['BG'])
+        self.assertEqual(seen['listbox'], palettes.DARK['PANEL'])
+
+    def test_high_contrast_light_window_uses_the_high_contrast_palette(self):
+        seen = self.colours_for('light', high_contrast=True)
+        self.assertEqual(seen['root'], palettes.LIGHT_HC['BG'])
 
 
 if __name__ == '__main__':
