@@ -357,6 +357,7 @@ FR = {
     'Preview': "Aperçu",
     'Sample button': "Bouton d'exemple",
     'Sign-in default saved.': "Défaut de connexion enregistré.",
+    'Nothing changed.': "Rien n'a été modifié.",
     'Sign-in screen': "Écran de connexion",
     'Text on a panel, with a button.': "Texte sur un panneau, avec un bouton.",
     'The sign-in screen, and anyone who has not picked their own look, use this. Changing it asks for the administrator password.': "L'écran de connexion, et toute personne qui n'a pas choisi son propre style, utilise ceci. Changer ce réglage demande le mot de passe administrateur.",

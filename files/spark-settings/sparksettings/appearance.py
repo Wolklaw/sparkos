@@ -113,11 +113,16 @@ def set_glitch(on: bool) -> bool:
         return core.spark_save('appearance', glitch=bool(on))
 
 
-def set_system_default(theme: str, glitch: bool) -> bool:
+def set_system_default(theme: str, glitch: bool) -> str:
     """The sign-in default: asks for the administrator's password (polkit) and writes
-    /etc/spark/appearance.json through the helper. False when refused or it failed."""
+    /etc/spark/appearance.json through the helper. Returns 'saved', 'cancelled' (the password
+    prompt was dismissed or not allowed: pkexec exits 126, or 127) or 'failed'."""
     if theme not in THEMES:
-        return False
-    rc, _out, _err = core.run(['pkexec', HELPER, 'set-default', '--theme', theme,
-                               '--glitch', 'on' if glitch else 'off'], timeout=180)
-    return rc == 0
+        return 'failed'
+    rc, _out, err = core.run(['pkexec', HELPER, 'set-default', '--theme', theme,
+                              '--glitch', 'on' if glitch else 'off'], timeout=180)
+    if rc == 0:
+        return 'saved'
+    if rc in (126, 127) and 'not installed' not in err:    # 127 "not installed" is a real failure
+        return 'cancelled'
+    return 'failed'

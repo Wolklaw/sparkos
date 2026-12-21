@@ -387,10 +387,10 @@ class Backends(unittest.TestCase):
             self.assertFalse(appearance.set_theme('blue'))
             self.assertEqual(core.spark_load('appearance')['theme'], 'dark')
             reset_calls()
-            self.assertTrue(appearance.set_system_default('light', False))
+            self.assertEqual(appearance.set_system_default('light', False), 'saved')
             self.assertIn('pkexec /usr/libexec/spark-appearance-helper set-default '
                           '--theme light --glitch off', calls())
-            self.assertFalse(appearance.set_system_default('blue', True))
+            self.assertEqual(appearance.set_system_default('blue', True), 'failed')
         finally:
             del os.environ['SPARK_APPEARANCE_SYSTEM']
 
@@ -595,6 +595,33 @@ class Window(unittest.TestCase):
         self.app.idle(10)
         self.assertIn('pkexec /usr/libexec/spark-appearance-helper set-default '
                       '--theme light --glitch off', calls())
+
+    def apply_sign_in_with_pkexec(self, rc):
+        from sparksettings.i18n import _
+        os.environ['FAKE_PKEXEC_RC'] = str(rc)
+        try:
+            self.app.open_page('appearance')
+            self.app.idle(5)
+            page = self.app.pages['appearance']
+            page.apply_sign_in()
+            self.app.idle(10)
+            return page.status.cget('text'), _
+        finally:
+            os.environ.pop('FAKE_PKEXEC_RC', None)
+
+    def test_sign_in_default_saved_says_so(self):
+        text, _ = self.apply_sign_in_with_pkexec(0)
+        self.assertEqual(text, _('Sign-in default saved.'))
+
+    def test_sign_in_default_cancelled_says_nothing_changed(self):
+        # pkexec exits 126 when the password prompt is dismissed, 127 when it is not authorized
+        for rc in (126, 127):
+            text, _ = self.apply_sign_in_with_pkexec(rc)
+            self.assertEqual(text, _('Nothing changed.'), rc)
+
+    def test_sign_in_default_failure_says_could_not_change(self):
+        text, _ = self.apply_sign_in_with_pkexec(1)
+        self.assertEqual(text, _('Could not change it.'))
 
     def test_every_page_opens(self):
         from sparksettings.pages import SIDEBAR

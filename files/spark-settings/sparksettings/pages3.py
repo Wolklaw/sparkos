@@ -191,8 +191,15 @@ class AppearancePage(Holder):
 
     def apply_sign_in(self):
         theme, glitch = self.sign_theme, self.sign_glitch
-        self.app.bg(lambda: appearance.set_system_default(theme, glitch),
-                    lambda ok: self.done(ok, _("Sign-in default saved.")))
+        self.app.bg(lambda: appearance.set_system_default(theme, glitch), self.sign_in_done)
+
+    def sign_in_done(self, result):
+        if result == 'saved':
+            self.say(_("Sign-in default saved."))
+        elif result == 'cancelled':           # the password prompt was dismissed: not a fault
+            self.say(_("Nothing changed."))
+        else:
+            self.say(_("Could not change it."), True)
 
     def pick_wallpaper(self, path):
         self.app.bg(lambda: appearance.set_wallpaper(path),
