@@ -20,6 +20,7 @@ import sys
 
 from gi.repository import GLib
 
+from sparkinstall import look
 from sparkinstall.anaconda import AnacondaError
 
 SOCKET_PATH = "/run/spark-install/backend.sock"
@@ -79,6 +80,20 @@ def _optional(item):
     return check
 
 
+def _one_of(options):
+    def check(value):
+        if not isinstance(value, str) or value not in options:
+            raise ValueError
+        return value
+    return check
+
+
+def _bool(value):
+    if not isinstance(value, bool):
+        raise ValueError
+    return value
+
+
 def _user(value):
     if value == "root":
         raise ValueError
@@ -123,11 +138,12 @@ CALLS = {
     "required_size": (),
     "install": (),
     "log_paths": (),
+    "set_look": (_one_of(look.THEMES), _bool),
     "quit": (),
 }
 
 CHANGES = {"set_language", "set_layouts", "set_timezone", "set_user", "scan", "select_disks",
-           "new_plan", "shrink", "remove", "set_encryption", "apply"}
+           "new_plan", "shrink", "remove", "set_encryption", "apply", "set_look"}
 
 
 def _error(rid, message):
@@ -137,12 +153,13 @@ def _error(rid, message):
 class Dispatcher:
     """Checks one request at a time and runs it. Never raises: every outcome is a reply."""
 
-    def __init__(self, anaconda, on_quit):
+    def __init__(self, anaconda, on_quit, run_path=look.RUN_PATH):
         self.anaconda = anaconda
         self.installing = False
         self.sink = None
         self._on_quit = on_quit
         self._install_started = False
+        self._run_path = run_path
 
     def handle(self, line):
         state = {"id": None}
@@ -183,6 +200,8 @@ class Dispatcher:
             return self._install(rid)
         if self._install_started and call in CHANGES:
             return _error(rid, "The install has started; nothing can change now.")
+        if call == "set_look":
+            return self._set_look(rid, *values)
         try:
             result = getattr(self.anaconda, call)(*values)
         except AnacondaError as e:
@@ -191,6 +210,14 @@ class Dispatcher:
             print(f"spark-install-backend: {call} failed: {type(e).__name__}", file=sys.stderr)
             return _error(rid, "Anaconda could not do that.")
         return {"id": rid, "ok": True, "result": result}
+
+    def _set_look(self, rid, theme, glitch):
+        try:
+            look.write_run(theme, glitch, run_path=self._run_path)
+        except OSError:
+            print("spark-install-backend: set_look could not write the run copy", file=sys.stderr)
+            return _error(rid, "The look could not be saved.")
+        return {"id": rid, "ok": True, "result": None}
 
     def _install(self, rid):
         if self._install_started:

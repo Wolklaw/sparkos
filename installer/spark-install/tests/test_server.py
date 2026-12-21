@@ -198,6 +198,54 @@ class DispatcherTest(unittest.TestCase):
         self.assertNotIn(("shrink", PLAN, "nvme0n1p3", 1048576), self.stub.calls)
 
 
+class SetLookTest(unittest.TestCase):
+    """The run copy of the look: the window asks, the backend writes it, nothing else is taken."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="spark-run-")
+        self.run_path = os.path.join(self.tmp, "appearance.json")
+        self.stub = StubAnaconda()
+        self.disp = server.Dispatcher(self.stub, on_quit=lambda: None, run_path=self.run_path)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_set_look_writes_the_run_copy_mode_0644(self):
+        reply = self.disp.handle(request("set_look", ["light", False]))
+        self.assertTrue(reply["ok"], reply)
+        with open(self.run_path, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"theme": "light", "glitch": False})
+        self.assertEqual(stat.S_IMODE(os.stat(self.run_path).st_mode), 0o644)
+        self.assertEqual(os.listdir(self.tmp), ["appearance.json"], "no temp file left behind")
+        self.assertEqual(self.stub.calls, [])
+
+    def test_set_look_rejects_bad_values_and_writes_nothing(self):
+        bad = [
+            request("set_look", ["neon", True]),
+            request("set_look", ["../dark", True]),
+            request("set_look", ["dark", "yes"]),
+            request("set_look", ["dark", 1]),
+            request("set_look", ["dark", None]),
+            request("set_look", ["dark"]),
+            request("set_look", ["dark", True, "/etc/cron.d/x"]),
+        ]
+        for line in bad:
+            self.assertFalse(self.disp.handle(line)["ok"], line)
+        self.assertFalse(os.path.exists(self.run_path))
+
+    def test_set_look_takes_no_path_from_the_client(self):
+        reply = self.disp.handle(request("set_look", ["dark", True, "/tmp/elsewhere.json"]))
+        self.assertFalse(reply["ok"])
+        self.assertFalse(os.path.exists("/tmp/elsewhere.json"))
+
+    def test_set_look_refused_once_the_install_started(self):
+        self.disp.handle(request("install"))
+        reply = self.disp.handle(request("set_look", ["light", False], rid=3))
+        self.assertFalse(reply["ok"])
+        self.assertFalse(os.path.exists(self.run_path))
+
+
+
 class GraceTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()

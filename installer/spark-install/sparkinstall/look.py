@@ -3,9 +3,9 @@ and the window CSS built from the shared palette. No GTK here: the CSS builder i
 app.py hands it to a11y.Live.
 
 The choice is saved twice: in the live user's ~/.config/spark/appearance.json (a11y.Live reloads it,
-so the window restyles at once) and in /run/spark-install/appearance.json, which Task 7's %post
-hand-off copies into the installed system. Only `theme` and `glitch` are written; the other keys
-(text size, high contrast, motion) stay as they were.
+so the window restyles at once) and in /run/spark-install/appearance.json, which the backend writes
+when the window calls set_look and Task 7's %post hand-off copies into the installed system. Only
+`theme` and `glitch` are written; the other keys (text size, high contrast, motion) stay as they were.
 """
 
 import json
@@ -27,24 +27,46 @@ def choice(environ=None) -> tuple:
     return settings.theme, settings.glitch
 
 
-def set_choice(theme: str, glitch: bool, environ=None, run_path: str = RUN_PATH) -> None:
+def _check(theme, glitch) -> None:
     if theme not in THEMES:
         raise ValueError(f"unknown theme {theme!r}")
     if not isinstance(glitch, bool):
         raise ValueError("glitch must be true or false")
-    for path in (a11y.appearance_path(environ), run_path):
-        _merge(path, {"theme": theme, "glitch": glitch})
 
 
-def _merge(path: str, values: dict) -> None:
-    """Writes `values` into the JSON object at `path`, keeping the keys it has, atomically."""
+def set_choice(theme: str, glitch: bool, client, environ=None, done=None) -> None:
+    """Asks the backend to write the run copy (set_look). Only when it has, the live user file
+    is written too, so a refused look leaves both files as they were. done(ok, message) once."""
+    _check(theme, glitch)
+    done = done or (lambda ok, message: None)
+
+    def sent(ok, result):
+        if not ok:
+            done(False, result)
+            return
+        _merge(a11y.appearance_path(environ), {"theme": theme, "glitch": glitch})
+        done(True, None)
+    client.call("set_look", theme, glitch, done=sent)
+
+
+def write_run(theme: str, glitch: bool, run_path: str = RUN_PATH) -> None:
+    """Backend (root) side of set_look: the run copy that Task 7's %post hands to the system.
+    Mode 0644; the path is the backend's own, never the client's."""
+    _check(theme, glitch)
+    _merge(run_path, {"theme": theme, "glitch": glitch}, mode=0o644)
+
+
+def _merge(path: str, values: dict, mode: int = 0o600) -> None:
+    """Writes `values` into the JSON object at `path`, keeping the keys it has, atomically.
+    A file that exists but can't be read is an error, not an empty file: nothing is overwritten.
+    A file that is not JSON holds nothing to keep, so it is replaced."""
     data = {}
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except FileNotFoundError:
         pass
-    except (OSError, ValueError):
+    except ValueError:
         data = {}
     if not isinstance(data, dict):
         data = {}
@@ -53,6 +75,7 @@ def _merge(path: str, values: dict) -> None:
     os.makedirs(folder, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=folder, prefix=".appearance-", suffix=".tmp")
     try:
+        os.fchmod(fd, mode)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
             f.write("\n")
