@@ -121,6 +121,16 @@ def click_word(scr, word, last=False):
     return True
 
 
+def click_next(scr):
+    """The primary button is bottom right on every page. tesseract misses its label on the
+    teal button (50832096502: Welcome's Next, at 1224,768 of 1280x800), so click the spot."""
+    if click_word(scr, "Next"):
+        return True
+    w, h = scr.size
+    scr.click_at(w - 56, h - 32)
+    return True
+
+
 def step(result, label, ok, detail=""):
     result("PASS" if ok else "FAIL", label, detail)
     return ok
@@ -134,13 +144,13 @@ def drive(vm, W, result):
                 wait_for(scr, [TITLES["welcome"]], 600, "welcome"), "Welcome page on screen"):
         return False
     # 2. Welcome -> Keyboard
-    if not click_word(scr, "Next"):
+    if not click_next(scr):
         return step(result, "Welcome: Next", False, "no Next on screen")
     if not wait_for(scr, [TITLES["keyboard"]], 60, "keyboard"):
         return step(result, "Welcome page goes to Keyboard", False, "no Keyboard title")
     step(result, "Welcome page goes to Keyboard", True)
     # 3. Keyboard (us stays) -> Time zone
-    click_word(scr, "Next")
+    click_next(scr)
     if not wait_for(scr, [TITLES["timezone"]], 60, "timezone"):
         return step(result, "Keyboard page goes to Time zone", False, "no Time zone title")
     # 4. Time zone: type Toronto in the search field, pick it
@@ -152,7 +162,7 @@ def drive(vm, W, result):
     picked = click_word(scr, "Toronto")
     if not step(result, "Time zone: Toronto is picked", picked and scr.has("Toronto"), "Time zone list"):
         return False
-    click_word(scr, "Next")
+    click_next(scr)
     if not wait_for(scr, [TITLES["disk"]], 60, "disk"):
         return step(result, "Time zone page goes to Disk", False, "no Disk title")
     # 5. Disk: make room, shrink the NTFS partition to about half with the slider
@@ -165,7 +175,7 @@ def drive(vm, W, result):
         _, x, y, w, h = hit
         scr.click_at(scr.size[0] // 2, y + 3 * h)  # the slider's trough, under its label
     time.sleep(2)
-    click_word(scr, "Next")
+    click_next(scr)
     if not wait_for(scr, [TITLES["account"]], 60, "account"):
         return step(result, "Disk page goes to Account (shrink chosen)", False,
                     "no Account title: the Disk page may still show a problem")
@@ -184,7 +194,7 @@ def drive(vm, W, result):
     vm.keys("tab")
     vm.type("sparkos-install-test")
     time.sleep(1)
-    click_word(scr, "Next")
+    click_next(scr)
     if not wait_for(scr, [TITLES["look"]], 60, "look"):
         return step(result, "Account page goes to Look", False, "no Look title")
     # 7. Look: Light, then Glitch off (Tab from the theme choice reaches the switch)
@@ -197,7 +207,7 @@ def drive(vm, W, result):
     vm.keys("spc")
     time.sleep(1)
     step(result, "Look: Light and Glitch off chosen", True, "keyboard on the glitch switch")
-    click_word(scr, "Next")
+    click_next(scr)
     if not wait_for(scr, [TITLES["review"]], 60, "review"):
         return step(result, "Look page goes to Review", False, "no Review title")
     # 8. Review lists the shrink, then Install
