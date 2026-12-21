@@ -366,6 +366,34 @@ class Backends(unittest.TestCase):
         finally:
             del os.environ['SPARK_SETTINGS_SHARE_DIRS']
 
+    def test_theme_and_glitch_switches(self):
+        from sparksettings import appearance
+        user = core.spark_file('appearance')
+        if os.path.exists(user):
+            os.remove(user)
+        sysfile = os.path.join(_tmp, 'system-appearance.json')
+        with open(sysfile, 'w') as f:
+            json.dump({'theme': 'light', 'glitch': False}, f)
+        os.environ['SPARK_APPEARANCE_SYSTEM'] = sysfile
+        try:
+            now = appearance.get()
+            self.assertEqual((now['system_theme'], now['system_glitch']), ('light', False))
+            self.assertEqual((now['theme'], now['glitch']), ('light', False))   # no choice of theirs
+            self.assertTrue(appearance.set_theme('dark'))
+            self.assertTrue(appearance.set_glitch(True))
+            now = appearance.get()
+            self.assertEqual((now['theme'], now['glitch']), ('dark', True))     # their file wins
+            self.assertEqual(core.spark_load('appearance')['theme'], 'dark')
+            self.assertFalse(appearance.set_theme('blue'))
+            self.assertEqual(core.spark_load('appearance')['theme'], 'dark')
+            reset_calls()
+            self.assertTrue(appearance.set_system_default('light', False))
+            self.assertIn('pkexec /usr/libexec/spark-appearance-helper set-default '
+                          '--theme light --glitch off', calls())
+            self.assertFalse(appearance.set_system_default('blue', True))
+        finally:
+            del os.environ['SPARK_APPEARANCE_SYSTEM']
+
     def test_startup_add_and_remove(self):
         from sparksettings import startup
         os.makedirs(os.path.join(_tmp, 'autostart'), exist_ok=True)
@@ -519,6 +547,12 @@ class SelfTest(unittest.TestCase):
         self.assertIn('self-test passed', r.stdout)
 
 
+def _descendants(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from _descendants(child)
+
+
 @unittest.skipUnless(have_display(), 'no display')
 class Window(unittest.TestCase):
     app = None
@@ -531,6 +565,36 @@ class Window(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.app.root.destroy()
+
+    def test_appearance_page_switches_theme_and_glitch(self):
+        from sparksettings import appearance
+        from sparksettings.widgets import Segmented
+        self.app.open_page('appearance')
+        self.app.idle(5)
+        page = self.app.pages['appearance']
+        segs = [w for w in _descendants(page.holder) if isinstance(w, Segmented)]
+        themes = [s for s in segs if set(s.labels) == {'dark', 'light'}]
+        glitches = [s for s in segs if set(s.labels) == {'on', 'off'}]
+        self.assertEqual(len(themes), 2)      # their own, then the sign-in screen's
+        self.assertEqual(len(glitches), 2)
+        mine_theme, mine_glitch = themes[0], glitches[0]
+        mine_theme.set('light', fire=True)
+        self.app.idle(5)
+        self.assertEqual(core.spark_load('appearance')['theme'], 'light')
+        mine_glitch.set('off', fire=True)
+        self.app.idle(5)
+        self.assertIs(core.spark_load('appearance')['glitch'], False)
+        mine_theme.set('dark', fire=True)
+        mine_glitch.set('on', fire=True)
+        self.app.idle(5)
+        self.assertEqual((appearance.get()['theme'], appearance.get()['glitch']), ('dark', True))
+        reset_calls()
+        themes[1].set('light', fire=True)
+        glitches[1].set('off', fire=True)
+        page.apply_sign_in()
+        self.app.idle(10)
+        self.assertIn('pkexec /usr/libexec/spark-appearance-helper set-default '
+                      '--theme light --glitch off', calls())
 
     def test_every_page_opens(self):
         from sparksettings.pages import SIDEBAR

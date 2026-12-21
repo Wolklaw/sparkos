@@ -1,0 +1,4 @@
+#!/bin/sh
+# Records the call; the helper itself is not run (the sign-in default is tested in files/system).
+printf "%s\n" "pkexec $*" >> "${FAKE_LOG:-/dev/null}"
+exit "${FAKE_PKEXEC_RC:-0}"

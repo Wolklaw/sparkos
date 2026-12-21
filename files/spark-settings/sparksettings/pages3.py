@@ -13,7 +13,7 @@ from .app import Page
 from .i18n import _
 from .lang import local_units
 from .ui import Choice, Dialog, Slider, entry, label
-from .widgets import T, Toggle, WolkButton, style
+from .widgets import T, Segmented, Toggle, WolkButton, style
 
 
 def clear(frame):
@@ -52,7 +52,10 @@ class Holder(Page):
 # ──────────────────────────── Appearance ────────────────────────────
 class AppearancePage(Holder):
     key, title = 'appearance', "Appearance"
-    index = [("Wallpaper", "background picture desktop"),
+    index = [("Theme", "dark light colours color look"),
+             ("Glitch", "channel slip effect calm off"),
+             ("Sign-in screen", "login greeter lock default admin"),
+             ("Wallpaper", "background picture desktop"),
              ("Cursor", "mouse pointer size theme"),
              ("Window animations", "effects windows motion reduced"),
              ("Fonts", "text font size install"),
@@ -70,6 +73,8 @@ class AppearancePage(Holder):
         self.now = now
         clear(self.holder)
         h, f10, f9 = self.holder, self.app.font(10), self.app.font(9)
+        self.look_box(h, now, f9)
+        self.sign_in_box(h, now, f9)
         box = self.section(h, _("Wallpaper"))
         r = self.row(box, _("Picture"))
         opts = [(n, p) for n, p in papers]
@@ -97,6 +102,41 @@ class AppearancePage(Holder):
         box = self.section(h, _("Fonts"))
         self.link_row(box, _("Manage fonts (see, install, remove)"), _("Open Spark Fonts"),
                       lambda: self.open_app('spark-fonts', "Spark Fonts"), 'spark-fonts')
+
+    def look_box(self, h, now, f9):
+        box = self.section(h, _("Look"))
+        r = self.row(box, _("Theme"))
+        Segmented(r, [(_("Dark"), 'dark'), (_("Light"), 'light')], now['theme'],
+                  self.pick_theme, f9).pack(anchor='w')
+        r = self.row(box, _("Glitch"))
+        Segmented(r, [(_("On"), 'on'), (_("Off"), 'off')], 'on' if now['glitch'] else 'off',
+                  lambda v: self.pick_glitch(v == 'on'), f9).pack(anchor='w')
+        self.preview(box, f9)
+
+    def preview(self, box, f9):
+        frame = style(tk.Frame(box, padx=1, pady=1), bg='line2')
+        frame.pack(fill='x', pady=(10, 0))
+        inner = style(tk.Frame(frame, padx=12, pady=10), bg='panel')
+        inner.pack(fill='x')
+        label(inner, _("Preview"), self.app.font(10)).pack(anchor='w')
+        label(inner, _("Text on a panel, with a button."), self.app.font(9, False),
+              fg='muted').pack(anchor='w', pady=(4, 8))
+        WolkButton(inner, _("Sample button"), lambda: None, f9, 'ghost').pack(anchor='w')
+
+    def sign_in_box(self, h, now, f9):
+        box = self.section(h, _("Sign-in screen"))
+        label(box, _("The sign-in screen, and anyone who has not picked their own look, use "
+                     "this. Changing it asks for the administrator password."),
+              self.app.font(8, False), fg='dim').pack(anchor='w', pady=(0, 6))
+        self.sign_theme, self.sign_glitch = now['system_theme'], now['system_glitch']
+        r = self.row(box, _("Theme"))
+        Segmented(r, [(_("Dark"), 'dark'), (_("Light"), 'light')], self.sign_theme,
+                  lambda v: setattr(self, 'sign_theme', v), f9).pack(anchor='w')
+        r = self.row(box, _("Glitch"))
+        Segmented(r, [(_("On"), 'on'), (_("Off"), 'off')], 'on' if self.sign_glitch else 'off',
+                  lambda v: setattr(self, 'sign_glitch', v == 'on'), f9).pack(anchor='w')
+        r = self.row(box, _("Apply"))
+        WolkButton(r, _("Apply (admin)"), self.apply_sign_in, f9, 'ghost').pack(anchor='w')
 
     def taskbar_box(self, h, f10, f9):
         box = self.section(h, _("Taskbar"))
@@ -142,6 +182,17 @@ class AppearancePage(Holder):
 
     def done(self, ok, text):
         self.say(text if ok else _("Could not change it."), not ok)
+
+    def pick_theme(self, theme):
+        self.app.bg(lambda: appearance.set_theme(theme), lambda ok: self.done(ok, _("Saved.")))
+
+    def pick_glitch(self, on):
+        self.app.bg(lambda: appearance.set_glitch(on), lambda ok: self.done(ok, _("Saved.")))
+
+    def apply_sign_in(self):
+        theme, glitch = self.sign_theme, self.sign_glitch
+        self.app.bg(lambda: appearance.set_system_default(theme, glitch),
+                    lambda ok: self.done(ok, _("Sign-in default saved.")))
 
     def pick_wallpaper(self, path):
         self.app.bg(lambda: appearance.set_wallpaper(path),
