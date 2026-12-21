@@ -1,23 +1,20 @@
 name: installer-iso
-# Builds the SparkOS installer (live ISO), boots it once in a VM,
-# and uploads it to the "installer" release in parts under 2 GiB (GitHub's limit per
-# release file), with a join script for Windows and Linux. The release is a draft (not
-# public) until the owner publishes it by hand; this workflow never publishes it.
+# Builds the SparkOS installer (live ISO) and boots it once in a VM. The ISO is kept as a run
+# artifact only: installer-install-test.yml installs it in VMs, and installer-publish.yml publishes
+# it to the "installer" release, in parts under 2 GiB (GitHub's limit per release file), only when
+# every test leg passed on main. This workflow never publishes.
+# On main, a build waits for both stable images to carry Spark Install's system (the gate job).
+# On another branch, it builds from that branch's images (build.yml, Run workflow on the branch).
 # One ISO for every PC: it carries both images (sparkos and sparkos-nvidia) and installs the one
 # for the PC's graphics (installer/system_files/shared/usr/libexec/sparkos-pick-image).
 # Adapted from Bazzite's build_iso.yml (github.com/ublue-os/bazzite, Apache-2.0).
 on:
   workflow_dispatch:
-    inputs:
-      publish:
-        description: Publish to the installer release (main only); otherwise keep the ISO as a run artifact
-        type: boolean
-        default: true
   schedule:
     - cron: "30 9 * * 1" # Mondays, after the daily image build
 
 permissions:
-  contents: write # publish the release
+  contents: read
   packages: read
 
 concurrency:
@@ -34,7 +31,46 @@ env:
   RELEASE: installer
 
 jobs:
+  gate:
+    # On main, build only when the stable images have Spark Install's system (the commit that
+    # first added its launcher is an ancestor of both images' revision). Otherwise the run ends
+    # here with success and the current ISO stays where it is.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check the stable images have Spark Install
+        id: check
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          first=$(git log --format=%H --reverse -- installer/spark-install/spark-install | head -1)
+          [ -n "$first" ] || { echo "::error::no commit adds installer/spark-install/spark-install"; exit 1; }
+          ok=true
+          for ref in ghcr.io/wolklaw/sparkos:stable ghcr.io/wolklaw/sparkos-nvidia:stable; do
+            rev=$(skopeo inspect --no-tags --format '{{index .Labels "org.opencontainers.image.revision"}}' "docker://$ref" 2>/dev/null || true)
+            if [ -n "$rev" ] && git merge-base --is-ancestor "$first" "$rev" 2>/dev/null; then
+              echo "$ref has Spark Install (revision $rev)"
+            else
+              echo "$ref: revision ${rev:-unknown}, not after $first"; ok=false
+            fi
+          done
+          if [ "$ok" = true ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Keeping the current ISO::stable doesn't have Spark Install's system yet; keeping the current ISO"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          fi
+
   iso:
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     steps:
@@ -69,6 +105,22 @@ jobs:
 
       - name: Pick the channel
         run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            # A branch builds from its own images (build.yml's br-<branch>-<fedora> tag), never latest
+            BRANCH=$(echo "$GITHUB_REF_NAME" | tr -c 'a-zA-Z0-9_.\n-' '-')
+            FEDORA=$(skopeo inspect --no-tags --format '{{index .Labels "org.opencontainers.image.version"}}' docker://ghcr.io/wolklaw/sparkos:stable | cut -d. -f1)
+            [[ $FEDORA =~ ^[0-9]+$ ]] || { echo "::error::no Fedora version in the stable image's labels"; exit 1; }
+            for var in IMAGE IMAGE_NVIDIA; do
+              name=${!var%:stable}
+              ref="$name:br-$BRANCH-$FEDORA"
+              if ! skopeo inspect --no-tags --format '{{.Digest}}' "docker://$ref" > /dev/null 2>&1; then
+                echo "::error title=No branch image::$ref does not exist. Run build.yml on this branch first (gh workflow run build.yml -r $GITHUB_REF_NAME)."
+                exit 1
+              fi
+              echo "$var=$ref" >> "$GITHUB_ENV"
+            done
+            exit 0
+          fi
           # The payload, and the image the installed PC switches to, is the stable tag. Until the
           # first promotion there is none: build from latest then, and say so.
           for var in IMAGE IMAGE_NVIDIA; do
@@ -188,68 +240,13 @@ jobs:
           } > join-iso.sh
           chmod +x join-iso.sh
           { echo "sparkos $(cat /tmp/image-digest)"; echo "sparkos-nvidia $(cat /tmp/image-digest-nvidia)"; } > image-digest.txt
+          cp /tmp/installer-apps.txt installer-apps.txt
           ls -lh
 
-      # Builds from other branches (and publish=false) are kept as an artifact for
-      # installer-install-test.yml instead of replacing the release
       - name: Keep the ISO as a run artifact
-        if: github.ref != 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && !inputs.publish)
         uses: actions/upload-artifact@v7
         with:
           name: installer-iso
           path: out/
           compression-level: 0
           retention-days: 3
-
-      - name: Publish to the installer release
-        if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          cd out
-          SIZE=$(awk '{s+=$1} END {printf "%.1f", s/1024/1024/1024}' < <(stat -c %s "$ISO_NAME".part*))
-          {
-            echo "The SparkOS installer, built $(date -u +%Y-%m-%d) from \`$IMAGE\` (\`$(cat /tmp/image-digest)\`) and \`$IMAGE_NVIDIA\` (\`$(cat /tmp/image-digest-nvidia)\`)."
-            echo
-            echo "**Download all the files below**, then run \`join-iso.cmd\` (Windows) or \`join-iso.sh\` (Linux)."
-            echo "It joins the parts into \`$ISO_NAME\` ($SIZE GiB) and checks its SHA-256."
-            echo "Write the ISO to a USB stick (16 GB or larger) with Fedora Media Writer (Custom image) or Rufus (DD mode)."
-            echo "The parts exist because GitHub limits each release file to 2 GiB."
-            echo
-            echo "**Apps:** SparkOS ships only its own apps, as part of the system: Soot, FreeSuite, Spark Files, Spark Terminal, Spark Snip, Spark Media, Spark Welcome, Spark Games, Spark Monitor, Spark Edit, Spark Calc, Spark Archive, Spark Scan, Spark Run, Spark Link, Spark Store and Spark Update."
-            echo "Everything else installs from Spark Store, or by double-clicking a downloaded .exe, .AppImage or .rpm."
-            if grep -q . /tmp/installer-apps.txt; then
-              echo; echo "Extra Flatpaks carried by this installer:"; echo '```'; cat /tmp/installer-apps.txt; echo '```'
-            fi
-            echo
-            echo "**Install guide:** [docs/install.md](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/install.md). It installs next to Windows, which stays; you pick the system at power-on. Back up first."
-            echo
-            echo "**Graphics:** one installer for every PC. It checks the graphics card when it starts: with an Nvidia GeForce GTX 16, RTX 20 or newer, SparkOS installs with Nvidia's own driver; with AMD, Intel or an older Nvidia card, it installs with the open drivers. Only one of the two goes on the disk. The Nvidia driver has not been tested on a real Nvidia PC yet."
-            echo
-            echo "**Tested:** every installer build is installed next to a Windows disk in a VM (separate disks, a shared boot partition, and Secure Boot on), then booted. SparkOS has been installed on one real PC so far, so expect rough edges."
-            echo
-            echo "SparkOS is source-available, not open source: see [LICENSE](https://github.com/$GITHUB_REPOSITORY/blob/main/LICENSE)."
-          } > notes.md
-          TITLE="SparkOS installer"
-          gh release view "$RELEASE" >/dev/null 2>&1 || \
-            gh release create "$RELEASE" --draft --target main --title "$TITLE" --notes "Building..." --latest=false
-          gh release upload "$RELEASE" "$ISO_NAME".part* join-iso.cmd join-iso.sh SHA256SUMS --clobber
-          gh release edit "$RELEASE" --notes-file notes.md --title "$TITLE ($(date -u +%Y-%m-%d))"
-          # Point the tag at the commit this ISO was built from, and if the release is already
-          # public, publish it again so GitHub shows this build's date instead of the first one's.
-          # A draft stays a draft: the owner publishes it by hand. A draft has no tag yet, so
-          # create it when it is missing.
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE" >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$RELEASE" -f sha="$GITHUB_SHA" -F force=true >/dev/null
-          else
-            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$RELEASE" -f sha="$GITHUB_SHA" >/dev/null
-          fi
-          if [ "$(gh release view "$RELEASE" --json isDraft --jq .isDraft)" = false ]; then
-            gh release edit "$RELEASE" --draft=true
-            gh release edit "$RELEASE" --draft=false --latest
-          fi
-          # Remove parts left over from an older, larger ISO
-          keep=$(ls "$ISO_NAME".part* join-iso.cmd join-iso.sh SHA256SUMS)
-          gh release view "$RELEASE" --json assets --jq '.assets[].name' | while read -r a; do
-            grep -qxF "$a" <<<"$keep" || gh release delete-asset "$RELEASE" "$a" --yes
-          done

@@ -143,6 +143,10 @@ class VM:
             cmd += ["-drive", f"file={W}/{img},format=raw,if=none,id={serial}",
                     "-device", f"nvme,serial={serial},drive={serial}"]
         if self.phase == "install":
+            if getattr(a, "drive_gui", False):
+                # Mouse clicks land on words the window shows (drive-spark-install.py); -no-reboot
+                # makes a reboot from the kiosk end the QEMU process, which the driver checks
+                cmd += ["-device", "usb-tablet,bus=xhci.0", "-no-reboot"]
             cmd += ["-drive", f"file={a.iso},format=raw,if=none,id=stick,readonly=on",
                     "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=0",
                     "-drive", f"file={W}/kstest.img,format=raw,if=none,id=kst",
@@ -313,6 +317,20 @@ def install(a):
         vm.qmp.cmd("system_reset")
     result(a.work, "PASS", f"ISO boots from a USB stick ({fw})", "SparkOS GRUB menu on screen")
     vm.type("boot\n")
+    if getattr(a, "drive_gui", False):
+        # The live session opens Spark Install by itself (no kickstart): drive the window
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "drive_spark_install", os.path.join(os.path.dirname(os.path.abspath(__file__)), "drive-spark-install.py"))
+        drv = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(drv)
+        ok = drv.drive(vm, a.work, lambda status, what, detail: result(a.work, status, what, detail))
+        vm.stop(240)
+        if not ok:
+            result(a.work, "FAIL", "Spark Install walk finished", "the walk stopped at a FAIL above")
+            return 1
+        result(a.work, "PASS", "Spark Install walk finished", f"{vm.minutes()} from power on")
+        return 0
     # Wait for the root shell, then start the live script from the KSTEST disk
     script = a.live_script
     start_cmd = f"mkdir -p /run/kst; until mount -L KSTEST /run/kst; do sleep 2; done; cp /run/kst/{script} /tmp/; bash /tmp/{script}\n"
@@ -500,6 +518,8 @@ def main():
                     help="install: force this image (sparkos.image= at GRUB); boot: expect it")
     ap.add_argument("--live-script", default="run-in-live.sh",
                     help="install: script name on the KSTEST disk to run in the live session")
+    ap.add_argument("--drive-gui", action="store_true",
+                    help="install: no kickstart; drive the Spark Install window with the mouse and keys")
     ap.add_argument("--check-look", default="",
                     help="boot: verify user sparktest and appearance.json theme (e.g. light)")
     ap.add_argument("--timeout", type=int, default=120, help="install minutes")

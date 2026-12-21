@@ -17,6 +17,15 @@ name: installer-install-test
 # The ISO carries both images and picks one from the graphics card. The VM has no Nvidia card, so
 # those legs install sparkos; the nvidia-image leg forces sparkos-nvidia at GRUB
 # (sparkos.image=sparkos-nvidia) and checks that image is the one installed and booted.
+#
+# The spark-install-gui leg does not use the kickstart: it boots the ISO the same way, lets Spark
+# Install open on its own in the live session, and drives the window with the keyboard
+# (.github/scripts/install-test/drive-spark-install.py), then boots the installed disk and checks the
+# look the window picked reached the installed system. The other legs prove the installer's
+# kickstart path; this one proves the window.
+#
+# installer-publish.yml publishes the ISO only when every leg passed on main; each leg names the
+# installer-iso run it tested in tested-iso.txt.
 on:
   workflow_dispatch:
     inputs:
@@ -60,13 +69,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ inputs.spike && fromJSON('[{"leg":"spike","layout":"shared-esp","sb":false,"spike":true}]') || fromJSON('[{"leg":"shared-esp","layout":"shared-esp","sb":false},{"leg":"two-disks","layout":"two-disks","sb":false},{"leg":"two-disks-secure-boot","layout":"two-disks","sb":true},{"leg":"nvidia-image","layout":"shared-esp","sb":false,"image":"sparkos-nvidia"}]') }}
+        include: ${{ inputs.spike && fromJSON('[{"leg":"spike","layout":"shared-esp","sb":false,"spike":true}]') || fromJSON('[{"leg":"shared-esp","layout":"shared-esp","sb":false},{"leg":"two-disks","layout":"two-disks","sb":false},{"leg":"two-disks-secure-boot","layout":"two-disks","sb":true},{"leg":"nvidia-image","layout":"shared-esp","sb":false,"image":"sparkos-nvidia"},{"leg":"spark-install-gui","layout":"shared-esp","sb":false,"gui":true}]') }}
     env:
       RELEASE: ${{ inputs.release || 'installer' }}
       LAYOUT: ${{ matrix.layout }}
       SB: ${{ matrix.sb && '--sb' || '' }}
       IMAGE_NAME: ${{ matrix.image || 'sparkos' }}
       SPIKE: ${{ matrix.spike && 'true' || 'false' }}
+      GUI: ${{ matrix.gui && 'true' || 'false' }}
       T: .github/scripts/install-test
     steps:
       - uses: actions/checkout@v7
@@ -144,6 +154,7 @@ jobs:
           rm -f $iso_name.part*
           # Both list the main image's digest first, then the Nvidia image's
           nth=1; [ "$IMAGE_NAME" = sparkos-nvidia ] && nth=2
+          echo "${run:-release}" >"$W/tested-iso.txt"
           if [ -n "$run" ]; then
             echo "From installer-iso run $run" | tee "$W/release-notes.md"
             grep -oE 'sha256:[0-9a-f]{64}' image-digest.txt | sed -n "${nth}p" >"$W/expected-digest" || true
@@ -184,7 +195,8 @@ jobs:
         run: |
           force=(); [ "$IMAGE_NAME" = sparkos ] || force=(--image "$IMAGE_NAME")
           script=(); [ "$SPIKE" = true ] && script=(--live-script spike-in-live.sh)
-          /usr/bin/python3 "$T/vm.py" install --work "$W" --layout "$LAYOUT" --iso "$ISO" $SB "${force[@]}" "${script[@]}" --timeout 120
+          gui=(); [ "$GUI" = true ] && gui=(--drive-gui)
+          /usr/bin/python3 "$T/vm.py" install --work "$W" --layout "$LAYOUT" --iso "$ISO" $SB "${force[@]}" "${script[@]}" "${gui[@]}" --timeout 120
 
       - name: Collect the installer logs
         if: always()
@@ -215,7 +227,7 @@ jobs:
 
       - name: Boot the installed disk without the ISO
         run: |
-          look=(); [ "$SPIKE" = true ] && look=(--check-look light)
+          look=(); { [ "$SPIKE" = true ] || [ "$GUI" = true ]; } && look=(--check-look light)
           /usr/bin/python3 "$T/vm.py" boot --work "$W" --layout "$LAYOUT" $SB --image "$IMAGE_NAME" \
             --expect-digest "$(cat "$W/expected-digest" 2>/dev/null)" "${look[@]}"
           cat "$W/installed-check.txt" | tr -d '\r' || true
@@ -257,5 +269,6 @@ jobs:
             ${{ env.W }}/release-notes.md
             ${{ env.W }}/iso_*.cfg
             ${{ env.W }}/spike-result.json
+            ${{ env.W }}/tested-iso.txt
             ${{ env.W }}/fixtures/
           retention-days: 14

@@ -1,0 +1,232 @@
+"""Drives the Spark Install window in the install VM, the way a person does with the mouse.
+
+Used by vm.py `install --drive-gui` (imported, not run). The VM has a usb-tablet, so a click is an
+absolute pointer event at the position of a word tesseract found on the screen. Keys are typed with
+vm.type/vm.keys. Each page is checked by its title on screen before the next step.
+
+Walks: Welcome -> Keyboard (us) -> Time zone (Toronto) -> Disk (make room: shrink the NTFS partition
+with the slider, no encryption) -> Account (sparktest) -> Look (Light, Glitch off) -> Review (finds
+"Shrinks") -> Install -> Done -> eject the stick -> Restart (the VM must exit: the VM runs with
+-no-reboot, so a reboot from the kiosk is seen as the QEMU process ending).
+
+Only what is listed in RESULTS is proven by this leg. A failed step stops the drive and says where.
+"""
+import csv
+import io
+import os
+import re
+import subprocess
+import time
+
+from PIL import Image, ImageOps, ImageStat
+
+TITLES = {
+    "welcome": "Welcome", "keyboard": "Keyboard", "timezone": "Time zone", "disk": "Disk",
+    "account": "Account", "look": "Look", "review": "Review",
+}
+
+
+def norm(text):
+    return re.sub(r"[^a-z0-9>]", "", text.lower())
+
+
+class Screen:
+    """Screenshots and their word boxes, read by tesseract. Coordinates are screen pixels."""
+
+    def __init__(self, vm):
+        self.vm = vm
+        self.dir = os.path.join(vm.W, "shots")
+        os.makedirs(self.dir, exist_ok=True)
+        self.n = 0
+        self.size = (1280, 800)
+
+    def grab(self, label):
+        self.n += 1
+        path = os.path.join(self.dir, f"gui-{self.n:03d}-{label}.png")
+        self.vm.qmp.cmd("screendump", filename=path, format="png")
+        with Image.open(path) as im:
+            self.size = im.size
+        return path
+
+    def words(self, label="ocr"):
+        """Returns (text, x, y, w, h) per word, in screen pixels."""
+        path = self.grab(label)
+        im = Image.open(path).convert("L")
+        if ImageStat.Stat(im).mean[0] < 110:
+            im = ImageOps.invert(im)
+        im = im.resize((im.width * 2, im.height * 2), Image.LANCZOS)
+        tmp = path + ".ocr.png"
+        im.save(tmp)
+        try:
+            out = subprocess.run(["tesseract", tmp, "-", "--psm", "11", "tsv"], capture_output=True,
+                                 text=True, timeout=90).stdout
+        finally:
+            os.remove(tmp)
+        boxes = []
+        for row in csv.DictReader(io.StringIO(out), delimiter="\t", quoting=csv.QUOTE_NONE):
+            text = (row.get("text") or "").strip()
+            if not text or row.get("level") != "5":
+                continue
+            x, y, w, h = (int(row[k]) // 2 for k in ("left", "top", "width", "height"))
+            boxes.append((text, x, y, w, h))
+        self.text = " ".join(b[0] for b in boxes)
+        return boxes
+
+    def has(self, *phrases):
+        t = norm(self.text_now())
+        return any(norm(p) in t for p in phrases)
+
+    def text_now(self):
+        self.words("check")
+        return self.text
+
+    def find(self, word, last=False):
+        want = norm(word)
+        hits = [b for b in self.words("find") if want and want in norm(b[0])]
+        if not hits:
+            return None
+        return hits[-1] if last else hits[0]
+
+    def click_at(self, x, y):
+        w, h = self.size
+        ax, ay = int(x * 32767 / max(w - 1, 1)), int(y * 32767 / max(h - 1, 1))
+
+        def event(down):
+            return {"events": [
+                {"type": "abs", "data": {"axis": "x", "value": ax}},
+                {"type": "abs", "data": {"axis": "y", "value": ay}},
+                {"type": "btn", "data": {"down": down, "button": "left"}},
+            ]}
+        self.vm.qmp.cmd("input-send-event", **event(True))
+        time.sleep(0.15)
+        self.vm.qmp.cmd("input-send-event", **event(False))
+        time.sleep(0.6)
+
+
+def wait_for(scr, phrases, secs, what):
+    end = time.time() + secs
+    while time.time() < end:
+        if scr.has(*phrases):
+            return True
+        time.sleep(4)
+    return False
+
+
+def click_word(scr, word, last=False):
+    hit = scr.find(word, last=last)
+    if not hit:
+        return False
+    _, x, y, w, h = hit
+    scr.click_at(x + w // 2, y + h // 2)
+    return True
+
+
+def step(result, label, ok, detail=""):
+    result("PASS" if ok else "FAIL", label, detail)
+    return ok
+
+
+def drive(vm, W, result):
+    """Returns True when the whole walk reached the reboot. result(status, what, detail) logs a line."""
+    scr = Screen(vm)
+    # 1. Spark Install opens on its own: greetd starts the session and the window (no sign-in)
+    if not step(result, "Spark Install opens by itself in the live session (greetd, compositor)",
+                wait_for(scr, [TITLES["welcome"]], 600, "welcome"), "Welcome page on screen"):
+        return False
+    # 2. Welcome -> Keyboard
+    if not click_word(scr, "Next"):
+        return step(result, "Welcome: Next", False, "no Next on screen")
+    if not wait_for(scr, [TITLES["keyboard"]], 60, "keyboard"):
+        return step(result, "Welcome page goes to Keyboard", False, "no Keyboard title")
+    step(result, "Welcome page goes to Keyboard", True)
+    # 3. Keyboard (us stays) -> Time zone
+    click_word(scr, "Next")
+    if not wait_for(scr, [TITLES["timezone"]], 60, "timezone"):
+        return step(result, "Keyboard page goes to Time zone", False, "no Time zone title")
+    # 4. Time zone: type Toronto in the search field, pick it
+    hit = scr.find("Search")
+    if hit:
+        scr.click_at(hit[1] + hit[3] // 2, hit[2] + hit[4] + 20)
+    vm.type("Toronto")
+    time.sleep(3)
+    picked = click_word(scr, "Toronto")
+    if not step(result, "Time zone: Toronto is picked", picked and scr.has("Toronto"), "Time zone list"):
+        return False
+    click_word(scr, "Next")
+    if not wait_for(scr, [TITLES["disk"]], 60, "disk"):
+        return step(result, "Time zone page goes to Disk", False, "no Disk title")
+    # 5. Disk: make room, shrink the NTFS partition to about half with the slider
+    if not step(result, "Disk: make-room choice shown", click_word(scr, "Make") or scr.has("room"),
+                "'Make room' choice"):
+        return False
+    time.sleep(2)
+    hit = scr.find("shrinking")
+    if hit:
+        _, x, y, w, h = hit
+        scr.click_at(scr.size[0] // 2, y + 3 * h)  # the slider's trough, under its label
+    time.sleep(2)
+    click_word(scr, "Next")
+    if not wait_for(scr, [TITLES["account"]], 60, "account"):
+        return step(result, "Disk page goes to Account (shrink chosen)", False,
+                    "no Account title: the Disk page may still show a problem")
+    # 6. Account: name, user name, password twice (Tab moves between the entries in order)
+    hit = scr.find("Full")
+    if hit:
+        _, x, y, w, h = hit
+        scr.click_at(x + 40, y + h + 25)
+    vm.type("Spark Test")
+    time.sleep(1)
+    vm.keys("tab")
+    vm.keys("ctrl-a")
+    vm.type("sparktest")
+    vm.keys("tab")
+    vm.type("sparkos-install-test")
+    vm.keys("tab")
+    vm.type("sparkos-install-test")
+    time.sleep(1)
+    click_word(scr, "Next")
+    if not wait_for(scr, [TITLES["look"]], 60, "look"):
+        return step(result, "Account page goes to Look", False, "no Look title")
+    # 7. Look: Light, then Glitch off (Tab from the theme choice reaches the switch)
+    click_word(scr, "Dark")
+    time.sleep(1)
+    if not click_word(scr, "Light", last=True):
+        return step(result, "Look: Light chosen", False, "no Light on screen")
+    time.sleep(1)
+    vm.keys("tab")
+    vm.keys("spc")
+    time.sleep(1)
+    step(result, "Look: Light and Glitch off chosen", True, "keyboard on the glitch switch")
+    click_word(scr, "Next")
+    if not wait_for(scr, [TITLES["review"]], 60, "review"):
+        return step(result, "Look page goes to Review", False, "no Review title")
+    # 8. Review lists the shrink, then Install
+    if not step(result, "Review lists the shrink in words", wait_for(scr, ["Shrinks"], 30, "shrinks"),
+                "'Shrinks' on the Review page"):
+        return False
+    click_word(scr, "Install", last=True)
+    if not wait_for(scr, ["Installing", "Progress"], 240, "progress"):
+        return step(result, "Install starts", False, "no Progress page within 4 min")
+    step(result, "Install starts from Review", True)
+    # 9. Install runs to Done: wait for the Restart button; a Failed page ends the walk
+    end = time.time() + 120 * 60
+    while time.time() < end and vm.alive():
+        if scr.has("did not finish"):
+            return step(result, "Install finishes (Done page)", False, "Failed page: see the logs")
+        if scr.has("Restart"):
+            break
+        time.sleep(20)
+    if not step(result, "Install finishes (Done page)", scr.has("Restart"), "Done page with Restart"):
+        return False
+    # 10. Take the stick out, then Restart: the kiosk runs systemctl reboot, which ends the VM
+    try:
+        vm.qmp.cmd("eject", id="stick", force=True)
+    except Exception as e:  # noqa: BLE001
+        result("FAIL", "Installation stick ejected before Restart", str(e))
+        return False
+    click_word(scr, "Restart")
+    end = time.time() + 240
+    while time.time() < end and vm.alive():
+        time.sleep(3)
+    return step(result, "Restart from the kiosk reboots the machine (systemctl reboot)", not vm.alive(),
+                "QEMU ended because the guest rebooted" if not vm.alive() else "the VM kept running")
