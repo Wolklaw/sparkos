@@ -1,0 +1,541 @@
+"""Disk: the disks SparkOS may use, their partitions drawn to scale, the one choice made with them
+(the whole disk, free space, or making room by shrinking or deleting), and optional encryption.
+
+Every change goes to Anaconda at once (select_disks, new_plan, shrink, remove, set_encryption,
+apply). The validation report from apply decides whether Next goes on, and the sentences on this
+page name the disk, its model and its size. The plan is kept only while storage.plan_valid says
+the disks still match the ones it was made for; a change to the disks drops it.
+"""
+
+import hashlib
+
+from gi.repository import Gtk
+
+import lang as _lang
+try:
+    from .. import a11y
+except ImportError:
+    import a11y
+from .. import storage as S
+from .. import strings
+from ..app import Page
+
+HEADROOM = 256 * 1024 * 1024     # on top of Anaconda's minimum size, so a shrink leaves room
+MIN_PASSPHRASE = 8               # the backend refuses a shorter one (server.py PASSPHRASE)
+SCENARIO_KEYS = {"whole": "disk_scenario_whole", "free": "disk_scenario_free",
+                 "make-room": "disk_scenario_room"}
+
+
+def _rgb(hex_color):
+    h = hex_color.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def _size(n):
+    return _lang.local_units(S._size(n), _lang.ui_language())
+
+
+class DiskPage(Page):
+    title_key = "disk_title"
+
+    def __init__(self):
+        super().__init__()
+        self._app = None
+        self._pal = a11y.palette(a11y.load())
+        self._gen = 0             # bumps on every load: replies from an older load are dropped
+        self._disks = []          # the offered disks (storage.Disk) from the last load
+        self._fingerprint = None  # of the disks the choices were made for
+        self._free = {}           # disk name -> free bytes
+        self._required = None     # bytes the install needs
+        self._notice = ""         # a sentence that stays until the user changes a choice
+        self._applied = None      # the key of the choices Anaconda has accepted
+        self._pending = None      # the key being sent to Anaconda now
+        self._errors = []         # the validation errors for the applied key
+        self._quiet = False       # True while the page sets widgets itself
+        self._areas = []
+
+        self.intro = Gtk.Label(xalign=0, wrap=True)
+        self.intro.add_css_class("body")
+        self.intro.set_text(strings.t("disk_intro"))
+
+        self.disk_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.disk_checks = {}
+        self.shrink_scales = {}
+        self.shrink_values = {}
+        self.delete_checks = {}
+        self.part_reason = {}
+        self.disk_parts = {}
+
+        self.scenario_checks = {}
+        self.scenario_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        first = None
+        for key in S.SCENARIOS:
+            check = Gtk.CheckButton(label=strings.t(SCENARIO_KEYS[key]))
+            if first is None:
+                first = check
+            else:
+                check.set_group(first)
+            check.connect("toggled", self._changed)
+            a11y.name(check, strings.t(SCENARIO_KEYS[key]))
+            self.scenario_checks[key] = check
+            self.scenario_box.append(check)
+
+        self.reclaim = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+
+        self.encrypt = Gtk.CheckButton(label=strings.t("disk_encrypt"))
+        self.encrypt.connect("toggled", self._changed)
+        self.encrypt_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.pass_one = self._entry("disk_pass")
+        self.pass_two = self._entry("disk_pass_again")
+        self.encrypt_warn = Gtk.Label(xalign=0, wrap=True)
+        self.encrypt_warn.add_css_class("warn")
+        self.encrypt_warn.set_text(strings.t("disk_pass_warn"))
+        for widget in (self._title("disk_pass"), self.pass_one, self._title("disk_pass_again"),
+                       self.pass_two, self.encrypt_warn):
+            self.encrypt_box.append(widget)
+        self.pass_one.connect("changed", self._changed)
+        self.pass_two.connect("changed", self._changed)
+        self.encrypt_section = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.encrypt_section.append(self.encrypt)
+        self.encrypt_section.append(self.encrypt_box)
+
+        self.summary = Gtk.Label(xalign=0, wrap=True)
+        self.summary.add_css_class("body")
+        self.message = Gtk.Label(xalign=0, wrap=True)
+        self.message.add_css_class("warn")
+        self.message.set_visible(False)
+
+        for widget in (self.intro, self._title("disk_list"), self.disk_list,
+                       self.scenario_box, self.reclaim, self.encrypt_section, self.summary,
+                       self.message):
+            self.append(widget)
+
+    def _title(self, key) -> Gtk.Label:
+        label = Gtk.Label(xalign=0)
+        label.add_css_class("micro")
+        label.set_text(strings.t(key))
+        return label
+
+    def _entry(self, key) -> Gtk.Entry:
+        entry = Gtk.Entry()
+        entry.set_visibility(False)
+        a11y.name(entry, strings.t(key))
+        return entry
+
+    # --- the page -----------------------------------------------------------------------------
+
+    def enter(self, app) -> None:
+        self._app = app
+        self._load()
+
+    def can_next(self) -> bool:
+        plan, passphrase = self._current()
+        if plan is None or not S.plan_valid(plan, self._disks) or not self._passphrase_ok():
+            return False
+        key = self._key(plan, passphrase)
+        if key != self._applied or self._pending is not None:
+            return False
+        if self._blocking(plan):
+            return False
+        return not self._errors
+
+    @property
+    def plan(self):
+        """The choice the user made, while the disks still match it; None otherwise."""
+        plan, _passphrase = self._current()
+        if plan is None or not S.plan_valid(plan, self._disks):
+            return None
+        return plan
+
+    # --- loading the disks ----------------------------------------------------------------------
+
+    def _load(self) -> None:
+        self._gen += 1
+        gen = self._gen
+        self._pending = None
+        self._applied = None
+        self._errors = []
+        self._run(gen, [("scan", ())],
+                  lambda _r: self._run(gen, [("usable_disks", ()), ("devices", ())],
+                                       lambda r: self._got_devices(gen, r[0], r[1]), self._fail_load(gen)),
+                  self._fail_load(gen))
+
+    def _fail_load(self, gen):
+        def fail(_message):
+            if gen == self._gen:
+                self._disks = []
+                self._fingerprint = None
+                self._build(clear=True)
+                self._notice = strings.t("disk_scan_failed")
+                self._refresh()
+        return fail
+
+    def _got_devices(self, gen, usable, devices) -> None:
+        self._run(gen, [("format_data", (list(devices),)), ("required_size", ())],
+                  lambda r: self._got_formats(gen, usable, devices, r[0], r[1]), self._fail_load(gen))
+
+    def _got_formats(self, gen, usable, devices, formats, required) -> None:
+        offered = S.disks_from(devices, usable, formats=formats, lang=_lang.ui_language())
+        if not offered:
+            self._finish_load(gen, usable, devices, formats, required, offered, {}, {})
+            return
+        names = [d.name for d in offered]
+        self._run(gen, [("select_disks", (names,)), ("new_plan", (S.MODE_KEEP,))],
+                  lambda r: self._probe(gen, r[1], usable, devices, formats, required, offered),
+                  self._fail_load(gen))
+
+    def _probe(self, gen, path, usable, devices, formats, required, offered) -> None:
+        """Asks Anaconda which partitions can shrink and how much free space each disk has."""
+        parts = [p.name for d in offered for p in d.partitions if not p.protected]
+        calls = [("is_shrinkable", (path, n)) for n in parts]
+        calls += [("free_space", ([d.name],)) for d in offered]
+
+        def got(results):
+            shrink = dict(zip(parts, results[:len(parts)]))
+            free = {d.name: int(results[len(parts) + i]) for i, d in enumerate(offered)}
+            self._finish_load(gen, usable, devices, formats, required, offered, shrink, free)
+        self._run(gen, calls, got, self._fail_load(gen))
+
+    def _finish_load(self, gen, usable, devices, formats, required, offered, shrink, free) -> None:
+        if gen != self._gen:
+            return
+        min_sizes = {n: int(f["min-size"]) + HEADROOM for n, f in formats.items() if "min-size" in f}
+        self._disks = S.disks_from(devices, usable, formats=formats, shrinkable=shrink,
+                                   min_sizes=min_sizes, lang=_lang.ui_language())
+        self._free = free
+        self._required = int(required) if required is not None else None
+        fingerprint = S.fingerprint(self._disks)
+        changed = self._fingerprint is not None and fingerprint != self._fingerprint
+        self._fingerprint = fingerprint
+        self._build(clear=True)
+        if changed:
+            self._notice = strings.t("disk_changed")
+        self._refresh()
+
+    # --- building the widgets -------------------------------------------------------------------
+
+    def _build(self, clear) -> None:
+        """Draws one row per offered disk, with its partitions. Each load starts with no choices."""
+        self._quiet = True
+        try:
+            while (child := self.disk_list.get_first_child()) is not None:
+                self.disk_list.remove(child)
+            while (child := self.reclaim.get_first_child()) is not None:
+                self.reclaim.remove(child)
+            self.disk_checks, self.shrink_scales, self.shrink_values = {}, {}, {}
+            self.delete_checks, self.part_reason, self.disk_parts = {}, {}, {}
+            self._areas = []
+            for disk in self._disks:
+                self._add_disk(disk)
+            if clear:
+                self._clear_choices()
+        finally:
+            self._quiet = False
+
+    def _add_disk(self, disk) -> None:
+        label = f"{disk.model} ({_size(disk.size)})"
+        check = Gtk.CheckButton(label=label)
+        a11y.name(check, label)
+        check.connect("toggled", self._changed)
+        self.disk_checks[disk.name] = check
+        area = Gtk.DrawingArea()
+        area.set_content_height(40)
+        area.set_hexpand(True)
+        a11y.name(area, label)
+        area.set_draw_func(self._draw(disk))
+        self._areas.append(area)
+        row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        row.append(check)
+        row.append(area)
+        free = self._free.get(disk.name, 0)
+        if free > 0:
+            row.append(self._title_text(strings.t("disk_free", size=_size(free))))
+        self.disk_list.append(row)
+
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        panel.append(self._title("disk_partitions"))
+        for part in disk.partitions:
+            panel.append(self._partition_row(part))
+        self.disk_parts[disk.name] = panel
+        self.reclaim.append(panel)
+
+    def _partition_row(self, part) -> Gtk.Box:
+        row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        text = f"{part.label or part.name}  {part.fstype}  {_size(part.size)}".replace("  ", " ")
+        row.append(self._title_text(text))
+        reason = Gtk.Label(xalign=0, wrap=True)
+        reason.add_css_class("dim")
+        reason.set_text(part.why_not)
+        self.part_reason[part.name] = reason
+        if part.shrinkable:
+            scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, part.min_size, part.size, 1024 ** 2)
+            scale.set_value(part.size)
+            scale.set_hexpand(True)
+            a11y.name(scale, strings.t("disk_shrink"))
+            value = Gtk.Label(xalign=0)
+            value.set_text(_size(part.size))
+            self.shrink_values[part.name] = value
+            scale.connect("value-changed", self._shrink_moved(part.name))
+            self.shrink_scales[part.name] = scale
+            row.append(scale)
+            row.append(value)
+        else:
+            row.append(reason)
+        if not part.protected:
+            delete = Gtk.CheckButton(label=strings.t("disk_delete"))
+            a11y.name(delete, strings.t("disk_delete"))
+            delete.connect("toggled", self._delete_toggled(part.name))
+            self.delete_checks[part.name] = delete
+            row.append(delete)
+        return row
+
+    def _title_text(self, text) -> Gtk.Label:
+        label = Gtk.Label(xalign=0)
+        label.add_css_class("micro")
+        label.set_text(text)
+        return label
+
+    def _shrink_moved(self, name):
+        def moved(scale):
+            self.shrink_values[name].set_text(_size(int(scale.get_value())))
+            self._changed()
+        return moved
+
+    def _delete_toggled(self, name):
+        def toggled(check):
+            scale = self.shrink_scales.get(name)
+            if scale is not None:
+                scale.set_sensitive(not check.get_active())
+            self._changed()
+        return toggled
+
+    def _draw(self, disk):
+        def draw(_area, cr, width, height):
+            pal = self._pal
+            cr.set_source_rgb(*_rgb(pal["TILE"]))
+            cr.rectangle(0, 0, width, height)
+            cr.fill()
+            total = float(disk.size) or 1.0
+            x = 0.0
+            for part in disk.partitions:
+                span = width * part.size / total
+                delete = self.delete_checks.get(part.name)
+                if delete is not None and delete.get_active():
+                    color = pal["PINK"]
+                elif part.protected or part.bitlocker:
+                    color = pal["GOLD"]
+                elif part.shrinkable:
+                    color = pal["ACCENT"]
+                else:
+                    color = pal["LINE2"]
+                cr.set_source_rgb(*_rgb(color))
+                cr.rectangle(x + 1, 1, max(span - 2, 1), height - 2)
+                cr.fill()
+                x += span
+        return draw
+
+    def _clear_choices(self) -> None:
+        for check in self.disk_checks.values():
+            check.set_active(False)
+        for check in self.scenario_checks.values():
+            check.set_active(False)
+        self.encrypt.set_active(False)
+        self.pass_one.set_text("")
+        self.pass_two.set_text("")
+
+    # --- the choices ----------------------------------------------------------------------------
+
+    def _changed(self, *_args) -> None:
+        if self._quiet:
+            return
+        self._notice = ""
+        self._refresh()
+
+    def _selected(self) -> set:
+        return {name for name, check in self.disk_checks.items() if check.get_active()}
+
+    def _scenario(self):
+        for key in S.SCENARIOS:
+            if self.scenario_checks[key].get_active():
+                return key
+        return None
+
+    def _current(self):
+        """(plan, passphrase) from the widgets. The plan is None until a disk and a choice are made."""
+        selected = self._selected()
+        scenario = self._scenario()
+        if not selected or scenario is None or self._fingerprint is None:
+            return None, ""
+        shrink, delete = {}, set()
+        if scenario == "make-room":
+            for disk in self._disks:
+                if disk.name not in selected:
+                    continue
+                for part in disk.partitions:
+                    box = self.delete_checks.get(part.name)
+                    if box is not None and box.get_active():
+                        delete.add(part.name)
+                        continue
+                    scale = self.shrink_scales.get(part.name)
+                    if scale is not None and int(scale.get_value()) < part.size:
+                        shrink[part.name] = int(scale.get_value())
+        encrypt = self.encrypt.get_active()
+        plan = S.Plan(scenario=scenario, disks=sorted(selected), shrink=shrink, delete=delete,
+                      encrypt=encrypt, fingerprint=self._fingerprint)
+        return plan, (self.pass_one.get_text() if encrypt else "")
+
+    def _passphrase_ok(self) -> bool:
+        if not self.encrypt.get_active():
+            return True
+        one = self.pass_one.get_text()
+        return one == self.pass_two.get_text() and len(one) >= MIN_PASSPHRASE
+
+    def _pass_problem(self) -> str:
+        if not self.encrypt.get_active():
+            return ""
+        one, two = self.pass_one.get_text(), self.pass_two.get_text()
+        if two and one != two:
+            return strings.t("disk_pass_mismatch")
+        if one and len(one) < MIN_PASSPHRASE:
+            return strings.t("disk_pass_short")
+        return ""
+
+    def _free_for(self, plan) -> int:
+        if plan.scenario == "whole":
+            sizes = {d.name: d.size for d in self._disks}
+            return sum(sizes[n] for n in plan.disks)
+        free = sum(self._free.get(n, 0) for n in plan.disks)
+        if plan.scenario == "make-room":
+            parts = {p.name: p for d in self._disks for p in d.partitions}
+            for name, new_size in plan.shrink.items():
+                free += parts[name].size - new_size
+            for name in plan.delete:
+                free += parts[name].size
+        return free
+
+    def _blocking(self, plan) -> str:
+        if self._required is None:
+            return ""
+        return plan.blocking(self._free_for(plan), self._required, lang=_lang.ui_language())
+
+    @staticmethod
+    def _key(plan, passphrase) -> tuple:
+        digest = hashlib.sha256(passphrase.encode("utf-8")).hexdigest() if plan.encrypt else ""
+        return (plan.scenario, tuple(plan.disks), tuple(sorted(plan.shrink.items())),
+                tuple(sorted(plan.delete)), plan.encrypt, digest)
+
+    # --- sending the choices to Anaconda --------------------------------------------------------
+
+    def _refresh(self) -> None:
+        self._sync_visibility()
+        plan, passphrase = self._current()
+        if plan is not None and S.plan_valid(plan, self._disks) and self._passphrase_ok():
+            key = self._key(plan, passphrase)
+            if key != self._applied and self._pending is None and not self._blocking(plan):
+                self._send(plan, passphrase, key)
+        self._show_message()
+        self._show_summary(plan, passphrase)
+        for area in self._areas:
+            area.queue_draw()
+        if self._app is not None:
+            self._app.refresh()
+
+    def _send(self, plan, passphrase, key) -> None:
+        self._pending = key
+        gen = self._gen
+        calls = [("select_disks", (plan.disks,)), ("new_plan", (plan.mode(),))]
+        self._run(gen, calls, lambda r: self._send_steps(gen, plan, passphrase, key, r[1]),
+                  lambda msg: self._refused(gen, key, msg))
+
+    def _send_steps(self, gen, plan, passphrase, key, path) -> None:
+        calls = [("shrink", (path, name, plan.shrink[name])) for name in sorted(plan.shrink)]
+        calls += [("remove", (path, name)) for name in sorted(plan.delete)]
+        calls += [("set_encryption", (path, passphrase if plan.encrypt else None))]
+        calls += [("apply", (path,))]
+        self._run(gen, calls, lambda r: self._sent(gen, key, r[-1]),
+                  lambda msg: self._refused(gen, key, msg))
+
+    def _sent(self, gen, key, report) -> None:
+        if gen != self._gen:
+            return
+        self._pending = None
+        self._applied = key
+        self._errors = list((report or {}).get("errors", []))
+        self._refresh()
+
+    def _refused(self, gen, key, message) -> None:
+        if gen != self._gen:
+            return
+        self._pending = None
+        self._applied = key
+        self._errors = [message]
+        self._refresh()
+
+    def _run(self, gen, calls, done, refused) -> None:
+        """Runs (name, args) calls in turn; done(results) when all have answered, refused(text) at
+        the first refusal. Replies from an older load are dropped."""
+        results = []
+
+        def step(i):
+            if gen != self._gen:
+                return
+            if i == len(calls):
+                done(results)
+                return
+            name, args = calls[i]
+
+            def answered(ok, result):
+                if gen != self._gen:
+                    return
+                if not ok:
+                    refused(str(result))
+                    return
+                results.append(result)
+                step(i + 1)
+            self._app.client.call(name, *args, done=answered)
+        step(0)
+
+    # --- what the page shows --------------------------------------------------------------------
+
+    def _sync_visibility(self) -> None:
+        selected = self._selected()
+        self._quiet = True
+        try:
+            free_ok = any(self._free.get(n, 0) > 0 for n in selected)
+            room_ok = any(not p.protected for d in self._disks if d.name in selected
+                          for p in d.partitions)
+            visible = {"whole": bool(selected), "free": bool(selected) and free_ok,
+                       "make-room": bool(selected) and room_ok}
+            for key, check in self.scenario_checks.items():
+                check.set_visible(visible[key])
+                if not visible[key] and check.get_active():
+                    check.set_active(False)
+            self.reclaim.set_visible(self._scenario() == "make-room")
+            for name, panel in self.disk_parts.items():
+                panel.set_visible(name in selected)
+            self.encrypt_section.set_visible(bool(selected))
+            self.encrypt_box.set_visible(self.encrypt.get_active())
+            self.encrypt_warn.set_visible(self.encrypt.get_active())
+        finally:
+            self._quiet = False
+
+    def _show_message(self) -> None:
+        plan, passphrase = self._current()
+        text = self._notice or self._pass_problem()
+        if not text and plan is not None and S.plan_valid(plan, self._disks):
+            text = self._blocking(plan)
+        if not text and plan is not None and self._errors:
+            key = self._key(plan, passphrase) if self._passphrase_ok() else None
+            if key == self._applied:
+                text = " ".join(self._errors)
+        self.message.set_text(text)
+        self.message.set_visible(bool(text))
+
+    def _show_summary(self, plan, passphrase) -> None:
+        """The review sentences for the choice, destructive first, when the choice is valid and
+        Anaconda has accepted it. The same sentences the Review page shows."""
+        valid = plan is not None and S.plan_valid(plan, self._disks)
+        accepted = valid and self._passphrase_ok() and self._key(plan, passphrase) == self._applied
+        lines = S.review_lines(plan, self._disks, lang=_lang.ui_language()) if accepted else []
+        self.summary.set_text("\n".join(text for _flag, text in lines))
+        self.summary.set_visible(bool(lines))

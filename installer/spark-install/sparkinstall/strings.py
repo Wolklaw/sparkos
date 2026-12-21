@@ -97,6 +97,26 @@ EN = {
     "bitlocker": "BitLocker is on this partition. Turn off BitLocker in Windows first.",
     "locked": "This partition is encrypted and locked. Unlock it first.",
     "in_use": "The installer is on this partition.",
+    # Disk page
+    "disk_title": "Disk",
+    "disk_intro": ("Pick the disk for SparkOS. Nothing is erased or resized until you confirm the "
+                   "list at the end."),
+    "disk_list": "Disks",
+    "disk_free": "Free space: {size}",
+    "disk_scenario_whole": "Use the whole disk (erases everything on it)",
+    "disk_scenario_free": "Install next to what is there, in free space",
+    "disk_scenario_room": "Make room: shrink or delete partitions",
+    "disk_partitions": "Partitions",
+    "disk_shrink": "Size after shrinking",
+    "disk_delete": "Delete this partition",
+    "disk_encrypt": "Encrypt the disk with a passphrase",
+    "disk_pass": "Passphrase",
+    "disk_pass_again": "Passphrase again",
+    "disk_pass_warn": "A lost passphrase means lost data. SparkOS cannot recover it.",
+    "disk_pass_short": "The passphrase needs at least 8 characters.",
+    "disk_pass_mismatch": "The two passphrases do not match.",
+    "disk_changed": "The disks changed since you chose. Check your choices.",
+    "disk_scan_failed": "The disks could not be scanned. Try again.",
 }
 
 FR = {
@@ -188,6 +208,26 @@ FR = {
     "bitlocker": "BitLocker est activé sur cette partition. Désactivez BitLocker dans Windows d'abord.",
     "locked": "Cette partition est chiffrée et verrouillée. Déverrouillez-la d'abord.",
     "in_use": "L'installateur se trouve sur cette partition.",
+    # Disk page
+    "disk_title": "Disque",
+    "disk_intro": ("Choisissez le disque pour SparkOS. Rien n'est effacé ni redimensionné avant "
+                   "que vous ne confirmiez la liste à la fin."),
+    "disk_list": "Disques",
+    "disk_free": "Espace libre : {size}",
+    "disk_scenario_whole": "Utiliser tout le disque (efface tout ce qu'il contient)",
+    "disk_scenario_free": "Installer à côté de l'existant, dans l'espace libre",
+    "disk_scenario_room": "Faire de la place : réduire ou supprimer des partitions",
+    "disk_partitions": "Partitions",
+    "disk_shrink": "Taille après réduction",
+    "disk_delete": "Supprimer cette partition",
+    "disk_encrypt": "Chiffrer le disque avec une phrase secrète",
+    "disk_pass": "Phrase secrète",
+    "disk_pass_again": "Phrase secrète à nouveau",
+    "disk_pass_warn": "Une phrase perdue signifie des données perdues. SparkOS ne peut pas la récupérer.",
+    "disk_pass_short": "La phrase secrète doit compter au moins 8 caractères.",
+    "disk_pass_mismatch": "Les deux phrases secrètes ne correspondent pas.",
+    "disk_changed": "Les disques ont changé depuis votre choix. Vérifiez vos choix.",
+    "disk_scan_failed": "Les disques n'ont pas pu être analysés. Réessayez.",
 }
 
 TABLES = {"en": EN, "fr": FR}

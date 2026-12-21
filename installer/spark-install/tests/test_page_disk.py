@@ -1,0 +1,328 @@
+"""The Disk page: the three choices, the minimum sizes behind the shrink sliders, BitLocker and
+protected partitions, encryption (two matching passphrases), the backend's commit order, and a
+plan that is dropped when the disks change. Each test runs the page against a fake client whose
+answers come from the recorded storage fixtures."""
+
+import copy
+import unittest
+
+import fakes
+from fakes import fixture
+from gi.repository import Gtk
+
+from sparkinstall import storage as S
+from sparkinstall import strings
+from sparkinstall.pages import disk
+
+GB = 1000 ** 3
+MIB = 1024 ** 2
+DEVICES = fixture("storage_get_device_data")["reply"]
+FORMATS = fixture("storage_get_format_data")["reply"]
+PLAN_PATH = "/org/fedoraproject/Anaconda/Modules/Storage/Partitioning/1"
+REQUIRED = 13421772800         # the recorded GetRequiredDeviceSize answer
+FREE = {"nvme0n1": 42291132928}  # the recorded GetDiskFreeSpace answer
+
+
+class FakeClient:
+    def __init__(self, answers):
+        self.answers = answers
+        self.calls = []
+
+    def on_event(self, kind, cb):
+        pass
+
+    def call(self, name, *args, done, timeout_s=None):
+        self.calls.append((name, args))
+        answer = self.answers[name]
+        if callable(answer):
+            answer = answer(*args)
+        if isinstance(answer, tuple) and len(answer) == 2 and isinstance(answer[0], bool):
+            done(*answer)
+        else:
+            done(True, answer)
+
+    def names(self):
+        return [c[0] for c in self.calls]
+
+
+class FakeApp:
+    def __init__(self, client):
+        self.client = client
+        self.nexts = 0
+        self.failure = None
+
+    def refresh(self):
+        pass
+
+    def next(self):
+        self.nexts += 1
+
+    def back(self):
+        pass
+
+    def fail(self, message, log_paths=None):
+        self.failure = message
+
+    def quit(self):
+        pass
+
+
+def disk_row(name, size, model="QEMU NVMe Ctrl"):
+    base = copy.deepcopy(DEVICES["nvme0n1"])
+    base.update({"name": name, "device-id": name, "path": f"/dev/{name}", "size": size,
+                 "children": [], "parents": [], "attrs": {"model": model}})
+    return base
+
+
+class DiskPageTest(unittest.TestCase):
+    def setUp(self):
+        if Gtk.init_check() is False:
+            self.skipTest("no display")
+
+    def answers(self, devices=None, formats=None, shrink=None, free=None, required=REQUIRED,
+                report=None, usable=("nvme0n1",)):
+        devices = copy.deepcopy(DEVICES if devices is None else devices)
+        formats = copy.deepcopy(FORMATS if formats is None else formats)
+        shrink = {} if shrink is None else shrink
+        free = dict(FREE if free is None else free)
+        self.shrink = shrink
+        return {
+            "scan": lambda: None,
+            "usable_disks": list(usable),
+            "devices": devices,
+            "format_data": lambda names: {n: formats[n] for n in names if n in formats},
+            "required_size": required,
+            "select_disks": None,
+            "new_plan": lambda mode: PLAN_PATH,
+            "is_shrinkable": lambda path, name: shrink.get(name, False),
+            "free_space": lambda names: sum(free.get(n, 0) for n in names),
+            "shrink": None,
+            "remove": None,
+            "set_encryption": None,
+            "apply": report or {"errors": [], "warnings": []},
+        }
+
+    def page(self, **kwargs):
+        client = FakeClient(self.answers(**kwargs))
+        app = FakeApp(client)
+        page = disk.DiskPage()
+        page.enter(app)
+        return page, app, client
+
+    def select(self, page, *names):
+        for name in names:
+            page.disk_checks[name].set_active(True)
+
+
+class Choices(DiskPageTest):
+    def test_three_choices_when_free_space_and_partitions(self):
+        page, _app, _client = self.page(shrink={"nvme0n1p3": True})
+        self.select(page, "nvme0n1")
+        for scenario in S.SCENARIOS:
+            self.assertTrue(page.scenario_checks[scenario].get_visible(), scenario)
+
+    def test_free_choice_hidden_without_free_space(self):
+        page, _app, _client = self.page(free={})
+        self.select(page, "nvme0n1")
+        self.assertFalse(page.scenario_checks["free"].get_visible())
+        self.assertTrue(page.scenario_checks["whole"].get_visible())
+
+    def test_scenarios_hidden_until_a_disk_is_chosen(self):
+        page, _app, _client = self.page()
+        self.assertFalse(page.scenario_checks["whole"].get_visible())
+        self.assertFalse(page.can_next())
+
+    def test_the_whole_disk_names_the_disk_in_its_review_sentence(self):
+        page, _app, _client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        self.assertIsNotNone(page.plan)
+        self.assertEqual(page.plan.scenario, "whole")
+        self.assertTrue(page.can_next())
+
+
+class Reclaim(DiskPageTest):
+    def test_slider_bounds_from_minimum_and_size(self):
+        formats = copy.deepcopy(FORMATS)
+        formats["nvme0n1p3"]["min-size"] = 40 * GB
+        page, _app, _client = self.page(formats=formats, shrink={"nvme0n1p3": True})
+        self.select(page, "nvme0n1")
+        page.scenario_checks["make-room"].set_active(True)
+        adj = page.shrink_scales["nvme0n1p3"].get_adjustment()
+        self.assertEqual(adj.get_lower(), 40 * GB + 256 * MIB)
+        self.assertEqual(adj.get_upper(), DEVICES["nvme0n1p3"]["size"])
+
+    def test_no_minimum_means_no_slider_and_says_why(self):
+        page, _app, _client = self.page(shrink={"nvme0n1p3": True})
+        self.select(page, "nvme0n1")
+        page.scenario_checks["make-room"].set_active(True)
+        self.assertNotIn("nvme0n1p3", page.shrink_scales)
+        self.assertEqual(page.part_reason["nvme0n1p3"].get_text(), strings.t("cant_shrink"))
+
+    def test_bitlocker_marked_without_slider(self):
+        formats = copy.deepcopy(FORMATS)
+        formats["nvme0n1p3"]["type"] = "BitLocker"
+        formats["nvme0n1p3"]["min-size"] = 40 * GB
+        page, _app, _client = self.page(formats=formats, shrink={"nvme0n1p3": True})
+        self.select(page, "nvme0n1")
+        page.scenario_checks["make-room"].set_active(True)
+        self.assertNotIn("nvme0n1p3", page.shrink_scales)
+        self.assertEqual(page.part_reason["nvme0n1p3"].get_text(), strings.t("bitlocker"))
+
+    def test_protected_partition_is_not_offered(self):
+        devices = copy.deepcopy(DEVICES)
+        devices["nvme0n1p3"]["protected"] = True
+        page, _app, _client = self.page(devices=devices)
+        self.assertNotIn("nvme0n1", page.disk_checks)
+
+    def test_commit_sends_the_plan_in_order(self):
+        formats = copy.deepcopy(FORMATS)
+        formats["nvme0n1p3"]["min-size"] = 40 * GB
+        page, _app, client = self.page(formats=formats, shrink={"nvme0n1p3": True})
+        self.select(page, "nvme0n1")
+        client.calls.clear()
+        page.scenario_checks["make-room"].set_active(True)
+        page.shrink_scales["nvme0n1p3"].set_value(41 * GB)
+        page.delete_checks["nvme0n1p4"].set_active(True)
+        self.assertEqual(client.names()[-6:], ["select_disks", "new_plan", "shrink", "remove",
+                                               "set_encryption", "apply"])
+        shrink_call = [c for c in client.calls if c[0] == "shrink"][-1]
+        self.assertEqual(shrink_call[1], (PLAN_PATH, "nvme0n1p3", 41 * GB))
+
+    def test_whole_disk_commit_order(self):
+        page, _app, client = self.page()
+        client.calls.clear()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        self.assertEqual(client.names()[-4:], ["select_disks", "new_plan", "set_encryption", "apply"])
+        new_plan = [c for c in client.calls if c[0] == "new_plan"][-1]
+        self.assertEqual(new_plan[1], (S.MODE_WHOLE,))
+
+    def test_free_space_commit_keeps_the_partitions(self):
+        page, _app, client = self.page()
+        client.calls.clear()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["free"].set_active(True)
+        self.assertEqual(client.names()[-4:], ["select_disks", "new_plan", "set_encryption", "apply"])
+        self.assertTrue(page.can_next())
+
+    def test_two_disks_selected_together(self):
+        devices = copy.deepcopy(DEVICES)
+        devices["vda"] = disk_row("vda", 32 * GB, model="Virtual disk")
+        page, _app, client = self.page(devices=devices, usable=("nvme0n1", "vda"))
+        self.select(page, "nvme0n1", "vda")
+        page.scenario_checks["whole"].set_active(True)
+        selects = [c for c in client.calls if c[0] == "select_disks"]
+        self.assertEqual(selects[-1][1], (["nvme0n1", "vda"],))
+
+
+class Safety(DiskPageTest):
+    def test_validation_errors_shown_and_next_off(self):
+        report = {"errors": ["The partitioning is not valid."], "warnings": []}
+        page, _app, _client = self.page(report=report)
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        self.assertIn("The partitioning is not valid.", page.message.get_text())
+        self.assertFalse(page.can_next())
+
+    def test_too_little_space_blocks_next(self):
+        page, _app, _client = self.page(required=200 * GB)
+        self.select(page, "nvme0n1")
+        page.scenario_checks["free"].set_active(True)
+        self.assertFalse(page.can_next())
+        self.assertTrue(page.message.get_text())
+
+    def test_summary_names_the_disk_that_is_erased(self):
+        page, _app, _client = self.page()
+        self.assertFalse(page.summary.get_visible())
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        self.assertTrue(page.summary.get_visible())
+        self.assertIn("QEMU NVMe Ctrl", page.summary.get_text())
+        self.assertIn("86 GB", page.summary.get_text())
+
+    def test_failed_reload_offers_no_disk(self):
+        page, app, client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        self.assertTrue(page.can_next())
+        client.answers["scan"] = (False, "boom")
+        client.calls.clear()
+        page.enter(app)
+        self.assertIsNone(page.plan)
+        self.assertFalse(page.can_next())
+        self.assertEqual(page.message.get_text(), strings.t("disk_scan_failed"))
+        self.assertNotIn("apply", client.names())
+
+    def test_plan_dropped_when_disks_change(self):
+        page, app, client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        self.assertTrue(page.can_next())
+        changed = copy.deepcopy(DEVICES)
+        changed["nvme0n1"]["size"] = DEVICES["nvme0n1"]["size"] - GB
+        client.answers = self.answers(devices=changed)
+        page.enter(app)
+        self.assertIsNone(page.plan)
+        self.assertFalse(page.can_next())
+        self.assertEqual(page.message.get_text(), strings.t("disk_changed"))
+
+
+class Encryption(DiskPageTest):
+    def test_encryption_needs_two_matching_passphrases(self):
+        page, _app, _client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        page.encrypt.set_active(True)
+        page.pass_one.set_text("correct horse")
+        page.pass_two.set_text("correct hors")
+        self.assertFalse(page.can_next())
+        self.assertEqual(page.message.get_text(), strings.t("disk_pass_mismatch"))
+        page.pass_two.set_text("correct horse")
+        self.assertTrue(page.can_next())
+
+    def test_passphrase_needs_eight_characters(self):
+        page, _app, _client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        page.encrypt.set_active(True)
+        page.pass_one.set_text("short")
+        page.pass_two.set_text("short")
+        self.assertFalse(page.can_next())
+        self.assertEqual(page.message.get_text(), strings.t("disk_pass_short"))
+
+    def test_lost_passphrase_warning_is_shown(self):
+        page, _app, _client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        page.encrypt.set_active(True)
+        self.assertTrue(page.encrypt_warn.get_visible())
+        self.assertEqual(page.encrypt_warn.get_text(), strings.t("disk_pass_warn"))
+
+    def test_passphrase_is_sent_and_never_shown(self):
+        page, _app, client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        page.encrypt.set_active(True)
+        page.pass_one.set_text("correct horse")
+        page.pass_two.set_text("correct horse")
+        sent = [c for c in client.calls if c[0] == "set_encryption"][-1]
+        self.assertEqual(sent[1], (PLAN_PATH, "correct horse"))
+        self.assertNotIn("correct horse", page.message.get_text())
+        self.assertNotIn("correct horse", page.encrypt_warn.get_text())
+
+
+class Strings(unittest.TestCase):
+    def test_every_disk_string_has_both_languages(self):
+        keys = ["disk_title", "disk_intro", "disk_list", "disk_scenario_whole",
+                "disk_scenario_free", "disk_scenario_room", "disk_partitions", "disk_shrink",
+                "disk_delete", "disk_encrypt", "disk_pass", "disk_pass_again", "disk_pass_warn",
+                "disk_pass_short", "disk_pass_mismatch", "disk_changed",
+                "disk_scan_failed", "disk_free"]
+        for key in keys:
+            self.assertIn(key, strings.EN, key)
+            self.assertIn(key, strings.FR, key)
+
+
+if __name__ == "__main__":
+    unittest.main()
