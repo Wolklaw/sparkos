@@ -166,7 +166,9 @@ def drive(vm, W, result):
     time.sleep(1)
     vm.type("Toronto")
     time.sleep(3)
-    if not click_word(scr, "Toronto"):
+    # The search field shows "Toronto" too, and it is read first: the row is the last match
+    # (50850803731: gui-017 shows the row at y 150, gui-019 a click on the field)
+    if not click_word(scr, "Toronto", last=True):
         return step(result, "Time zone: Toronto is picked", False,
                     "no Toronto row on screen after typing in the search field")
     # the page says what it saved: "Time zone: America/Toronto" (the row alone is not proof)
@@ -246,7 +248,7 @@ def drive(vm, W, result):
     except Exception as e:  # noqa: BLE001
         result("FAIL", "Installation stick ejected before Restart", str(e))
         return False
-    click_word(scr, "Restart")
+    click_word(scr, "Restart", last=True)  # the button is read after the page's body text
     end = time.time() + 240
     while time.time() < end and vm.alive():
         time.sleep(3)
