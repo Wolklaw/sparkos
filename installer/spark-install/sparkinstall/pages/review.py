@@ -68,10 +68,12 @@ class Review(Page):
             if verdict == "changed":
                 app.go(app.pages.index(self._disk))
                 return
-            self._plan = self._disk.plan if verdict == "same" else None
             if verdict == "failed":
-                self._say("review_check_failed")
-            elif self._plan is None:
+                self._disk.say_notice("review_check_failed")
+                app.go(app.pages.index(self._disk))
+                return
+            self._plan = self._disk.plan if verdict == "same" else None
+            if self._plan is None:
                 app.go(app.pages.index(self._disk))
                 return
             else:

@@ -93,6 +93,13 @@ class Review(PagesEndTest):
         app.install_done(True, None)
         self.assertEqual(app.went[-1], app.pages.index(progress))
 
+    def test_a_failed_check_goes_to_disk_with_the_reason(self):
+        review, page, _progress, app, _client = review_setup(self)
+        page._verify = lambda done: done("failed")
+        review._check()
+        self.assertEqual(app.went[-1], app.pages.index(page))
+        self.assertEqual(page.message.get_text(), strings.t("review_check_failed"))
+
     def test_a_refused_install_stays_on_review_with_the_reason(self):
         review, _page, _progress, app, _client = review_setup(self)
         review.install.emit("clicked")
@@ -223,6 +230,23 @@ class Failed(PagesEndTest):
     def test_saving_to_a_folder_that_is_not_there_raises(self):
         with self.assertRaises(OSError):
             failed_page.save_logs([self.log], os.path.join(self.folder, "missing"))
+
+    def test_a_folder_without_a_local_path_says_the_save_failed(self):
+        page = failed_page.Failed()
+        app = FakeInstallApp(FakeClient({}))
+        app.failure = (strings.t("install_failed"), [self.log])
+        app.failure_key = "install_failed"
+        page.enter(app)
+
+        class Folder:
+            def get_path(self):
+                return None         # a remote or device location: no local path to copy to
+
+        class Dialog:
+            def select_folder_finish(self, result):
+                return Folder()
+        page._picked(Dialog(), None)
+        self.assertEqual(page.saved.get_text(), strings.t("failed_save_failed"))
 
     def test_failed_message_follows_the_language(self):
         page = failed_page.Failed()

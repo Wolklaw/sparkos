@@ -151,8 +151,12 @@ class Failed(Page):
             folder = dialog.select_folder_finish(result)
         except GLib.Error:
             return                      # the user closed the dialog
+        path = folder.get_path()
+        if path is None:                # a remote or device location: nothing to copy to
+            self._say("failed_save_failed")
+            return
         try:
-            save_logs(self._paths, folder.get_path())
+            save_logs(self._paths, path)
         except OSError:
             self._say("failed_save_failed")
         else:

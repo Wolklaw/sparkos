@@ -168,6 +168,11 @@ class DiskPage(Page):
         self._verify(checked)
         return False
 
+    def say_notice(self, key) -> None:
+        """Shows a sentence (a key from strings) on this page until the user changes a choice."""
+        self._notice = key
+        self._show_message()
+
     def verify_for_install(self, app, proceed) -> None:
         """Right before the install starts: proceed(True) when the disks still match the choice,
         else the Disk page is shown again with the change and proceed(False)."""
