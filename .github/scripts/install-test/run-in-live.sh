@@ -78,6 +78,15 @@ grep -n "if options.ksfile:  # install test" "$su" || { echo "KSTEST-RESULT rc=9
 rm -rf "$(dirname "$su")/__pycache__/startup_utils"*
 args=(--liveinst --cmdline --kickstart "$W/ks-final.cfg")
 sestatus | grep -q enabled || args+=(--noselinux)
+# The live session has started Spark Install (greetd's initial_session), and its liveinst already
+# runs Anaconda and holds /run/anaconda.pid, so this run's Anaconda refused to start ("already
+# exists, exiting", 50828738790). This leg runs the kickstart instead: stop the window's installer
+# first. Test VM only; the ISO itself is unchanged.
+pkill -TERM -f 'anaconda --liveinst --graphical' || true
+pkill -TERM -f '/usr/bin/liveinst' || true
+for _ in $(seq 1 30); do pgrep -f 'anaconda --liveinst' >/dev/null || break; sleep 1; done
+if pgrep -f 'anaconda --liveinst' >/dev/null; then echo "KSTEST-STAGE window-installer-still-running"; fi
+rm -f /run/anaconda.pid
 anaconda-cleanup anaconda "${args[@]}"
 
 echo "KSTEST-STAGE anaconda-start $(date -u +%T)"

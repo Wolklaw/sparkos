@@ -348,35 +348,24 @@ def install(a):
         vm.ocr("tty9", keep=True)
         vm.type(start_cmd)
     else:
-        # What a person sees on the live system: the desktop with the installer prompt, or a
-        # sign-in screen (livesys sets up autologin for SDDM; SparkOS uses greetd)
-        def wait_prompt(secs):
+        # What a person sees on the live system: the Spark Install window. greetd's
+        # initial_session starts it without a sign-in screen (the ISO's session, not Anaconda's
+        # old prompt). Its Welcome page reads "This installs SparkOS on this computer."
+        def wait_window(secs):
             t, end = "", time.time() + secs
             while time.time() < end:
                 t = vm.norm(vm.ocr())
-                if "sparkosinstaller" in t or "installsparkos" in t:
+                if "installssparkos" in t:
                     return True, t
                 time.sleep(4)
             return False, t
 
-        prompt, t = wait_prompt(150)
+        window, t = wait_window(150)
         vm.ocr("live-session", keep=True)
-        if prompt:
-            result(a.work, "PASS", "Live session opens the desktop by itself", "no sign-in screen")
-        else:
-            # the sign-in screen may show only a clock: a key shows the password box
-            result(a.work, "FAIL", "Live session opens the desktop by itself",
-                   "stops at the sign-in screen (Live System User)")
-            vm.keys("ret", delay=4)
-            vm.ocr("live-sign-in", keep=True)
-            vm.keys("ret", delay=2)
-            prompt, t = wait_prompt(120)
-            vm.ocr("live-after-enter", keep=True)
-            result(a.work, "PASS" if "password" not in t else "FAIL",
-                   "Pressing Enter (empty password) signs in to the live desktop",
-                   "desktop after Enter" if "password" not in t else "still at the sign-in screen")
-        result(a.work, "PASS" if prompt else "FAIL", "The SparkOS installer prompt appears on the live desktop",
-               "Install SparkOS / Edit partitions / Close" if prompt else "not seen")
+        result(a.work, "PASS" if window else "FAIL", "Live session opens Spark Install by itself",
+               "Welcome page on screen, no sign-in" if window else f"window not seen; screen text: {t[:120]}")
+        # The kickstart leg needs no Enter and no sign-in: run-in-live.sh stops the window's
+        # installer first (it holds /run/anaconda.pid).
         vm.ser.send(start_cmd)
     last = time.time()
     deadline = time.time() + a.timeout * 60
