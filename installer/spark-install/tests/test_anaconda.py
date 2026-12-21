@@ -15,7 +15,7 @@ TREE = "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1"
 TASK_CFG = "/org/fedoraproject/Anaconda/Modules/Storage/Task/3"
 TASK_VAL = "/org/fedoraproject/Anaconda/Modules/Storage/Task/4"
 BOSS_TASK = "/org/fedoraproject/Anaconda/Boss/Task/2"
-CRYPT = "$6$hKIJY6lsI5HJ03mM$" + "X" * 86
+PASSWORD = "correct horse battery"
 
 
 def pump(predicate, timeout=5.0):
@@ -114,11 +114,11 @@ class AnacondaTest(unittest.TestCase):
         self.assertNotIn("ApplyPartitioning", self.bus.methods())
 
     def test_set_user_is_admin(self):
-        self.ana.set_user("Élodie Test", "etest", CRYPT)
+        self.ana.set_user("Élodie Test", "etest", PASSWORD)
         users = [c for c in self.bus.calls if c[3] == "Set" and c[4].get_child_value(1).get_string() == "Users"]
         value = users[0][4].get_child_value(2).get_variant().unpack()
         self.assertEqual(value, [{"name": "etest", "gecos": "Élodie Test", "groups": ["wheel"],
-                                  "password": CRYPT, "is-crypted": True}])
+                                  "password": PASSWORD, "is-crypted": False}])
 
     def test_install_forwards_progress_and_success(self):
         self.bus.answers[(A.BOSS_PATH, "InstallWithTasks")] = reply([BOSS_TASK])

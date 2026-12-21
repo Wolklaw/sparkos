@@ -224,13 +224,14 @@ class Anaconda:
     def guess_username(self, full_name):
         return self._call(USERS, USERS_PATH, USERS, "GuessUsernameFromFullName", GLib.Variant("(s)", (full_name,)))
 
-    def set_user(self, full_name, user, crypted_password):
+    def set_user(self, full_name, user, password):
+        # Plain text: Anaconda's Users module hashes it (is-crypted false).
         entry = {
             "name": GLib.Variant("s", user),
             "gecos": GLib.Variant("s", full_name),
             "groups": GLib.Variant("as", ["wheel"]),
-            "password": GLib.Variant("s", crypted_password),
-            "is-crypted": GLib.Variant("b", True),
+            "password": GLib.Variant("s", password),
+            "is-crypted": GLib.Variant("b", False),
         }
         self._set(USERS, USERS_PATH, USERS, "Users", GLib.Variant("aa{sv}", [entry]))
         self._set(USERS, USERS_PATH, USERS, "IsRootAccountLocked", GLib.Variant("b", True))

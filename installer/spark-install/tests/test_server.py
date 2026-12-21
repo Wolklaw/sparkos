@@ -1,3 +1,5 @@
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -13,7 +15,7 @@ from gi.repository import GLib
 from sparkinstall import server
 
 PLAN = "/org/fedoraproject/Anaconda/Modules/Storage/Partitioning/1"
-CRYPT = "$6$hKIJY6lsI5HJ03mM$" + "X" * 86
+PASSWORD = "correct horse battery"
 
 
 class StubAnaconda:
@@ -31,8 +33,8 @@ class StubAnaconda:
     def shrink(self, plan, dev, size):
         self.calls.append(("shrink", plan, dev, size))
 
-    def set_user(self, full_name, user, crypted):
-        self.calls.append(("set_user", full_name, user, crypted))
+    def set_user(self, full_name, user, password):
+        self.calls.append(("set_user", full_name, user, password))
 
     def set_encryption(self, plan, passphrase):
         self.calls.append(("set_encryption", plan, passphrase))
@@ -112,8 +114,10 @@ class DispatcherTest(unittest.TestCase):
             request("select_disks", [[]]),
             request("set_language", ["fr_FR.UTF-8; ls"]),
             request("set_timezone", ["../../etc/passwd"]),
-            request("set_user", ["Élodie", "root", CRYPT]),
-            request("set_user", ["Élodie", "etest", "plain-text"]),
+            request("set_user", ["Élodie", "root", PASSWORD]),
+            request("set_user", ["Élodie", "etest", ""]),
+            request("set_user", ["Élodie", "etest", "x" * 513]),
+            request("set_user", ["Élodie", "etest", 12]),
             request("shrink", [PLAN, "../etc", 1048576]),
             request("shrink", [PLAN, "nvme0n1p3", -1]),
             request("shrink", [PLAN, "nvme0n1p3", True]),
@@ -129,12 +133,12 @@ class DispatcherTest(unittest.TestCase):
     def test_valid_requests_reach_anaconda_with_typed_arguments(self):
         self.assertEqual(self.disp.handle(request("usable_disks"))["result"], ["sda", "sdb"])
         self.assertTrue(self.disp.handle(request("shrink", [PLAN, "nvme0n1p3", 21474836480]))["ok"])
-        self.assertTrue(self.disp.handle(request("set_user", ["Élodie Test", "etest", CRYPT]))["ok"])
+        self.assertTrue(self.disp.handle(request("set_user", ["Élodie Test", "etest", PASSWORD]))["ok"])
         self.assertTrue(self.disp.handle(request("set_encryption", [PLAN, None]))["ok"])
         self.assertEqual(self.stub.calls, [
             ("usable_disks",),
             ("shrink", PLAN, "nvme0n1p3", 21474836480),
-            ("set_user", "Élodie Test", "etest", CRYPT),
+            ("set_user", "Élodie Test", "etest", PASSWORD),
             ("set_encryption", PLAN, None),
         ])
 
@@ -239,9 +243,24 @@ class RecordedValuesTest(unittest.TestCase):
         for lang in fakes.fixture("localization_get_languages")["reply"]:
             self.assertEqual(server.LANG(lang), lang)
 
-    def test_recorded_crypt_hash_passes(self):
-        crypted = fakes.fixture("users_set_users")["args"]["value"][0]["password"]
-        self.assertEqual(server.CRYPT(crypted), crypted)
+    def test_password_is_checked_for_type_and_length_only(self):
+        self.assertEqual(server.PASSWORD(PASSWORD), PASSWORD)
+        self.assertEqual(server.PASSWORD("a b\tc"), "a b\tc")
+        for bad in ["", "x" * 513, None, 12]:
+            with self.assertRaises(ValueError):
+                server.PASSWORD(bad)
+
+    def test_password_is_never_written_to_stderr(self):
+        class Leaky(StubAnaconda):
+            def set_user(self, full_name, user, password):
+                raise RuntimeError(password)
+        disp = server.Dispatcher(Leaky(), on_quit=lambda: None)
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf):
+            reply = disp.handle(request("set_user", ["Élodie", "etest", PASSWORD]))
+        self.assertFalse(reply["ok"])
+        self.assertNotIn(PASSWORD, buf.getvalue())
+        self.assertNotIn(PASSWORD, json.dumps(reply))
 
 
 class StartupGraceTest(unittest.TestCase):

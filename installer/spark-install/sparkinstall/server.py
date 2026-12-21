@@ -47,6 +47,15 @@ def _plain(max_len, min_len=1):
     return check
 
 
+def _secret(max_len, min_len=1):
+    """A password: checked for type and length only, and never logged or echoed."""
+    def check(value):
+        if not isinstance(value, str) or not min_len <= len(value) <= max_len:
+            raise ValueError
+        return value
+    return check
+
+
 def _int(low, high):
     def check(value):
         if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
@@ -80,7 +89,7 @@ LANG = _text(r"[a-z]{2,3}(_[A-Za-z]{2,3})?(@[a-z]+)?", 32)
 LAYOUT = _text(r"[a-z0-9_+\-]{2,16}( \([A-Za-z0-9_+\-]{1,40}\))?", 64)
 TIMEZONE = _text(r"[A-Za-z][A-Za-z0-9_+\-]{0,31}(/[A-Za-z0-9_+\-]{1,32}){0,2}", 80)
 FULL_NAME = _plain(128)
-CRYPT = _text(r"\$6\$[./0-9A-Za-z]{1,16}\$[./0-9A-Za-z]{86}", 120)
+PASSWORD = _secret(512)
 DISK = _text(r"[a-z][a-z0-9_-]{0,31}", 32)
 DEVICE = _text(r"[A-Za-z0-9_.\-]{1,128}", 128)
 PLAN = _text(r"/org/fedoraproject/Anaconda/Modules/Storage/Partitioning/[0-9]{1,6}", 120)
@@ -97,7 +106,7 @@ CALLS = {
     "timezones": (),
     "set_timezone": (TIMEZONE,),
     "guess_username": (FULL_NAME,),
-    "set_user": (FULL_NAME, _user, CRYPT),
+    "set_user": (FULL_NAME, _user, PASSWORD),
     "scan": (),
     "usable_disks": (),
     "devices": (),
