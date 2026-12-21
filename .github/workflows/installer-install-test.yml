@@ -43,6 +43,9 @@ on:
     workflows: [installer-iso]
     types: [completed]
   push:
+    # a push tests the published installer ISO, which only matches main; branch work is tested
+    # through workflow_dispatch with iso_run (the branch's own ISO)
+    branches: [main]
     paths:
       - .github/workflows/installer-install-test.yml
       - .github/workflows/installer-iso.yml
