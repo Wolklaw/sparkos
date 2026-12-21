@@ -65,6 +65,10 @@ class ApplianceHelper(unittest.TestCase):
         with open(self.path) as f:
             self.assertEqual(f.read(), '{"theme": "dark", "glitch": true}')
 
+    def test_helper_is_executable(self):
+        # pkexec runs the helper by its path; the git mode must be 755 (the other libexec helpers are).
+        self.assertTrue(os.access(HELPER, os.X_OK), 'spark-appearance-helper must be executable')
+
 
 if __name__ == '__main__':
     unittest.main()
