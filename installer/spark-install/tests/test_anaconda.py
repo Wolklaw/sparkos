@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 import fakes
-from fakes import reply, to_variant, fixture
+from fakes import reply, fixture
 from gi.repository import GLib
 
 from sparkinstall import anaconda as A

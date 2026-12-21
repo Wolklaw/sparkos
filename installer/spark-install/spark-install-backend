@@ -1,0 +1,59 @@
+#!/usr/bin/python3
+"""Spark Install backend (root). Installed as Anaconda's web UI launcher, /usr/libexec/anaconda/webui-desktop.
+
+Waits for Anaconda's backend, connects to its private bus, and serves the installer window on
+/run/spark-install/backend.sock until the window quits or stays away. Then it asks Anaconda to quit.
+"""
+
+import os
+import pwd
+import sys
+import time
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+
+from gi.repository import Gio  # noqa: E402
+
+from sparkinstall import anaconda, server  # noqa: E402
+
+READY = "/run/anaconda/backend_ready"
+ADDRESS = "/run/anaconda/bus.address"
+GUI_USER = "liveuser"
+READY_TIMEOUT_S = 300
+
+
+def wait_for_anaconda():
+    deadline = time.monotonic() + READY_TIMEOUT_S
+    while not os.path.exists(READY):
+        if time.monotonic() > deadline:
+            sys.exit("spark-install-backend: Anaconda did not start within 300 seconds.")
+        time.sleep(0.5)
+
+
+def main():
+    wait_for_anaconda()
+    with open(ADDRESS, encoding="utf-8") as f:
+        address = f.read().strip()
+    if not address:
+        sys.exit("spark-install-backend: Anaconda's bus address is empty.")
+    try:
+        owner = pwd.getpwnam(GUI_USER).pw_uid
+    except KeyError:
+        sys.exit(f"spark-install-backend: no {GUI_USER} user to serve.")
+    conn = Gio.DBusConnection.new_for_address_sync(
+        address,
+        Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+        None,
+        None,
+    )
+    ana = anaconda.Anaconda(conn)
+    server.serve(server.SOCKET_PATH, ana, owner)
+    try:
+        ana.quit()
+    except anaconda.AnacondaError:
+        pass
+
+
+if __name__ == "__main__":
+    main()
