@@ -361,7 +361,7 @@ class WindowTests(unittest.TestCase):
                 raise unittest.SkipTest("needs GStreamer with a FLAC encoder")
             fixtures.flac_tags(path, {'TITLE': f'Tone {i + 1}', 'ARTIST': 'Signal',
                                       'ALBUM': 'Tones', 'TRACKNUMBER': str(i + 1)},
-                               picture=fixtures.cover_jpeg('#22d8ff') if i == 0 else None)
+                               picture=fixtures.cover_jpeg('#22d8ff') if i == 0 else None)  # test data
             made.append(path)
         return made
 
