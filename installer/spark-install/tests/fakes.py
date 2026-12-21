@@ -12,6 +12,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PKG_ROOT = os.path.dirname(HERE)
 if PKG_ROOT not in sys.path:
     sys.path.insert(0, PKG_ROOT)
+# The shared modules (lang, a11y, palettes) live in files/spark-common/; build.sh vendors them for the ISO.
+COMMON = os.path.join(os.path.dirname(os.path.dirname(PKG_ROOT)), 'files', 'spark-common')
+if COMMON not in sys.path:
+    sys.path.insert(0, COMMON)
 
 from gi.repository import GLib  # noqa: E402
 
