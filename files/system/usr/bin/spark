@@ -771,11 +771,13 @@ sys.path.insert(0, sys.argv[1])
 from sparksettings import core
 op, args = sys.argv[2], sys.argv[3:]
 if op == 'get':
+    from sparksettings import appearance
     ap, ax = core.spark_load('appearance'), core.spark_load('accessibility')
     kb = core.spark_load('input').get('keyboard') or {}
+    eff = appearance.get()     # the user's choice, else /etc/spark/appearance.json, else the default
     print('screen_reader=%s' % ('on' if ax.get('screen_reader') is True else 'off'))
-    print('theme=%s' % ('light' if ap.get('theme') == 'light' else 'dark'))
-    print('glitch=%s' % ('off' if ap.get('glitch') is False else 'on'))
+    print('theme=%s' % eff['theme'])
+    print('glitch=%s' % ('on' if eff['glitch'] else 'off'))
     try:
         scale = float(ap.get('text_scale') or 1.0)
     except (TypeError, ValueError):

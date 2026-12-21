@@ -89,6 +89,30 @@ class SparkAccess(unittest.TestCase):
         ap = self.load('appearance')
         self.assertEqual((ap['theme'], ap['glitch']), ('dark', True))
 
+    def write_system(self, data):
+        path = os.path.join(self.tmp, 'system-appearance.json')
+        with open(path, 'w') as f:
+            json.dump(data, f)
+        self.env['SPARK_APPEARANCE_SYSTEM'] = path
+
+    def test_status_reports_the_system_default_when_no_user_choice(self):
+        self.write_system({'theme': 'light', 'glitch': False})
+        s = self.status()
+        self.assertEqual((s['theme'], s['glitch']), ('light', 'off'))
+
+    def test_status_user_choice_wins_over_the_system_default(self):
+        self.write_system({'theme': 'light', 'glitch': False})
+        self.spark('access', 'theme', 'dark')
+        self.spark('access', 'glitch', 'on')
+        s = self.status()
+        self.assertEqual((s['theme'], s['glitch']), ('dark', 'on'))
+
+    def test_status_user_file_key_by_key_over_the_system_default(self):
+        self.write_system({'theme': 'light', 'glitch': False})
+        self.spark('access', 'theme', 'dark')      # glitch still comes from the system file
+        s = self.status()
+        self.assertEqual((s['theme'], s['glitch']), ('dark', 'off'))
+
     def test_theme_and_glitch_reject_other_values(self):
         r = self.spark('access', 'theme', 'blue', ok=False)
         self.assertNotEqual(r.returncode, 0)
