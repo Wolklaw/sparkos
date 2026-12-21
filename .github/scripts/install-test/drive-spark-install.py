@@ -122,10 +122,9 @@ def click_word(scr, word, last=False):
 
 
 def click_next(scr):
-    """The primary button is bottom right on every page. tesseract misses its label on the
-    teal button (50832096502: Welcome's Next, at 1224,768 of 1280x800), so click the spot."""
-    if click_word(scr, "Next"):
-        return True
+    """The primary button is bottom right on every page, at the same spot on every page in the
+    run's screenshots (1224,768 of 1280x800; 50847481008: gui-013, gui-016). tesseract misses its
+    label on the teal button, so the spot is clicked and OCR is not used."""
     w, h = scr.size
     scr.click_at(w - 56, h - 32)
     return True
@@ -155,15 +154,26 @@ def drive(vm, W, result):
     # (50836268090: gui-026-check.png) without it, so its subtitle counts too.
     if not wait_for(scr, [TITLES["timezone"], "city or a region"], 60, "timezone"):
         return step(result, "Keyboard page goes to Time zone", False, "no Time zone title")
-    # 4. Time zone: type Toronto in the search field, pick it
+    # 4. Time zone: click the search field (its placeholder sits inside it, so the word's centre
+    # is in the field; 50847481008: gui-015 shows the field at y 93..126 of 800, a click 20 px
+    # below the word missed it and the typed text never reached the field), type, pick the row
     hit = scr.find("Search")
     if hit:
-        scr.click_at(hit[1] + hit[3] // 2, hit[2] + hit[4] + 20)
+        _, x, y, w, h = hit
+        scr.click_at(x + w // 2, y + h // 2)
+    else:
+        scr.click_at(scr.size[0] // 2, int(109 * scr.size[1] / 800))
+    time.sleep(1)
     vm.type("Toronto")
     time.sleep(3)
-    picked = click_word(scr, "Toronto")
-    if not step(result, "Time zone: Toronto is picked", picked and scr.has("Toronto"), "Time zone list"):
-        return False
+    if not click_word(scr, "Toronto"):
+        return step(result, "Time zone: Toronto is picked", False,
+                    "no Toronto row on screen after typing in the search field")
+    # the page says what it saved: "Time zone: America/Toronto" (the row alone is not proof)
+    if not wait_for(scr, ["Time zone: America/Toronto"], 20, "timezone-chosen"):
+        return step(result, "Time zone: Toronto is picked", False,
+                    "no 'Time zone: America/Toronto' message after the click")
+    step(result, "Time zone: Toronto is picked", True, "message: Time zone: America/Toronto")
     click_next(scr)
     if not wait_for(scr, [TITLES["disk"]], 60, "disk"):
         return step(result, "Time zone page goes to Disk", False, "no Disk title")
