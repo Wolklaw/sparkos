@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 """Spark Install window (liveuser). Starts the backend if its socket is not there, connects to it
-for up to five minutes, then shows the installer. The pages come from sparkinstall/pages.py
+for up to five minutes, then shows the installer (or the Failed page if the backend never answers). The pages come from sparkinstall/pages.py
 (Tasks 5 to 7); the look and the text come from sparkinstall/look.py and strings.py.
 """
 
@@ -23,28 +23,34 @@ BACKEND_CMD = ["pkexec", "/usr/bin/liveinst"]
 CONNECT_TIMEOUT_S = 300
 
 
-def main() -> int:
-    if not os.path.exists(SOCKET):
-        subprocess.Popen(BACKEND_CMD)
-    from sparkinstall import pages  # noqa: E402  (Tasks 5 to 7)
-
-    loop = GLib.MainLoop()
-    conn = client.Client(SOCKET)
-    shown = {}
-    status = {"ok": False}
+def launch(socket_path=SOCKET, timeout_s=CONNECT_TIMEOUT_S, spawn=subprocess.Popen,
+           pages_module=None) -> dict:
+    """Starts the backend if needed and connects. The window opens either way: when the connection
+    fails it shows the Failed page with the connect_failed sentence. Returns a box with the main
+    loop, and the App once the connection has been tried (box["app"])."""
+    if not os.path.exists(socket_path):
+        spawn(BACKEND_CMD)
+    if pages_module is None:
+        from sparkinstall import pages as pages_module  # noqa: E402  (Tasks 5 to 7)
+    box = {"loop": GLib.MainLoop()}
+    conn = client.Client(socket_path)
 
     def connected(ok: bool) -> None:
+        window = app.App(conn, pages_module.PAGES, pages_module.FAILED)
         if not ok:
-            print(strings.t("connect_failed"), file=sys.stderr)
-            loop.quit()
-            return
-        status["ok"] = True
-        shown["app"] = app.App(conn, pages.PAGES, pages.FAILED)
-        shown["app"].window.present()
+            window.fail(strings.t("connect_failed"))
+        window.window.present()
+        box["app"] = window
 
-    conn.connect(connected, timeout_s=CONNECT_TIMEOUT_S)
-    loop.run()
-    return 0 if status["ok"] else 1
+    conn.connect(connected, timeout_s=timeout_s)
+    return box
+
+
+def main() -> int:
+    box = launch()
+    box["loop"].run()
+    window = box.get("app")
+    return 0 if window is not None and window.failure is None else 1
 
 
 if __name__ == "__main__":

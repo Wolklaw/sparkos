@@ -1,0 +1,59 @@
+"""The launcher (spark-install): when the backend cannot be reached, the window still opens and
+shows its Failed page with the connect_failed sentence."""
+
+import importlib.machinery
+import importlib.util
+import os
+import time
+import types
+import unittest
+
+import fakes  # noqa: F401  (sets up sys.path)
+from gi.repository import GLib, Gtk
+
+from sparkinstall import app as A, strings
+
+LAUNCHER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "spark-install")
+
+
+def load_launcher():
+    loader = importlib.machinery.SourceFileLoader("spark_install_launcher", LAUNCHER)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def pump(until, seconds=3.0):
+    ctx = GLib.MainContext.default()
+    deadline = time.monotonic() + seconds
+    while not until() and time.monotonic() < deadline:
+        ctx.iteration(False)
+
+
+class ConnectFailure(unittest.TestCase):
+    def setUp(self):
+        if Gtk.init_check() is False:
+            self.skipTest("no display")
+        self.launcher = load_launcher()
+
+    def fake_pages(self):
+        return types.SimpleNamespace(PAGES=[A.Page()], FAILED=A.Page())
+
+    def test_timeout_shows_the_failed_page_with_the_connect_text(self):
+        pages = self.fake_pages()
+        box = self.launcher.launch(socket_path="/nonexistent/backend.sock", timeout_s=0,
+                                   spawn=lambda cmd: None, pages_module=pages)
+        pump(lambda: "app" in box)
+        window = box["app"]
+        self.assertIsNotNone(window.failure)
+        self.assertEqual(window.failure[0], strings.t("connect_failed"))
+        self.assertIs(window.current, pages.FAILED)
+
+    def test_connect_text_is_in_both_languages(self):
+        self.assertTrue(strings.t("connect_failed", "fr").startswith("L'installateur"))
+        self.assertTrue(strings.t("connect_failed", "en").startswith("The installer"))
+
+
+if __name__ == "__main__":
+    unittest.main()
