@@ -208,16 +208,17 @@ def review_lines(plan, disks, lang="en"):
     for name in sorted(plan.shrink):
         owner, part = parts[name]
         destructive.append((True, texts["shrink"].format(
-            part=part.label or part.name, disk=owner.model,
+            part=part.label or part.name, disk=owner.model, disk_size=_size(owner.size),
             old=_size(part.size), new=_size(plan.shrink[name]))))
     for name in sorted(plan.delete):
         owner, part = parts[name]
         destructive.append((True, texts["delete"].format(
-            part=part.label or part.name, disk=owner.model, size=_size(part.size))))
+            part=part.label or part.name, disk=owner.model, disk_size=_size(owner.size),
+            size=_size(part.size))))
     if plan.encrypt:
         safe.append((False, texts["encrypt"]))
     for name in plan.disks:
         disk = by_name[name]
         key = "install_whole" if plan.scenario == "whole" else "install_free"
-        safe.append((False, texts[key].format(disk=disk.model)))
+        safe.append((False, texts[key].format(disk=disk.model, disk_size=_size(disk.size))))
     return [(flag, _local(text, lang)) for flag, text in destructive + safe]

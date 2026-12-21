@@ -92,7 +92,7 @@ class Review(unittest.TestCase):
     def test_review_whole_disk_says_erase(self):
         lines = S.review_lines(self.whole(), disks(), "en")
         self.assertEqual(lines[0], (True, "Erases everything on QEMU NVMe Ctrl (86 GB)"))
-        self.assertEqual(lines[-1], (False, "Installs SparkOS on QEMU NVMe Ctrl"))
+        self.assertEqual(lines[-1], (False, "Installs SparkOS on QEMU NVMe Ctrl (86 GB)"))
 
     def test_review_destructive_first(self):
         plan = S.Plan(scenario="make-room", disks=["nvme0n1"],
@@ -101,9 +101,9 @@ class Review(unittest.TestCase):
         lines = S.review_lines(plan, disks(formats=FORMATS, shrinkable={"nvme0n1p3": True}), "en")
         flags = [destructive for destructive, _ in lines]
         self.assertEqual(flags, sorted(flags, reverse=True), "destructive lines must come first")
-        self.assertEqual(lines[0], (True, "Shrinks Data on QEMU NVMe Ctrl from 43 GB to 30 GB"))
-        self.assertEqual(lines[1], (True, "Deletes SPIKESCRATCH on QEMU NVMe Ctrl (537 MB)"))
-        self.assertIn((False, "Installs SparkOS in the free space on QEMU NVMe Ctrl"), lines)
+        self.assertEqual(lines[0], (True, "Shrinks Data on QEMU NVMe Ctrl (86 GB) from 43 GB to 30 GB"))
+        self.assertEqual(lines[1], (True, "Deletes SPIKESCRATCH (537 MB) on QEMU NVMe Ctrl (86 GB)"))
+        self.assertIn((False, "Installs SparkOS in the free space on QEMU NVMe Ctrl (86 GB)"), lines)
         self.assertEqual(len(lines), 4)  # shrink, delete, encryption, install
 
     def test_review_french_uses_french_units_and_verbs(self):
@@ -224,3 +224,51 @@ class MinorFixes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SentencesNameTheDiskAndItsSize(unittest.TestCase):
+    """Every destructive and install sentence names the disk by model and by size, in both
+    languages (the review rule; the Disk page shows the same sentences)."""
+
+    def setUp(self):
+        self.disk = S.Disk(name="nvme0n1", model="Samsung SSD", size=512 * GB, partitions=[
+            S.Part(name="nvme0n1p3", label="Windows", fstype="ntfs", size=200 * GB,
+                   min_size=40 * GB, shrinkable=True),
+            S.Part(name="nvme0n1p4", label="", fstype="ntfs", size=10 * GB)])
+
+    def sentences(self, plan, language):
+        return [text for _flag, text in S.review_lines(plan, [self.disk], lang=language)]
+
+    def test_shrink_delete_and_install_name_model_and_size(self):
+        import lang
+        plan = S.Plan(scenario="make-room", disks=["nvme0n1"], shrink={"nvme0n1p3": 100 * GB},
+                      delete={"nvme0n1p4"}, fingerprint="x")
+        for language in ("en", "fr"):
+            named = f"Samsung SSD ({lang.local_units(S._size(512 * GB), language)})"
+            texts = self.sentences(plan, language)
+            destructive_and_install = texts[:3]   # shrink, delete, then the install line
+            self.assertEqual(len(destructive_and_install), 3, texts)
+            for text in destructive_and_install:
+                self.assertIn(named, text, (language, texts))
+
+    def test_english_sentences_read_plainly(self):
+        plan = S.Plan(scenario="make-room", disks=["nvme0n1"], shrink={"nvme0n1p3": 100 * GB},
+                      delete={"nvme0n1p4"}, fingerprint="x")
+        texts = self.sentences(plan, "en")
+        self.assertIn("Shrinks Windows on Samsung SSD (512 GB) from 200 GB to 100 GB", texts)
+        self.assertIn("Deletes nvme0n1p4 (10 GB) on Samsung SSD (512 GB)", texts)
+        self.assertIn("Installs SparkOS in the free space on Samsung SSD (512 GB)", texts)
+
+    def test_whole_disk_install_names_size(self):
+        plan = S.Plan(scenario="whole", disks=["nvme0n1"], fingerprint="x")
+        texts = self.sentences(plan, "en")
+        self.assertIn("Installs SparkOS on Samsung SSD (512 GB)", texts)
+        self.assertIn("Erases everything on Samsung SSD (512 GB)", texts)
+
+    def test_french_sentences_name_size(self):
+        plan = S.Plan(scenario="make-room", disks=["nvme0n1"], shrink={"nvme0n1p3": 100 * GB},
+                      delete={"nvme0n1p4"}, fingerprint="x")
+        texts = self.sentences(plan, "fr")
+        self.assertIn("Réduit Windows sur Samsung SSD (512 Go) de 200 Go à 100 Go", texts)
+        self.assertIn("Supprime nvme0n1p4 (10 Go) sur Samsung SSD (512 Go)", texts)
+        self.assertIn("Installe SparkOS dans l'espace libre sur Samsung SSD (512 Go)", texts)
