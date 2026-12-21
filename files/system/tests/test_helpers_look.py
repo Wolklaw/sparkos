@@ -152,5 +152,55 @@ class TkAskColours(unittest.TestCase):
         self.assertEqual(seen['root'], palettes.LIGHT_HC['BG'])
 
 
+class ShareWindowsRestyle(unittest.TestCase):
+    """spark-share's prompt and banner are open while a switch changes: they follow it."""
+
+    def setUp(self):
+        try:
+            self.root = tk.Tk()
+        except tk.TclError:
+            self.skipTest('no display')
+        import shared_widgets
+        self.sw = shared_widgets
+        self.share = load('system/usr/bin/spark-share', 'spark_share')
+        self.addCleanup(self.destroy_root)
+        self.addCleanup(shared_widgets.T.set_for_test, 'dark', False, True)
+
+    def destroy_root(self):
+        try:
+            self.root.destroy()
+        except tk.TclError:
+            pass
+
+    def test_open_prompt_follows_a_switch_to_light(self):
+        self.sw.T.set_for_test('dark', False, True)
+        w = self.share.build_prompt(tk, self.root, 'Owner', 'pc', 30, lambda v: None)
+        self.sw.T.set_for_test('light', False, True)
+        self.assertEqual(self.root.cget('bg'), palettes.LIGHT['LINE'])
+        self.assertEqual(w['deny'].cget('bg'), palettes.LIGHT['ACCENT'])
+        self.assertEqual(w['allow'].cget('bg'), palettes.LIGHT['BG'])
+        self.assertEqual(w['slip'].canvas.cget('bg'), palettes.LIGHT['PANEL'])
+
+    def test_open_banner_follows_a_switch_to_light(self):
+        self.sw.T.set_for_test('dark', False, True)
+        self.share.build_banner(tk, self.root, 'Owner', lambda: None)
+        self.sw.T.set_for_test('light', False, True)
+        self.assertEqual(self.root.cget('bg'), palettes.LIGHT['PINK'])
+
+    def test_glitch_off_draws_no_channel_colour_after_a_switch(self):
+        self.sw.T.set_for_test('dark', False, True)
+        w = self.share.build_prompt(tk, self.root, 'Owner', 'pc', 30, lambda v: None)
+        self.sw.T.set_for_test('dark', False, False)
+        fills = [w['slip'].canvas.itemcget(item, 'fill') for item in w['slip'].items[:2]]
+        self.assertEqual(fills, [palettes.DARK['LINE2']] * 2)
+
+    def test_glitch_on_draws_the_channels_after_a_switch(self):
+        self.sw.T.set_for_test('dark', False, False)
+        w = self.share.build_prompt(tk, self.root, 'Owner', 'pc', 30, lambda v: None)
+        self.sw.T.set_for_test('dark', False, True)
+        fills = [w['slip'].canvas.itemcget(item, 'fill') for item in w['slip'].items[:2]]
+        self.assertEqual(fills, [palettes.DARK['CH_A'], palettes.DARK['CH_B']])
+
+
 if __name__ == '__main__':
     unittest.main()

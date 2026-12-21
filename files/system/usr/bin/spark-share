@@ -39,6 +39,9 @@ import time
 sys.path.insert(0, '/usr/share/spark/common')
 import shared_widgets  # noqa: E402  (the shared Tk palette: the colours, and the switches)
 
+style = shared_widgets.style
+follow = shared_widgets.follow
+
 VERSION = "0.2.0"
 SPARK_RDP = "/usr/libexec/spark-rdp"
 TEST_HOOK = "/run/spark-share/test.json"       # root-owned; CI only (see test_hook())
@@ -545,7 +548,6 @@ def colours(pal=None) -> dict:
             "ch_a": ch_a, "ch_b": ch_b}
 
 
-C = colours()
 MONO = ("Cascadia Mono", "Cascadia Code", "JetBrains Mono", "Hack", "Noto Sans Mono",
         "DejaVu Sans Mono", "Liberation Mono")
 
@@ -579,11 +581,11 @@ class Slip:
 
     def __init__(self, tk, parent, text, font, wrap, scale, animate=True):
         self.tk, self.text, self.font, self.px = tk, text, font, scale
-        self.canvas = tk.Canvas(parent, bg=C["panel"], highlightthickness=0, bd=0)
+        self.canvas = style(tk.Canvas(parent, highlightthickness=0, bd=0), bg='panel')
         self.wrap = wrap
-        self.items = [self.canvas.create_text(0, 0, text=text, font=font, anchor="nw",
-                                              fill=colour, width=wrap)
-                      for colour in (C["ch_a"], C["ch_b"], C["text"])]
+        self.items = [self.canvas.create_text(0, 0, text=text, font=font, anchor="nw", width=wrap)
+                      for _ in range(3)]
+        follow(self.canvas, self.paint)
         box = self.canvas.bbox(self.items[2])
         self.w, self.h = box[2] - box[0], box[3] - box[1]
         self.pad = int(5 * scale)
@@ -592,6 +594,12 @@ class Slip:
         self.animate = animate
         if animate:
             self.canvas.after(450, self.tear)
+
+    def paint(self):
+        """The two channels (colours() decides: none with glitch off) and the text, now."""
+        cols = colours()
+        for item, colour in zip(self.items, (cols['ch_a'], cols['ch_b'], shared_widgets.T['text'])):
+            self.canvas.itemconfig(item, fill=colour)
 
     def place(self, a, b):
         p = self.pad
@@ -610,48 +618,58 @@ class Slip:
 
 def button(tk, parent, text, family, scale, command, primary):
     px = lambda v: int(round(v * scale))   # noqa: E731
-    edge = C["accent"] if primary else C["line2"]
-    border = tk.Frame(parent, bg=edge, padx=1, pady=1)
-    label = tk.Label(border, text=text, bg=C["accent"] if primary else C["bg"],
-                     fg=C["on_accent"] if primary else C["text"], font=(family, 9, "bold"),
-                     padx=px(16), pady=px(6), cursor="hand2", takefocus=1)
+    edge_key = 'accent' if primary else 'line2'
+    lit = {'on': False}
+    border = tk.Frame(parent, padx=1, pady=1)
+
+    def paint():
+        """The edge: the channel colour while the pointer is on the button or it has focus."""
+        border.config(bg=colours()['ch_b'] if lit['on'] else shared_widgets.T[edge_key])
+    follow(border, paint)
+
+    def light(on):
+        lit['on'] = on
+        paint()
+    label = style(tk.Label(border, text=text, font=(family, 9, "bold"), padx=px(16),
+                           pady=px(6), cursor="hand2", takefocus=1),
+                  bg='accent' if primary else 'bg', fg='on_accent' if primary else 'text')
     label.pack()
     label.bind("<ButtonRelease-1>", lambda _e: command())
     label.bind("<space>", lambda _e: command())
     label.bind("<Return>", lambda _e: command())
-    label.bind("<Enter>", lambda _e: border.config(bg=C["ch_b"]))
-    label.bind("<Leave>", lambda _e: border.config(bg=edge))
-    label.bind("<FocusIn>", lambda _e: border.config(bg=C["ch_b"]))
-    label.bind("<FocusOut>", lambda _e: border.config(bg=edge))
+    label.bind("<Enter>", lambda _e: light(True))
+    label.bind("<Leave>", lambda _e: light(False))
+    label.bind("<FocusIn>", lambda _e: light(True))
+    label.bind("<FocusOut>", lambda _e: light(False))
     return border, label
 
 
 def build_prompt(tk, root, owner, pc, timeout, on_answer):
-    """The approval prompt. Returns the window's widgets for tests. Deny is the default."""
-    C.update(colours())   # the switches as they are now
+    """The approval prompt. Returns the window's widgets for tests. Deny is the default. Every
+    colour is a palette key or the channel rule, so an open prompt follows the switches."""
     family, scale = _family(root), _scale(root)
     px = lambda v: int(round(v * scale))   # noqa: E731
     root.title("Spark Share")
-    root.configure(bg=C["line"])
+    style(root, bg='line')
     root.resizable(False, False)
-    inner = tk.Frame(root, bg=C["panel"])
+    inner = style(tk.Frame(root), bg='panel')
     inner.pack(fill="both", expand=True, padx=1, pady=1)
-    tk.Frame(inner, bg=C["pink"], height=px(2)).pack(fill="x")
-    body = tk.Frame(inner, bg=C["panel"])
+    style(tk.Frame(inner, height=px(2)), bg='pink').pack(fill="x")
+    body = style(tk.Frame(inner), bg='panel')
     body.pack(fill="both", expand=True, padx=px(20), pady=(px(16), px(8)))
-    kicker = tk.Label(body, text="● " + t('prompt.kicker'), bg=C["panel"], fg=C["pink"],
-                      font=(family, 7, "bold"), anchor="w")
+    kicker = style(tk.Label(body, text="● " + t('prompt.kicker'), font=(family, 7, "bold"),
+                            anchor="w"), bg='panel', fg='pink')
     kicker.pack(fill="x")
     slip = Slip(tk, body, t('prompt.title', owner=owner), (family, 13, "bold"), px(460), scale,
                 animate=not reduced_motion())
     slip.canvas.pack(anchor="w", pady=(px(6), 0))
-    tk.Label(body, text=t('prompt.body', pc=pc), bg=C["panel"], fg=C["text"],
-             font=(family, 9), anchor="w", justify="left", wraplength=px(460)).pack(
-                 fill="x", pady=(px(8), 0))
-    wait = tk.Label(body, text="", bg=C["panel"], fg=C["muted"], font=(family, 8),
-                    anchor="w", justify="left", wraplength=px(460))
+    style(tk.Label(body, text=t('prompt.body', pc=pc), font=(family, 9), anchor="w",
+                   justify="left", wraplength=px(460)), bg='panel', fg='text').pack(
+                       fill="x", pady=(px(8), 0))
+    wait = style(tk.Label(body, text="", font=(family, 8), anchor="w", justify="left",
+                          wraplength=px(460)), bg='panel', fg='muted')
     wait.pack(fill="x", pady=(px(8), 0))
-    row = tk.Frame(inner, bg=C["panel"])
+    row = style(tk.Frame(inner), bg='panel')
     row.pack(fill="x", padx=px(20), pady=(px(6), px(16)))
     allow_b, allow = button(tk, row, t('prompt.allow'), family, scale,
                             lambda: on_answer('allow'), False)
@@ -693,28 +711,30 @@ def build_prompt(tk, root, owner, pc, timeout, on_answer):
 
 
 def build_banner(tk, root, owner, on_stop, started=None):
-    """The banner: always on top, no title bar to close, a Stop button. Returns widgets."""
-    C.update(colours())   # the switches as they are now
+    """The banner: always on top, no title bar to close, a Stop button. Returns widgets. Its
+    colours follow the switches like the prompt's."""
     family, scale = _family(root), _scale(root)
     px = lambda v: int(round(v * scale))   # noqa: E731
     started = started or time.monotonic()
     root.title("Spark Share")
-    root.configure(bg=C["pink"])
+    style(root, bg='pink')
     try:
         root.overrideredirect(True)
     except tk.TclError:
         pass
-    inner = tk.Frame(root, bg=C["panel"])
+    inner = style(tk.Frame(root), bg='panel')
     inner.pack(fill="both", expand=True, padx=1, pady=(0, 1))
-    tk.Frame(inner, bg=C["ch_a"], height=px(2)).pack(fill="x")
-    row = tk.Frame(inner, bg=C["panel"])
+    bar = tk.Frame(inner, height=px(2))
+    bar.pack(fill="x")
+    follow(bar, lambda: bar.config(bg=colours()['ch_a']))
+    row = style(tk.Frame(inner), bg='panel')
     row.pack(fill="x", padx=px(12), pady=px(6))
-    tk.Label(row, text="●", bg=C["panel"], fg=C["pink"], font=(family, 9, "bold")).pack(
+    style(tk.Label(row, text="●", font=(family, 9, "bold")), bg='panel', fg='pink').pack(
         side="left")
-    text = tk.Label(row, text=t('banner.text', owner=owner), bg=C["panel"], fg=C["text"],
-                    font=(family, 9, "bold"))
+    text = style(tk.Label(row, text=t('banner.text', owner=owner), font=(family, 9, "bold")),
+                 bg='panel', fg='text')
     text.pack(side="left", padx=(px(8), px(12)))
-    clock = tk.Label(row, text="", bg=C["panel"], fg=C["muted"], font=(family, 8))
+    clock = style(tk.Label(row, text="", font=(family, 8)), bg='panel', fg='muted')
     clock.pack(side="left", padx=(0, px(12)))
     stop_b, stop = button(tk, row, t('banner.stop'), family, scale, on_stop, True)
     stop_b.pack(side="left")
@@ -746,6 +766,7 @@ def build_banner(tk, root, owner, on_stop, started=None):
 def cmd_prompt(a):
     import tkinter as tk
     root = tk.Tk(className="SparkShare")
+    shared_widgets.T.watch(root)
     result = ['deny']
 
     def answer(value):
@@ -762,6 +783,7 @@ def cmd_prompt(a):
 def cmd_banner(a):
     import tkinter as tk
     root = tk.Tk(className="SparkShare")
+    shared_widgets.T.watch(root)
     build_banner(tk, root, clean_name(a.owner, "Someone"), root.destroy)
     root.mainloop()
     return 0
