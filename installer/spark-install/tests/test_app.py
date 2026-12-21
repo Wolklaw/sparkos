@@ -22,6 +22,8 @@ class FakeClient:
         self.handlers = {}
         self.calls = []
         self.install_reply = (True, None)
+        self.early_done = None      # an event the backend sends before the install reply
+
 
     def on_event(self, kind, cb):
         self.handlers.setdefault(kind, []).append(cb)
@@ -33,6 +35,8 @@ class FakeClient:
     def call(self, name, *args, done):
         self.calls.append((name, args))
         if name == "install":
+            if self.early_done is not None:
+                self.emit("done", self.early_done)
             done(*self.install_reply)
         elif name == "log_paths":
             done(True, ["/tmp/anaconda.log", "/tmp/storage.log"])
@@ -256,12 +260,29 @@ class Closing(unittest.TestCase):
         self.assertTrue(self.app.window.get_visible())
         self.assertEqual(self.quits, [])
 
+    def test_a_failure_before_the_reply_leaves_nothing_installing(self):
+        self.client.early_done = {"event": "done", "ok": False, "message": "No."}
+        self.app.install()
+        self.assertIs(self.app.current, self.failed)
+        self.assertFalse(self.app._installing)
+        self.assertIsNone(self.app._watch_id)
+        self.app.window.close()
+        self.assertEqual(self.quits, [True])
+
     def test_the_install_guard_can_stop_the_install_call(self):
         results = []
         self.app.install_guard = lambda proceed: proceed(False)
         self.app.install(done=lambda ok, result: results.append(ok))
         self.assertEqual(self.client.calls, [("log_paths", ())])
         self.assertEqual(results, [False])
+
+    def test_a_refused_install_is_not_left_installing(self):
+        self.client.install_reply = (False, "No.")
+        self.app.install()
+        self.assertFalse(self.app._installing)
+        self.assertIsNone(self.app._watch_id)
+        self.app.window.close()
+        self.assertEqual(self.quits, [True])
 
     def test_the_install_guard_lets_the_install_go(self):
         self.app.install_guard = lambda proceed: proceed(True)

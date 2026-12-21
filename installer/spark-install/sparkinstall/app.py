@@ -218,11 +218,15 @@ class App:
         From the moment the backend accepts it, a stall shows the Failed page."""
         def start():
             def started(ok, result):
-                if ok:
-                    self._installing = True
-                    self._watch()
+                # The backend may have reported the install's end before this reply (a failure
+                # that comes at once): then there is nothing to settle here. A refusal is settled.
+                if not ok:
+                    self._cancel_watch()
+                    self._settle()
                 if done is not None:
                     done(ok, result)
+            self._installing = True     # set before the call: a done event can come first
+            self._watch()
             self.client.call("install", done=started)
 
         def checked(proceed):
