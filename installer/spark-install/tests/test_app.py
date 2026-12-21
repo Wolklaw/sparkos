@@ -12,6 +12,7 @@ from gi.repository import GLib, Gtk
 
 import a11y
 from sparkinstall import app as A, strings
+from sparkinstall.pages.failed import Failed
 
 
 class FakeClient:
@@ -194,6 +195,65 @@ class Watchdog(unittest.TestCase):
     def test_the_install_call_is_made(self):
         self.app.install()
         self.assertEqual(self.client.calls, [("log_paths", ()), ("install", ())])
+
+
+class Closing(unittest.TestCase):
+    """Closing the window quits the main loop, unless an install is running: then nothing is asked
+    and the loop keeps going until the install settles."""
+
+    def setUp(self):
+        if Gtk.init_check() is False:
+            self.skipTest("no display")
+        self.tmp = tempfile.mkdtemp(prefix="spark-close-")
+        self.env = {"XDG_CONFIG_HOME": os.path.join(self.tmp, "config"),
+                    "SPARK_APPEARANCE_SYSTEM": os.path.join(self.tmp, "system.json")}
+        self.client = FakeClient()
+        self.quits = []
+        self.failed = Failed()
+        self.page = StepPage()
+        self.app = A.App(self.client, [self.page], self.failed, environ=self.env,
+                         quit_loop=lambda: self.quits.append(True), stall_s=10_000,
+                         watch_every_s=3600)
+        self.app.window.present()       # close() does nothing to a window that was never shown
+
+    def tearDown(self):
+        self.app.window.destroy()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_closing_the_window_quits_when_no_install_runs(self):
+        self.app.window.close()
+        self.assertEqual(self.quits, [True])
+
+    def test_closing_during_an_install_asks_nothing_and_keeps_going(self):
+        self.app.install()
+        self.app.window.close()
+        self.assertEqual(self.quits, [])
+        self.client.emit("progress", {"event": "progress", "step": 1, "steps": 4, "message": "x"})
+        self.assertEqual(self.quits, [])
+
+    def test_the_loop_quits_once_a_closed_install_is_done(self):
+        self.app.install()
+        self.app.window.close()
+        self.client.emit("done", {"event": "done", "ok": True, "message": "Done."})
+        self.assertEqual(self.quits, [True])
+
+    def test_the_loop_quits_once_a_closed_install_fails(self):
+        self.app.install()
+        self.app.window.close()
+        self.client.emit("done", {"event": "done", "ok": False, "message": "No."})
+        self.assertEqual(self.quits, [True])
+        self.assertIs(self.app.current, self.failed)
+
+    def test_a_blocked_page_hides_next(self):
+        self.page.blocked = lambda: True
+        self.app.refresh()
+        self.assertFalse(self.app.next_button.get_visible())
+
+    def test_failed_close_button_quits(self):
+        self.client.emit("gone", {"event": "gone", "message": "gone"})
+        self.assertIs(self.app.current, self.failed)
+        self.failed.close_button.emit("clicked")
+        self.assertEqual(self.quits, [True])
 
 
 class Strings(unittest.TestCase):

@@ -36,6 +36,10 @@ class Page(Gtk.Box):
     def can_next(self) -> bool:
         return True
 
+    def blocked(self) -> bool:
+        """True when the page says the install cannot go on at all: Next is hidden, Back stays."""
+        return False
+
     def enter(self, app) -> None:
         """The page is on screen now."""
 
@@ -46,8 +50,11 @@ class Page(Gtk.Box):
 
 class App:
     def __init__(self, client, pages, failed, environ=None, stall_s=INSTALL_STALL_S,
-                 watch_every_s=WATCH_EVERY_S, clock=time.monotonic):
+                 watch_every_s=WATCH_EVERY_S, clock=time.monotonic, quit_loop=None):
         self.client = client
+        self._quit_loop = quit_loop  # ends the main loop (the launcher's GLib.MainLoop.quit)
+        self._installing = False     # an install the backend accepted, not yet done or failed
+        self._window_closed = False
         self.stall_s = stall_s
         self.watch_every_s = watch_every_s
         self.clock = clock
@@ -68,6 +75,7 @@ class App:
         self.window.set_title(strings.t("window_title"))
         a11y.name(self.window, strings.t("window_title"))
         self.window.fullscreen()
+        self.window.connect("close-request", self._close_requested)
 
         self.heading = Gtk.Label(xalign=0)
         self.heading.add_css_class("heading")
@@ -146,11 +154,35 @@ class App:
     def _sync(self) -> None:
         page = self.current
         terminal = page is None or page.terminal
+        blocked = not terminal and page.blocked()
         self.heading.set_text(strings.t(page.title_key) if page and page.title_key else "")
         self.back_button.set_visible(not terminal and self.index > 0)
-        self.next_button.set_visible(not terminal)
-        can_go_on = (not terminal and page.can_next() and self.index + 1 < len(self.pages))
+        self.next_button.set_visible(not terminal and not blocked)
+        can_go_on = (not terminal and not blocked and page.can_next()
+                     and self.index + 1 < len(self.pages))
         self.next_button.set_sensitive(can_go_on)
+
+    # --- quitting -------------------------------------------------------------------------------
+
+    def quit(self) -> None:
+        """Ends the main loop. The backend is not told: it quits by itself once it has no window
+        and no install (server.py)."""
+        if self._quit_loop is not None:
+            self._quit_loop()
+
+    def _close_requested(self, _window) -> bool:
+        """The window is closing. Without an install the loop ends; with one, nothing is asked and
+        the loop keeps going until the install is done or has failed (_settle)."""
+        self._window_closed = True
+        if not self._installing:
+            self.quit()
+        return False
+
+    def _settle(self) -> None:
+        """An install has ended one way or the other: a window closed during it can go now."""
+        self._installing = False
+        if self._window_closed:
+            self.quit()
 
     # --- failures -----------------------------------------------------------------------------
 
@@ -168,6 +200,7 @@ class App:
         """Starts the install. From the moment the backend accepts it, a stall shows the Failed page."""
         def started(ok, result):
             if ok:
+                self._installing = True
                 self._watch()
             if done is not None:
                 done(ok, result)
@@ -190,6 +223,7 @@ class App:
         if self.clock() - self._last_event >= self.stall_s:
             self._watch_id = None
             self.fail(strings.t("install_stalled"))
+            self._settle()
             return False
         return True
 
@@ -203,6 +237,7 @@ class App:
     def _gone(self, _event) -> None:
         if not self.finished:
             self.fail(strings.t("lost_backend"))
+        self._settle()
 
     def _done(self, event) -> None:
         self._cancel_watch()
@@ -210,3 +245,4 @@ class App:
             self.finished = True
         else:
             self.fail(strings.t("install_failed"))
+        self._settle()

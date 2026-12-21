@@ -19,6 +19,7 @@ EN = {
     "failed_text": ("Your disk may have changed before it stopped. Send the logs below with a "
                     "bug report."),
     "failed_logs": "Logs",
+    "failed_close": "Close",
     "lost_backend": "The installer lost its connection to its backend.",
     "install_failed": "The install stopped with an error.",
     "install_stalled": "The install has stopped reporting progress. It may be stuck.",
@@ -48,6 +49,7 @@ FR = {
     "failed_text": ("Le disque a pu être modifié avant l'arrêt. Joignez les journaux ci-dessous "
                     "à un rapport de bogue."),
     "failed_logs": "Journaux",
+    "failed_close": "Fermer",
     "lost_backend": "L'installateur a perdu sa connexion à son service.",
     "install_failed": "L'installation s'est arrêtée à cause d'une erreur.",
     "install_stalled": "L'installation ne signale plus sa progression. Elle est peut-être bloquée.",
