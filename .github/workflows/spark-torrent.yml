@@ -44,7 +44,7 @@ jobs:
       - name: Tests (Xvfb)
         run: |
           dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth python3-pillow-tk \
-            dejavu-sans-mono-fonts bash
+            dejavu-sans-mono-fonts bash rb_libtorrent-python3
           cd files/spark-torrent
           SPARK_SHOT_DIR="$RUNNER_TEMP/shots-en" xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
 

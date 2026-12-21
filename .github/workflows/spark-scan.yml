@@ -61,12 +61,22 @@ jobs:
           # the scanner, OCR and window tests must have run here, not been skipped
           if grep -E "skipped .needs" tests.log; then echo "tests were skipped"; exit 1; fi
 
-      - name: Look screenshots (theme and glitch)
+      - name: Tests in French (SPARK_LANG=fr, with the text width checks)
+        run: |
+          cd files/spark-scan
+          SPARK_LANG=fr SPARK_SHOT_DIR="$RUNNER_TEMP/shots-fr" xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v 2>&1 \
+            | tee tests-fr.log
+          grep -q '^OK' tests-fr.log
+          if grep -E "skipped .needs" tests-fr.log; then echo "tests were skipped"; exit 1; fi
+
+      - name: Look screenshots (theme and glitch, both languages)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: look-shots-spark-scan
-          path: ${{ runner.temp }}/shots-en
+          path: |
+            ${{ runner.temp }}/shots-en
+            ${{ runner.temp }}/shots-fr
           if-no-files-found: ignore
 
       - name: Scan with the test scanner from the command line

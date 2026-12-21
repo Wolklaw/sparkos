@@ -349,7 +349,7 @@ class FileTests(unittest.TestCase):
             self.assertEqual(fields(en), fields(text.FR[key]), key)
 
     def test_pdf_writer(self):
-        colour = Image.new('RGB', (850, 1100), '#3de8c8')
+        colour = Image.new('RGB', (850, 1100), '#3de8c8')  # test data
         grey = Image.new('L', (300, 200), 128)
         bw = Image.new('1', (1001, 33), 1)            # width not a multiple of 8
         ImageDraw.Draw(bw).line((0, 0, 1000, 32), fill=0)
@@ -852,8 +852,8 @@ class AdjustTests(unittest.TestCase):
         self.assertLess(max(tones), 0.100)
 
     def test_saved_with_edits(self):
-        tall = make_page(self.folder, 'tall', Image.new('RGB', (850, 1100), '#d8d2c0'), 100,
-                         'color')
+        paper = Image.new('RGB', (850, 1100), '#d8d2c0')  # test data
+        tall = make_page(self.folder, 'tall', paper, 100, 'color')
         wide = make_page(self.folder, 'wide', Image.new('L', (850, 1100), 200), 100, 'gray')
         wide.edits.turn = 3
         out = os.path.join(self.folder, 'edited.pdf')
@@ -1099,7 +1099,7 @@ class WindowTests(unittest.TestCase):
         self.wait(lambda: not app.busy and app.last_saved)
         self.assertFalse(app.dirty)
         saved = app.last_saved
-        self.assertTrue(os.path.basename(saved).startswith('Scan '))
+        self.assertTrue(os.path.basename(saved).startswith(text.t('file.scan') + ' '))
         check_pdf(self, saved, 3)
         # and one PNG per page
         app._set_format('png')

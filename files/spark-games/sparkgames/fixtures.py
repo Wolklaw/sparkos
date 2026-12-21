@@ -32,17 +32,17 @@ SHORTCUT_ID = 2642853830          # the first shortcut in shortcuts.vdf (appid -
 CELESTE_ART = 'https://cdn.example.invalid/celeste-tall.jpg'
 COVERS = {   # path in the fake home -> (size, colour)
     os.path.join(STEAM, 'appcache', 'librarycache', '620', 'library_600x900.jpg'):
-        ((600, 900), '#3de8c8'),
+        ((600, 900), '#3de8c8'),  # test data
     os.path.join(STEAM, 'appcache', 'librarycache', '1145360', '0f3a9c', 'library_600x900.jpg'):
-        ((600, 900), '#ff4d8d'),
+        ((600, 900), '#ff4d8d'),  # test data
     os.path.join(STEAM, 'appcache', 'librarycache', '413150_library_600x900.jpg'):
-        ((300, 450), '#f4c95d'),
+        ((300, 450), '#f4c95d'),  # test data
     os.path.join(HEROIC, 'images-cache', hashlib.sha256(CELESTE_ART.encode()).hexdigest()):
-        ((512, 512), '#22d8ff'),
-    os.path.join(LUTRIS, 'coverart', 'battlenet.jpg'): ((264, 352), '#b9a6ff'),
+        ((512, 512), '#22d8ff'),  # test data
+    os.path.join(LUTRIS, 'coverart', 'battlenet.jpg'): ((264, 352), '#b9a6ff'),  # test data
     os.path.join(STEAM, 'userdata', '12345678', 'config', 'grid', f'{SHORTCUT_ID}p.jpg'):
-        ((600, 900), '#ff2e88'),
-    os.path.join(PRISM, 'icons', 'fabric-icon.png'): ((128, 128), '#dbd0b4'),
+        ((600, 900), '#ff2e88'),  # test data
+    os.path.join(PRISM, 'icons', 'fabric-icon.png'): ((128, 128), '#dbd0b4'),  # test data
 }
 TEXT_EXT = ('.vdf', '.acf', '.json', '.sql', '.yml', '.cfg')
 EVTEST_LINE = re.compile(r'^Event: time ([0-9.]+), type (\d+) \(\w+\), code (\d+) \(\w+\), '

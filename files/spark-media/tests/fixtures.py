@@ -131,7 +131,7 @@ def raw_like(path: str, preview: Tuple[int, int] = (300, 200), junk: int = 40000
     """A file that is only bytes around a JPEG, like a format the TIFF reader doesn't know
     (CR3, RAF): the preview must still be found."""
     jpeg = io.BytesIO()
-    Image.new('RGB', preview, '#ff4d8d').save(jpeg, 'JPEG')
+    Image.new('RGB', preview, '#ff4d8d').save(jpeg, 'JPEG')  # test data
     noise = bytes((i * 7919) % 251 for i in range(junk))
     with open(path, 'wb') as f:
         f.write(b'FAKERAW\x00' + noise + jpeg.getvalue() + noise)
@@ -222,7 +222,7 @@ def flac_tags(path: str, comments: Dict[str, str], picture: Optional[bytes] = No
         f.write(out)
 
 
-def cover_jpeg(colour: str = '#22d8ff', size: int = 300) -> bytes:
+def cover_jpeg(colour: str = '#22d8ff', size: int = 300) -> bytes:  # test data
     buf = io.BytesIO()
     Image.new('RGB', (size, size), colour).save(buf, 'JPEG')
     return buf.getvalue()

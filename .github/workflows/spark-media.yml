@@ -60,12 +60,20 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
-      - name: Look screenshots (theme and glitch)
+      - name: Tests in French (SPARK_LANG=fr, with the text width checks)
+        run: |
+          cd files/spark-media
+          SPARK_LANG=fr SPARK_SHOT_DIR="$RUNNER_TEMP/shots-fr" xvfb-run -a -s "-screen 0 1920x1080x24" \
+            dbus-run-session -- python3 -m unittest discover -s tests -v
+
+      - name: Look screenshots (theme and glitch, both languages)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: look-shots-spark-media
-          path: ${{ runner.temp }}/shots-en
+          path: |
+            ${{ runner.temp }}/shots-en
+            ${{ runner.temp }}/shots-fr
           if-no-files-found: ignore
 
       - name: Screenshots (Xvfb, invented music and photos)

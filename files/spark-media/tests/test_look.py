@@ -87,6 +87,34 @@ class LookTest(base.UITests):
         self.pump(0.3)
         self.check('viewer-zoom')
 
+    def test_the_photo_thumbs_follow_the_switch(self):
+        # a transparent picture is drawn on its tile colour; after a switch the thumb must be
+        # drawn on the new tile colour too, not on the one it was first cached with
+        from sparkmedia import shared_widgets
+        from sparkmedia.app import App
+        pics = os.path.join(self.home, 'Pictures')
+        os.makedirs(pics, exist_ok=True)
+        Image.new('RGBA', (400, 300), (0, 0, 0, 0)).save(os.path.join(pics, 'clear.png'))
+        self.app = App([pics], 'photo')
+        view = self.app.view
+        self.assertTrue(self.pump(10, until=lambda: 0 in view.photos))
+        T = shared_widgets.T
+
+        def corner():                                   # pixel (0, 0) of the drawn thumb
+            return tuple(self.app.root.tk.call(str(view.photos[0]), 'get', 0, 0))
+
+        def hex_rgb(h):
+            return tuple(int(h[n:n + 2], 16) for n in (1, 3, 5))
+
+        seen = []
+        for theme in ('light', 'dark'):
+            looktest.switch(self.app.root, theme, False)
+            self.pump(0.3)
+            self.assertIn(0, view.photos)
+            seen.append(corner())
+            self.assertEqual(corner(), hex_rgb(T['tile']), theme)
+        self.assertNotEqual(seen[0], seen[1], 'the two palettes must differ in tile colour')
+
     def test_the_music_library_and_player(self):
         from sparkmedia.app import App
         from sparkmedia.musicview import MusicView

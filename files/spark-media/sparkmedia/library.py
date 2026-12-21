@@ -88,6 +88,7 @@ class HomeView(tk.Frame):
         self.entries: List[Tuple[str, str]] = []        # (kind: 'dir' or media kind, path)
         self.boxes: List[Tuple[int, int, int, int]] = []
         self.photos: Dict[int, ImageTk.PhotoImage] = {}
+        self.photo_key: tuple = ()        # the tile colour and size the photos were made for
         self.thumbs: Dict[int, Image.Image] = {}
         self.no_preview: set = set()
         self.hover: Optional[int] = None
@@ -280,6 +281,10 @@ class HomeView(tk.Frame):
     def _place_thumb(self, i: int, tag: str):
         tile_w, thumb_h, _label_h, _gap = self._metrics()
         x0, y0, x1, _y1 = self.boxes[i]
+        key = (T["tile"], tile_w, thumb_h)      # a transparent thumb is flattened onto the tile
+        if key != self.photo_key:                # a switch or a resize: the cache is stale
+            self.photos.clear()
+            self.photo_key = key
         if i not in self.photos:
             image = self.thumbs[i].copy()
             if image.mode == 'RGBA':
