@@ -10,7 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
-from sparkshell import a11y, palettes, theme  # noqa: E402
+from sparkshell import a11y, palettes, password, theme  # noqa: E402
 
 SLIP = ('#ff2e88', '#22d8ff')
 
@@ -41,6 +41,32 @@ class LightGlitchOff(unittest.TestCase):
         for colour in SLIP:
             self.assertNotIn(colour, self.css)
         self.assertIsNone(re.search(r'(box|text)-shadow:[^;}]*transparent', self.css))
+
+
+class LockScrimFollowsTheme(unittest.TestCase):
+    def test_light_lock_scrim_is_the_light_background_at_078(self):
+        css = password.css(a11y.Settings(theme='light', glitch=True))
+        self.assertIn(rgba(palettes.LIGHT['BG'], '0.78'), css)
+        self.assertNotIn('rgba(4,9,11', css)
+
+    def test_dark_lock_scrim_is_the_dark_background_at_078(self):
+        css = password.css(a11y.Settings(theme='dark', glitch=True))
+        self.assertIn(rgba(palettes.DARK['BG'], '0.78'), css)
+
+    def test_high_contrast_lock_scrim_stays_black_in_both_themes(self):
+        for theme_name in ('dark', 'light'):
+            with self.subTest(theme=theme_name):
+                css = password.css(a11y.Settings(theme=theme_name, high_contrast=True))
+                self.assertIn('rgba(0,0,0,0.92)', css)
+
+    def test_lock_scrim_matches_the_shell_scrim(self):
+        for theme_name in ('dark', 'light'):
+            settings = a11y.Settings(theme=theme_name, glitch=True)
+            with self.subTest(theme=theme_name):
+                shell = theme.build(settings)
+                lock = password.css(settings)
+                self.assertIn(theme.scrim(a11y.palette(settings), False), shell)
+                self.assertIn(theme.scrim(a11y.palette(settings), False), lock)
 
 
 class LightGlitchOn(unittest.TestCase):

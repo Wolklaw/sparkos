@@ -12,6 +12,12 @@ def _rgba(hex_colour: str, alpha: float) -> str:
     return 'rgba(%s,%s)' % (channels, alpha)
 
 
+def scrim(c: dict, high_contrast: bool) -> str:
+    """The dim behind the lock and password screens: black in high contrast, else the theme's
+    background at 0.78 (so Light dims to white and Dark to near-black)."""
+    return 'rgba(0,0,0,0.92)' if high_contrast else _rgba(c['BG'], 0.78)
+
+
 MONO = 'Cascadia Mono'
 
 
@@ -27,7 +33,7 @@ def build(settings=None):
     ACCENT, ON_ACCENT, PINK, GOLD = c['ACCENT'], c['ON_ACCENT'], c['PINK'], c['GOLD']
     CH_A, CH_B = c['CH_A'], c['CH_B']
     ACCENT_HOV = c['ACCENT_HOV']
-    SCRIM = 'rgba(0,0,0,0.92)' if hc else _rgba(BG, 0.78)
+    SCRIM = scrim(c, hc)
 
     def slip(decl: str) -> str:
         """The channel-slip declaration, or nothing when the palette has no slip (Glitch Off, high
