@@ -8,14 +8,14 @@ from .widgets import T, WolkButton, bg_key, style
 
 
 def paint(widget: tk.Misc, **opts: str) -> tk.Misc:
-    """Palette keys (fg='muted') follow the switches; a raw colour (a view not converted yet)
-    is set once."""
-    keys = {o: v for o, v in opts.items() if v and v.lower() in T}
-    raw = {o: v for o, v in opts.items() if v and o not in keys}
+    """Palette keys (fg='muted') follow the switches. A raw colour is refused: it would not
+    follow a switch."""
+    keys = {o: v.lower() for o, v in opts.items() if v}
+    bad = {o: v for o, v in keys.items() if v not in T}
+    if bad:
+        raise ValueError(f"not a palette key: {bad}")
     if keys:
         style(widget, **keys)
-    if raw:
-        widget.configure(**raw)
     return widget
 
 

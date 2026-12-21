@@ -114,5 +114,31 @@ class LookTest(unittest.TestCase):
         self.check(app, 'status')
 
 
+@unittest.skipUnless(DISPLAY, 'needs a display')
+class PaletteKeysTest(unittest.TestCase):
+    """Every converted view passes palette keys. A raw colour is refused, not set once."""
+
+    def setUp(self):
+        self.root = tk.Tk()
+        self.addCleanup(self.root.destroy)
+
+    def test_paint_refuses_a_raw_colour(self):
+        from sparkcontroller.viewkit import paint
+        label = tk.Label(self.root)
+        with self.assertRaises(ValueError):
+            paint(label, fg='#ff4d8d')
+
+    def test_status_line_refuses_a_raw_colour(self):
+        from sparkcontroller.app import App
+        status = tk.Label(self.root)
+
+        class Shell:
+            pass
+        shell = Shell()
+        shell.status, shell.root, shell._status_id = status, self.root, None
+        with self.assertRaises(ValueError):
+            App.set_status(shell, 'x', '#ff4d8d')
+
+
 if __name__ == '__main__':
     unittest.main()

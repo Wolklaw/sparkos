@@ -284,11 +284,11 @@ class App:
         return None
 
     def set_status(self, text: str, colour: str = "", hold_ms: int = 0) -> None:
+        key = (colour or "accent").lower()
+        if key not in T:
+            raise ValueError(f"not a palette key: {colour!r}")
         self.status.config(text="● " + text.upper())
-        if (colour or "accent").lower() in T:
-            style(self.status, fg=(colour or "accent").lower())
-        else:  # a hex from a view not converted yet
-            self.status.config(fg=colour)
+        style(self.status, fg=key)
         if self._status_id:
             self.root.after_cancel(self._status_id)
             self._status_id = None
