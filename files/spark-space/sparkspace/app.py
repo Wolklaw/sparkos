@@ -570,8 +570,7 @@ class ResultsScreen(tk.Frame):
         c = self.canvas
         c.bind("<Configure>", lambda _e: self.schedule_map())
         T.on_change(self.schedule_map)  # the map is drawn from the live palette
-        self.bind("<Destroy>", lambda e: T.off_change(self.schedule_map)
-                  if e.widget is self else None, add="+")
+        self.bind("<Destroy>", self._destroyed, add="+")
         c.bind("<Motion>", self._map_motion)
         c.bind("<Leave>", lambda _e: self._map_hover(None))
         c.bind("<ButtonRelease-1>", self._map_click)
@@ -1148,6 +1147,14 @@ class ResultsScreen(tk.Frame):
             self.app.event()
 
     # ── the treemap ──
+
+    def _destroyed(self, e):
+        if e.widget is not self:
+            return
+        T.off_change(self.schedule_map)
+        if self.map_job is not None:
+            self.after_cancel(self.map_job)
+            self.map_job = None
 
     def schedule_map(self, delay: int = 80):
         if self.map_job is not None:
