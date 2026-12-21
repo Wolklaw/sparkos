@@ -53,6 +53,7 @@ INIT_NONE = 0
 CALL_TIMEOUT_MS = 120_000
 TASK_TIMEOUT_S = 900
 from .logs import LOG_PATHS  # noqa: E402  (the Failed page reads the same list)
+from . import mounts  # noqa: E402
 
 
 class AnacondaError(Exception):
@@ -142,8 +143,9 @@ class _Task:
 class Anaconda:
     """Calls on Anaconda's private bus. `conn` is a Gio.DBusConnection or a test double."""
 
-    def __init__(self, conn, on_gone=None):
+    def __init__(self, conn, on_gone=None, unmounter=None):
         self._conn = conn
+        self._unmounter = unmounter   # mounts.Unmounter in the backend; None leaves mounts alone
         self._trees = {}
         self._selected = set()
         self._lost = False
@@ -251,6 +253,12 @@ class Anaconda:
     # Disks
 
     def scan(self):
+        if self._unmounter is not None:
+            try:
+                self._unmounter.clear()
+            except mounts.UnmountError as e:
+                print(f"spark-install-backend: could not unmount {e.device}", file=sys.stderr)
+                raise AnacondaError(str(e)) from None
         self._run_sync(STORAGE, STORAGE_PATH, STORAGE, "ScanDevicesWithTask")
 
     def usable_disks(self):

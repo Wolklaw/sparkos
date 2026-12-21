@@ -52,6 +52,39 @@ def hook_install_lines():
     return out
 
 
+RULE = "usr/lib/udev/rules.d/99-spark-install-no-automount.rules"
+
+
+class TestNoAutomount(unittest.TestCase):
+    """The live session does not automount internal disks (a Windows partition would be mounted
+    read-write and blivet's ntfsresize probe would refuse). Removable media keep automounting."""
+
+    def rules(self):
+        return [line.strip() for line in read(SHARED, *RULE.split("/")).splitlines()
+                if line.strip() and not line.strip().startswith("#")]
+
+    def test_rule_file_ships_in_system_files_so_only_the_iso_gets_it(self):
+        self.assertTrue(os.path.isfile(os.path.join(SHARED, *RULE.split("/"))))
+
+    def test_disks_and_partitions_that_are_not_removable_get_no_automount(self):
+        rules = self.rules()
+        self.assertIn('SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{removable}=="0", ENV{UDISKS_AUTO}="0"', rules)
+        self.assertIn('SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ATTRS{removable}=="0", ENV{UDISKS_AUTO}="0"', rules)
+
+    def test_the_rule_never_sets_automount_on_for_anything(self):
+        for line in self.rules():
+            self.assertNotIn('UDISKS_AUTO}="1"', line)
+            self.assertNotIn("UDISKS_IGNORE", line)
+
+    def test_removable_media_are_not_matched(self):
+        for line in self.rules():
+            if "UDISKS_AUTO" in line:
+                self.assertIn('removable}=="0"', line)
+
+    def test_build_copies_system_files_into_the_live_image(self):
+        self.assertIn("/src/system_files/shared/.", read(INSTALLER, "build.sh"))
+
+
 class TestHooksAndKickstart(unittest.TestCase):
     def test_no_yad_or_firefox_in_hooks(self):
         installs = hook_install_lines()

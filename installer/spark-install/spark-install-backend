@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 
 from gi.repository import Gio  # noqa: E402
 
-from sparkinstall import anaconda, server  # noqa: E402
+from sparkinstall import anaconda, mounts, server  # noqa: E402
 
 READY = "/run/anaconda/backend_ready"
 ADDRESS = "/run/anaconda/bus.address"
@@ -47,7 +47,7 @@ def main():
         None,
         None,
     )
-    ana = anaconda.Anaconda(conn)
+    ana = anaconda.Anaconda(conn, unmounter=mounts.Unmounter())
     server.serve(server.SOCKET_PATH, ana, owner)
     try:
         ana.quit()

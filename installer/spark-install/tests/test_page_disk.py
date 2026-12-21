@@ -265,6 +265,27 @@ class Safety(DiskPageTest):
         self.assertEqual(page.message.get_text(), strings.t("disk_scan_failed"))
         self.assertNotIn("apply", client.names())
 
+    def test_a_mounted_partition_that_cannot_be_unmounted_is_named_on_the_page(self):
+        from sparkinstall import mounts
+        page, app, client = self.page()
+        sentence = mounts.UnmountError("/dev/nvme0n1p3", mounts._sentence("/dev/nvme0n1p3")).args[0]
+        client.answers["scan"] = (False, sentence)
+        client.calls.clear()
+        page.enter(app)
+        self.assertIsNone(page.plan)
+        self.assertFalse(page.can_next())
+        self.assertIn("/dev/nvme0n1p3", page.message.get_text())
+        self.assertIn("Impossible de démonter /dev/nvme0n1p3", page.message.get_text())
+        self.assertIn("Could not unmount /dev/nvme0n1p3", page.message.get_text())
+        self.assertNotIn(strings.t("disk_scan_failed"), page.message.get_text())
+
+    def test_other_scan_failures_keep_the_generic_sentence(self):
+        page, app, client = self.page()
+        client.answers["scan"] = (False, "Anaconda could not do that.")
+        client.calls.clear()
+        page.enter(app)
+        self.assertEqual(page.message.get_text(), strings.t("disk_scan_failed"))
+
     def test_plan_dropped_when_disks_change(self):
         page, app, client = self.page()
         self.select(page, "nvme0n1")

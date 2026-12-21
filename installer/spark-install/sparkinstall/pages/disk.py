@@ -17,6 +17,7 @@ try:
 except ImportError:
     import a11y
 from .. import storage as S
+from .. import mounts
 from .. import strings
 from ..app import Page
 
@@ -50,6 +51,7 @@ class DiskPage(Page):
         self._free = {}           # disk name -> free bytes
         self._required = None     # bytes the install needs
         self._notice = ""         # a sentence that stays until the user changes a choice
+        self._notice_text = ""    # the backend's sentence for a notice that names a partition
         self._applied = None      # the key of the choices Anaconda has accepted
         self._pending = None      # the key being sent to Anaconda now
         self._errors = []         # the validation errors for the applied key
@@ -217,13 +219,15 @@ class DiskPage(Page):
         self._collect(gen, lambda *facts: self._finish_load(gen, *facts), self._fail_load(gen))
 
     def _fail_load(self, gen):
-        def fail(_message):
+        def fail(message):
             if gen == self._gen:
                 self._disks = []
                 self._fingerprint = None
                 self._inputs = None
                 self._build(clear=True)
                 self._notice = "disk_scan_failed"
+                # An unmount failure names the partition: the backend's bilingual sentence is shown as is.
+                self._notice_text = message if message.startswith(mounts.UNMOUNT_PREFIX) else ""
                 self._refresh()
         return fail
 
@@ -493,6 +497,7 @@ class DiskPage(Page):
         if self._quiet:
             return
         self._notice = ""
+        self._notice_text = ""
         self._refresh()
 
     def _selected(self) -> set:
@@ -673,7 +678,7 @@ class DiskPage(Page):
 
     def _show_message(self) -> None:
         plan, passphrase = self._current()
-        text = strings.t(self._notice) if self._notice else self._pass_problem()
+        text = (self._notice_text or strings.t(self._notice)) if self._notice else self._pass_problem()
         if not text and plan is not None and S.plan_valid(plan, self._disks):
             text = self._blocking(plan)
         if not text and plan is not None and self._errors:

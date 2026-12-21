@@ -37,10 +37,27 @@ def device(name, parents, is_disk=False, protected=False):
             "protected": protected, "type": "disk" if is_disk else "partition"}
 
 
+class FakeUnmounter:
+    """Records clear() calls; raises the given error instead when set."""
+
+    def __init__(self, error=None, order=None):
+        self.error = error
+        self.calls = 0
+        self.order = order
+
+    def clear(self):
+        self.calls += 1
+        if self.order is not None:
+            self.order.append("unmount")
+        if self.error is not None:
+            raise self.error
+
+
 class AnacondaTest(unittest.TestCase):
     def setUp(self):
         self.bus = fakes.FakeBus()
-        self.ana = A.Anaconda(self.bus)
+        self.unmounter = FakeUnmounter()
+        self.ana = A.Anaconda(self.bus, unmounter=self.unmounter)
         # nvme0n1 is the install disk; vda is usable but never selected; sda carries the live medium.
         self.tree = dict(fixture("storage_get_device_data")["reply"])
         self.tree.update({
@@ -200,6 +217,34 @@ class AnacondaTest(unittest.TestCase):
         self.succeed_on_start("/org/fedoraproject/Anaconda/Modules/Storage/Task/2")
         self.assertIsNone(self.ana.scan())
         self.assertIn("Finish", self.bus.methods())
+
+    def test_scan_unmounts_before_the_scan_task_starts(self):
+        order = []
+        self.unmounter.order = order
+        self.bus.answers[(A.STORAGE_PATH, "ScanDevicesWithTask")] = reply("/org/fedoraproject/Anaconda/Modules/Storage/Task/2")
+        task = "/org/fedoraproject/Anaconda/Modules/Storage/Task/2"
+
+        def run():
+            order.append("scan")
+            self.bus.emit(task, "Succeeded")
+            self.bus.emit(task, "Stopped")
+        self.bus.on_start[task] = run
+        self.ana.scan()
+        self.assertEqual(order, ["unmount", "scan"])
+
+    def test_a_failed_unmount_stops_the_scan_and_names_the_partition(self):
+        from sparkinstall import mounts
+        self.unmounter.error = mounts.UnmountError("/dev/nvme0n1p3", "Could not unmount /dev/nvme0n1p3 (EN) | FR")
+        with self.assertRaises(A.AnacondaError) as ctx:
+            self.ana.scan()
+        self.assertEqual(str(ctx.exception), "Could not unmount /dev/nvme0n1p3 (EN) | FR")
+        self.assertNotIn("ScanDevicesWithTask", self.bus.methods())
+
+    def test_scan_without_an_unmounter_still_scans(self):
+        plain = A.Anaconda(self.bus)
+        self.bus.answers[(A.STORAGE_PATH, "ScanDevicesWithTask")] = reply("/org/fedoraproject/Anaconda/Modules/Storage/Task/2")
+        self.succeed_on_start("/org/fedoraproject/Anaconda/Modules/Storage/Task/2")
+        self.assertIsNone(plain.scan())
 
     def test_usable_disks_and_select_disks_refuses_others(self):
         self.bus.answers[(A.DISK_SEL_PATH, "GetUsableDisks")] = reply(["nvme0n1", "vda"])
