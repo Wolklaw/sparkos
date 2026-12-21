@@ -66,6 +66,7 @@ class App:
         self.index = -1
         self.current = None
         self.failure = None          # (message, log paths) once the Failed page is shown
+        self.failure_key = None      # the strings key of the message, when there is one
         self.finished = False        # an install reported success: a later close is not a failure
         self.log_paths = []
 
@@ -199,12 +200,14 @@ class App:
 
     # --- failures -----------------------------------------------------------------------------
 
-    def fail(self, message: str, log_paths=None) -> None:
-        """Shows the Failed page. The first failure stands; later ones are ignored."""
+    def fail(self, message: str, log_paths=None, key=None) -> None:
+        """Shows the Failed page. The first failure stands; later ones are ignored. With a key, the
+        Failed page draws the message in the current language and again after a switch."""
         if self.failure is not None:
             return
         logs = self.log_paths if log_paths is None else log_paths
         self.failure = (message, list(logs))
+        self.failure_key = key
         self._show(self.failed)
 
     # --- the install ----------------------------------------------------------------------------
@@ -247,7 +250,7 @@ class App:
             return False
         if self.clock() - self._last_event >= self.stall_s:
             self._watch_id = None
-            self.fail(strings.t("install_stalled"))
+            self.fail(strings.t("install_stalled"), key="install_stalled")
             self._settle()
             return False
         return True
@@ -261,7 +264,7 @@ class App:
 
     def _gone(self, _event) -> None:
         if not self.finished:
-            self.fail(strings.t("lost_backend"))
+            self.fail(strings.t("lost_backend"), key="lost_backend")
         self._settle()
 
     def _done(self, event) -> None:
@@ -269,5 +272,5 @@ class App:
         if event.get("ok"):
             self.finished = True
         else:
-            self.fail(strings.t("install_failed"))
+            self.fail(strings.t("install_failed"), key="install_failed")
         self._settle()

@@ -122,6 +122,31 @@ EN = {
     "disk_pass_mismatch": "The two passphrases do not match.",
     "disk_changed": "The disks changed since you chose. Check your choices.",
     "disk_scan_failed": "The disks could not be scanned. Try again.",
+    # Review, Installing, Done (Task 7)
+    "review_title": "Review",
+    "review_intro": ("This is what the install will do. Check the lines under Erases or changes "
+                     "data before you press Install."),
+    "review_group_destructive": "Erases or changes data",
+    "review_group_safe": "Installs",
+    "review_install": "Install",
+    "review_check_failed": "The disks could not be checked. Go back to Disk and try again.",
+    "review_not_ready": "The choices are not ready yet. Go back to Disk to check them.",
+    "install_refused": "The install did not start. Check the disks and try again.",
+    "progress_title": "Installing",
+    "progress_starting": "Starting the install...",
+    "progress_step": "Step {step} of {steps}",
+    "progress_wait": "Do not switch the computer off.",
+    "done_title": "SparkOS is installed",
+    "done_text": "Take the USB stick out, then restart the computer.",
+    "done_restart": "Restart",
+    "restart_failed": "The computer did not restart. Turn it off with the power button, then take the stick out.",
+    "failed_save": "Save logs",
+    "failed_restart": "Restart",
+    "failed_saved": "The logs are saved to the folder.",
+    "failed_save_failed": ("The logs could not be saved to that folder. Choose a folder on a USB "
+                           "drive you can write to."),
+    "failed_save_pick": "Choose the USB drive for the logs",
+    "failed_no_logs": "There are no log files to save.",
 }
 
 FR = {
@@ -238,6 +263,32 @@ FR = {
     "disk_pass_mismatch": "Les deux phrases secrètes ne correspondent pas.",
     "disk_changed": "Les disques ont changé depuis votre choix. Vérifiez vos choix.",
     "disk_scan_failed": "Les disques n'ont pas pu être analysés. Réessayez.",
+    # Review, Installing, Done (Task 7)
+    "review_title": "Vérification",
+    "review_intro": ("Voici ce que l'installation va faire. Vérifiez les lignes sous Modifie ou "
+                     "efface des données avant de lancer l'installation."),
+    "review_group_destructive": "Modifie ou efface des données",
+    "review_group_safe": "Installe",
+    "review_install": "Installer",
+    "review_check_failed": "Les disques n'ont pas pu être vérifiés. Revenez au disque et réessayez.",
+    "review_not_ready": "Les choix ne sont pas encore prêts. Revenez au disque pour les vérifier.",
+    "install_refused": "L'installation n'a pas démarré. Vérifiez les disques et réessayez.",
+    "progress_title": "Installation en cours",
+    "progress_starting": "Démarrage de l'installation...",
+    "progress_step": "Étape {step} sur {steps}",
+    "progress_wait": "N'éteignez pas l'ordinateur.",
+    "done_title": "SparkOS est installé",
+    "done_text": "Retirez la clé USB, puis redémarrez l'ordinateur.",
+    "done_restart": "Redémarrer",
+    "restart_failed": ("L'ordinateur n'a pas redémarré. Éteignez-le avec le bouton d'alimentation, "
+                       "puis retirez la clé USB."),
+    "failed_save": "Enregistrer les journaux",
+    "failed_restart": "Redémarrer",
+    "failed_saved": "Les journaux sont enregistrés dans le dossier.",
+    "failed_save_failed": ("Les journaux n'ont pas pu être enregistrés dans ce dossier. Choisissez "
+                           "un dossier sur une clé USB où vous pouvez écrire."),
+    "failed_save_pick": "Choisissez la clé USB pour les journaux",
+    "failed_no_logs": "Il n'y a aucun fichier de journal à enregistrer.",
 }
 
 TABLES = {"en": EN, "fr": FR}

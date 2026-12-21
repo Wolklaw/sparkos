@@ -6,9 +6,16 @@ def build():
     """(pages, failed): the pages in order, and the Failed page."""
     from .account import Account
     from .disk import DiskPage
+    from .done import Done
     from .failed import Failed
     from .keyboard import Keyboard
     from .look import LookPage
+    from .progress import Progress
+    from .review import Review
     from .timezone import Timezone
     from .welcome import Welcome
-    return [Welcome(), Keyboard(), Timezone(), DiskPage(), Account(), LookPage()], Failed()
+    disk, done = DiskPage(), Done()
+    progress = Progress(done)
+    review = Review(disk, progress)
+    pages = [Welcome(), Keyboard(), Timezone(), disk, Account(), LookPage(), review, progress, done]
+    return pages, Failed()
