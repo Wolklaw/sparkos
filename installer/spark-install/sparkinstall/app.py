@@ -1,0 +1,165 @@
+"""The installer window: a fullscreen GTK 4 window with one page on screen at a time, a Back and
+Next footer, and the look kept live through a11y.Live.
+
+Pages are Gtk.Box subclasses (Page). The window asks them whether Next may go on (`can_next`),
+and tells them when they are shown (`enter`) or left (`leave`, which may say no). A failure goes to
+the Failed page: the backend or Anaconda going away, or an install that stopped with an error.
+"""
+
+from gi.repository import Gtk
+
+try:
+    from . import a11y
+except ImportError:
+    import a11y
+from . import look, strings
+
+
+class Page(Gtk.Box):
+    """One page of the installer. Pages override what they need."""
+
+    title_key = ""
+    terminal = False            # the Failed page: no Back, no Next
+
+    def __init__(self):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        self.set_margin_start(24)
+        self.set_margin_end(24)
+        self.set_margin_top(12)
+        self.set_margin_bottom(12)
+
+    def can_next(self) -> bool:
+        return True
+
+    def enter(self, app) -> None:
+        """The page is on screen now."""
+
+    def leave(self, app) -> bool:
+        """Return False to keep the page on screen (Back or Next is refused)."""
+        return True
+
+
+class App:
+    def __init__(self, client, pages, failed, environ=None):
+        self.client = client
+        self.pages = list(pages)
+        self.failed = failed
+        self.index = -1
+        self.current = None
+        self.failure = None          # (message, log paths) once the Failed page is shown
+        self.finished = False        # an install reported success: a later close is not a failure
+        self.log_paths = []
+
+        self.live = a11y.Live(look.css, environ=environ)
+
+        self.window = Gtk.Window()
+        self.window.add_css_class("spark-install")
+        self.window.set_title(strings.t("window_title"))
+        a11y.name(self.window, strings.t("window_title"))
+        self.window.fullscreen()
+
+        self.heading = Gtk.Label(xalign=0)
+        self.heading.add_css_class("heading")
+        self.stack = Gtk.Stack(vexpand=True)
+        self._names = {}
+        for i, page in enumerate(self.pages):
+            self._add(page, f"page-{i}")
+        self._add(self.failed, "failed")
+
+        self.back_button = Gtk.Button(label=strings.t("back"))
+        a11y.name(self.back_button, strings.t("back"))
+        self.next_button = Gtk.Button(label=strings.t("next"))
+        self.next_button.add_css_class("suggested")
+        a11y.name(self.next_button, strings.t("next"))
+        self.back_button.connect("clicked", lambda *_: self.back())
+        self.next_button.connect("clicked", lambda *_: self.next())
+
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        footer.set_margin_start(24)
+        footer.set_margin_end(24)
+        footer.set_margin_bottom(12)
+        footer.append(self.back_button)
+        spacer = Gtk.Box(hexpand=True)
+        footer.append(spacer)
+        footer.append(self.next_button)
+
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        root.set_margin_top(12)
+        root.append(self.heading)
+        root.append(self.stack)
+        root.append(footer)
+        self.window.set_child(root)
+
+        client.on_event("gone", self._gone)
+        client.on_event("done", self._done)
+        client.call("log_paths", done=self._got_logs)
+        if self.pages:
+            self.go(0)
+
+    def _add(self, page, name) -> None:
+        self._names[id(page)] = name
+        self.stack.add_named(page, name)
+
+    # --- moving between pages -----------------------------------------------------------------
+
+    def go(self, index: int) -> bool:
+        """Shows the page at `index`, unless the page on screen refuses to leave."""
+        if self.current is not None and not self.current.leave(self):
+            return False
+        self.index = index
+        self._show(self.pages[index])
+        return True
+
+    def next(self) -> None:
+        if self.current is None or self.current.terminal or not self.current.can_next():
+            return
+        if self.index + 1 < len(self.pages):
+            self.go(self.index + 1)
+
+    def back(self) -> None:
+        if self.current is None or self.current.terminal or self.index <= 0:
+            return
+        self.go(self.index - 1)
+
+    def refresh(self) -> None:
+        """A page calls this when what Next depends on has changed."""
+        self._sync()
+
+    def _show(self, page) -> None:
+        self.current = page
+        self.stack.set_visible_child_name(self._names[id(page)])
+        page.enter(self)
+        self._sync()
+
+    def _sync(self) -> None:
+        page = self.current
+        terminal = page is None or page.terminal
+        self.heading.set_text(strings.t(page.title_key) if page and page.title_key else "")
+        self.back_button.set_visible(not terminal and self.index > 0)
+        self.next_button.set_visible(not terminal)
+        can_go_on = (not terminal and page.can_next() and self.index + 1 < len(self.pages))
+        self.next_button.set_sensitive(can_go_on)
+
+    # --- failures -----------------------------------------------------------------------------
+
+    def fail(self, message: str, log_paths=None) -> None:
+        """Shows the Failed page. The first failure stands; later ones are ignored."""
+        if self.failure is not None:
+            return
+        logs = self.log_paths if log_paths is None else log_paths
+        self.failure = (message, list(logs))
+        self._show(self.failed)
+
+    def _got_logs(self, ok, result) -> None:
+        if ok and isinstance(result, list):
+            self.log_paths = [str(p) for p in result]
+
+    def _gone(self, _event) -> None:
+        if not self.finished:
+            self.fail(strings.t("lost_backend"))
+
+    def _done(self, event) -> None:
+        if event.get("ok"):
+            self.finished = True
+        else:
+            self.fail(strings.t("install_failed"))

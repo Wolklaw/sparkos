@@ -12,6 +12,7 @@ import hashlib
 from dataclasses import dataclass, field
 
 import lang
+from sparkinstall import strings
 
 GB = 1000 ** 3
 MB = 1000 ** 2
@@ -21,36 +22,6 @@ SCENARIOS = ("whole", "free", "make-room")
 MODE_WHOLE = 1
 MODE_KEEP = 0
 LOCKED_FORMATS = ("crypto_LUKS",)
-
-TEXT = {
-    "en": {
-        "erase": "Erases everything on {disk} ({size})",
-        "install_whole": "Installs SparkOS on {disk}",
-        "install_free": "Installs SparkOS in the free space on {disk}",
-        "shrink": "Shrinks {part} on {disk} from {old} to {new}",
-        "delete": "Deletes {part} on {disk} ({size})",
-        "encrypt": "Encrypts SparkOS with your passphrase. A lost passphrase means lost data.",
-        "too_little": "Not enough space for SparkOS. It needs {required}; this choice leaves {free}.",
-        "cant_shrink": "Windows says this partition can't shrink further.",
-        "bitlocker": "BitLocker is on this partition. Turn off BitLocker in Windows first.",
-        "locked": "This partition is encrypted and locked. Unlock it first.",
-        "in_use": "The installer is on this partition.",
-    },
-    "fr": {
-        "erase": "Efface tout sur {disk} ({size})",
-        "install_whole": "Installe SparkOS sur {disk}",
-        "install_free": "Installe SparkOS dans l'espace libre sur {disk}",
-        "shrink": "Réduit {part} sur {disk} de {old} à {new}",
-        "delete": "Supprime {part} sur {disk} ({size})",
-        "encrypt": "Chiffre SparkOS avec votre phrase secrète. Une phrase perdue signifie des données perdues.",
-        "too_little": "Pas assez de place pour SparkOS. Il faut {required} ; ce choix en laisse {free}.",
-        "cant_shrink": "Windows indique que cette partition ne peut pas être réduite davantage.",
-        "bitlocker": "BitLocker est activé sur cette partition. Désactivez BitLocker dans Windows d'abord.",
-        "locked": "Cette partition est chiffrée et verrouillée. Déverrouillez-la d'abord.",
-        "in_use": "L'installateur se trouve sur cette partition.",
-    },
-}
-
 
 @dataclass(frozen=True)
 class Part:
@@ -94,7 +65,7 @@ class Plan:
         """Empty when the space left is enough; otherwise the sentence that keeps Next disabled."""
         if free >= required:
             return ""
-        text = TEXT[lang]["too_little"].format(required=_size(required), free=_size(free))
+        text = strings.table(lang)["too_little"].format(required=_size(required), free=_size(free))
         return _local(text, lang)
 
 
@@ -119,7 +90,7 @@ def fingerprint(disk_list):
 
 def _why_not(fstype, protected, shrinkable, bitlocker, lang):
     """Why a partition can't be shrunk or deleted, in plain words; empty when it can be shrunk."""
-    texts = TEXT[lang]
+    texts = strings.table(lang)
     if protected:
         return texts["in_use"]
     if bitlocker:
@@ -213,7 +184,7 @@ def review_lines(plan, disks, lang="en"):
     """The review page's sentences as (destructive, text), destructive lines first."""
     by_name = {d.name: d for d in disks}
     parts = _part_index(disks)
-    texts = TEXT[lang]
+    texts = strings.table(lang)
     destructive, safe = [], []
     for name in plan.disks:
         if name not in by_name:

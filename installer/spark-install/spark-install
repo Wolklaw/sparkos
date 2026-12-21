@@ -1,0 +1,51 @@
+#!/usr/bin/python3
+"""Spark Install window (liveuser). Starts the backend if its socket is not there, connects to it
+for up to five minutes, then shows the installer. The pages come from sparkinstall/pages.py
+(Tasks 5 to 7); the look and the text come from sparkinstall/look.py and strings.py.
+"""
+
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+from gi.repository import GLib  # noqa: E402
+
+from sparkinstall import app, client, strings  # noqa: E402
+
+SOCKET = "/run/spark-install/backend.sock"
+BACKEND_CMD = ["pkexec", "/usr/bin/liveinst"]
+CONNECT_TIMEOUT_S = 300
+
+
+def main() -> int:
+    if not os.path.exists(SOCKET):
+        subprocess.Popen(BACKEND_CMD)
+    from sparkinstall import pages  # noqa: E402  (Tasks 5 to 7)
+
+    loop = GLib.MainLoop()
+    conn = client.Client(SOCKET)
+    shown = {}
+    status = {"ok": False}
+
+    def connected(ok: bool) -> None:
+        if not ok:
+            print(strings.t("connect_failed"), file=sys.stderr)
+            loop.quit()
+            return
+        status["ok"] = True
+        shown["app"] = app.App(conn, pages.PAGES, pages.FAILED)
+        shown["app"].window.present()
+
+    conn.connect(connected, timeout_s=CONNECT_TIMEOUT_S)
+    loop.run()
+    return 0 if status["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
