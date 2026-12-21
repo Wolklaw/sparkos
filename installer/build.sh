@@ -90,6 +90,8 @@ ln -sfn /usr/lib/spark-install/spark-install /usr/bin/spark-install
 ln -sfn /usr/lib/spark-install/spark-install-session /usr/bin/spark-install-session
 mkdir -p /usr/libexec
 ln -sfn /usr/lib/spark-install/spark-install-startup /usr/libexec/spark-install-startup
+# The polkit action's program: a real file, not a link, so pkexec sees the path the policy names.
+install -m 0755 /usr/lib/spark-install/spark-install-backend-start /usr/libexec/spark-install-backend-start
 # /usr/libexec/anaconda/webui-desktop is set in titanoboa_hook_postrootfs.sh, after anaconda-webui
 # is installed: that package would overwrite a link made here.
 

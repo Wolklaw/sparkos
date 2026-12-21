@@ -1,0 +1,10 @@
+#!/bin/sh
+# The one root program the Spark Install window may run through pkexec (polkit action
+# dev.wolklaw.spark.install.liveinst, installer/system_files/shared/usr/share/polkit-1/actions).
+# It takes no arguments, so no caller can pass a kickstart or any other option: it starts
+# Anaconda's liveinst as it is, and liveinst starts the Spark Install backend.
+if [ "$#" -ne 0 ]; then
+    echo "spark-install-backend-start: takes no arguments" >&2
+    exit 2
+fi
+exec /usr/bin/liveinst

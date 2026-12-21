@@ -42,6 +42,12 @@ class ConnectFailure(unittest.TestCase):
         failed = A.Page()
         return types.SimpleNamespace(build=lambda: ([A.Page()], failed), failed=failed)
 
+    def test_the_backend_is_started_through_the_fixed_wrapper(self):
+        started = []
+        self.launcher.launch(socket_path="/nonexistent/backend.sock", timeout_s=0,
+                             spawn=lambda cmd: started.append(cmd), pages_module=self.fake_pages())
+        self.assertEqual(started, [["pkexec", "/usr/libexec/spark-install-backend-start"]])
+
     def test_timeout_shows_the_failed_page_with_the_connect_text(self):
         pages = self.fake_pages()
         box = self.launcher.launch(socket_path="/nonexistent/backend.sock", timeout_s=0,

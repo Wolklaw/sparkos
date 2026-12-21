@@ -186,7 +186,25 @@ class TestDesktopAndPolkit(unittest.TestCase):
         root = ET.parse(path).getroot()
         exec_paths = [a.text for a in root.iter("annotate")
                       if a.get("key") == "org.freedesktop.policykit.exec.path"]
-        self.assertEqual(exec_paths, ["/usr/bin/liveinst"])
+        self.assertEqual(exec_paths, ["/usr/libexec/spark-install-backend-start"])
+
+    def test_the_wrapper_takes_no_arguments_and_starts_liveinst(self):
+        wrapper = os.path.join(SPARK_INSTALL, "spark-install-backend-start")
+        self.assertTrue(os.access(wrapper, os.X_OK))
+        subprocess.run(["sh", "-n", wrapper], check=True)
+        text = read(wrapper)
+        self.assertIn("exec /usr/bin/liveinst\n", text)
+        self.assertNotIn('"$@"', text)
+        self.assertNotIn("$*", text)
+        proc = subprocess.run(["sh", wrapper, "--kickstart=/tmp/x.ks"], capture_output=True,
+                              timeout=30)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn(b"no arguments", proc.stderr)
+
+    def test_build_installs_the_wrapper_as_a_file_at_the_policy_path(self):
+        build = read(INSTALLER, "build.sh")
+        self.assertIn("install -m 0755 /usr/lib/spark-install/spark-install-backend-start "
+                      "/usr/libexec/spark-install-backend-start", build)
 
     def test_desktop_entry_starts_spark_install(self):
         path = os.path.join(SHARED, "usr", "share", "applications", "spark-install.desktop")
