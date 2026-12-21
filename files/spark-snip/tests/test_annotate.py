@@ -68,7 +68,7 @@ class RenderTests(unittest.TestCase):
         px = out.getpixel((100, 60))
         self.assertNotEqual(px, (0, 0, 0))
         self.assertLess(px[0], 0xf4)                                   # translucent, not solid
-        loop = render(base, [Item("highlight", ((20, 60), (180, 60), (20, 60)), "#f4c95d",
+        loop = render(base, [Item("highlight", ((20, 60), (180, 60), (20, 60)), "#f4c95d",  # test data
                                   14)])  # test data
         self.assertEqual(loop.getpixel((100, 60)), px)                 # one stroke never stacks
 
