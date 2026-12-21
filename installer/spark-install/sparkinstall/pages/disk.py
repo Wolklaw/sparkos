@@ -53,6 +53,9 @@ class DiskPage(Page):
         self._errors = []         # the validation errors for the applied key
         self._quiet = False       # True while the page sets widgets itself
         self._areas = []
+        self._checking = False    # a re-check of the disks is in flight
+        self._verified = False    # the re-check passed; the next leave may go on
+        self._after_send = None   # called once the choice is sent (accepted or refused)
 
         self.intro = Gtk.Label(xalign=0, wrap=True)
         self.intro.add_css_class("body")
@@ -126,7 +129,40 @@ class DiskPage(Page):
 
     def enter(self, app) -> None:
         self._app = app
+        app.install_guard = lambda proceed: self.verify_for_install(app, proceed)
         self._load()
+
+    def leave(self, app) -> bool:
+        """Next asks Anaconda again before the page goes on: the disks must be the ones the choice
+        was made for. Back needs no check. The page stays when the disks changed."""
+        if app.direction < 0 or self._verified:
+            self._verified = False
+            return True
+        if self._checking:
+            return False
+
+        def checked(verdict):
+            if app.current is not self:
+                return
+            if verdict == "same" and not self._errors:
+                self._verified = True
+                app.next()
+            elif verdict == "changed":
+                self._load()
+        self._verify(checked)
+        return False
+
+    def verify_for_install(self, app, proceed) -> None:
+        """Right before the install starts: proceed(True) when the disks still match the choice,
+        else the Disk page is shown again with the change and proceed(False)."""
+        def checked(verdict):
+            if verdict != "same" or self._errors:
+                if verdict == "changed":
+                    app.go(app.pages.index(self))
+                proceed(False)
+                return
+            proceed(True)
+        self._verify(checked)
 
     def can_next(self) -> bool:
         plan, passphrase = self._current()
@@ -155,10 +191,9 @@ class DiskPage(Page):
         self._pending = None
         self._applied = None
         self._errors = []
-        self._run(gen, [("scan", ())],
-                  lambda _r: self._run(gen, [("usable_disks", ()), ("devices", ())],
-                                       lambda r: self._got_devices(gen, r[0], r[1]), self._fail_load(gen)),
-                  self._fail_load(gen))
+        self._checking = False
+        self._after_send = None
+        self._collect(gen, lambda *facts: self._finish_load(gen, *facts), self._fail_load(gen))
 
     def _fail_load(self, gen):
         def fail(_message):
@@ -170,22 +205,32 @@ class DiskPage(Page):
                 self._refresh()
         return fail
 
-    def _got_devices(self, gen, usable, devices) -> None:
-        self._run(gen, [("format_data", (list(devices),)), ("required_size", ())],
-                  lambda r: self._got_formats(gen, usable, devices, r[0], r[1]), self._fail_load(gen))
+    def _collect(self, gen, done, fail) -> None:
+        """Asks Anaconda for the disks as they are now, then calls
+        done(usable, devices, formats, required, offered, shrink, free), or fail(message)."""
+        self._run(gen, [("scan", ())],
+                  lambda _r: self._run(gen, [("usable_disks", ()), ("devices", ())],
+                                       lambda r: self._got_devices(gen, r[0], r[1], done, fail), fail),
+                  fail)
 
-    def _got_formats(self, gen, usable, devices, formats, required) -> None:
+    def _got_devices(self, gen, usable, devices, done, fail) -> None:
+        self._run(gen, [("format_data", (list(devices),)), ("required_size", ())],
+                  lambda r: self._got_formats(gen, usable, devices, r[0], r[1], done, fail), fail)
+
+    def _got_formats(self, gen, usable, devices, formats, required, done, fail) -> None:
         offered = S.disks_from(devices, usable, formats=formats, lang=_lang.ui_language())
         if not offered:
-            self._finish_load(gen, usable, devices, formats, required, offered, {}, {})
+            done(usable, devices, formats, required, offered, {}, {})
             return
         names = [d.name for d in offered]
         self._run(gen, [("select_disks", (names,)), ("new_plan", (S.MODE_KEEP,))],
-                  lambda r: self._probe(gen, r[1], usable, devices, formats, required, offered),
-                  self._fail_load(gen))
+                  lambda r: self._probe(gen, r[1], usable, devices, formats, required, offered,
+                                        done, fail),
+                  fail)
 
-    def _probe(self, gen, path, usable, devices, formats, required, offered) -> None:
-        """Asks Anaconda which partitions can shrink and how much free space each disk has."""
+    def _probe(self, gen, path, usable, devices, formats, required, offered, done, fail) -> None:
+        """Asks Anaconda which partitions can shrink and how much free space each disk has, then
+        takes the selection back: only the disk the user picks is ever selected."""
         parts = [p.name for d in offered for p in d.partitions if not p.protected]
         calls = [("is_shrinkable", (path, n)) for n in parts]
         calls += [("free_space", ([d.name],)) for d in offered]
@@ -193,15 +238,19 @@ class DiskPage(Page):
         def got(results):
             shrink = dict(zip(parts, results[:len(parts)]))
             free = {d.name: int(results[len(parts) + i]) for i, d in enumerate(offered)}
-            self._finish_load(gen, usable, devices, formats, required, offered, shrink, free)
-        self._run(gen, calls, got, self._fail_load(gen))
+            self._run(gen, [("select_disks", ([],)), ("new_plan", (S.MODE_KEEP,))],
+                      lambda _r: done(usable, devices, formats, required, offered, shrink, free),
+                      fail)
+        self._run(gen, calls, got, fail)
+
+    def _min_sizes(self, formats) -> dict:
+        return {n: int(f["min-size"]) + HEADROOM for n, f in formats.items() if "min-size" in f}
 
     def _finish_load(self, gen, usable, devices, formats, required, offered, shrink, free) -> None:
         if gen != self._gen:
             return
-        min_sizes = {n: int(f["min-size"]) + HEADROOM for n, f in formats.items() if "min-size" in f}
         self._disks = S.disks_from(devices, usable, formats=formats, shrinkable=shrink,
-                                   min_sizes=min_sizes, lang=_lang.ui_language())
+                                   min_sizes=self._min_sizes(formats), lang=_lang.ui_language())
         self._free = free
         self._required = int(required) if required is not None else None
         fingerprint = S.fingerprint(self._disks)
@@ -211,6 +260,38 @@ class DiskPage(Page):
         if changed:
             self._notice = strings.t("disk_changed")
         self._refresh()
+
+    def _verify(self, done) -> None:
+        """Scans the disks again and compares them with the ones the choice was made for. done("same"
+        | "changed" | "failed"). On "same" with a valid choice the choice is sent again, because a
+        rescan can reset what Anaconda had applied; done runs once it is accepted or refused."""
+        gen = self._gen
+        self._checking = True
+
+        def finish(verdict):
+            self._checking = False
+            done(verdict)
+
+        def got(usable, devices, formats, required, offered, shrink, free):
+            disks = S.disks_from(devices, usable, formats=formats, shrinkable=shrink,
+                                 min_sizes=self._min_sizes(formats), lang=_lang.ui_language())
+            plan, passphrase = self._current()
+            changed = (self._fingerprint is None or S.fingerprint(disks) != self._fingerprint
+                       or (plan is not None and not S.plan_valid(plan, disks)))
+            if changed:
+                self._notice = strings.t("disk_changed")
+                finish("changed")
+                return
+            if plan is None or not S.plan_valid(plan, self._disks) or not self._passphrase_ok():
+                finish("same")
+                return
+            self._applied = None
+            self._pending = None
+            self._errors = []
+            self._after_send = lambda: finish("same")
+            self._send(plan, passphrase, self._key(plan, passphrase))
+
+        self._collect(gen, got, lambda _message: finish("failed"))
 
     # --- building the widgets -------------------------------------------------------------------
 
@@ -461,7 +542,7 @@ class DiskPage(Page):
         self._pending = None
         self._applied = key
         self._errors = list((report or {}).get("errors", []))
-        self._refresh()
+        self._answered()
 
     def _refused(self, gen, key, message) -> None:
         if gen != self._gen:
@@ -469,7 +550,13 @@ class DiskPage(Page):
         self._pending = None
         self._applied = key
         self._errors = [message]
+        self._answered()
+
+    def _answered(self) -> None:
         self._refresh()
+        after, self._after_send = self._after_send, None
+        if after is not None:
+            after()
 
     def _run(self, gen, calls, done, refused) -> None:
         """Runs (name, args) calls in turn; done(results) when all have answered, refused(text) at

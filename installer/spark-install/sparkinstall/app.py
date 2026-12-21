@@ -54,7 +54,8 @@ class App:
         self.client = client
         self._quit_loop = quit_loop  # ends the main loop (the launcher's GLib.MainLoop.quit)
         self._installing = False     # an install the backend accepted, not yet done or failed
-        self._window_closed = False
+        self.direction = 0           # +1 for Next, -1 for Back, while a move is under way
+        self.install_guard = None    # fn(proceed): asked before the install call; proceed(bool)
         self.stall_s = stall_s
         self.watch_every_s = watch_every_s
         self.clock = clock
@@ -79,6 +80,9 @@ class App:
 
         self.heading = Gtk.Label(xalign=0)
         self.heading.add_css_class("heading")
+        self.notice = Gtk.Label(xalign=0, wrap=True)
+        self.notice.add_css_class("warn")
+        self.notice.set_visible(False)
         self.stack = Gtk.Stack(vexpand=True)
         self._names = {}
         for i, page in enumerate(self.pages):
@@ -105,6 +109,7 @@ class App:
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         root.set_margin_top(12)
         root.append(self.heading)
+        root.append(self.notice)
         root.append(self.stack)
         root.append(footer)
         self.window.set_child(root)
@@ -134,11 +139,13 @@ class App:
         if self.current is None or self.current.terminal or not self.current.can_next():
             return
         if self.index + 1 < len(self.pages):
+            self.direction = 1
             self.go(self.index + 1)
 
     def back(self) -> None:
         if self.current is None or self.current.terminal or self.index <= 0:
             return
+        self.direction = -1
         self.go(self.index - 1)
 
     def refresh(self) -> None:
@@ -171,18 +178,20 @@ class App:
             self._quit_loop()
 
     def _close_requested(self, _window) -> bool:
-        """The window is closing. Without an install the loop ends; with one, nothing is asked and
-        the loop keeps going until the install is done or has failed (_settle)."""
-        self._window_closed = True
-        if not self._installing:
-            self.quit()
+        """The close button and the window manager. During an install the window stays open (the
+        install runs in the backend, and a closed window would leave the user blind to it); without
+        one the loop ends and the window closes."""
+        if self._installing:
+            self.notice.set_text(strings.t("install_running"))
+            self.notice.set_visible(True)
+            return True
+        self.quit()
         return False
 
     def _settle(self) -> None:
-        """An install has ended one way or the other: a window closed during it can go now."""
+        """An install has ended one way or the other."""
         self._installing = False
-        if self._window_closed:
-            self.quit()
+        self.notice.set_visible(False)
 
     # --- failures -----------------------------------------------------------------------------
 
@@ -197,14 +206,26 @@ class App:
     # --- the install ----------------------------------------------------------------------------
 
     def install(self, done=None) -> None:
-        """Starts the install. From the moment the backend accepts it, a stall shows the Failed page."""
-        def started(ok, result):
-            if ok:
-                self._installing = True
-                self._watch()
-            if done is not None:
-                done(ok, result)
-        self.client.call("install", done=started)
+        """Starts the install, once install_guard (if any) says the disks still match the choice.
+        From the moment the backend accepts it, a stall shows the Failed page."""
+        def start():
+            def started(ok, result):
+                if ok:
+                    self._installing = True
+                    self._watch()
+                if done is not None:
+                    done(ok, result)
+            self.client.call("install", done=started)
+
+        def checked(proceed):
+            if proceed:
+                start()
+            elif done is not None:
+                done(False, strings.t("disk_changed"))
+        if self.install_guard is None:
+            start()
+        else:
+            self.install_guard(checked)
 
     def _watch(self) -> None:
         self._last_event = self.clock()

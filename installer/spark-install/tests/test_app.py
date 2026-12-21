@@ -115,6 +115,12 @@ class Window(unittest.TestCase):
         self.app.back()
         self.assertIs(self.app.current, self.first)
 
+    def test_next_and_back_set_the_direction(self):
+        self.app.next()
+        self.assertEqual(self.app.direction, 1)
+        self.app.back()
+        self.assertEqual(self.app.direction, -1)
+
     def test_leave_can_keep_the_page(self):
         self.first.leave = lambda app: False
         self.app.next()
@@ -224,25 +230,41 @@ class Closing(unittest.TestCase):
         self.app.window.close()
         self.assertEqual(self.quits, [True])
 
-    def test_closing_during_an_install_asks_nothing_and_keeps_going(self):
+    def test_closing_during_an_install_is_refused_and_says_why(self):
         self.app.install()
         self.app.window.close()
+        self.assertTrue(self.app.window.get_visible())
         self.assertEqual(self.quits, [])
-        self.client.emit("progress", {"event": "progress", "step": 1, "steps": 4, "message": "x"})
-        self.assertEqual(self.quits, [])
+        self.assertTrue(self.app.notice.get_visible())
+        self.assertEqual(self.app.notice.get_text(), strings.t("install_running"))
 
-    def test_the_loop_quits_once_a_closed_install_is_done(self):
+    def test_the_window_closes_once_the_install_is_done(self):
         self.app.install()
         self.app.window.close()
         self.client.emit("done", {"event": "done", "ok": True, "message": "Done."})
+        self.assertEqual(self.quits, [])
+        self.app.window.close()
         self.assertEqual(self.quits, [True])
 
-    def test_the_loop_quits_once_a_closed_install_fails(self):
+    def test_the_window_stays_open_when_an_install_fails(self):
         self.app.install()
         self.app.window.close()
         self.client.emit("done", {"event": "done", "ok": False, "message": "No."})
-        self.assertEqual(self.quits, [True])
         self.assertIs(self.app.current, self.failed)
+        self.assertTrue(self.app.window.get_visible())
+        self.assertEqual(self.quits, [])
+
+    def test_the_install_guard_can_stop_the_install_call(self):
+        results = []
+        self.app.install_guard = lambda proceed: proceed(False)
+        self.app.install(done=lambda ok, result: results.append(ok))
+        self.assertEqual(self.client.calls, [("log_paths", ())])
+        self.assertEqual(results, [False])
+
+    def test_the_install_guard_lets_the_install_go(self):
+        self.app.install_guard = lambda proceed: proceed(True)
+        self.app.install()
+        self.assertEqual(self.client.calls, [("log_paths", ()), ("install", ())])
 
     def test_a_blocked_page_hides_next(self):
         self.page.blocked = lambda: True

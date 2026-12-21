@@ -23,6 +23,8 @@ EN = {
     "lost_backend": "The installer lost its connection to its backend.",
     "install_failed": "The install stopped with an error.",
     "install_stalled": "The install has stopped reporting progress. It may be stuck.",
+    "install_running": ("The install is running. Do not switch the computer off. This window stays "
+                        "open until the install is done."),
     "call_timeout": "The installer did not answer in time.",
     # Welcome
     "welcome_title": "Welcome",
@@ -134,6 +136,8 @@ FR = {
     "lost_backend": "L'installateur a perdu sa connexion à son service.",
     "install_failed": "L'installation s'est arrêtée à cause d'une erreur.",
     "install_stalled": "L'installation ne signale plus sa progression. Elle est peut-être bloquée.",
+    "install_running": ("L'installation est en cours. N'éteignez pas l'ordinateur. Cette fenêtre "
+                        "reste ouverte jusqu'à la fin de l'installation."),
     "call_timeout": "L'installateur n'a pas répondu à temps.",
     # Bienvenue
     "welcome_title": "Bienvenue",

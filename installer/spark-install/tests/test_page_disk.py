@@ -50,6 +50,11 @@ class FakeApp:
         self.client = client
         self.nexts = 0
         self.failure = None
+        self.direction = 1
+        self.install_guard = None
+        self.current = None
+        self.pages = []
+        self.went = []
 
     def refresh(self):
         pass
@@ -59,6 +64,10 @@ class FakeApp:
 
     def back(self):
         pass
+
+    def go(self, index):
+        self.went.append(index)
+        return True
 
     def fail(self, message, log_paths=None):
         self.failure = message
@@ -107,6 +116,8 @@ class DiskPageTest(unittest.TestCase):
         app = FakeApp(client)
         page = disk.DiskPage()
         page.enter(app)
+        app.current = page
+        app.pages = [page]
         return page, app, client
 
     def select(self, page, *names):
@@ -326,3 +337,85 @@ class Strings(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Recheck(DiskPageTest):
+    """Next and Install ask Anaconda again: a disk that was unplugged or renumbered since the
+    page loaded stops the way on the Disk page."""
+
+    def chosen_whole(self):
+        page, app, client = self.page()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        return page, app, client
+
+    def test_next_goes_on_when_nothing_changed(self):
+        page, app, _client = self.chosen_whole()
+        self.assertFalse(page.leave(app))
+        self.assertEqual(app.nexts, 1)
+
+    def test_next_stays_when_the_disk_was_unplugged(self):
+        page, app, client = self.chosen_whole()
+        client.answers["usable_disks"] = []
+        self.assertFalse(page.leave(app))
+        self.assertEqual(app.nexts, 0)
+        self.assertEqual(page.disk_checks, {})
+        self.assertEqual(page.message.get_text(), strings.t("disk_changed"))
+        self.assertTrue(page.message.get_visible())
+
+    def test_next_stays_when_the_disk_was_renumbered(self):
+        page, app, client = self.chosen_whole()
+        renamed = copy.deepcopy(DEVICES)
+        renamed["nvme1n1"] = renamed.pop("nvme0n1")
+        renamed["nvme1n1"]["name"] = "nvme1n1"
+        for child in renamed["nvme1n1"]["children"]:
+            renamed[child]["parents"] = ["nvme1n1"]
+        client.answers = self.answers(devices=renamed, usable=("nvme1n1",))
+        self.assertFalse(page.leave(app))
+        self.assertEqual(app.nexts, 0)
+        self.assertEqual(list(page.disk_checks), ["nvme1n1"])
+        self.assertIsNone(page.plan)
+
+    def test_back_needs_no_check(self):
+        page, app, client = self.chosen_whole()
+        app.direction = -1
+        client.calls.clear()
+        self.assertTrue(page.leave(app))
+        self.assertEqual(client.calls, [])
+
+    def test_next_resends_the_choice_after_the_rescan(self):
+        page, app, client = self.chosen_whole()
+        client.calls.clear()
+        page.leave(app)
+        self.assertEqual(client.names()[-4:], ["select_disks", "new_plan", "set_encryption", "apply"])
+
+    def test_install_refused_and_disk_page_shown_when_disk_changed(self):
+        page, app, client = self.chosen_whole()
+        client.answers["usable_disks"] = []
+        results = []
+        page.verify_for_install(app, results.append)
+        self.assertEqual(results, [False])
+        self.assertEqual(app.went, [0])
+
+    def test_install_goes_ahead_when_nothing_changed(self):
+        page, app, client = self.chosen_whole()
+        results = []
+        page.verify_for_install(app, results.append)
+        self.assertEqual(results, [True])
+        self.assertEqual(app.went, [])
+
+
+class Selection(DiskPageTest):
+    def test_a_load_leaves_no_disk_selected_in_anaconda(self):
+        _page, _app, client = self.page()
+        selects = [c[1][0] for c in client.calls if c[0] == "select_disks"]
+        self.assertEqual(selects[-1], [])
+        self.assertNotIn("apply", client.names())
+
+    def test_a_load_with_a_choice_selects_only_that_disk(self):
+        page, _app, client = self.page()
+        client.calls.clear()
+        self.select(page, "nvme0n1")
+        page.scenario_checks["whole"].set_active(True)
+        selects = [c[1][0] for c in client.calls if c[0] == "select_disks"]
+        self.assertEqual(selects, [["nvme0n1"]])
