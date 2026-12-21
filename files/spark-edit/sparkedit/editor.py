@@ -237,7 +237,8 @@ class Buffer:
                     return ''
                 line = int(str(self.call('index', args[0])).split('.')[0])
                 result = self.call(cmd, *args)
-                if cmd != 'delete' and not self.huge_lines and                         any(len(str(a)) > HUGE_LINE for a in args[1:]):
+                if (cmd != 'delete' and not self.huge_lines
+                        and any(len(str(a)) > HUGE_LINE for a in args[1:])):
                     self.text.after_idle(self._check_huge)
                 self._changed(line)
                 return result
