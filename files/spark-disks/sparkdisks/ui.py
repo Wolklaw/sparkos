@@ -106,37 +106,3 @@ def make_table(parent: tk.Misc, columns: Sequence[str], show: str = "tree headin
     return frame, tree
 
 
-def scrollable(parent: tk.Misc, bg: str) -> Tuple[tk.Frame, tk.Frame]:
-    """A frame whose content scrolls vertically. Returns (outer, inner)."""
-    outer = tk.Frame(parent, bg=bg)
-    canvas = tk.Canvas(outer, bg=bg, highlightthickness=0, bd=0)
-    bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview,
-                        style="Spark.Vertical.TScrollbar")
-    inner = tk.Frame(canvas, bg=bg)
-    window = canvas.create_window(0, 0, anchor="nw", window=inner)
-    canvas.configure(yscrollcommand=bar.set)
-
-    def fit(_e=None):
-        canvas.configure(scrollregion=canvas.bbox("all"))
-        need = inner.winfo_reqheight() > canvas.winfo_height()
-        if need and not bar.winfo_ismapped():
-            bar.pack(side="right", fill="y")
-        elif not need and bar.winfo_ismapped():
-            bar.pack_forget()
-
-    inner.bind("<Configure>", fit)
-    canvas.bind("<Configure>", lambda e: (canvas.itemconfigure(window, width=e.width), fit()))
-
-    def wheel(event):
-        if inner.winfo_reqheight() <= canvas.winfo_height():
-            return
-        if getattr(event, 'num', 0) == 4 or getattr(event, 'delta', 0) > 0:
-            canvas.yview_scroll(-2, "units")
-        else:
-            canvas.yview_scroll(2, "units")
-
-    for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-        outer.bind_all(seq, lambda e: wheel(e) if str(e.widget).startswith(str(outer))
-                       else None, add="+")
-    canvas.pack(side="left", fill="both", expand=True)
-    return outer, inner
