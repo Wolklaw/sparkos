@@ -41,6 +41,10 @@ jobs:
           case "$runs" in
             ''|*[!0-9]*) echo "::error::the legs did not name an installer-iso run ($runs)"; exit 1 ;;
           esac
+          # The install-test run's own branch is main for a workflow_run, so ask the ISO run which
+          # branch it was built from: only main's ISO is published
+          iso_branch=$(gh run view "$runs" -R "$GITHUB_REPOSITORY" --json headBranch --jq .headBranch)
+          [ "$iso_branch" = main ] || { echo "::error::the tested ISO is from branch $iso_branch, not main; not publishing"; exit 1; }
           echo "ISO_RUN=$runs" >> "$GITHUB_ENV"
           echo "Publishing the ISO of installer-iso run $runs, tested by run $TESTED_RUN"
 
