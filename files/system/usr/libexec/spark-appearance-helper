@@ -1,0 +1,91 @@
+#!/usr/bin/python3
+"""Sets the sign-in default look in /etc/spark/appearance.json (the system default; a user's own
+~/.config/spark/appearance.json wins key by key).
+
+Run as root through polkit (dev.wolklaw.spark.appearance.set-default), by Spark Settings' "Apply
+(admin)" button and by Spark Install. Only these keys are written: theme (dark or light), glitch
+(on or off) and high_contrast (on or off, when given). Other keys in the file are kept. Every
+value is checked against those words before anything is written; a bad value exits 2 and leaves
+the file as it was.
+
+    spark-appearance-helper set-default --theme dark|light --glitch on|off [--high-contrast on|off]
+"""
+import argparse
+import json
+import os
+import sys
+import tempfile
+
+SYSTEM_PATH = '/etc/spark/appearance.json'
+
+
+def _read(path):
+    """The keys already in the file: {} when there is no file; None when it is not a JSON object."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _write(path, data):
+    """Writes the whole file to a temporary file beside it, then renames it over the old one."""
+    folder = os.path.dirname(path)
+    os.makedirs(folder, mode=0o755, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix='.appearance-', suffix='.tmp', dir=folder)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2, sort_keys=True)
+            f.write('\n')
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='spark-appearance-helper')
+    sub = parser.add_subparsers(dest='command', required=True)
+    setd = sub.add_parser('set-default', help='set the sign-in default look')
+    setd.add_argument('--theme', required=True, choices=('dark', 'light'))
+    setd.add_argument('--glitch', required=True, choices=('on', 'off'))
+    setd.add_argument('--high-contrast', choices=('on', 'off'))
+    # Testing only: a file other than /etc. Refused for root, so a pkexec run always writes /etc.
+    setd.add_argument('--path', help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
+
+    path = SYSTEM_PATH
+    if args.path is not None:
+        if os.geteuid() == 0:
+            print('spark-appearance-helper: --path is for tests only', file=sys.stderr)
+            return 2
+        path = args.path
+
+    current = _read(path)
+    if current is None:
+        print('spark-appearance-helper: %s is not a settings file; left as it is' % path,
+              file=sys.stderr)
+        return 1
+    current['theme'] = args.theme
+    current['glitch'] = args.glitch == 'on'
+    if args.high_contrast is not None:
+        current['high_contrast'] = args.high_contrast == 'on'
+    try:
+        _write(path, current)
+    except OSError as exc:
+        print('spark-appearance-helper: could not write %s: %s' % (path, exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
