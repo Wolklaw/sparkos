@@ -309,6 +309,7 @@ class Listener:
         self._grace_id = None
         self._sock = self._bind()
         self._accept_watch = GLib.io_add_watch(self._sock.fileno(), GLib.IO_IN, self._accept)
+        self._arm_grace()
 
     def _bind(self):
         directory = os.path.dirname(self._path)

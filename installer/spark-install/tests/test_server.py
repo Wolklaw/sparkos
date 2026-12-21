@@ -244,6 +244,25 @@ class RecordedValuesTest(unittest.TestCase):
         self.assertEqual(server.CRYPT(crypted), crypted)
 
 
+class StartupGraceTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.path = os.path.join(self.tmp, "backend.sock")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_quits_when_the_window_never_connects(self):
+        listener = server.Listener(self.path, StubAnaconda(), os.getuid(), grace_s=0)
+        quits = []
+        real_quit = listener.loop.quit
+        listener.loop.quit = lambda: (quits.append(True), real_quit())
+        try:
+            pump(lambda: bool(quits), timeout=5.0)
+        finally:
+            listener.close()
+
+
 class SocketTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
