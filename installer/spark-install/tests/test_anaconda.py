@@ -32,10 +32,27 @@ def method_calls(bus, names):
     return [c for c in bus.calls if c[3] in names]
 
 
+def device(name, parents, is_disk=False, protected=False):
+    return {"device-id": name, "is-disk": is_disk, "parents": parents, "path": f"/dev/{name}",
+            "protected": protected, "type": "disk" if is_disk else "partition"}
+
+
 class AnacondaTest(unittest.TestCase):
     def setUp(self):
         self.bus = fakes.FakeBus()
         self.ana = A.Anaconda(self.bus)
+        # nvme0n1 is the install disk; vda is usable but never selected; sda carries the live medium.
+        self.tree = dict(fixture("storage_get_device_data")["reply"])
+        self.tree.update({
+            "vda": device("vda", [], is_disk=True),
+            "vda1": device("vda1", ["vda"]),
+            "sda": device("sda", [], is_disk=True),
+            "sda1": device("sda1", ["sda"], protected=True),
+        })
+        self.bus.answers[(A.DISK_SEL_PATH, "GetUsableDisks")] = reply(["nvme0n1", "vda"])
+        self.bus.answers[(A.GLOBAL_TREE_PATH, "GetDeviceData")] = lambda p: reply(self.tree[p.unpack()[0]])
+        self.bus.answers[(PART, "GetDeviceTree")] = reply(TREE)
+        self.bus.answers[(TREE, "IsDeviceShrinkable")] = reply(True)
 
     def succeed_on_start(self, path):
         def run():
@@ -199,8 +216,7 @@ class AnacondaTest(unittest.TestCase):
         self.assertTrue(devices["nvme0n1"]["is-disk"])
 
     def test_plan_calls_use_the_plan_device_tree(self):
-        self.bus.answers[(PART, "GetDeviceTree")] = reply(TREE)
-        self.bus.answers[(TREE, "IsDeviceShrinkable")] = reply(True)
+        self.ana.select_disks(["nvme0n1"])
         self.bus.answers[(TREE, "GetActions")] = reply(fixture("storage_get_actions")["reply"])
         self.assertTrue(self.ana.is_shrinkable(PART, "nvme0n1p3"))
         self.ana.shrink(PART, "nvme0n1p3", 21474836480)
@@ -211,6 +227,37 @@ class AnacondaTest(unittest.TestCase):
         self.assertEqual(shrink[1], TREE)
         self.assertEqual(shrink[4].unpack(), ("nvme0n1p3", 21474836480))
         self.assertEqual(self.bus.methods().count("GetDeviceTree"), 1)
+
+    def test_devices_on_a_selected_disk_can_change(self):
+        self.ana.select_disks(["nvme0n1"])
+        self.assertTrue(self.ana.is_shrinkable(PART, "nvme0n1p3"))
+        self.ana.shrink(PART, "nvme0n1p3", 1048576)
+        self.ana.remove(PART, "nvme0n1p4")
+        self.assertEqual(self.bus.methods().count("RemoveDevice"), 1)
+        self.assertEqual(self.bus.methods().count("ShrinkDevice"), 1)
+
+    def test_devices_on_an_unselected_disk_are_refused(self):
+        self.ana.select_disks(["nvme0n1"])
+        with self.assertRaises(A.AnacondaError):
+            self.ana.is_shrinkable(PART, "vda1")
+        with self.assertRaises(A.AnacondaError):
+            self.ana.shrink(PART, "vda1", 1048576)
+        with self.assertRaises(A.AnacondaError):
+            self.ana.remove(PART, "vda1")
+        self.assertNotIn("RemoveDevice", self.bus.methods())
+        self.assertNotIn("ShrinkDevice", self.bus.methods())
+
+    def test_protected_device_is_refused_even_on_a_selected_disk(self):
+        self.bus.answers[(A.DISK_SEL_PATH, "GetUsableDisks")] = reply(["nvme0n1", "sda"])
+        self.ana.select_disks(["nvme0n1", "sda"])
+        with self.assertRaises(A.AnacondaError):
+            self.ana.remove(PART, "sda1")
+        self.assertNotIn("RemoveDevice", self.bus.methods())
+
+    def test_no_device_can_change_before_a_disk_is_selected(self):
+        with self.assertRaises(A.AnacondaError):
+            self.ana.remove(PART, "nvme0n1p4")
+        self.assertNotIn("RemoveDevice", self.bus.methods())
 
     def test_set_encryption_keeps_other_request_keys(self):
         self.bus.props[(PART, A.IFACE_AUTO, "Request")] = V("a{sv}", {

@@ -46,6 +46,7 @@ IFACE_PAYLOADS = PAYLOADS
 
 # Anaconda's InitializationMode for "keep existing partitions" (CLEAR_PARTITIONS_NONE)
 TIMEZONE_PRIORITY_USER = 90
+DEVICE_REFUSED = "That device can't be changed for the install."
 CALL_TIMEOUT_MS = 120_000
 TASK_TIMEOUT_S = 900
 LOG_PATHS = ("/tmp/anaconda.log", "/tmp/storage.log", "/tmp/packaging.log", "/tmp/program.log")
@@ -135,6 +136,7 @@ class Anaconda:
     def __init__(self, conn, on_gone=None):
         self._conn = conn
         self._trees = {}
+        self._selected = set()
         self._lost = False
         self.on_gone = on_gone
         conn.connect("closed", self._closed)
@@ -251,19 +253,45 @@ class Anaconda:
         if any(d not in usable for d in disks):
             raise AnacondaError("That disk can't be used for the install.")
         self._set(STORAGE, DISK_SEL_PATH, IFACE_DISK_SEL, "SelectedDisks", GLib.Variant("as", list(disks)))
+        self._selected = set(disks)
+
+    def _check_device(self, dev):
+        """Refuse a device unless every disk under it is selected and nothing on the way is protected."""
+        roots = set()
+        self._collect_roots(dev, roots, 0)
+        if not roots or not roots <= self._selected:
+            raise AnacondaError(DEVICE_REFUSED)
+
+    def _collect_roots(self, dev, roots, depth):
+        if depth > 8:
+            raise AnacondaError(DEVICE_REFUSED)
+        data = self._call(STORAGE, GLOBAL_TREE_PATH, IFACE_VIEWER, "GetDeviceData", GLib.Variant("(s)", (dev,)))
+        if data.get("protected"):
+            raise AnacondaError(DEVICE_REFUSED)
+        if data.get("is-disk"):
+            roots.add(dev)
+            return
+        parents = list(data.get("parents", []))
+        if not parents:
+            raise AnacondaError(DEVICE_REFUSED)
+        for parent in parents:
+            self._collect_roots(parent, roots, depth + 1)
 
     def new_plan(self, mode):
         self._set(STORAGE, DISK_INIT_PATH, IFACE_DISK_INIT, "InitializationMode", GLib.Variant("i", mode))
         return self._call(STORAGE, STORAGE_PATH, STORAGE, "CreatePartitioning", GLib.Variant("(s)", ("AUTOMATIC",)))
 
     def is_shrinkable(self, plan, dev):
+        self._check_device(dev)
         return bool(self._call(STORAGE, self._tree(plan), IFACE_RESIZABLE, "IsDeviceShrinkable",
                                GLib.Variant("(s)", (dev,))))
 
     def shrink(self, plan, dev, size):
+        self._check_device(dev)
         self._call(STORAGE, self._tree(plan), IFACE_RESIZABLE, "ShrinkDevice", GLib.Variant("(st)", (dev, size)))
 
     def remove(self, plan, dev):
+        self._check_device(dev)
         self._call(STORAGE, self._tree(plan), IFACE_RESIZABLE, "RemoveDevice", GLib.Variant("(s)", (dev,)))
 
     def set_encryption(self, plan, passphrase):
