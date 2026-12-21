@@ -9,6 +9,7 @@ this step covers whatever is already mounted, such as a Windows partition a file
 import os
 import subprocess
 import sys
+import time
 
 UMOUNT = "/usr/bin/umount"
 UNMOUNT_PREFIX = "Could not unmount "
@@ -125,20 +126,39 @@ def _sentence(device):
             f"Impossible de démonter {device} : fermez ce qui l'utilise, puis réessayez.")
 
 
+LOG_PATH = "/run/spark-install/unmount.log"
+
+
+def _append_log(line):
+    """One line per step in the run's log, read from the root debug shell in tests of the ISO. Best
+    effort: a log that cannot be written never stops the install."""
+    try:
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%H:%M:%S ") + line + "\n")
+    except OSError:
+        pass
+
+
 class Unmounter:
     """Unmounts the scanned disks' partitions. Each dependency is injected for tests."""
 
-    def __init__(self, read_mounts=read_proc_mounts, disk_of=sysfs_disk_of, run=run_umount):
+    def __init__(self, read_mounts=read_proc_mounts, disk_of=sysfs_disk_of, run=run_umount, log=None):
         self._read = read_mounts
         self._disk_of = disk_of
         self._run = run
+        self._log = log or _append_log
 
     def clear(self):
-        targets, _live = unmount_plan(self._read(), self._disk_of)
+        rows = self._read()
+        targets, live = unmount_plan(rows, self._disk_of)
+        self._log(f"mounts seen: {len(rows)}; live disks: {', '.join(sorted(live)) or 'none'}; "
+                  f"to unmount: {', '.join(m.source for m in targets) or 'none'}")
         for m in targets:
-            print(f"spark-install-backend: unmounting {m.source} from {m.mountpoint}", file=sys.stderr)
             ok = self._run([UMOUNT, m.mountpoint])
-            if not ok or any(r.mountpoint == m.mountpoint for r in self._read()):
+            still = [r.mountpoint for r in self._read() if r.mountpoint == m.mountpoint]
+            self._log(f"umount {m.mountpoint} -> {'ok' if ok and not still else 'failed'}")
+            if not ok or still:
                 print(f"spark-install-backend: {m.source} is still mounted", file=sys.stderr)
                 raise UnmountError(m.source, _sentence(m.source))
-            print(f"spark-install-backend: unmounted {m.source}", file=sys.stderr)
+        still = [t.source for t in targets if any(r.mountpoint == t.mountpoint for r in self._read())]
+        self._log(f"still mounted: {', '.join(still) or 'none'}")

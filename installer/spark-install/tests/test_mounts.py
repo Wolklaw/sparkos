@@ -88,15 +88,22 @@ class UnmounterTest(unittest.TestCase):
         ])
         self.assertIn("/run/initramfs/live", [r.mountpoint for r in kernel.rows])
 
-    def test_each_unmount_is_logged_on_stderr_with_its_device_and_result(self):
-        import contextlib
-        import io
+    def test_the_run_is_logged_to_the_injected_log_with_the_plan_and_each_result(self):
         kernel = FakeKernel(PROC)
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            M.Unmounter(read_mounts=kernel.read, disk_of=disk_of, run=kernel.run).clear()
-        self.assertIn("unmounting /dev/nvme0n1p3 from /run/media/liveuser/Windows disk", err.getvalue())
-        self.assertIn("unmounted /dev/nvme0n1p3", err.getvalue())
+        lines = []
+        M.Unmounter(read_mounts=kernel.read, disk_of=disk_of, run=kernel.run, log=lines.append).clear()
+        text = "\n".join(lines)
+        self.assertIn("mounts seen: 5", text)
+        self.assertIn("live disks: sdb", text)
+        self.assertIn("umount /run/media/liveuser/Windows disk -> ok", text)
+        self.assertIn("still mounted: none", text)
+
+    def test_a_failed_run_is_logged_as_failed(self):
+        kernel = FakeKernel(PROC, failing={"/boot"})
+        lines = []
+        with self.assertRaises(M.UnmountError):
+            M.Unmounter(read_mounts=kernel.read, disk_of=disk_of, run=kernel.run, log=lines.append).clear()
+        self.assertIn("umount /boot -> failed", "\n".join(lines))
 
     def test_nothing_mounted_runs_nothing(self):
         kernel = FakeKernel("tmpfs /run tmpfs rw 0 0\n")
