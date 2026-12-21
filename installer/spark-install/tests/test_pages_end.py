@@ -23,7 +23,8 @@ NEW_KEYS = ("review_title", "review_intro", "review_group_destructive", "review_
             "review_install", "review_check_failed", "review_not_ready", "progress_title",
             "progress_starting", "progress_step", "progress_wait", "done_title", "done_text",
             "done_restart", "failed_save", "failed_restart", "failed_saved", "failed_save_failed",
-            "failed_save_pick", "failed_no_logs", "restart_failed")
+            "failed_save_pick", "failed_no_logs", "restart_failed", "failed_log_unreadable",
+            "failed_logs_unreadable")
 
 
 class PagesEndTest(DiskPageTest):
@@ -177,13 +178,47 @@ class Failed(PagesEndTest):
         app.failure = (strings.t("install_failed"), [self.log])
         app.failure_key = "install_failed"
         page.enter(app)
-        self.assertIn(self.log, page.logs.get_text())
+        self.assertIn("disk error", page.log_text())
+        self.assertIn(self.log, page.paths.get_text())
+        self.assertFalse(page.log_view.get_editable())
         dest = os.path.join(self.folder, "usb")
         os.mkdir(dest)
         names = failed_page.save_logs([self.log], dest)
         self.assertEqual(len(names), 1)
         with open(os.path.join(dest, names[0]), encoding="utf-8") as f:
             self.assertEqual(f.read(), "disk error\n")
+
+    def test_a_large_log_shows_only_its_tail(self):
+        with open(self.log, "w", encoding="utf-8") as f:
+            f.write("filler line\n" * 40000 + "END MARK\n")
+        page = failed_page.Failed()
+        app = FakeInstallApp(FakeClient({}))
+        app.failure = (strings.t("install_failed"), [self.log])
+        app.failure_key = "install_failed"
+        page.enter(app)
+        text = page.log_text()
+        self.assertIn("END MARK", text)
+        self.assertLessEqual(len(text), failed_page.LOG_TAIL_BYTES + 200)
+
+    def test_an_unreadable_log_is_said_in_one_sentence(self):
+        missing = os.path.join(self.folder, "storage.log")
+        page = failed_page.Failed()
+        app = FakeInstallApp(FakeClient({}))
+        app.failure = (strings.t("install_failed"), [self.log, missing])
+        app.failure_key = "install_failed"
+        page.enter(app)
+        self.assertTrue(page.unreadable.get_visible())
+        self.assertEqual(page.unreadable.get_text(),
+                         strings.t("failed_log_unreadable", name="storage.log", language="en"))
+        self.assertIn("disk error", page.log_text())
+
+    def test_no_readable_log_says_so(self):
+        page = failed_page.Failed()
+        app = FakeInstallApp(FakeClient({}))
+        app.failure = (strings.t("install_failed"), [os.path.join(self.folder, "gone.log")])
+        app.failure_key = "install_failed"
+        page.enter(app)
+        self.assertEqual(page.unreadable.get_text(), strings.t("failed_logs_unreadable", language="en"))
 
     def test_saving_to_a_folder_that_is_not_there_raises(self):
         with self.assertRaises(OSError):

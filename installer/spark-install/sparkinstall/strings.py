@@ -147,6 +147,8 @@ EN = {
                            "drive you can write to."),
     "failed_save_pick": "Choose the USB drive for the logs",
     "failed_no_logs": "There are no log files to save.",
+    "failed_log_unreadable": "{name} could not be read.",
+    "failed_logs_unreadable": "The logs could not be read.",
 }
 
 FR = {
@@ -289,6 +291,8 @@ FR = {
                            "un dossier sur une clé USB où vous pouvez écrire."),
     "failed_save_pick": "Choisissez la clé USB pour les journaux",
     "failed_no_logs": "Il n'y a aucun fichier de journal à enregistrer.",
+    "failed_log_unreadable": "{name} n'a pas pu être lu.",
+    "failed_logs_unreadable": "Les journaux n'ont pas pu être lus.",
 }
 
 TABLES = {"en": EN, "fr": FR}
