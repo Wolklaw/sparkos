@@ -4,6 +4,8 @@ name: spark-shell
 # fedora:  unit tests (config, tray menu parsing, the notification model, window list, OSD
 #          parsers), the launcher search vectors, and the install layout (install.sh --stage,
 #          then --uninstall).
+# fedora (also): the system helpers' look (spark-ask, spark-screen-pick, spark-share) under Xvfb,
+#          GTK 4 and Tk, from files/system/tests/test_helpers_look.py.
 # sparkos: inside the published SparkOS image, boots the whole session headless: the Spark
 #          compositor on three headless outputs and the shell. session_check.py then checks the
 #          panels, wallpapers, tray (a fake StatusNotifierItem), the notification server (a
@@ -18,12 +20,20 @@ on:
       - "files/spark-shell/**"
       - "files/spark-common/**"
       - "files/scripts/spark-shell.sh"
+      - "files/system/tests/test_helpers_look.py"
+      - "files/system/usr/bin/spark-ask"
+      - "files/system/usr/bin/spark-share"
+      - "files/system/usr/libexec/spark-screen-pick"
       - ".github/workflows/spark-shell.yml"
   pull_request:
     paths:
       - "files/spark-shell/**"
       - "files/spark-common/**"
       - "files/scripts/spark-shell.sh"
+      - "files/system/tests/test_helpers_look.py"
+      - "files/system/usr/bin/spark-ask"
+      - "files/system/usr/bin/spark-share"
+      - "files/system/usr/libexec/spark-screen-pick"
       - ".github/workflows/spark-shell.yml"
   workflow_dispatch:
 
@@ -59,6 +69,10 @@ jobs:
       - name: Accessibility tree (Xvfb)
         run: |
           GSK_RENDERER=cairo GTK_A11Y=none xvfb-run -a -s "-screen 0 1280x800x24" python3 -m unittest discover -v -s files/spark-shell/tests -p 'test_a11y_tree.py'
+
+      - name: System helpers look (Tk and GTK 4, Xvfb)
+        run: |
+          GSK_RENDERER=cairo GTK_A11Y=none xvfb-run -a -s "-screen 0 1280x800x24" python3 -m unittest discover -v -s files/system/tests -p 'test_helpers_look.py'
 
       - name: Launcher search
         run: python3 -m unittest discover -v -s files/spark-shell/tests -p 'test_logic.py'
