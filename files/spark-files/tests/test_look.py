@@ -33,7 +33,7 @@ class LookTest(base.Window):
             if shoot is not None:
                 looktest.shoot(shoot, f'files-{name}-{theme}-{"glitch" if glitch else "calm"}.png')
 
-    def _test_window_views_menus_and_tips(self):
+    def test_window_views_menus_and_tips(self):
         import tkinter as tk
         self.check('list', self.w)
         self.app.set_view('grid')
@@ -63,7 +63,7 @@ class LookTest(base.Window):
         self.check('tooltip')
         self.app.tooltip.hide()
 
-    def _test_jobs_panel_and_dialogs(self):
+    def test_jobs_panel_and_dialogs(self):
         from sparkfiles import ui
         from sparkfiles.dialogs import BatchRename, OpenWith, Properties
         from sparkfiles.jobs import ClashDialog
@@ -92,17 +92,14 @@ class LookTest(base.Window):
         self.pump(0.3)
         self.check('dialogs', dialogs[0])
 
-    def _test_the_watcher_is_running(self):
+    def test_the_watcher_is_running(self):
         from sparkfiles import shared_widgets
         self.assertIs(shared_widgets.T._watch_root, self.app.root)
 
 
 for _name in dir(base.Window):          # the inherited tests are the Window class's own
-    if _name.startswith('test'):
+    if _name.startswith('test') and _name not in LookTest.__dict__:
         setattr(LookTest, _name, None)
-for _name in ('test_window_views_menus_and_tips', 'test_jobs_panel_and_dialogs',
-              'test_the_watcher_is_running'):
-    setattr(LookTest, _name, getattr(LookTest, '_' + _name))
 
 
 if __name__ == '__main__':
