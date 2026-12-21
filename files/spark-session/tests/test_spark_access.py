@@ -73,8 +73,29 @@ class SparkAccess(unittest.TestCase):
 
     def test_defaults(self):
         self.assertEqual(self.status(), {
-            'screen_reader': 'off', 'text_size': '100', 'high_contrast': 'off', 'motion': 'full',
+            'screen_reader': 'off', 'theme': 'dark', 'glitch': 'on', 'text_size': '100',
+            'high_contrast': 'off', 'motion': 'full',
             'cursor_size': '24', 'key_repeat_delay': '600', 'key_repeat_rate': '25'})
+
+    def test_theme_and_glitch(self):
+        self.spark('access', 'theme', 'light')
+        self.assertEqual(self.load('appearance')['theme'], 'light')
+        self.spark('access', 'glitch', 'off')
+        self.assertIs(self.load('appearance')['glitch'], False)
+        s = self.status()
+        self.assertEqual((s['theme'], s['glitch']), ('light', 'off'))
+        self.spark('access', 'theme', 'dark')
+        self.spark('access', 'glitch', 'on')
+        ap = self.load('appearance')
+        self.assertEqual((ap['theme'], ap['glitch']), ('dark', True))
+
+    def test_theme_and_glitch_reject_other_values(self):
+        r = self.spark('access', 'theme', 'blue', ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn('theme takes dark or light', r.stdout + r.stderr)
+        r = self.spark('access', 'glitch', 'maybe', ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertFalse(os.path.exists(os.path.join(self.env['XDG_CONFIG_HOME'], 'spark', 'appearance.json')))
 
     def test_appearance_settings(self):
         self.spark('access', 'text-size', '150')
