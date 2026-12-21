@@ -168,14 +168,23 @@ def drive(vm, W, result):
     time.sleep(3)
     # The search field shows "Toronto" too, and it is read first: the row is the last match
     # (50850803731: gui-017 shows the row at y 150, gui-019 a click on the field)
-    if not click_word(scr, "Toronto", last=True):
+    row = scr.find("Toronto", last=True)
+    if not row:
         return step(result, "Time zone: Toronto is picked", False,
                     "no Toronto row on screen after typing in the search field")
-    # the page says what it saved: "Time zone: America/Toronto" (the row alone is not proof)
-    if not wait_for(scr, ["Time zone: America/Toronto"], 20, "timezone-chosen"):
-        return step(result, "Time zone: Toronto is picked", False,
-                    "no 'Time zone: America/Toronto' message after the click")
-    step(result, "Time zone: Toronto is picked", True, "message: Time zone: America/Toronto")
+    _, x, y, w, h = row
+    scr.click_at(x + w // 2, y + h // 2)
+    time.sleep(1)
+    # The picked row turns blue (selection). The page's message "Time zone: America/Toronto" is
+    # pink on black, which tesseract does not read (50856856687: gui-019), so the row's colour is
+    # the check: the blue of the selection under the row, at the row's height.
+    shot = Image.open(scr.grab("picked")).convert("RGB")
+    r, g, b = shot.getpixel((scr.size[0] // 2, y + h // 2))
+    picked = b > r + 60
+    step(result, "Time zone: Toronto is picked", picked,
+         f"row highlighted (pixel {r},{g},{b})" if picked else f"row not highlighted (pixel {r},{g},{b})")
+    if not picked:
+        return False
     click_next(scr)
     if not wait_for(scr, [TITLES["disk"]], 60, "disk"):
         return step(result, "Time zone page goes to Disk", False, "no Disk title")
