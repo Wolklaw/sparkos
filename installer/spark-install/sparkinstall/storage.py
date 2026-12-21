@@ -105,11 +105,14 @@ def _why_not(fstype, protected, shrinkable, bitlocker, lang):
 def disks_from(devices, usable, formats=None, shrinkable=None, min_sizes=None, lang="en"):
     """The disks the page may offer, with their partitions.
 
-    devices: name -> GetDeviceData. usable: the GetUsableDisks list. Only usable, unprotected
-    disks are offered, and only their unprotected partitions are listed.
+    devices: name -> GetDeviceData. usable: the GetUsableDisks list. A disk is offered only when
+    it is usable and neither it nor any of its partitions is protected. Its partitions are listed
+    in full (protected ones are marked and can't be touched).
     formats: name -> GetFormatData (gives the filesystem type and label).
-    shrinkable: name -> IsDeviceShrinkable answer. min_sizes: name -> the smallest size it can
-    shrink to. Both are optional: a partition without an answer is shown as not shrinkable.
+    shrinkable: name -> IsDeviceShrinkable answer.
+    min_sizes: name -> the smallest size the partition can shrink to, in bytes. The caller (Task 6)
+    feeds GetFormatData "min-size" plus 256 MiB of headroom. A partition is shrinkable only when
+    IsDeviceShrinkable says so AND a minimum is supplied; with no minimum it is not shrinkable.
     lang: the language of the reasons in Part.why_not.
     """
     formats = formats or {}
@@ -120,6 +123,8 @@ def disks_from(devices, usable, formats=None, shrinkable=None, min_sizes=None, l
     for name, dev in devices.items():
         if name not in usable or not dev.get("is-disk") or dev.get("protected"):
             continue
+        if any(devices.get(c, {}).get("protected") for c in dev.get("children", [])):
+            continue
         parts = []
         for child in dev.get("children", []):
             data = devices.get(child)
@@ -129,7 +134,8 @@ def disks_from(devices, usable, formats=None, shrinkable=None, min_sizes=None, l
             fstype = fmt.get("type", "")
             protected = bool(data.get("protected"))
             bitlocker = fstype == "BitLocker"
-            can_shrink = (bool(shrinkable.get(child, False)) and not protected
+            has_minimum = child in min_sizes
+            can_shrink = (bool(shrinkable.get(child, False)) and has_minimum and not protected
                           and not bitlocker and fstype not in LOCKED_FORMATS)
             parts.append(Part(
                 name=child,
@@ -160,6 +166,9 @@ def plan_valid(plan, disks):
         return False
     if plan.scenario in ("whole", "free") and (plan.shrink or plan.delete):
         return False
+    if plan.scenario == "whole" and any(p.protected for name in plan.disks
+                                        for p in by_name[name].partitions):
+        return False
     if set(plan.shrink) & set(plan.delete):
         return False
     parts = _part_index(disks)
@@ -169,7 +178,7 @@ def plan_valid(plan, disks):
         owner, part = parts[name]
         if owner.name not in plan.disks or not part.shrinkable:
             return False
-        if not max(part.min_size, 1) <= new_size < part.size:
+        if not 0 < part.min_size <= new_size < part.size:
             return False
     for name in plan.delete:
         if name not in parts:

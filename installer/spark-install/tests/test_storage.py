@@ -171,5 +171,38 @@ class PlanChecks(unittest.TestCase):
         self.assertIn("10 Go", message)
 
 
+class Protected(unittest.TestCase):
+    def test_disk_with_a_protected_child_is_not_offered(self):
+        devices = copy.deepcopy(DEVICES)
+        devices["sdb"] = fake_disk("sdb", 500 * GB)
+        devices["sdb1"] = fake_partition("sdb1", "sdb", 4 * GB)
+        devices["sdb1"]["protected"] = True
+        devices["sdb"]["children"] = ["sdb1"]
+        names = [d.name for d in disks(devices, USABLE + ["sdb"])]
+        self.assertEqual(names, ["nvme0n1"])
+
+    def test_whole_plan_on_a_disk_with_a_protected_partition_is_invalid(self):
+        part = S.Part(name="sdb1", size=4 * GB, protected=True)
+        current = [S.Disk(name="sdb", model="Stick", size=8 * GB, partitions=[part])]
+        plan = S.Plan(scenario="whole", disks=["sdb"], fingerprint=S.fingerprint(current))
+        self.assertFalse(S.plan_valid(plan, current))
+
+
+class MinimumSize(unittest.TestCase):
+    def test_shrinkable_without_a_minimum_is_not_shrinkable(self):
+        (disk,) = disks(formats=FORMATS, shrinkable={"nvme0n1p3": True})
+        part = next(p for p in disk.partitions if p.name == "nvme0n1p3")
+        self.assertFalse(part.shrinkable)
+        self.assertIn("can't shrink further", part.why_not)
+
+    def test_shrink_of_a_part_with_no_minimum_is_invalid(self):
+        part = S.Part(name="nvme0n1p3", size=43 * GB, shrinkable=True, min_size=0)
+        current = [S.Disk(name="nvme0n1", model="Disk", size=86 * GB, partitions=[part])]
+        plan = S.Plan(scenario="make-room", disks=["nvme0n1"], shrink={"nvme0n1p3": 1},
+                      fingerprint=S.fingerprint(current))
+        self.assertFalse(S.plan_valid(plan, current))
+
+
+
 if __name__ == "__main__":
     unittest.main()
