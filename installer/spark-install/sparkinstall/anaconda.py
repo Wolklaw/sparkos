@@ -45,10 +45,11 @@ IFACE_VIEWER = STORAGE + ".DeviceTree.Viewer"
 IFACE_RESIZABLE = STORAGE + ".DeviceTree.Resizable"
 IFACE_PAYLOADS = PAYLOADS
 
-# Anaconda's InitializationMode for "keep existing partitions" (CLEAR_PARTITIONS_NONE)
 TIMEZONE_PRIORITY_USER = 90
 REFUSED = "Anaconda refused that request."
 DEVICE_REFUSED = "That device can't be changed for the install."
+# Anaconda's InitializationMode for "keep existing partitions" (CLEAR_PARTITIONS_NONE)
+INIT_NONE = 0
 CALL_TIMEOUT_MS = 120_000
 TASK_TIMEOUT_S = 900
 LOG_PATHS = ("/tmp/anaconda.log", "/tmp/storage.log", "/tmp/packaging.log", "/tmp/program.log")

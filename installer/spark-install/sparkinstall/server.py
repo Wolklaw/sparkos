@@ -240,7 +240,8 @@ class Session:
         self._closed = False
         sock.settimeout(SEND_TIMEOUT_S)
         dispatcher.sink = self.send
-        self._watch = GLib.io_add_watch(sock.fileno(), GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR, self._readable)
+        self._watch = GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
+                                          self._readable)
 
     def _readable(self, _fd, _cond):
         try:
@@ -318,7 +319,7 @@ class Listener:
         self._session = None
         self._grace_id = None
         self._sock = self._bind()
-        self._accept_watch = GLib.io_add_watch(self._sock.fileno(), GLib.IO_IN, self._accept)
+        self._accept_watch = GLib.io_add_watch(self._sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, self._accept)
         self._arm_grace()
 
     def _bind(self):
