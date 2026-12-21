@@ -1,6 +1,8 @@
 """The window's side of the socket: one request per line, replies matched by id, events to
 handlers, and a closed socket fails what is waiting and says 'gone'."""
 
+import contextlib
+import io
 import json
 import time
 import unittest
@@ -106,6 +108,54 @@ class Offline(unittest.TestCase):
         C.Client("/nonexistent/backend.sock").connect(got.append, timeout_s=0)
         pump(lambda: got)
         self.assertEqual(got, [False])
+
+
+class CallbacksThatRaise(unittest.TestCase):
+    """A handler or a done callback that raises is logged and skipped; reading goes on."""
+
+    def test_raising_handler_does_not_stop_the_replies(self):
+        w = Wire()
+        got = []
+
+        def boom(_event):
+            raise RuntimeError("handler bug")
+        w.client.on_event("progress", boom)
+        w.client.call("required_size", done=lambda ok, r: got.append((ok, r)))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            w.client.feed(b'{"event": "progress", "step": 1, "steps": 3, "message": "a"}')
+            w.client.feed(b'{"id": 1, "ok": true, "result": 7}')
+        self.assertEqual(got, [(True, 7)])
+        self.assertIn("RuntimeError", err.getvalue())
+
+    def test_raising_done_does_not_stop_later_replies(self):
+        w = Wire()
+        got = []
+
+        def boom(ok, result):
+            raise ValueError("done bug")
+        w.client.call("languages", done=boom)
+        w.client.call("locales", "fr", done=lambda ok, r: got.append((ok, r)))
+        with contextlib.redirect_stderr(io.StringIO()):
+            w.client.feed(b'{"id": 1, "ok": true, "result": []}')
+            w.client.feed(b'{"id": 2, "ok": true, "result": ["fr_FR"]}')
+        self.assertEqual(got, [(True, ["fr_FR"])])
+
+    def test_raising_gone_handler_does_not_hide_the_others(self):
+        w = Wire()
+        waiting, gone = [], []
+        def boom(ok, result):
+            raise KeyError("x")
+        w.client.call("install", done=boom)
+        w.client.call("log_paths", done=lambda ok, r: waiting.append((ok, r)))
+        def bad_handler(_event):
+            raise ZeroDivisionError
+        w.client.on_event("gone", bad_handler)
+        w.client.on_event("gone", gone.append)
+        with contextlib.redirect_stderr(io.StringIO()):
+            w.client.closed()
+        self.assertEqual(waiting, [(False, waiting[0][1])])
+        self.assertEqual(len(gone), 1)
 
 
 if __name__ == "__main__":

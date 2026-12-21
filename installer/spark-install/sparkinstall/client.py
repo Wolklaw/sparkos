@@ -7,6 +7,7 @@ window can go to its Failed page.
 """
 
 import json
+import sys
 import time
 
 from gi.repository import Gio, GLib
@@ -17,6 +18,15 @@ except ImportError:
     import strings
 
 RETRY_MS = 1000
+
+
+def _run(cb, *args) -> None:
+    """Runs one callback. A bug in it is logged (type and message, never the payload) and skipped,
+    so the rest of the reads and the other callbacks still happen."""
+    try:
+        cb(*args)
+    except Exception as e:  # noqa: BLE001 - reading must go on whatever a callback does
+        print(f"spark-install: a callback failed: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 class Client:
@@ -85,7 +95,7 @@ class Client:
         rid = self._next_id
         self._next_id += 1
         if self._sink is None or self._closed:
-            GLib.idle_add(lambda: done(False, strings.t("lost_backend")) or False)
+            GLib.idle_add(lambda: _run(done, False, strings.t("lost_backend")) or False)
             return
         self._pending[rid] = done
         line = json.dumps({"id": rid, "call": name, "args": list(args)}) + "\n"
@@ -114,7 +124,7 @@ class Client:
             return
         if "event" in msg:
             for cb in list(self._handlers.get(msg["event"], [])):
-                cb(msg)
+                _run(cb, msg)
             return
         rid = msg.get("id")
         if isinstance(rid, bool) or not isinstance(rid, int):
@@ -123,9 +133,9 @@ class Client:
         if done is None:
             return
         if msg.get("ok") is True:
-            done(True, msg.get("result"))
+            _run(done, True, msg.get("result"))
         else:
-            done(False, msg.get("error") or strings.t("install_failed"))
+            _run(done, False, msg.get("error") or strings.t("install_failed"))
 
     def closed(self) -> None:
         """The socket closed without a word from the backend."""
@@ -138,6 +148,6 @@ class Client:
         self._closed = True
         waiting, self._pending = self._pending, {}
         for done in waiting.values():
-            done(False, strings.t("lost_backend"))
+            _run(done, False, strings.t("lost_backend"))
         for cb in list(self._handlers.get("gone", [])):
-            cb(gone)
+            _run(cb, gone)
