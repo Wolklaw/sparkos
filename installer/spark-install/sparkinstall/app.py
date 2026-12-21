@@ -68,6 +68,7 @@ class App:
         self.failure = None          # (message, log paths) once the Failed page is shown
         self.failure_key = None      # the strings key of the message, when there is one
         self.finished = False        # an install reported success: a later close is not a failure
+        self.lost_backend = False    # the backend could not be reached or went away (a crash)
         self.log_paths = []
 
         self.live = a11y.Live(look.css, environ=environ)
@@ -264,6 +265,7 @@ class App:
 
     def _gone(self, _event) -> None:
         if not self.finished:
+            self.lost_backend = True
             self.fail(strings.t("lost_backend"), key="lost_backend")
         self._settle()
 

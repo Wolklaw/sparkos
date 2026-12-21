@@ -51,6 +51,18 @@ class ConnectFailure(unittest.TestCase):
         self.assertEqual(window.failure[0], strings.t("connect_failed"))
         self.assertIs(window.current, pages.failed)
 
+    def test_a_user_close_exits_zero_even_on_the_failed_page(self):
+        box = self.launcher.launch_failed_only(pages_module=self.fake_pages())
+        pump(lambda: "app" in box)
+        self.assertIsNotNone(box["app"].failure)
+        self.assertEqual(self.launcher.exit_status(box["app"]), 0)
+
+    def test_a_lost_backend_exits_nonzero_so_the_window_restarts(self):
+        box = self.launcher.launch(socket_path="/nonexistent/backend.sock", timeout_s=0,
+                                   spawn=lambda cmd: None, pages_module=self.fake_pages())
+        pump(lambda: "app" in box)
+        self.assertEqual(self.launcher.exit_status(box["app"]), 1)
+
     def test_failed_only_opens_the_failed_page_and_starts_no_backend(self):
         pages = self.fake_pages()
         box = self.launcher.launch_failed_only(pages_module=pages)

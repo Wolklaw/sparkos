@@ -41,6 +41,7 @@ def launch(socket_path=SOCKET, timeout_s=CONNECT_TIMEOUT_S, spawn=subprocess.Pop
         pages, failed = pages_module.build()
         window = app.App(conn, pages, failed, quit_loop=box["loop"].quit)
         if not ok:
+            window.lost_backend = True
             window.fail(strings.t("connect_failed"))
         window.window.present()
         box["app"] = window
@@ -63,12 +64,18 @@ def launch_failed_only(pages_module=None) -> dict:
     return box
 
 
+def exit_status(window) -> int:
+    """0 when the user ended the window (Close, or the window's X), even on the Failed page: an
+    install that failed is the answer, not a crash. 1 when the backend could not be reached or was
+    lost, so spark-install-startup starts the window again."""
+    return 1 if window is None or window.lost_backend else 0
+
+
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     box = launch_failed_only() if "--failed-only" in argv else launch()
     box["loop"].run()
-    window = box.get("app")
-    return 0 if window is not None and window.failure is None else 1
+    return exit_status(box.get("app"))
 
 
 if __name__ == "__main__":
