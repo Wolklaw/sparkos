@@ -4,10 +4,7 @@ Every key has both languages (a test checks it). `t(key, lang, **fields)` picks 
 the one passed in, else `lang.ui_language()` (SPARK_LANG, then the locale variables).
 """
 
-try:
-    from . import lang as _lang
-except ImportError:
-    import lang as _lang
+import lang as _lang      # spark-common, vendored next to the package (build.sh)
 
 EN = {
     # window chrome

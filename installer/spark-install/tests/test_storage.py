@@ -204,5 +204,23 @@ class MinimumSize(unittest.TestCase):
 
 
 
+class MinorFixes(unittest.TestCase):
+    def test_fingerprint_ignores_the_order_of_partitions(self):
+        one = [S.Disk(name="d", model="m", size=3, partitions=[
+            S.Part(name="a", size=1), S.Part(name="b", size=2)])]
+        other = [S.Disk(name="d", model="m", size=3, partitions=[
+            S.Part(name="b", size=2), S.Part(name="a", size=1)])]
+        self.assertEqual(S.fingerprint(one), S.fingerprint(other))
+
+    def test_make_room_with_nothing_to_make_room_is_invalid(self):
+        current = disks()
+        plan = S.Plan(scenario="make-room", disks=["nvme0n1"], fingerprint=S.fingerprint(current))
+        self.assertFalse(S.plan_valid(plan, current))
+
+    def test_size_just_under_a_gigabyte_is_not_shown_as_1000_mb(self):
+        self.assertEqual(S._size(999_600_000), "1.0 GB")
+        self.assertEqual(S._size(999_000_000), "999 MB")
+
+
 if __name__ == "__main__":
     unittest.main()

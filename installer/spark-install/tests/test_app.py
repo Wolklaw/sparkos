@@ -120,8 +120,7 @@ class Window(unittest.TestCase):
         self.assertIs(self.app.current, self.first)
 
     def test_window_is_fullscreen_and_every_control_is_named(self):
-        self.assertTrue(self.app.window.get_property("fullscreened")
-                        or self.app.window.is_fullscreen())
+        self.assertTrue(self.app.window.is_fullscreen())
         self.assertEqual(a11y.problems(self.app.window), [])
 
     def test_look_follows_the_switch_through_live(self):

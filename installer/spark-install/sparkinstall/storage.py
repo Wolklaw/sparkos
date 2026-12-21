@@ -71,7 +71,7 @@ class Plan:
 
 def _size(n):
     """Decimal bytes as a short English amount: 86 GB, 1.5 GB, 537 MB."""
-    if n >= GB:
+    if n >= 999_500_000:          # from 999.5 MB up, "1.0 GB" reads better than "1000 MB"
         gigabytes = n / GB
         return f"{gigabytes:.0f} GB" if gigabytes >= 10 else f"{gigabytes:.1f} GB"
     return f"{n / MB:.0f} MB"
@@ -83,7 +83,8 @@ def _local(text, language):
 
 def fingerprint(disk_list):
     """A stable digest of the disks a plan was made for: names, sizes and partitions."""
-    rows = [(d.name, d.size, [(p.name, p.size) for p in d.partitions])
+    rows = [(d.name, d.size,
+             [(p.name, p.size) for p in sorted(d.partitions, key=lambda p: p.name)])
             for d in sorted(disk_list, key=lambda d: d.name)]
     return hashlib.sha256(repr(rows).encode("utf-8")).hexdigest()
 
@@ -165,6 +166,8 @@ def plan_valid(plan, disks):
     if any(name not in by_name for name in plan.disks):
         return False
     if plan.scenario in ("whole", "free") and (plan.shrink or plan.delete):
+        return False
+    if plan.scenario == "make-room" and not (plan.shrink or plan.delete):
         return False
     if plan.scenario == "whole" and any(p.protected for name in plan.disks
                                         for p in by_name[name].partitions):
