@@ -38,10 +38,19 @@ os.environ.update({
     'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent/session',
 })
 os.environ.pop('DBUS_STARTER_ADDRESS', None)
-# Windows only open on CI's Xvfb, never on the desktop someone is using
+# Windows only open on CI's Xvfb, never on the desktop someone is using. A desktop session
+# sets XDG_SESSION_TYPE; xvfb-run (the CI job and the test runner, which clear the environment)
+# does not, so their display stays and the Window and look tests run in the normal suite.
 os.environ.pop('WAYLAND_DISPLAY', None)
-if not os.environ.get('CI'):
+if os.environ.get('XDG_SESSION_TYPE') and not os.environ.get('CI'):
     os.environ.pop('DISPLAY', None)
+
+# the look check needs files/spark-common (looktest.py); CI copies it next to the app
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'spark-common'))
+try:
+    import looktest  # noqa: E402
+except ImportError:
+    looktest = None
 
 from sparksettings import (bluetooth, clock, core, defaults, displays, network,  # noqa: E402
                            power, printers, sound, startup, sysinfo)
@@ -622,6 +631,27 @@ class Window(unittest.TestCase):
     def test_sign_in_default_failure_says_could_not_change(self):
         text, _ = self.apply_sign_in_with_pkexec(1)
         self.assertEqual(text, _('Could not change it.'))
+
+    @unittest.skipIf(looktest is None, 'looktest.py (files/spark-common) is not next to the app')
+    def test_appearance_page_has_no_stale_colours_after_a_switch(self):
+        from sparksettings import appearance
+        from sparksettings.widgets import Segmented
+        self.addCleanup(looktest.switch, self.app.root, 'dark', True)
+        self.app.open_page('appearance')
+        self.app.idle(5)
+        page = self.app.pages['appearance']
+        segs = [w for w in _descendants(page.holder) if isinstance(w, Segmented)]
+        mine_theme = [s for s in segs if set(s.labels) == {'dark', 'light'}][0]
+        mine_glitch = [s for s in segs if set(s.labels) == {'on', 'off'}][0]
+        for theme, glitch in (('light', 'off'), ('dark', 'on'), ('light', 'on')):
+            mine_theme.set(theme, fire=True)
+            mine_glitch.set(glitch, fire=True)
+            self.app.idle(5)
+            self.assertEqual(appearance.get()['theme'], theme)
+            looktest.switch(self.app.root, theme, glitch == 'on')
+            self.app.idle(3)
+            self.assertEqual(looktest.stale_colours(self.app.root, theme, glitch == 'on'), [],
+                             (theme, glitch))
 
     def test_every_page_opens(self):
         from sparksettings.pages import SIDEBAR
