@@ -10,9 +10,11 @@ import unittest
 import fakes  # noqa: F401  (sets up sys.path)
 from gi.repository import GLib, Gtk
 
-import a11y
 from sparkinstall import app as A, strings
 from sparkinstall.pages.failed import Failed
+
+# The a11y module the window uses (the package's vendored copy on the ISO, or the shared one here)
+a11y = A.a11y
 
 
 class FakeClient:

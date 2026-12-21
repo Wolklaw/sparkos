@@ -51,6 +51,14 @@ class ConnectFailure(unittest.TestCase):
         self.assertEqual(window.failure[0], strings.t("connect_failed"))
         self.assertIs(window.current, pages.failed)
 
+    def test_failed_only_opens_the_failed_page_and_starts_no_backend(self):
+        pages = self.fake_pages()
+        box = self.launcher.launch_failed_only(pages_module=pages)
+        pump(lambda: "app" in box)
+        window = box["app"]
+        self.assertIsNotNone(window.failure)
+        self.assertIs(window.current, pages.failed)
+
     def test_connect_text_is_in_both_languages(self):
         self.assertTrue(strings.t("connect_failed", "fr").startswith("L'installateur"))
         self.assertTrue(strings.t("connect_failed", "en").startswith("The installer"))

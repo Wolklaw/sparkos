@@ -1,7 +1,9 @@
 #!/usr/bin/python3
 """Spark Install window (liveuser). Starts the backend if its socket is not there, connects to it
-for up to five minutes, then shows the installer (or the Failed page if the backend never answers). The pages come from sparkinstall/pages.py
-(Tasks 5 to 7); the look and the text come from sparkinstall/look.py and strings.py.
+for up to five minutes, then shows the installer (or the Failed page if the backend never answers).
+--failed-only skips the backend and shows the Failed page (spark-install-startup's last resort).
+The pages come from sparkinstall/pages.py; the look and the text come from sparkinstall/look.py
+and strings.py.
 """
 
 import os
@@ -47,8 +49,23 @@ def launch(socket_path=SOCKET, timeout_s=CONNECT_TIMEOUT_S, spawn=subprocess.Pop
     return box
 
 
-def main() -> int:
-    box = launch()
+def launch_failed_only(pages_module=None) -> dict:
+    """Safe mode (spark-install --failed-only, from spark-install-startup after repeated crashes):
+    no backend is started and no install can run. The window opens on the Failed page."""
+    if pages_module is None:
+        from sparkinstall import pages as pages_module  # noqa: E402
+    box = {"loop": GLib.MainLoop()}
+    pages, failed = pages_module.build()
+    window = app.App(client.Client(SOCKET), pages, failed, quit_loop=box["loop"].quit)
+    window.fail(strings.t("install_failed"))
+    window.window.present()
+    box["app"] = window
+    return box
+
+
+def main(argv=None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    box = launch_failed_only() if "--failed-only" in argv else launch()
     box["loop"].run()
     window = box.get("app")
     return 0 if window is not None and window.failure is None else 1
