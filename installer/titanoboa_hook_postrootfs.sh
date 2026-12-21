@@ -141,6 +141,8 @@ dnf -yq install gparted
 # Firefox came in with the web UI's package requirements; nothing on the ISO needs it now.
 # The build fails if Firefox or yad is still installed.
 rpm -q firefox >/dev/null 2>&1 && rpm -e --nodeps firefox
+# yad came in with the old installer's windows (and a package that pulls it in); nothing uses it now
+rpm -q yad >/dev/null 2>&1 && rpm -e --nodeps yad
 for pkg in firefox yad; do
     if rpm -q "$pkg" >/dev/null 2>&1; then echo "::error::$pkg is still installed on the ISO"; exit 1; fi
 done
