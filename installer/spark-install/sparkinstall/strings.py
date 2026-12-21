@@ -24,6 +24,42 @@ EN = {
     "install_failed": "The install stopped with an error.",
     "install_stalled": "The install has stopped reporting progress. It may be stuck.",
     "call_timeout": "The installer did not answer in time.",
+    # Welcome
+    "welcome_title": "Welcome",
+    "welcome_intro": ("This installs SparkOS on this computer. No disk changes until you confirm "
+                      "the list at the end."),
+    "welcome_language": "System language",
+    "welcome_language_failed": "The system language could not be set.",
+    "welcome_graphics": "Graphics",
+    "welcome_gparted": "Edit partitions",
+    "welcome_gparted_text": ("Opens GParted to change partitions. The Disk page reads the new "
+                             "layout when GParted closes."),
+    "welcome_scan_failed": "The disks could not be scanned. Try again from the Disk page.",
+    "welcome_no_uefi": ("This computer does not start in UEFI mode. SparkOS needs UEFI. Turn it on "
+                        "in the firmware settings, then start again."),
+    "welcome_low_memory": "This computer has less than 8 GB of memory. SparkOS needs 8 GB to install.",
+    "welcome_shut_down": "Shut down",
+    "welcome_bitlocker_title": "BitLocker is on a disk in this computer.",
+    "welcome_bitlocker_lead": "It can interrupt the install. Do one of these first:",
+    "welcome_bitlocker_a": "a) Disconnect that drive.",
+    "welcome_bitlocker_b": "b) Turn off BitLocker in Windows.",
+    "welcome_bitlocker_c": "c) Delete the partition, if you no longer need it.",
+    "welcome_bitlocker_unknown": ("The check for BitLocker could not run. Make sure no BitLocker "
+                                  "partition is on the disk you choose."),
+    # Keyboard
+    "keyboard_title": "Keyboard",
+    "keyboard_intro": ("Pick the layout of the keyboard you type on. The live session switches to "
+                       "it at once."),
+    "keyboard_layout": "Layout",
+    "keyboard_try": "Try it here",
+    "keyboard_refused": "The installer did not accept this layout.",
+    # Time zone
+    "timezone_title": "Time zone",
+    "timezone_intro": "Type a city or a region, for example Paris or Europe.",
+    "timezone_search": "Search",
+    "timezone_none": "No time zone matches.",
+    "timezone_chosen": "Time zone: {zone}",
+    "timezone_refused": "The installer did not accept this time zone.",
     # review sentences (storage.py)
     "erase": "Erases everything on {disk} ({size})",
     "install_whole": "Installs SparkOS on {disk}",
@@ -54,6 +90,42 @@ FR = {
     "install_failed": "L'installation s'est arrêtée à cause d'une erreur.",
     "install_stalled": "L'installation ne signale plus sa progression. Elle est peut-être bloquée.",
     "call_timeout": "L'installateur n'a pas répondu à temps.",
+    # Bienvenue
+    "welcome_title": "Bienvenue",
+    "welcome_intro": ("Ceci installe SparkOS sur cet ordinateur. Aucun disque ne change avant que "
+                      "vous confirmiez la liste à la fin."),
+    "welcome_language": "Langue du système",
+    "welcome_language_failed": "La langue du système n'a pas pu être réglée.",
+    "welcome_graphics": "Graphismes",
+    "welcome_gparted": "Modifier les partitions",
+    "welcome_gparted_text": ("Ouvre GParted pour modifier les partitions. La page Disque relit la "
+                             "nouvelle disposition à la fermeture de GParted."),
+    "welcome_scan_failed": "Les disques n'ont pas pu être analysés. Réessayez depuis la page Disque.",
+    "welcome_no_uefi": ("Cet ordinateur ne démarre pas en mode UEFI. SparkOS a besoin de l'UEFI. "
+                        "Activez-le dans les réglages du micrologiciel, puis recommencez."),
+    "welcome_low_memory": "Cet ordinateur a moins de 8 Go de mémoire. SparkOS a besoin de 8 Go pour s'installer.",
+    "welcome_shut_down": "Éteindre",
+    "welcome_bitlocker_title": "BitLocker est activé sur un disque de cet ordinateur.",
+    "welcome_bitlocker_lead": "Elle peut interrompre l'installation. Faites d'abord l'une de ces actions :",
+    "welcome_bitlocker_a": "a) Débranchez ce disque.",
+    "welcome_bitlocker_b": "b) Désactivez BitLocker dans Windows.",
+    "welcome_bitlocker_c": "c) Supprimez la partition, si vous n'en avez plus besoin.",
+    "welcome_bitlocker_unknown": ("La recherche de BitLocker n'a pas pu se faire. Vérifiez qu'aucune "
+                                  "partition BitLocker ne se trouve sur le disque choisi."),
+    # Clavier
+    "keyboard_title": "Clavier",
+    "keyboard_intro": ("Choisissez la disposition du clavier que vous utilisez. La session en direct "
+                       "passe à cette disposition tout de suite."),
+    "keyboard_layout": "Disposition",
+    "keyboard_try": "Essayez ici",
+    "keyboard_refused": "L'installateur n'a pas accepté cette disposition.",
+    # Fuseau horaire
+    "timezone_title": "Fuseau horaire",
+    "timezone_intro": "Tapez une ville ou une région, par exemple Paris ou Europe.",
+    "timezone_search": "Rechercher",
+    "timezone_none": "Aucun fuseau horaire ne correspond.",
+    "timezone_chosen": "Fuseau horaire : {zone}",
+    "timezone_refused": "L'installateur n'a pas accepté ce fuseau horaire.",
     "erase": "Efface tout sur {disk} ({size})",
     "install_whole": "Installe SparkOS sur {disk}",
     "install_free": "Installe SparkOS dans l'espace libre sur {disk}",

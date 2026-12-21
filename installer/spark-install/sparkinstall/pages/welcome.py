@@ -1,0 +1,203 @@
+"""Welcome: the system language, what the graphics check picked, Edit partitions (GParted), and
+the start checks. UEFI and memory block the install (Next hidden, a Shut down button); BitLocker
+only warns, as the old %pre did."""
+
+import json
+import subprocess
+
+from gi.repository import GLib, Gtk
+
+try:
+    from .. import a11y
+except ImportError:
+    import a11y
+from .. import checks, strings
+from ..app import Page
+
+PICK_PATH = "/run/sparkos-installer/pick.json"
+LSBLK = ["lsblk", "--json", "-o", "NAME,FSTYPE"]
+
+
+class SystemProbe:
+    """The real start checks, and the poweroff."""
+
+    def uefi(self):
+        return checks.uefi()
+
+    def memory_ok(self):
+        return checks.memory_ok()
+
+    def bitlocker(self):
+        out = subprocess.run(LSBLK, capture_output=True, text=True, timeout=30, check=True).stdout
+        return checks.bitlocker_parts(out)
+
+    def poweroff(self):
+        subprocess.Popen(["systemctl", "poweroff"])
+
+
+def read_pick(path=PICK_PATH) -> dict:
+    """What sparkos-pick-image wrote; no file, or a bad one, is no pick."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+class Welcome(Page):
+    title_key = "welcome_title"
+
+    def __init__(self, probe=None, pick_path=PICK_PATH, spawn=None, watch=None):
+        super().__init__()
+        self._probe = probe or SystemProbe()
+        self._pick_path = pick_path
+        self._spawn = spawn or subprocess.Popen
+        self._watch = watch or GLib.child_watch_add
+        self._app = None
+        self._blocked = False
+        self._filled = False
+        self._loading = False
+        self.language_ids = []
+
+        self.intro = _label("welcome_intro", "body")
+        self.language_title = _label("welcome_language", "micro")
+        self.language = Gtk.DropDown()
+        a11y.name(self.language, strings.t("welcome_language"))
+        self.language.connect("notify::selected", self._language_chosen)
+        self.graphics_title = _label("welcome_graphics", "micro")
+        self.reason = _label("", "body")
+        self.blocker = _label("", "warn")
+        self.shutdown = Gtk.Button(label=strings.t("welcome_shut_down"))
+        a11y.name(self.shutdown, strings.t("welcome_shut_down"))
+        self.shutdown.connect("clicked", lambda *_: self._probe.poweroff())
+        self.bitlocker = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.bitlocker.add_css_class("panel")
+        self.bitlocker_text = _label("", "warn")
+        self.bitlocker.append(self.bitlocker_text)
+        self.message = _label("", "warn")
+        self.gparted_text = _label("welcome_gparted_text", "dim")
+        self.gparted = Gtk.Button(label=strings.t("welcome_gparted"))
+        a11y.name(self.gparted, strings.t("welcome_gparted"))
+        self.gparted.connect("clicked", lambda *_: self._edit_partitions())
+
+        for widget in (self.intro, self.language_title, self.language, self.graphics_title,
+                       self.reason, self.blocker, self.shutdown, self.bitlocker, self.message,
+                       self.gparted_text, self.gparted):
+            self.append(widget)
+
+    # --- the page -----------------------------------------------------------------------------
+
+    def blocked(self) -> bool:
+        return self._blocked
+
+    def enter(self, app) -> None:
+        self._app = app
+        pick = read_pick(self._pick_path)
+        self.reason.set_text(str(pick.get("reason") or ""))
+        self.reason.set_visible(bool(pick.get("reason")))
+        self.graphics_title.set_visible(bool(pick.get("reason")))
+
+        problems = []
+        if not self._probe.uefi():
+            problems.append(strings.t("welcome_no_uefi"))
+        if not self._probe.memory_ok():
+            problems.append(strings.t("welcome_low_memory"))
+        self._blocked = bool(problems)
+        self.blocker.set_text("\n".join(problems))
+        self.blocker.set_visible(self._blocked)
+        self.shutdown.set_visible(self._blocked)
+
+        self._show_bitlocker()
+        if not self._filled:
+            app.client.call("languages", done=self._got_languages)
+
+    def can_next(self) -> bool:
+        return not self._blocked
+
+    def _show_bitlocker(self) -> None:
+        try:
+            found = self._probe.bitlocker()
+        except Exception:  # noqa: BLE001 - a failed check is not "no BitLocker"
+            self.bitlocker_text.set_text(strings.t("welcome_bitlocker_unknown"))
+            self.bitlocker.set_visible(True)
+            return
+        if not found:
+            self.bitlocker.set_visible(False)
+            return
+        self.bitlocker_text.set_text("\n".join([
+            strings.t("welcome_bitlocker_title"), strings.t("welcome_bitlocker_lead"),
+            strings.t("welcome_bitlocker_a"), strings.t("welcome_bitlocker_b"),
+            strings.t("welcome_bitlocker_c")]))
+        self.bitlocker.set_visible(True)
+
+    # --- system language ----------------------------------------------------------------------
+
+    def _got_languages(self, ok, result) -> None:
+        if not ok or not isinstance(result, list):
+            return
+        items = [d for d in result if isinstance(d, dict) and d.get("language-id")]
+        items.sort(key=lambda d: str(d.get("english-name", "")))
+        self.language_ids = [d["language-id"] for d in items]
+        labels = [_language_label(d) for d in items]
+        wanted = "fr" if strings.table() is strings.FR else "en"
+        self._loading = True
+        self.language.set_model(Gtk.StringList.new(labels))
+        if wanted in self.language_ids:
+            self.language.set_selected(self.language_ids.index(wanted))
+        self._loading = False
+        self._filled = True
+
+    def _language_chosen(self, dropdown, _param) -> None:
+        index = dropdown.get_selected()
+        if self._loading or self._app is None or not 0 <= index < len(self.language_ids):
+            return
+        language = self.language_ids[index]
+
+        def got_locales(ok, result):
+            if not ok or not isinstance(result, list) or not result:
+                self._say("welcome_language_failed")
+                return
+            locale = result[0].get("locale-id") if isinstance(result[0], dict) else None
+            if not locale:
+                self._say("welcome_language_failed")
+                return
+            self._app.client.call("set_language", locale, done=self._language_set)
+        self._app.client.call("locales", language, done=got_locales)
+
+    def _language_set(self, ok, _result) -> None:
+        if not ok:
+            self._say("welcome_language_failed")
+
+    # --- Edit partitions ----------------------------------------------------------------------
+
+    def _edit_partitions(self) -> None:
+        proc = self._spawn(["pkexec", "gparted"])
+        self._watch(proc.pid, self._gparted_closed)
+
+    def _gparted_closed(self, _pid, _status) -> None:
+        if self._app is None:
+            return
+        self._app.client.call("scan", done=self._scanned)
+
+    def _scanned(self, ok, _result) -> None:
+        if not ok:
+            self._say("welcome_scan_failed")
+
+    def _say(self, key) -> None:
+        self.message.set_text(strings.t(key))
+        self.message.set_visible(True)
+
+
+def _label(key, css) -> Gtk.Label:
+    label = Gtk.Label(xalign=0, wrap=True)
+    label.add_css_class(css)
+    if key:
+        label.set_text(strings.t(key))
+    return label
+
+
+def _language_label(d) -> str:
+    english = str(d.get("english-name") or d.get("language-id"))
+    native = str(d.get("native-name") or "")
+    return english if not native or native == english else f"{english} ({native})"
