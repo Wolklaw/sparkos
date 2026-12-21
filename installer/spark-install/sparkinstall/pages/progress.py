@@ -10,6 +10,7 @@ from ..app import Page
 class Progress(Page):
     title_key = "progress_title"
     terminal = True     # no Back, no Next: the install cannot be stepped back from
+    stage = "progress"
 
     def __init__(self, done):
         super().__init__()
@@ -34,6 +35,9 @@ class Progress(Page):
             self._listening = True
             app.client.on_event("progress", self._progress)
             app.client.on_event("done", self._done)
+        last = getattr(app, "last_progress", None)
+        if last:                    # shown after the install began (a reconnect): the last step
+            self._progress(last)
         # the install may have ended before this page was shown
         if getattr(app, "finished", False):
             app.go(app.pages.index(self.done_page))

@@ -25,6 +25,7 @@ class Page(Gtk.Box):
 
     title_key = ""
     terminal = False            # the Failed page: no Back, no Next
+    stage = None                # "progress" or "done" for the install's pages: where a reconnect goes
 
     def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
@@ -70,6 +71,7 @@ class App:
         self.finished = False        # an install reported success: a later close is not a failure
         self.lost_backend = False    # the backend could not be reached or went away (a crash)
         self.log_paths = []
+        self.last_progress = None    # the last progress event, for a Progress page shown late
 
         self.live = a11y.Live(look.css, environ=environ)
 
@@ -122,6 +124,7 @@ class App:
         client.on_event("gone", self._gone)
         client.on_event("done", self._done)
         client.on_event("progress", self._progress)
+        client.on_event("state", self._state)
         client.call("log_paths", done=self._got_logs)
         if self.pages:
             self.go(0)
@@ -260,12 +263,41 @@ class App:
             return False
         return True
 
-    def _progress(self, _event) -> None:
+    def _progress(self, event) -> None:
         self._last_event = self.clock()
+        self.last_progress = event
+
+    def _state(self, event) -> None:
+        """The backend's state, sent when this window connects (or reconnects after a crash): an
+        install that runs goes straight to Progress, one that ended goes to Done or Failed."""
+        phase = event.get("phase")
+        if phase == "installing":
+            progress = event.get("progress")
+            self.last_progress = progress if isinstance(progress, dict) else None
+            self._installing = True
+            self._watch()
+            self._show_stage("progress")
+        elif phase == "done":
+            self.finished = True
+            self._show_stage("done")
+        elif phase == "failed":
+            self.fail(strings.t("install_failed"), key="install_failed")
+
+    def _show_stage(self, stage) -> None:
+        page = next((p for p in self.pages if p.stage == stage), None)
+        if page is None or page is self.current:
+            return
+        self.index = self.pages.index(page)
+        self._show(page)
 
     def _got_logs(self, ok, result) -> None:
         if ok and isinstance(result, list):
             self.log_paths = [str(p) for p in result]
+            if self.failure is not None and not self.failure[1]:
+                # a failure reported before the logs came in (a reconnect): show them now
+                self.failure = (self.failure[0], list(self.log_paths))
+                if self.current is self.failed:
+                    self.failed.enter(self)
 
     def _gone(self, _event) -> None:
         if not self.finished:

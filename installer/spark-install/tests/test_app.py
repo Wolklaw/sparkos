@@ -11,7 +11,9 @@ import fakes  # noqa: F401  (sets up sys.path)
 from gi.repository import GLib, Gtk
 
 from sparkinstall import app as A, strings
+from sparkinstall.pages.done import Done
 from sparkinstall.pages.failed import Failed
+from sparkinstall.pages.progress import Progress
 
 # The a11y module the window uses (the package's vendored copy on the ISO, or the shared one here)
 a11y = A.a11y
@@ -23,6 +25,8 @@ class FakeClient:
         self.calls = []
         self.install_reply = (True, None)
         self.early_done = None      # an event the backend sends before the install reply
+        self.defer_logs = False     # log_paths is answered later (test_late_logs)
+        self.logs_reply = None
 
 
     def on_event(self, kind, cb):
@@ -39,7 +43,10 @@ class FakeClient:
                 self.emit("done", self.early_done)
             done(*self.install_reply)
         elif name == "log_paths":
-            done(True, ["/tmp/anaconda.log", "/tmp/storage.log"])
+            if self.defer_logs:
+                self.logs_reply = done
+            else:
+                done(True, ["/tmp/anaconda.log", "/tmp/storage.log"])
         else:
             done(False, "not stubbed")
 
@@ -299,6 +306,70 @@ class Closing(unittest.TestCase):
         self.assertIs(self.app.current, self.failed)
         self.failed.close_button.emit("clicked")
         self.assertEqual(self.quits, [True])
+
+
+class ReconnectTest(unittest.TestCase):
+    """A window that connects (or reconnects after a crash) is first told the backend's state, and
+    goes straight to the page that matches it."""
+
+    def setUp(self):
+        if Gtk.init_check() is False:
+            self.skipTest("no display")
+        self.tmp = tempfile.mkdtemp(prefix="spark-reconnect-")
+        self.env = {"XDG_CONFIG_HOME": os.path.join(self.tmp, "config"),
+                    "SPARK_APPEARANCE_SYSTEM": os.path.join(self.tmp, "system.json")}
+        self.client = FakeClient()
+        self.done_page = Done()
+        self.progress = Progress(self.done_page)
+        self.pages = [StepPage(), self.progress, self.done_page]
+        self.failed = Failed()
+        self.app = A.App(self.client, self.pages, self.failed, environ=self.env,
+                         quit_loop=lambda: None, stall_s=10_000, watch_every_s=3600)
+
+    def tearDown(self):
+        self.app.window.destroy()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def state(self, phase, progress=None):
+        self.client.emit("state", {"event": "state", "phase": phase, "progress": progress})
+
+    def test_an_idle_backend_leaves_the_window_on_the_first_page(self):
+        self.state("idle")
+        self.assertIs(self.app.current, self.pages[0])
+        self.assertFalse(self.app._installing)
+
+    def test_a_running_install_goes_to_progress_with_the_last_step(self):
+        self.state("installing", {"step": 3, "steps": 49, "message": "Installation"})
+        self.assertIs(self.app.current, self.progress)
+        self.assertTrue(self.app._installing)
+        self.assertIsNotNone(self.app._watch_id)
+        self.assertEqual(self.progress.step_label.get_text(),
+                         strings.t("progress_step", step=3, steps=49))
+
+    def test_a_running_install_without_progress_yet_shows_starting(self):
+        self.state("installing", None)
+        self.assertIs(self.app.current, self.progress)
+        self.assertEqual(self.progress.step_label.get_text(), strings.t("progress_starting"))
+
+    def test_a_finished_install_goes_to_done(self):
+        self.state("done")
+        self.assertIs(self.app.current, self.done_page)
+        self.assertTrue(self.app.finished)
+
+    def test_a_failed_install_goes_to_the_failed_page(self):
+        self.state("failed")
+        self.assertIs(self.app.current, self.failed)
+        self.assertEqual(self.app.failure[0], strings.t("install_failed"))
+
+    def test_logs_that_arrive_after_a_failure_reach_the_failed_page(self):
+        self.client.defer_logs = True
+        self.app = A.App(self.client, self.pages, self.failed, environ=self.env,
+                         quit_loop=lambda: None, stall_s=10_000, watch_every_s=3600)
+        self.state("failed")
+        self.assertEqual(self.app.failure[1], [])
+        self.client.logs_reply(True, ["/tmp/anaconda.log"])
+        self.assertEqual(self.app.failure[1], ["/tmp/anaconda.log"])
+        self.assertEqual(self.failed.paths.get_text(), "/tmp/anaconda.log")
 
 
 class Strings(unittest.TestCase):

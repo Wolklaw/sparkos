@@ -26,6 +26,7 @@ def restart(run=subprocess.run) -> bool:
 class Done(Page):
     title_key = "done_title"
     terminal = True
+    stage = "done"
 
     def __init__(self, run=None):
         super().__init__()
