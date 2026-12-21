@@ -151,7 +151,9 @@ def drive(vm, W, result):
     step(result, "Welcome page goes to Keyboard", True)
     # 3. Keyboard (us stays) -> Time zone
     click_next(scr)
-    if not wait_for(scr, [TITLES["timezone"]], 60, "timezone"):
+    # The title is large and sits at the screen's left edge: tesseract read the Time zone page
+    # (50836268090: gui-026-check.png) without it, so its subtitle counts too.
+    if not wait_for(scr, [TITLES["timezone"], "city or a region"], 60, "timezone"):
         return step(result, "Keyboard page goes to Time zone", False, "no Time zone title")
     # 4. Time zone: type Toronto in the search field, pick it
     hit = scr.find("Search")
