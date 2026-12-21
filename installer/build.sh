@@ -71,6 +71,28 @@ done
 echo "Copying installer system files..."
 cp -a /src/system_files/shared/. /
 
+# Spark Install: the live installer window (installer/spark-install). spike/ (the Anaconda spike,
+# test-only) and the tests stay out of the image. Its shared modules are vendored into the
+# package before this build (installer-iso.yml runs files/spark-common/vendor.sh on it, because
+# this build's context is installer/ and can't see files/spark-common/).
+for f in sparkinstall/a11y.py sparkinstall/palettes.py sparkinstall/lang.py; do
+    test -s "/src/spark-install/$f" || { echo "::error::/src/spark-install/$f is missing: run files/spark-common/vendor.sh installer/spark-install first"; exit 1; }
+done
+mkdir -p /usr/lib/spark-install
+tar -C /src/spark-install --exclude=./spike --exclude=./tests --exclude=__pycache__ -cf - . | tar -C /usr/lib/spark-install -xf -
+# strings.py and the storage and page modules import the shared language module at the top
+# level (the launcher and the backend put /usr/lib/spark-install on the path, not its package).
+install -m 0644 /src/spark-install/sparkinstall/lang.py /usr/lib/spark-install/lang.py
+test -s /usr/lib/spark-install/sparkinstall/a11y.py
+chmod 0755 /usr/lib/spark-install/spark-install /usr/lib/spark-install/spark-install-backend \
+    /usr/lib/spark-install/spark-install-session /usr/lib/spark-install/spark-install-startup
+ln -sfn /usr/lib/spark-install/spark-install /usr/bin/spark-install
+ln -sfn /usr/lib/spark-install/spark-install-session /usr/bin/spark-install-session
+mkdir -p /usr/libexec
+ln -sfn /usr/lib/spark-install/spark-install-startup /usr/libexec/spark-install-startup
+# /usr/libexec/anaconda/webui-desktop is set in titanoboa_hook_postrootfs.sh, after anaconda-webui
+# is installed: that package would overwrite a link made here.
+
 "$SCRIPT_DIR/titanoboa_hook_preinitramfs.sh"
 
 # Live initramfs

@@ -41,6 +41,12 @@ if grep -q '@SPARKOS_IMAGE@' /usr/share/anaconda/interactive-defaults.ks /usr/sh
     exit 95
 fi
 
+# The live session starts Spark Install (spark-install-session). This run drives Anaconda in
+# command-line mode itself, so the window and its backend stop first: they would hold Anaconda's
+# bus and the disks.
+pkill -f 'spark-install-startup|/usr/bin/spark-install|spark-install-backend|liveinst|webui-desktop|/usr/sbin/anaconda' || true
+sleep 2
+
 # Nothing of ours stays mounted while Anaconda scans the disks
 umount "$SRC"
 

@@ -1,0 +1,195 @@
+"""The live ISO runs Spark Install, not the old installer (Spark Install, Task 8). No ISO is built
+here: these check the files that make it, and run the two session scripts with stubs.
+
+Run: python3 -I -m unittest discover -s installer/tests -v"""
+
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+INSTALLER = os.path.dirname(HERE)
+REPO = os.path.dirname(INSTALLER)
+SHARED = os.path.join(INSTALLER, "system_files", "shared")
+SPARK_INSTALL = os.path.join(INSTALLER, "spark-install")
+SCRATCH_ROOT = os.path.join(HERE, ".scratch-live-session")
+
+
+def read(*parts):
+    with open(os.path.join(*parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def scratch():
+    os.makedirs(SCRATCH_ROOT, exist_ok=True)
+    return tempfile.mkdtemp(dir=SCRATCH_ROOT)
+
+
+def stub(path, body):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("#!/bin/bash\n" + body)
+    os.chmod(path, 0o755)
+
+
+def hook_install_lines():
+    """The dnf install commands in the postrootfs hook (their continuation lines included)."""
+    lines = read(INSTALLER, "titanoboa_hook_postrootfs.sh").splitlines()
+    out, current = [], None
+    for line in lines:
+        if current is None and re.search(r"\bdnf\b.*\binstall\b", line):
+            current = []
+        if current is not None:
+            current.append(line)
+            if not line.rstrip().endswith("\\"):
+                out.append(" ".join(current))
+                current = None
+    return out
+
+
+class TestHooksAndKickstart(unittest.TestCase):
+    def test_no_yad_or_firefox_in_hooks(self):
+        installs = hook_install_lines()
+        self.assertTrue(installs)
+        for line in installs:
+            self.assertNotRegex(line, r"\byad\b")
+            self.assertNotRegex(line, r"\bfirefox\b")
+            self.assertNotRegex(line, r"\bqrencode\b")
+        hook = read(INSTALLER, "titanoboa_hook_postrootfs.sh")
+        self.assertNotIn("%onerror", hook)
+        self.assertNotIn("detect_bitlocker", hook)
+        self.assertIn("anaconda-live", " ".join(installs))
+        self.assertIn("anaconda-webui", hook)
+        self.assertIn("gparted", hook)
+
+    def test_firefox_and_yad_are_removed_and_checked(self):
+        hook = read(INSTALLER, "titanoboa_hook_postrootfs.sh")
+        self.assertIn("rpm -e --nodeps firefox", hook)
+        self.assertIn("for pkg in firefox yad", hook)
+        self.assertIn('rpm -q "$pkg"', hook)
+
+    def test_kickstart_includes_post_look(self):
+        hook = read(INSTALLER, "titanoboa_hook_postrootfs.sh")
+        bootc = hook.index("install-configure-upgrade.ks\n")
+        look = hook.index("%include /usr/share/spark-install/post-look.ks")
+        self.assertGreater(look, bootc)
+        self.assertTrue(os.path.isfile(os.path.join(SHARED, "usr", "share", "spark-install",
+                                                    "post-look.ks")))
+
+    def test_liveinst_desktop_and_autostart_are_gone(self):
+        hook = read(INSTALLER, "titanoboa_hook_postrootfs.sh")
+        self.assertNotIn("sparkos-liveinst.desktop", hook)
+        self.assertNotIn("NoDisplay", hook)
+        self.assertIn("getty@tty3.service", hook)
+        self.assertFalse(os.path.exists(os.path.join(SHARED, "usr", "bin", "on_gui_login.sh")))
+        self.assertFalse(os.path.exists(os.path.join(
+            SHARED, "etc", "skel", ".config", "autostart", "on_gui_login.desktop")))
+
+    def test_greetd_initial_session_is_spark_install(self):
+        hook = read(INSTALLER, "titanoboa_hook_postrootfs.sh")
+        self.assertIn('command = "/usr/bin/spark-install-session"', hook)
+        self.assertNotIn("spark-wl-session", hook)
+
+    def test_build_installs_the_launchers_and_excludes_spike(self):
+        build = read(INSTALLER, "build.sh")
+        self.assertIn("/usr/lib/spark-install", build)
+        self.assertIn("/usr/bin/spark-install-session", build)
+        self.assertIn("/usr/bin/spark-install", build)
+        self.assertIn("/usr/libexec/spark-install-startup", build)
+        self.assertIn("a11y.py", build)
+        self.assertIn("--exclude=./spike", build)
+        hook = read(INSTALLER, "titanoboa_hook_postrootfs.sh")
+        self.assertIn("ln -sfn /usr/lib/spark-install/spark-install-backend "
+                      "/usr/libexec/anaconda/webui-desktop", hook)
+
+
+class TestSessionScripts(unittest.TestCase):
+    def test_session_script_runs_compositor_with_startup(self):
+        path = os.path.join(SPARK_INSTALL, "spark-install-session")
+        self.assertTrue(os.access(path, os.X_OK))
+        subprocess.run(["bash", "-n", path], check=True)
+        tmp = scratch()
+        try:
+            bindir = os.path.join(tmp, "bin")
+            os.makedirs(bindir)
+            record = os.path.join(tmp, "args")
+            stub(os.path.join(bindir, "spark-compositor"),
+                 'printf "%s\\n" "$@" >"' + record + '"\n')
+            home = os.path.join(tmp, "home")
+            os.makedirs(home)
+            env = {"PATH": bindir + ":/usr/bin:/bin", "HOME": home,
+                   "XDG_STATE_HOME": os.path.join(tmp, "state")}
+            subprocess.run(["bash", path], env=env, check=True, timeout=60)
+            args = read(record).split()
+            self.assertEqual(args, ["-s", "/usr/libexec/spark-install-startup"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_session_sets_the_wayland_environment(self):
+        text = read(SPARK_INSTALL, "spark-install-session")
+        self.assertIn("export XDG_SESSION_TYPE=wayland", text)
+        self.assertIn("export XDG_CURRENT_DESKTOP=sparkwl", text)
+        self.assertIn("export GNOME_DESKTOP_SESSION_ID=this-is-deprecated", text)
+
+    def test_startup_restarts_five_times(self):
+        path = os.path.join(SPARK_INSTALL, "spark-install-startup")
+        self.assertTrue(os.access(path, os.X_OK))
+        subprocess.run(["bash", "-n", path], check=True)
+        tmp = scratch()
+        try:
+            record = os.path.join(tmp, "runs")
+            fake = os.path.join(tmp, "spark-install")
+            stub(fake, 'echo "run${*:+ $*}" >>"%s"\nexit 1\n' % record)
+            env = {"PATH": "/usr/bin:/bin", "SPARK_INSTALL_BIN": fake,
+                   "SPARK_INSTALL_RESTART_DELAY": "0"}
+            proc = subprocess.run(["bash", path], env=env, timeout=60)
+            self.assertNotEqual(proc.returncode, 0)
+            runs = read(record).splitlines()
+            self.assertEqual(runs, ["run"] * 5 + ["run --failed-only"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_startup_stops_when_the_window_exits_cleanly(self):
+        path = os.path.join(SPARK_INSTALL, "spark-install-startup")
+        tmp = scratch()
+        try:
+            record = os.path.join(tmp, "runs")
+            fake = os.path.join(tmp, "spark-install")
+            stub(fake, 'echo "run${*:+ $*}" >>"%s"\nexit 0\n' % record)
+            env = {"PATH": "/usr/bin:/bin", "SPARK_INSTALL_BIN": fake,
+                   "SPARK_INSTALL_RESTART_DELAY": "0"}
+            proc = subprocess.run(["bash", path], env=env, timeout=60)
+            self.assertEqual(proc.returncode, 0)
+            self.assertEqual(read(record).splitlines(), ["run"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class TestDesktopAndPolkit(unittest.TestCase):
+    def test_policy_is_well_formed_and_names_liveinst(self):
+        path = os.path.join(SHARED, "usr", "share", "polkit-1", "actions",
+                            "dev.wolklaw.spark.install.policy")
+        root = ET.parse(path).getroot()
+        exec_paths = [a.text for a in root.iter("annotate")
+                      if a.get("key") == "org.freedesktop.policykit.exec.path"]
+        self.assertEqual(exec_paths, ["/usr/bin/liveinst"])
+
+    def test_desktop_entry_starts_spark_install(self):
+        path = os.path.join(SHARED, "usr", "share", "applications", "spark-install.desktop")
+        text = read(path)
+        self.assertIn("Exec=/usr/bin/spark-install\n", text)
+        self.assertIn("NoDisplay=false", text)
+        self.assertNotIn("OnlyShowIn", text)
+
+
+def tearDownModule():
+    shutil.rmtree(SCRATCH_ROOT, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

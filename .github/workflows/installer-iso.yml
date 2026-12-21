@@ -80,6 +80,11 @@ jobs:
             fi
           done
 
+      - name: Vendor the shared modules into Spark Install
+        # The image build's context is installer/, so the shared modules (lang, a11y, palettes)
+        # are copied into the window's package here, from files/spark-common/ (git-ignored copies)
+        run: bash files/spark-common/vendor.sh installer/spark-install
+
       - name: Build the installer image
         run: |
           sudo env TMPDIR=/mnt/podman-storage/tmp podman build \

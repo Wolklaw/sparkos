@@ -8,6 +8,9 @@ __pycache__/
 /files/merged-prs.txt
 
 # Shared modules copied into each app by files/spark-common/vendor.sh
+/installer/spark-install/sparkinstall/lang.py
+/installer/spark-install/sparkinstall/a11y.py
+/installer/spark-install/sparkinstall/palettes.py
 /files/spark-audio/sparkaudio/lang.py
 /files/spark-backup/sparkbackup/lang.py
 /files/spark-bench/sparkbench/lang.py

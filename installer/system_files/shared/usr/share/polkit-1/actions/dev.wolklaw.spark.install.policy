@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>SparkOS</vendor>
+  <vendor_url>https://github.com/Wolklaw/sparkos</vendor_url>
+
+  <!-- Spark Install's backend (spark-install-backend, run through pkexec by the window) starts
+       Anaconda's liveinst on the live session. Only that program, and only for the session that
+       is at the keyboard: the installer needs no password on the live ISO. -->
+  <action id="dev.wolklaw.spark.install.liveinst">
+    <description>Start the SparkOS installer</description>
+    <description xml:lang="fr">Démarrer l'installateur SparkOS</description>
+    <message>Authentication is required to start the installer</message>
+    <message xml:lang="fr">Une authentification est requise pour démarrer l'installateur</message>
+    <icon_name>system-software-install</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/liveinst</annotate>
+  </action>
+</policyconfig>

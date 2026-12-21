@@ -57,34 +57,6 @@ if ! lsblk -rno LABEL "/dev/$data" | grep -qx SPIKESCRATCH; then
     exit 93
 fi
 
-# The Firefox question (plan Task 8 removes Firefox from the ISO): what needs it at the package
-# level, what the launcher runs, and whether liveinst and Anaconda's backend run without it.
-# Firefox is removed from the live RAM overlay here, before liveinst starts; the spike then
-# drives the whole install with no Firefox on the system.
-{
-    echo "== rpm -q firefox"
-    rpm -q firefox
-    echo "== packages that require firefox (rpm -q --whatrequires firefox)"
-    rpm -q --whatrequires firefox
-    for cap in $(rpm -q --provides firefox 2>/dev/null | awk '{print $1}' | sort -u); do
-        rpm -q --whatrequires "$cap" 2>/dev/null | grep -v '^no package' | sed "s|^|  via $cap: |"
-    done
-    echo "== anaconda packages' requirements that name a browser"
-    rpm -q --requires anaconda-webui anaconda-live anaconda-core 2>&1 | grep -iE 'firefox|browser|webkit|epiphany|chrom' || echo "(none)"
-    echo "== rpm -e --test firefox (what a normal removal would break)"
-    rpm -e --test firefox 2>&1 && echo "(nothing: a plain rpm -e works)"
-    echo "== /usr/libexec/anaconda/webui-desktop lines that name a browser"
-    grep -nE 'firefox|FIREFOX|browser|BROWSER' /usr/libexec/anaconda/webui-desktop || echo "(none)"
-    echo "== liveinst lines that name a browser or webui-desktop"
-    grep -nE 'firefox|browser|webui-desktop' "$(command -v liveinst)" || echo "(none)"
-    echo "== rpm -e --nodeps firefox (on the live RAM overlay)"
-    rpm -e --nodeps firefox && echo "removed: rc=0" || echo "rpm -e failed: rc=$?"
-    echo "== after removal"
-    rpm -q firefox
-    command -v firefox || echo "no firefox in PATH"
-} >"$W/out/firefox-question.txt" 2>&1
-cat "$W/out/firefox-question.txt"
-
 # Append the look hand-off (%post --nochroot / %post, Task 7) and the install-test boot-check
 # service to the rendered interactive-defaults.ks on the live RAM overlay so liveinst runs them.
 cat >>/usr/share/anaconda/interactive-defaults.ks <<'KS_APPEND_EOF'
