@@ -18,7 +18,7 @@ import gi  # noqa: E402
 gi.require_version("Gtk", "4.0")
 from gi.repository import GLib  # noqa: E402
 
-from sparkinstall import app, client, strings  # noqa: E402
+from sparkinstall import app, client, logs, strings  # noqa: E402
 
 SOCKET = "/run/spark-install/backend.sock"
 BACKEND_CMD = ["pkexec", "/usr/bin/liveinst"]
@@ -58,7 +58,7 @@ def launch_failed_only(pages_module=None) -> dict:
     box = {"loop": GLib.MainLoop()}
     pages, failed = pages_module.build()
     window = app.App(client.Client(SOCKET), pages, failed, quit_loop=box["loop"].quit)
-    window.fail(strings.t("install_failed"))
+    window.fail(strings.t("install_failed"), log_paths=logs.existing())
     window.window.present()
     box["app"] = window
     return box

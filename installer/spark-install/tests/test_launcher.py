@@ -11,7 +11,8 @@ import unittest
 import fakes  # noqa: F401  (sets up sys.path)
 from gi.repository import GLib, Gtk
 
-from sparkinstall import app as A, strings
+from sparkinstall import app as A, logs, strings
+import tempfile
 
 LAUNCHER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "spark-install")
 
@@ -62,6 +63,19 @@ class ConnectFailure(unittest.TestCase):
                                    spawn=lambda cmd: None, pages_module=self.fake_pages())
         pump(lambda: "app" in box)
         self.assertEqual(self.launcher.exit_status(box["app"]), 1)
+
+    def test_failed_only_lists_the_logs_that_exist(self):
+        with tempfile.TemporaryDirectory() as folder:
+            present = os.path.join(folder, "anaconda.log")
+            with open(present, "w", encoding="utf-8") as f:
+                f.write("disk error\n")
+            saved = logs.LOG_PATHS
+            logs.LOG_PATHS = (present, os.path.join(folder, "missing.log"))
+            try:
+                box = self.launcher.launch_failed_only(pages_module=self.fake_pages())
+            finally:
+                logs.LOG_PATHS = saved
+        self.assertEqual(box["app"].failure[1], [present])
 
     def test_failed_only_opens_the_failed_page_and_starts_no_backend(self):
         pages = self.fake_pages()

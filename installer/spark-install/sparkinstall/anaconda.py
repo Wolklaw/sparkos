@@ -52,7 +52,7 @@ DEVICE_REFUSED = "That device can't be changed for the install."
 INIT_NONE = 0
 CALL_TIMEOUT_MS = 120_000
 TASK_TIMEOUT_S = 900
-LOG_PATHS = ("/tmp/anaconda.log", "/tmp/storage.log", "/tmp/packaging.log", "/tmp/program.log")
+from .logs import LOG_PATHS  # noqa: E402  (the Failed page reads the same list)
 
 
 class AnacondaError(Exception):
