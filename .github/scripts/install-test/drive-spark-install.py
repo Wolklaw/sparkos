@@ -145,7 +145,12 @@ def diagnose(vm, W, result):
     cmd = ("journalctl -b --no-pager -o cat 2>/dev/null | grep -a -E 'spark-install|Anaconda|refused|"
            "Traceback|failed|Error' | tail -80; "
            "grep -a -h -i -E 'error|traceback' /tmp/anaconda.log /tmp/storage.log /tmp/program.log "
-           "2>/dev/null | tail -60")
+           "2>/dev/null | tail -60; "
+           "echo MOUNTS-A; grep -a '^/dev/' /proc/self/mounts; echo MOUNTS-Z; "
+           "echo RULES-A; ls /usr/lib/udev/rules.d/ | grep -a spark; "
+           "udevadm info -q property -n /dev/nvme0n1p3 2>/dev/null | grep -a -E 'UDISKS|ID_FS_TYPE'; echo RULES-Z; "
+           "echo UNMOUNT-A; grep -a -h -i -E 'spark-install|unmount|umount' /tmp/anaconda.log /tmp/program.log "
+           "/run/spark-install/*.log 2>/dev/null | tail -40; echo UNMOUNT-Z")
     vm.ser.send(f'echo "{marker[:4]}""{marker[4:]}-A"; {cmd}; echo "{marker[:4]}""{marker[4:]}-Z"\n')
     end = time.time() + 90
     done_text = ""

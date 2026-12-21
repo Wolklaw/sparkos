@@ -1,5 +1,7 @@
 # Spark Install live session (ISO only; this file is not in the installed system).
 # Internal disks are not automounted, so the installer can read and shrink a Windows partition
-# without a read-write mount in the way. Removable media (USB sticks) keep automounting.
-SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{removable}=="0", ENV{UDISKS_AUTO}="0"
-SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ATTRS{removable}=="0", ENV{UDISKS_AUTO}="0"
+# without a read-write mount in the way. UDISKS_AUTO=0 stops automount; UDISKS_IGNORE=1 keeps udisks
+# from touching the device at all (it can remount after an unmount on a change event).
+# Removable media (USB sticks) keep automounting.
+SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{removable}=="0", ENV{UDISKS_AUTO}="0", ENV{UDISKS_IGNORE}="1"
+SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ATTRS{removable}=="0", ENV{UDISKS_AUTO}="0", ENV{UDISKS_IGNORE}="1"

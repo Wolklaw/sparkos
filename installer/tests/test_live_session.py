@@ -68,13 +68,13 @@ class TestNoAutomount(unittest.TestCase):
 
     def test_disks_and_partitions_that_are_not_removable_get_no_automount(self):
         rules = self.rules()
-        self.assertIn('SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{removable}=="0", ENV{UDISKS_AUTO}="0"', rules)
-        self.assertIn('SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ATTRS{removable}=="0", ENV{UDISKS_AUTO}="0"', rules)
+        self.assertIn('SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ATTR{removable}=="0", ENV{UDISKS_AUTO}="0", ENV{UDISKS_IGNORE}="1"', rules)
+        self.assertIn('SUBSYSTEM=="block", ENV{DEVTYPE}=="partition", ATTRS{removable}=="0", ENV{UDISKS_AUTO}="0", ENV{UDISKS_IGNORE}="1"', rules)
 
     def test_the_rule_never_sets_automount_on_for_anything(self):
         for line in self.rules():
             self.assertNotIn('UDISKS_AUTO}="1"', line)
-            self.assertNotIn("UDISKS_IGNORE", line)
+            self.assertNotIn('UDISKS_IGNORE}="0"', line)
 
     def test_removable_media_are_not_matched(self):
         for line in self.rules():

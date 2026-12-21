@@ -8,6 +8,7 @@ this step covers whatever is already mounted, such as a Windows partition a file
 
 import os
 import subprocess
+import sys
 
 UMOUNT = "/usr/bin/umount"
 UNMOUNT_PREFIX = "Could not unmount "
@@ -135,6 +136,9 @@ class Unmounter:
     def clear(self):
         targets, _live = unmount_plan(self._read(), self._disk_of)
         for m in targets:
+            print(f"spark-install-backend: unmounting {m.source} from {m.mountpoint}", file=sys.stderr)
             ok = self._run([UMOUNT, m.mountpoint])
             if not ok or any(r.mountpoint == m.mountpoint for r in self._read()):
+                print(f"spark-install-backend: {m.source} is still mounted", file=sys.stderr)
                 raise UnmountError(m.source, _sentence(m.source))
+            print(f"spark-install-backend: unmounted {m.source}", file=sys.stderr)

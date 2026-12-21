@@ -88,6 +88,16 @@ class UnmounterTest(unittest.TestCase):
         ])
         self.assertIn("/run/initramfs/live", [r.mountpoint for r in kernel.rows])
 
+    def test_each_unmount_is_logged_on_stderr_with_its_device_and_result(self):
+        import contextlib
+        import io
+        kernel = FakeKernel(PROC)
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            M.Unmounter(read_mounts=kernel.read, disk_of=disk_of, run=kernel.run).clear()
+        self.assertIn("unmounting /dev/nvme0n1p3 from /run/media/liveuser/Windows disk", err.getvalue())
+        self.assertIn("unmounted /dev/nvme0n1p3", err.getvalue())
+
     def test_nothing_mounted_runs_nothing(self):
         kernel = FakeKernel("tmpfs /run tmpfs rw 0 0\n")
         M.Unmounter(read_mounts=kernel.read, disk_of=disk_of, run=kernel.run).clear()
