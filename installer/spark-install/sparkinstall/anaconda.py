@@ -319,8 +319,15 @@ class Anaconda:
 
         task.on_stop = stopped
         task.on_progress = lambda step, message: on_progress(step, task.steps, message)
-        task.start()
-        task.steps = self._get(BOSS, paths[index], IFACE_TASK, "Steps")
+        try:
+            task.start()
+            task.steps = self._get(BOSS, paths[index], IFACE_TASK, "Steps")
+        except (AnacondaError, GLib.Error) as e:
+            # Raised from a signal callback, nothing above would report it: close and say so.
+            handled.append(True)
+            task.close()
+            on_done(False, e.message if isinstance(e, GLib.Error) else str(e))
+            return
         if task.stopped:
             stopped()
 

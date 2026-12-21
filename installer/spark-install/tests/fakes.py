@@ -56,9 +56,9 @@ class FakeBus:
     def __init__(self):
         self.calls = []        # (bus, path, iface, method, params)
         self.answers = {}      # (path, method) -> GLib.Variant reply, or callable(params) -> reply
-        self.errors = {}       # (path, method) -> message raised as GLib.Error
+        self.errors = {}       # (path, method) or (path, property) -> message raised as GLib.Error
         self.props = {}        # (path, iface, prop) -> GLib.Variant (the property value)
-        self.on_start = {}     # task path -> callable run inside Start (may emit signals)
+        self.on_start = {}     # task path -> callable run after Start returns, on the main loop (emits signals)
         self.subs = {}         # id -> (bus, iface, path, callback)
         self.closed_callbacks = []
         self._next_id = 1
@@ -74,7 +74,8 @@ class FakeBus:
         if key in self.errors:
             raise GLib.Error(self.errors[key])
         if method == "Start" and path in self.on_start:
-            self.on_start[path]()
+            # Real GDBus delivers task signals from the main loop, after the Start reply.
+            GLib.idle_add(self._run_later, path)
         if key in self.answers:
             answer = self.answers[key]
             return answer(params) if callable(answer) else answer
@@ -82,15 +83,23 @@ class FakeBus:
             return GLib.Variant("()", ())
         raise AssertionError(f"no fake answer for {method} on {path}")
 
+    def _run_later(self, path):
+        self.on_start[path]()
+        return False
+
     def _props(self, path, method, params):
         if method == "Get":
             iface, prop = params.unpack()
+            if (path, prop) in self.errors:
+                raise GLib.Error(self.errors[(path, prop)])
             key = (path, iface, prop)
             if key not in self.props:
                 raise AssertionError(f"no fake property {prop} on {path}")
             return GLib.Variant("(v)", (self.props[key],))
         if method == "Set":
             iface, prop = params.get_child_value(0).get_string(), params.get_child_value(1).get_string()
+            if (path, prop) in self.errors:
+                raise GLib.Error(self.errors[(path, prop)])
             self.props[(path, iface, prop)] = params.get_child_value(2).get_variant()
             return GLib.Variant("()", ())
         raise AssertionError(f"unexpected Properties.{method}")

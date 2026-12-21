@@ -1,5 +1,6 @@
 import os
 import tempfile
+import time
 import unittest
 
 import fakes
@@ -15,6 +16,16 @@ TASK_CFG = "/org/fedoraproject/Anaconda/Modules/Storage/Task/3"
 TASK_VAL = "/org/fedoraproject/Anaconda/Modules/Storage/Task/4"
 BOSS_TASK = "/org/fedoraproject/Anaconda/Boss/Task/2"
 CRYPT = "$6$hKIJY6lsI5HJ03mM$" + "X" * 86
+
+
+def pump(predicate, timeout=5.0):
+    ctx = GLib.MainContext.default()
+    deadline = time.monotonic() + timeout
+    while not predicate():
+        if time.monotonic() > deadline:
+            raise AssertionError("timed out waiting on the main loop")
+        ctx.iteration(False)
+        time.sleep(0.001)
 
 
 def method_calls(bus, names):
@@ -114,6 +125,35 @@ class AnacondaTest(unittest.TestCase):
         self.bus.emit(BOSS_TASK, "Failed")
         self.bus.emit(BOSS_TASK, "Stopped")
         self.assertEqual(done, [(False, "Échec du déploiement")])
+
+    def test_stopped_arriving_after_start_returns_completes_the_install(self):
+        self.bus.answers[(A.BOSS_PATH, "InstallWithTasks")] = reply([BOSS_TASK])
+        self.bus.props[(BOSS_TASK, A.IFACE_TASK, "Steps")] = V("i", 49)
+        self.succeed_on_start(BOSS_TASK)
+        done = []
+        self.ana.install(lambda *a: None, lambda ok, msg: done.append((ok, msg)))
+        self.assertEqual(done, [])
+        pump(lambda: bool(done))
+        self.assertEqual(done, [(True, "")])
+
+    def test_second_task_that_will_not_start_reports_failure(self):
+        second = "/org/fedoraproject/Anaconda/Boss/Task/3"
+        self.bus.answers[(A.BOSS_PATH, "InstallWithTasks")] = reply([BOSS_TASK, second])
+        self.bus.props[(BOSS_TASK, A.IFACE_TASK, "Steps")] = V("i", 49)
+        self.bus.props[(second, A.IFACE_TASK, "Steps")] = V("i", 3)
+        self.succeed_on_start(BOSS_TASK)
+        self.bus.errors[(second, "Start")] = "Le démarrage a été refusé"
+        done = []
+        self.ana.install(lambda *a: None, lambda ok, msg: done.append((ok, msg)))
+        pump(lambda: bool(done))
+        self.assertEqual(done, [(False, "Le démarrage a été refusé")])
+
+    def test_steps_that_cannot_be_read_reports_failure(self):
+        self.bus.answers[(A.BOSS_PATH, "InstallWithTasks")] = reply([BOSS_TASK])
+        self.bus.errors[(BOSS_TASK, "Steps")] = "Steps illisibles"
+        done = []
+        self.ana.install(lambda *a: None, lambda ok, msg: done.append((ok, msg)))
+        self.assertEqual(done, [(False, "Steps illisibles")])
 
     def test_scan_runs_the_task_and_finishes_it(self):
         self.bus.answers[(A.STORAGE_PATH, "ScanDevicesWithTask")] = reply("/org/fedoraproject/Anaconda/Modules/Storage/Task/2")
