@@ -20,9 +20,21 @@ def _a(hex_colour: str, alpha: float) -> str:
     return 'rgba(%s,%s)' % (channels, alpha)
 
 
+_app_glitch = True  # the terminal's own glitch setting; the slip needs it and the system switch
+
+
+def set_app_glitch(on: bool) -> None:
+    """Sets the terminal's glitch setting and restyles the windows' CSS to match."""
+    global _app_glitch
+    _app_glitch = bool(on)
+    if _live is not None:
+        _live._apply()
+
+
 def build(settings=None) -> str:
     settings = settings or a11y.Settings()
-    C = core.chrome(settings.theme, settings.glitch, settings.high_contrast)
+    glitch = settings.glitch and _app_glitch
+    C = core.chrome(settings.theme, glitch, settings.high_contrast)
     scheme_bg = core.scheme(settings.theme, settings.high_contrast)['background']
     on = C['ch_a'] != 'transparent'
     bell = C['ch_a'] if on else C['pink']

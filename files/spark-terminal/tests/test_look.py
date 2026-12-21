@@ -27,6 +27,15 @@ SLIP_HEX = ('#ff2e88', '#22d8ff', 'rgba(255,46,136', 'rgba(34,216,255')
 @unittest.skipUnless(HAVE_GTK, 'PyGObject is not installed')
 class CssFollowsTheSwitches(unittest.TestCase):
 
+    def test_app_glitch_off_removes_the_css_slip(self):
+        # the terminal's own glitch setting, not only the system switch, drives the window CSS
+        try:
+            style.set_app_glitch(False)
+            css = style.build(a11y.Settings(theme='dark', glitch=True))
+        finally:
+            style.set_app_glitch(True)
+        self.assertEqual(css, style.build(a11y.Settings(theme='dark', glitch=False)))
+
     def test_light_css_uses_the_light_background(self):
         css = style.build(a11y.Settings(theme='light', glitch=True))
         self.assertIn(palettes.LIGHT['BG'], css)

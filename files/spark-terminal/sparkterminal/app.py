@@ -63,6 +63,7 @@ def make_application(opts: cli.Options):
         def do_startup(self):
             Gtk.Application.do_startup(self)
             style.install(on_change=self._look_changed)
+            style.set_app_glitch(bool(self.settings.get('glitch', True)))
             for action, keys in ACCELS.items():
                 self.set_accels_for_action(action, keys)
             for n in range(1, 10):
@@ -90,6 +91,7 @@ def make_application(opts: cli.Options):
 
         def save_settings(self, data) -> bool:
             self.settings = core.clean_settings(data)
+            style.set_app_glitch(bool(self.settings.get('glitch', True)))
             ok = core.save_settings(self.settings)
             for window in self.get_windows():
                 if hasattr(window, 'apply_settings'):
