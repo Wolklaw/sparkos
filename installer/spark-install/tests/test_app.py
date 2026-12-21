@@ -4,10 +4,11 @@ the look hooked to a11y.Live, and every string in EN and FR."""
 import os
 import shutil
 import tempfile
+import time
 import unittest
 
 import fakes  # noqa: F401  (sets up sys.path)
-from gi.repository import Gtk
+from gi.repository import GLib, Gtk
 
 import a11y
 from sparkinstall import app as A, strings
@@ -17,6 +18,7 @@ class FakeClient:
     def __init__(self):
         self.handlers = {}
         self.calls = []
+        self.install_reply = (True, None)
 
     def on_event(self, kind, cb):
         self.handlers.setdefault(kind, []).append(cb)
@@ -27,7 +29,9 @@ class FakeClient:
 
     def call(self, name, *args, done):
         self.calls.append((name, args))
-        if name == "log_paths":
+        if name == "install":
+            done(*self.install_reply)
+        elif name == "log_paths":
             done(True, ["/tmp/anaconda.log", "/tmp/storage.log"])
         else:
             done(False, "not stubbed")
@@ -122,6 +126,75 @@ class Window(unittest.TestCase):
 
     def test_look_follows_the_switch_through_live(self):
         self.assertIsInstance(self.app.live, a11y.Live)
+
+
+class Watchdog(unittest.TestCase):
+    """During an install, no progress or done for the stall time shows the Failed page.
+    The clock and the stall time are injected: the test does not wait half an hour."""
+
+    def setUp(self):
+        if Gtk.init_check() is False:
+            self.skipTest("no display")
+        self.tmp = tempfile.mkdtemp(prefix="spark-watch-")
+        self.env = {"XDG_CONFIG_HOME": os.path.join(self.tmp, "config"),
+                    "SPARK_APPEARANCE_SYSTEM": os.path.join(self.tmp, "system.json")}
+        self.client = FakeClient()
+        self.now = 0.0
+        self.failed = FailedPage()
+        self.app = A.App(self.client, [StepPage()], self.failed, environ=self.env,
+                         stall_s=10, watch_every_s=0.01, clock=lambda: self.now)
+
+    def tearDown(self):
+        self.app.window.destroy()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def settle(self, seconds=0.1):
+        ctx = GLib.MainContext.default()
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            ctx.iteration(False)
+
+    def test_silence_for_the_stall_time_shows_failed(self):
+        self.app.install()
+        self.now = 9.0
+        self.settle()
+        self.assertIsNone(self.app.failure)
+        self.now = 10.0
+        self.settle()
+        self.assertIs(self.app.current, self.failed)
+        self.assertEqual(self.app.failure[0], strings.t("install_stalled"))
+
+    def test_progress_restarts_the_stall_time(self):
+        self.app.install()
+        self.now = 9.0
+        self.client.emit("progress", {"event": "progress", "step": 1, "steps": 4, "message": "x"})
+        self.now = 15.0
+        self.settle()
+        self.assertIsNone(self.app.failure)
+        self.now = 18.0                  # 9 s of silence since the progress at 9 s
+        self.settle()
+        self.assertIsNone(self.app.failure)
+        self.now = 19.0                  # 10 s of silence: stalled
+        self.settle()
+        self.assertEqual(self.app.failure[0], strings.t("install_stalled"))
+
+    def test_done_stops_the_watch(self):
+        self.app.install()
+        self.client.emit("done", {"event": "done", "ok": True, "message": "Done."})
+        self.now = 100.0
+        self.settle()
+        self.assertIsNone(self.app.failure)
+
+    def test_a_refused_install_is_not_watched(self):
+        self.client.install_reply = (False, "The install has already started.")
+        self.app.install()
+        self.now = 100.0
+        self.settle()
+        self.assertIsNone(self.app.failure)
+
+    def test_the_install_call_is_made(self):
+        self.app.install()
+        self.assertEqual(self.client.calls, [("log_paths", ()), ("install", ())])
 
 
 class Strings(unittest.TestCase):

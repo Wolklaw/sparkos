@@ -10,7 +10,7 @@ import unittest
 import fakes  # noqa: F401  (sets up sys.path)
 from gi.repository import Gio, GLib
 
-from sparkinstall import client as C
+from sparkinstall import client as C, strings
 
 
 def pump(until=lambda: False, seconds=3.0):
@@ -156,6 +156,33 @@ class CallbacksThatRaise(unittest.TestCase):
             w.client.closed()
         self.assertEqual(waiting, [(False, waiting[0][1])])
         self.assertEqual(len(gone), 1)
+
+
+class CallTimeouts(unittest.TestCase):
+    """Every call ends: with its reply, with the sentence for a timeout, or when the socket goes."""
+
+    def test_a_call_with_no_reply_fails_at_its_timeout(self):
+        w = Wire()
+        got = []
+        w.client.call("languages", done=lambda ok, r: got.append((ok, r)), timeout_s=0.05)
+        pump(lambda: got, seconds=3.0)
+        self.assertEqual(got, [(False, strings.t("call_timeout"))])
+
+    def test_a_late_reply_after_the_timeout_is_ignored(self):
+        w = Wire()
+        got = []
+        w.client.call("languages", done=lambda ok, r: got.append((ok, r)), timeout_s=0.01)
+        pump(lambda: got, seconds=3.0)
+        w.client.feed(b'{"id": 1, "ok": true, "result": []}')
+        self.assertEqual(len(got), 1)
+
+    def test_a_reply_in_time_cancels_the_timeout(self):
+        w = Wire()
+        got = []
+        w.client.call("languages", done=lambda ok, r: got.append((ok, r)), timeout_s=0.05)
+        w.client.feed(b'{"id": 1, "ok": true, "result": ["en"]}')
+        pump(lambda: False, seconds=0.2)
+        self.assertEqual(got, [(True, ["en"])])
 
 
 if __name__ == "__main__":

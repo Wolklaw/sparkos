@@ -24,6 +24,8 @@ EN = {
     "failed_logs": "Logs",
     "lost_backend": "The installer lost its connection to its backend.",
     "install_failed": "The install stopped with an error.",
+    "install_stalled": "The install has stopped reporting progress. It may be stuck.",
+    "call_timeout": "The installer did not answer in time.",
     # review sentences (storage.py)
     "erase": "Erases everything on {disk} ({size})",
     "install_whole": "Installs SparkOS on {disk}",
@@ -51,6 +53,8 @@ FR = {
     "failed_logs": "Journaux",
     "lost_backend": "L'installateur a perdu sa connexion à son service.",
     "install_failed": "L'installation s'est arrêtée à cause d'une erreur.",
+    "install_stalled": "L'installation ne signale plus sa progression. Elle est peut-être bloquée.",
+    "call_timeout": "L'installateur n'a pas répondu à temps.",
     "erase": "Efface tout sur {disk} ({size})",
     "install_whole": "Installe SparkOS sur {disk}",
     "install_free": "Installe SparkOS dans l'espace libre sur {disk}",

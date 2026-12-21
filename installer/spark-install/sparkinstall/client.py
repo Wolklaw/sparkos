@@ -18,6 +18,7 @@ except ImportError:
     import strings
 
 RETRY_MS = 1000
+CALL_TIMEOUT_S = 120        # a call with no reply in this time fails with call_timeout
 
 
 def _run(cb, *args) -> None:
@@ -36,6 +37,7 @@ class Client:
         self._stream = None         # Gio.DataInputStream of the replies and events
         self._next_id = 1
         self._pending = {}          # id -> done(ok, result_or_message)
+        self._timers = {}           # id -> GLib source id of the call's timeout
         self._handlers = {}         # event kind -> [callable(event dict)]
         self._closed = False
 
@@ -90,19 +92,33 @@ class Client:
 
     # --- requests -----------------------------------------------------------------------------
 
-    def call(self, name: str, *args, done) -> None:
-        """Sends one request. done(True, result) or done(False, message) comes back later."""
+    def call(self, name: str, *args, done, timeout_s: float = CALL_TIMEOUT_S) -> None:
+        """Sends one request. done(True, result) or done(False, message) comes back later: with
+        the reply, or with the call_timeout sentence when no reply comes in `timeout_s`."""
         rid = self._next_id
         self._next_id += 1
         if self._sink is None or self._closed:
             GLib.idle_add(lambda: _run(done, False, strings.t("lost_backend")) or False)
             return
         self._pending[rid] = done
+        self._timers[rid] = GLib.timeout_add(max(1, int(timeout_s * 1000)), self._timed_out, rid)
         line = json.dumps({"id": rid, "call": name, "args": list(args)}) + "\n"
         try:
             self._sink(line.encode("utf-8"))
         except GLib.Error:
             self._shut({"event": "gone", "message": strings.t("lost_backend")})
+
+    def _timed_out(self, rid: int) -> bool:
+        self._timers.pop(rid, None)
+        done = self._pending.pop(rid, None)
+        if done is not None:
+            _run(done, False, strings.t("call_timeout"))
+        return False
+
+    def _forget_timer(self, rid: int) -> None:
+        source = self._timers.pop(rid, None)
+        if source is not None:
+            GLib.source_remove(source)
 
     def on_event(self, kind: str, cb) -> None:
         self._handlers.setdefault(kind, []).append(cb)
@@ -132,6 +148,7 @@ class Client:
         done = self._pending.pop(rid, None)
         if done is None:
             return
+        self._forget_timer(rid)
         if msg.get("ok") is True:
             _run(done, True, msg.get("result"))
         else:
@@ -147,6 +164,8 @@ class Client:
             return
         self._closed = True
         waiting, self._pending = self._pending, {}
+        for rid in list(self._timers):
+            self._forget_timer(rid)
         for done in waiting.values():
             _run(done, False, strings.t("lost_backend"))
         for cb in list(self._handlers.get("gone", [])):

@@ -6,13 +6,18 @@ and tells them when they are shown (`enter`) or left (`leave`, which may say no)
 the Failed page: the backend or Anaconda going away, or an install that stopped with an error.
 """
 
-from gi.repository import Gtk
+import time
+
+from gi.repository import GLib, Gtk
 
 try:
     from . import a11y
 except ImportError:
     import a11y
 from . import look, strings
+
+INSTALL_STALL_S = 30 * 60   # an install with no progress or done for this long has stalled
+WATCH_EVERY_S = 30          # how often the watchdog looks
 
 
 class Page(Gtk.Box):
@@ -40,8 +45,14 @@ class Page(Gtk.Box):
 
 
 class App:
-    def __init__(self, client, pages, failed, environ=None):
+    def __init__(self, client, pages, failed, environ=None, stall_s=INSTALL_STALL_S,
+                 watch_every_s=WATCH_EVERY_S, clock=time.monotonic):
         self.client = client
+        self.stall_s = stall_s
+        self.watch_every_s = watch_every_s
+        self.clock = clock
+        self._last_event = 0.0      # when the install last reported (progress, or started)
+        self._watch_id = None
         self.pages = list(pages)
         self.failed = failed
         self.index = -1
@@ -92,6 +103,7 @@ class App:
 
         client.on_event("gone", self._gone)
         client.on_event("done", self._done)
+        client.on_event("progress", self._progress)
         client.call("log_paths", done=self._got_logs)
         if self.pages:
             self.go(0)
@@ -150,6 +162,40 @@ class App:
         self.failure = (message, list(logs))
         self._show(self.failed)
 
+    # --- the install ----------------------------------------------------------------------------
+
+    def install(self, done=None) -> None:
+        """Starts the install. From the moment the backend accepts it, a stall shows the Failed page."""
+        def started(ok, result):
+            if ok:
+                self._watch()
+            if done is not None:
+                done(ok, result)
+        self.client.call("install", done=started)
+
+    def _watch(self) -> None:
+        self._last_event = self.clock()
+        self._cancel_watch()
+        self._watch_id = GLib.timeout_add(max(1, int(self.watch_every_s * 1000)), self._check_stall)
+
+    def _cancel_watch(self) -> None:
+        if self._watch_id is not None:
+            GLib.source_remove(self._watch_id)
+            self._watch_id = None
+
+    def _check_stall(self) -> bool:
+        if self.failure is not None or self.finished:
+            self._watch_id = None
+            return False
+        if self.clock() - self._last_event >= self.stall_s:
+            self._watch_id = None
+            self.fail(strings.t("install_stalled"))
+            return False
+        return True
+
+    def _progress(self, _event) -> None:
+        self._last_event = self.clock()
+
     def _got_logs(self, ok, result) -> None:
         if ok and isinstance(result, list):
             self.log_paths = [str(p) for p in result]
@@ -159,6 +205,7 @@ class App:
             self.fail(strings.t("lost_backend"))
 
     def _done(self, event) -> None:
+        self._cancel_watch()
         if event.get("ok"):
             self.finished = True
         else:
