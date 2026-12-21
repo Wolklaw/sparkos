@@ -301,6 +301,13 @@ class AnacondaTest(unittest.TestCase):
         self.assertEqual(len(layouts), len(recorded))
         self.assertEqual(layouts[0]["layout-id"], recorded[0]["layout-id"])
 
+    def test_format_data_reads_each_named_device(self):
+        data = fixture("storage_get_format_data")["reply"]
+        self.bus.answers[(A.GLOBAL_TREE_PATH, "GetFormatData")] = lambda p: reply(data[p.unpack()[0]])
+        formats = self.ana.format_data(["nvme0n1p3", "nvme0n1p4"])
+        self.assertEqual(set(formats), {"nvme0n1p3", "nvme0n1p4"})
+        self.assertEqual(formats["nvme0n1p3"]["type"], "ntfs")
+
     def test_required_size_passes_the_payload_space(self):
         self.bus.props[(A.PAYLOADS_PATH, A.IFACE_PAYLOADS, "RequiredSpace")] = V("t", 10 * 1024 ** 3)
         self.bus.answers[(A.GLOBAL_TREE_PATH, "GetRequiredDeviceSize")] = reply(13421772800)

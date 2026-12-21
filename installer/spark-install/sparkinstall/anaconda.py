@@ -261,6 +261,12 @@ class Anaconda:
         return {n: self._call(STORAGE, GLOBAL_TREE_PATH, IFACE_VIEWER, "GetDeviceData", GLib.Variant("(s)", (n,)))
                 for n in names}
 
+    def format_data(self, devices):
+        """GetFormatData for each named device: the filesystem type, label and, where Anaconda
+        knows it, the smallest size the partition can shrink to ("min-size", bytes)."""
+        return {n: self._call(STORAGE, GLOBAL_TREE_PATH, IFACE_VIEWER, "GetFormatData", GLib.Variant("(s)", (n,)))
+                for n in devices}
+
     def select_disks(self, disks):
         usable = set(self.usable_disks())
         if any(d not in usable for d in disks):

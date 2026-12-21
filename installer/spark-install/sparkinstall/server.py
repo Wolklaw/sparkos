@@ -126,6 +126,7 @@ CALLS = {
     "scan": (),
     "usable_disks": (),
     "devices": (),
+    "format_data": (_list(DEVICE, 1, 256),),
     "select_disks": (_list(DISK, 1, 32),),
     "new_plan": (MODE,),
     "is_shrinkable": (PLAN, DEVICE),
