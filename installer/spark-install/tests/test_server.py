@@ -263,6 +263,21 @@ class RecordedValuesTest(unittest.TestCase):
         self.assertNotIn(PASSWORD, json.dumps(reply))
 
 
+class RuntimeDirTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_refuses_a_runtime_directory_others_can_write(self):
+        run = os.path.join(self.tmp, "run")
+        os.mkdir(run)
+        os.chmod(run, 0o777)
+        with self.assertRaises(RuntimeError):
+            server.Listener(os.path.join(run, "backend.sock"), StubAnaconda(), os.getuid())
+
+
 class StartupGraceTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()

@@ -14,6 +14,7 @@ import json
 import os
 import re
 import socket
+import stat
 import struct
 import sys
 
@@ -323,6 +324,9 @@ class Listener:
     def _bind(self):
         directory = os.path.dirname(self._path)
         os.makedirs(directory, mode=0o755, exist_ok=True)
+        st = os.lstat(directory)
+        if not stat.S_ISDIR(st.st_mode) or st.st_mode & 0o022 or st.st_uid not in (0, os.geteuid()):
+            raise RuntimeError(f"{directory} is not a private directory")
         if os.path.lexists(self._path):
             os.unlink(self._path)
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
