@@ -108,6 +108,8 @@ class _Task:
         wake = GLib.timeout_add_seconds(1, lambda: True)
         try:
             while not self.stopped:
+                if self._a.lost:
+                    raise AnacondaError("The installer lost its connection to Anaconda.")
                 if time.monotonic() > deadline:
                     raise AnacondaError("Anaconda did not finish in time.")
                 ctx.iteration(True)
@@ -133,12 +135,19 @@ class Anaconda:
     def __init__(self, conn, on_gone=None):
         self._conn = conn
         self._trees = {}
+        self._lost = False
         self.on_gone = on_gone
         conn.connect("closed", self._closed)
 
     def _closed(self, *_args):
+        self._lost = True
         if self.on_gone:
             self.on_gone()
+
+    @property
+    def lost(self):
+        """True once Anaconda's bus has closed; no task can finish after that."""
+        return self._lost
 
     # Bus plumbing
 

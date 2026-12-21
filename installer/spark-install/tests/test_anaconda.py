@@ -155,6 +155,23 @@ class AnacondaTest(unittest.TestCase):
         self.ana.install(lambda *a: None, lambda ok, msg: done.append((ok, msg)))
         self.assertEqual(done, [(False, "Steps illisibles")])
 
+    def test_bus_closing_during_a_task_ends_the_wait(self):
+        path = "/org/fedoraproject/Anaconda/Modules/Storage/Task/2"
+        self.bus.answers[(A.STORAGE_PATH, "ScanDevicesWithTask")] = reply(path)
+
+        def drop_the_bus():
+            for callback in self.bus.closed_callbacks:
+                callback(self.bus)
+        self.bus.on_start[path] = drop_the_bus
+        saved = A.TASK_TIMEOUT_S
+        A.TASK_TIMEOUT_S = 3
+        try:
+            with self.assertRaises(A.AnacondaError) as ctx:
+                self.ana.scan()
+        finally:
+            A.TASK_TIMEOUT_S = saved
+        self.assertEqual(str(ctx.exception), "The installer lost its connection to Anaconda.")
+
     def test_scan_runs_the_task_and_finishes_it(self):
         self.bus.answers[(A.STORAGE_PATH, "ScanDevicesWithTask")] = reply("/org/fedoraproject/Anaconda/Modules/Storage/Task/2")
         self.succeed_on_start("/org/fedoraproject/Anaconda/Modules/Storage/Task/2")
