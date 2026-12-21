@@ -89,8 +89,9 @@ def fingerprint(disk_list):
     return hashlib.sha256(repr(rows).encode("utf-8")).hexdigest()
 
 
-def _why_not(fstype, protected, shrinkable, bitlocker, lang):
-    """Why a partition can't be shrunk or deleted, in plain words; empty when it can be shrunk."""
+def _why_not(fstype, protected, shrinkable, bitlocker, lang, probe_refused=False):
+    """Why a partition can't be shrunk or deleted, in plain words; empty when it can be shrunk.
+    probe_refused: Anaconda refused the shrink question twice; that is said as "right now"."""
     texts = strings.table(lang)
     if protected:
         return texts["in_use"]
@@ -99,11 +100,12 @@ def _why_not(fstype, protected, shrinkable, bitlocker, lang):
     if fstype in LOCKED_FORMATS:
         return texts["locked"]
     if not shrinkable:
-        return texts["cant_shrink"]
+        return texts["cant_shrink_now"] if probe_refused else texts["cant_shrink"]
     return ""
 
 
-def disks_from(devices, usable, formats=None, shrinkable=None, min_sizes=None, lang="en"):
+def disks_from(devices, usable, formats=None, shrinkable=None, min_sizes=None, lang="en",
+               probe_refused=None):
     """The disks the page may offer, with their partitions.
 
     devices: name -> GetDeviceData. usable: the GetUsableDisks list. A disk is offered only when
@@ -115,8 +117,10 @@ def disks_from(devices, usable, formats=None, shrinkable=None, min_sizes=None, l
     feeds GetFormatData "min-size" plus 256 MiB of headroom. A partition is shrinkable only when
     IsDeviceShrinkable says so AND a minimum is supplied; with no minimum it is not shrinkable.
     lang: the language of the reasons in Part.why_not.
+    probe_refused: names whose shrink question Anaconda refused (after a retry); their reason says so.
     """
     formats = formats or {}
+    probe_refused = probe_refused or set()
     shrinkable = shrinkable or {}
     min_sizes = min_sizes or {}
     usable = set(usable)
@@ -145,7 +149,8 @@ def disks_from(devices, usable, formats=None, shrinkable=None, min_sizes=None, l
                 size=int(data.get("size", 0)),
                 min_size=int(min_sizes.get(child, 0)),
                 shrinkable=can_shrink,
-                why_not=_why_not(fstype, protected, can_shrink, bitlocker, lang),
+                why_not=_why_not(fstype, protected, can_shrink, bitlocker, lang,
+                                 probe_refused=child in probe_refused),
                 bitlocker=bitlocker,
                 protected=protected,
             ))

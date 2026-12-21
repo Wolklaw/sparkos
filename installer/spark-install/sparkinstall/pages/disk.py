@@ -60,7 +60,7 @@ class DiskPage(Page):
         self._checking = False    # a re-check of the disks is in flight
         self._verified = False    # the re-check passed; the next leave may go on
         self._after_send = None   # called once the choice is sent (accepted or refused)
-        self._inputs = None       # (usable, devices, formats, shrink) of the last load
+        self._inputs = None       # (usable, devices, formats, shrink, refused) of the last load
 
         self.intro = Gtk.Label(xalign=0, wrap=True)
         self.intro.add_css_class("body")
@@ -233,7 +233,8 @@ class DiskPage(Page):
 
     def _collect(self, gen, done, fail) -> None:
         """Asks Anaconda for the disks as they are now, then calls
-        done(usable, devices, formats, required, offered, shrink, free), or fail(message)."""
+        done(usable, devices, formats, required, offered, shrink, free, refused), or fail(message).
+        refused: the partitions whose shrink question Anaconda refused twice."""
         self._run(gen, [("scan", ())],
                   lambda _r: self._run(gen, [("usable_disks", ()), ("devices", ())],
                                        lambda r: self._got_devices(gen, r[0], r[1], done, fail), fail),
@@ -246,7 +247,7 @@ class DiskPage(Page):
     def _got_formats(self, gen, usable, devices, formats, required, done, fail) -> None:
         offered = S.disks_from(devices, usable, formats=formats, lang=strings.current())
         if not offered:
-            done(usable, devices, formats, required, offered, {}, {})
+            done(usable, devices, formats, required, offered, {}, {}, set())
             return
         names = [d.name for d in offered]
         self._run(gen, [("select_disks", (names,)), ("new_plan", (S.MODE_KEEP,))],
@@ -256,28 +257,65 @@ class DiskPage(Page):
 
     def _probe(self, gen, path, usable, devices, formats, required, offered, done, fail) -> None:
         """Asks Anaconda which partitions can shrink and how much free space each disk has, then
-        takes the selection back: only the disk the user picks is ever selected."""
+        takes the selection back: only the disk the user picks is ever selected. Runs after the
+        scan has finished. A shrink question refused twice is not a failure of the page: that
+        partition just can't be shrunk right now."""
         parts = [p.name for d in offered for p in d.partitions if not p.protected]
-        calls = [("is_shrinkable", (path, n)) for n in parts]
-        calls += [("free_space", ([d.name],)) for d in offered]
 
-        def got(results):
-            shrink = dict(zip(parts, results[:len(parts)]))
-            free = {d.name: int(results[len(parts) + i]) for i, d in enumerate(offered)}
-            self._run(gen, [("select_disks", ([],)), ("new_plan", (S.MODE_KEEP,))],
-                      lambda _r: done(usable, devices, formats, required, offered, shrink, free),
-                      fail)
-        self._run(gen, calls, got, fail)
+        def got_shrink(answers):
+            shrink = {n: ok and bool(value) for n, (ok, value) in zip(parts, answers)}
+            refused = {n for n, (ok, _value) in zip(parts, answers) if not ok}
+
+            def got_free(results):
+                free = {d.name: int(results[i]) for i, d in enumerate(offered)}
+                self._run(gen, [("select_disks", ([],)), ("new_plan", (S.MODE_KEEP,))],
+                          lambda _r: done(usable, devices, formats, required, offered, shrink, free,
+                                          refused),
+                          fail)
+            self._run(gen, [("free_space", ([d.name],)) for d in offered], got_free, fail)
+        self._ask_each(gen, [("is_shrinkable", (path, n)) for n in parts], got_shrink)
+
+    def _ask_each(self, gen, calls, done) -> None:
+        """Asks each (name, args) call in turn, then asks again the ones that were refused: one retry.
+        done(answers) gets (ok, value) for every call, in order. Replies from an older load are
+        dropped."""
+        answers = [None] * len(calls)
+
+        def ask(indexes, after):
+            pending = list(indexes)
+
+            def step():
+                if gen != self._gen:
+                    return
+                if not pending:
+                    after()
+                    return
+                i = pending.pop(0)
+                name, args = calls[i]
+
+                def answered(ok, result):
+                    if gen != self._gen:
+                        return
+                    answers[i] = (ok, result)
+                    step()
+                self._app.client.call(name, *args, done=answered)
+            step()
+
+        def retry():
+            ask([i for i, a in enumerate(answers) if not a[0]], lambda: done(answers))
+        ask(range(len(calls)), retry)
 
     def _min_sizes(self, formats) -> dict:
         return {n: int(f["min-size"]) + HEADROOM for n, f in formats.items() if "min-size" in f}
 
-    def _finish_load(self, gen, usable, devices, formats, required, offered, shrink, free) -> None:
+    def _finish_load(self, gen, usable, devices, formats, required, offered, shrink, free,
+                     refused) -> None:
         if gen != self._gen:
             return
         self._disks = S.disks_from(devices, usable, formats=formats, shrinkable=shrink,
-                                   min_sizes=self._min_sizes(formats), lang=strings.current())
-        self._inputs = (usable, devices, formats, shrink)
+                                   min_sizes=self._min_sizes(formats), lang=strings.current(),
+                                   probe_refused=refused)
+        self._inputs = (usable, devices, formats, shrink, refused)
         self._free = free
         self._required = int(required) if required is not None else None
         fingerprint = S.fingerprint(self._disks)
@@ -299,9 +337,10 @@ class DiskPage(Page):
             self._checking = False
             done(verdict)
 
-        def got(usable, devices, formats, required, offered, shrink, free):
+        def got(usable, devices, formats, required, offered, shrink, free, refused):
             disks = S.disks_from(devices, usable, formats=formats, shrinkable=shrink,
-                                 min_sizes=self._min_sizes(formats), lang=strings.current())
+                                 min_sizes=self._min_sizes(formats), lang=strings.current(),
+                                 probe_refused=refused)
             plan, passphrase = self._current()
             changed = (self._fingerprint is None or S.fingerprint(disks) != self._fingerprint
                        or (plan is not None and not S.plan_valid(plan, disks)))
@@ -455,9 +494,10 @@ class DiskPage(Page):
         """Draws the disk rows and their sentences again in the current language. The choices stay."""
         if self._inputs is None:
             return
-        usable, devices, formats, shrink = self._inputs
+        usable, devices, formats, shrink, refused = self._inputs
         self._disks = S.disks_from(devices, usable, formats=formats, shrinkable=shrink,
-                                   min_sizes=self._min_sizes(formats), lang=strings.current())
+                                   min_sizes=self._min_sizes(formats), lang=strings.current(),
+                                   probe_refused=refused)
         snap = self._snapshot()
         self._build(clear=False)
         self._restore(snap)

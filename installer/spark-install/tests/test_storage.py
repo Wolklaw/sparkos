@@ -76,6 +76,23 @@ class PartitionFacts(unittest.TestCase):
         part = next(p for p in disk.partitions if p.name == "nvme0n1p3")
         self.assertIn("locked", part.why_not)
 
+    def test_refused_probe_says_so_in_the_partitions_language(self):
+        (disk,) = disks(formats=FORMATS, shrinkable={"nvme0n1p3": False},
+                        probe_refused={"nvme0n1p3"}, lang="fr")
+        part = next(p for p in disk.partitions if p.name == "nvme0n1p3")
+        self.assertFalse(part.shrinkable)
+        self.assertEqual(part.why_not, "Cette partition ne peut pas être réduite pour le moment.")
+        (disk,) = disks(formats=FORMATS, shrinkable={"nvme0n1p3": False},
+                        probe_refused={"nvme0n1p3"}, lang="en")
+        part = next(p for p in disk.partitions if p.name == "nvme0n1p3")
+        self.assertEqual(part.why_not, "This partition can't be shrunk right now.")
+
+    def test_refused_probe_does_not_touch_the_other_partitions(self):
+        (disk,) = disks(formats=FORMATS, shrinkable={"nvme0n1p3": False},
+                        probe_refused={"nvme0n1p9"})
+        part = next(p for p in disk.partitions if p.name == "nvme0n1p3")
+        self.assertIn("can't shrink further", part.why_not)
+
     def test_shrinkable_partition_has_no_reason_and_keeps_min_size(self):
         (disk,) = disks(formats=FORMATS, shrinkable={"nvme0n1p3": True},
                         min_sizes={"nvme0n1p3": 20 * GB})

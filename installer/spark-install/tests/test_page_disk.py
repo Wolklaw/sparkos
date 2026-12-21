@@ -484,3 +484,71 @@ class LanguageSwitch(DiskPageTest):
         self.assertTrue(page.disk_checks["nvme0n1"].get_active())
         self.assertTrue(page.scenario_checks["whole"].get_active())
         self.assertIsNotNone(page.plan)
+
+
+class ShrinkProbe(DiskPageTest):
+    """The shrink probe (IsDeviceShrinkable per partition) runs once the scan has finished. A refused
+    answer is asked again once; a refusal that stays yields one sentence for that partition and the
+    page still loads with its other choices."""
+
+    def page_with(self, probe, formats=None):
+        answers = self.answers(formats=formats)
+        answers["is_shrinkable"] = probe
+        client = FakeClient(answers)
+        app = FakeApp(client)
+        page = disk.DiskPage()
+        page.enter(app)
+        app.current = page
+        app.pages = [page]
+        return page, app, client
+
+    def test_probe_runs_only_after_the_scan_has_finished(self):
+        page, _app, client = self.page(shrink={"nvme0n1p3": True})
+        names = client.names()
+        self.assertEqual(names[0], "scan")
+        self.assertLess(names.index("scan"), names.index("is_shrinkable"))
+
+    def test_refused_probe_is_asked_again_once_and_then_accepted(self):
+        formats = copy.deepcopy(FORMATS)
+        formats["nvme0n1p3"]["min-size"] = 40 * GB
+        tries = {}
+
+        def flaky(path, name):
+            tries[name] = tries.get(name, 0) + 1
+            if name == "nvme0n1p3" and tries[name] == 1:
+                return (False, "mounted read-write")
+            return name == "nvme0n1p3"
+        page, app, _client = self.page_with(flaky, formats=formats)
+        self.assertEqual(tries["nvme0n1p3"], 2)
+        self.assertIsNone(app.failure)
+        self.assertNotEqual(page._notice, "disk_scan_failed")
+        self.select(page, "nvme0n1")
+        page.scenario_checks["make-room"].set_active(True)
+        self.assertIn("nvme0n1p3", page.shrink_scales)
+
+    def test_refused_twice_gives_a_sentence_and_the_page_stays_usable(self):
+        tries = {}
+
+        def refused(path, name):
+            tries[name] = tries.get(name, 0) + 1
+            return (False, "mounted read-write") if name == "nvme0n1p3" else False
+        page, app, _client = self.page_with(refused)
+        self.assertEqual(tries["nvme0n1p3"], 2)
+        self.assertIsNone(app.failure)
+        self.assertNotEqual(page.message.get_text(), strings.t("disk_scan_failed"))
+        self.assertIn("nvme0n1", page.disk_checks)
+        self.select(page, "nvme0n1")
+        page.scenario_checks["make-room"].set_active(True)
+        self.assertNotIn("nvme0n1p3", page.shrink_scales)
+        self.assertEqual(page.part_reason["nvme0n1p3"].get_text(), strings.t("cant_shrink_now"))
+        page.scenario_checks["whole"].set_active(True)
+        self.assertTrue(page.can_next())
+
+    def test_free_space_refusal_still_fails_the_page(self):
+        answers = self.answers()
+        answers["free_space"] = (False, "boom")
+        client = FakeClient(answers)
+        app = FakeApp(client)
+        page = disk.DiskPage()
+        page.enter(app)
+        self.assertEqual(page.message.get_text(), strings.t("disk_scan_failed"))

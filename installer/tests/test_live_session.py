@@ -85,6 +85,33 @@ class TestNoAutomount(unittest.TestCase):
         self.assertIn("/src/system_files/shared/.", read(INSTALLER, "build.sh"))
 
 
+class TestWindowsDrivesOff(unittest.TestCase):
+    """The installer's live session does not mount the Windows drives read-write at boot. The base
+    image's sparkos-windows-drives.service would mount the NTFS partition Anaconda is about to
+    shrink, and Anaconda's ntfsresize probe refuses a mounted partition. Only the ISO gets this
+    drop-in; the base unit is unchanged."""
+
+    DROPIN = "usr/lib/systemd/system/sparkos-windows-drives.service.d/10-installer.conf"
+    BASE_UNIT = os.path.join(INSTALLER, "..", "files", "system", "usr", "lib", "systemd", "system",
+                             "sparkos-windows-drives.service")
+
+    def lines(self):
+        return [line.strip() for line in read(SHARED, *self.DROPIN.split("/")).splitlines()
+                if line.strip() and not line.strip().startswith("#")]
+
+    def test_drop_in_ships_in_system_files_so_only_the_iso_gets_it(self):
+        self.assertTrue(os.path.isfile(os.path.join(SHARED, *self.DROPIN.split("/"))))
+
+    def test_exec_start_is_reset_then_replaced_by_a_no_op(self):
+        execs = [line for line in self.lines() if line.startswith("ExecStart=")]
+        self.assertEqual(execs, ["ExecStart=", "ExecStart=/bin/true"])
+
+    def test_the_base_unit_is_left_alone(self):
+        self.assertTrue(os.path.isfile(self.BASE_UNIT))
+        with open(self.BASE_UNIT, encoding="utf-8") as f:
+            self.assertIn("ExecStart=/usr/libexec/sparkos-windows-drives", f.read())
+
+
 class TestHooksAndKickstart(unittest.TestCase):
     def test_no_yad_or_firefox_in_hooks(self):
         installs = hook_install_lines()
