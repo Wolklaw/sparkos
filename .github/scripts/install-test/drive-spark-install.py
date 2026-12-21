@@ -135,8 +135,44 @@ def step(result, label, ok, detail=""):
     return ok
 
 
+def diagnose(vm, W, result):
+    """When the walk stops, reads the live session's journal and Anaconda's error lines over the
+    ISO's root debug shell on ttyS0 (systemd.debug_shell=ttyS0, the "sh-5.3#" prompt in the serial
+    log). The backend's refusals are only on stderr, which no artifact keeps otherwise. The output
+    is in serial-install.log and in diag-live.txt."""
+    marker = "DIAG-" + str(int(time.time()))
+    start = len(vm.ser.text())
+    cmd = ("journalctl -b --no-pager -o cat 2>/dev/null | grep -a -E 'spark-install|Anaconda|refused|"
+           "Traceback|failed|Error' | tail -80; "
+           "grep -a -h -i -E 'error|traceback' /tmp/anaconda.log /tmp/storage.log /tmp/program.log "
+           "2>/dev/null | tail -60")
+    vm.ser.send(f'echo "{marker[:4]}""{marker[4:]}-A"; {cmd}; echo "{marker[:4]}""{marker[4:]}-Z"\n')
+    end = time.time() + 90
+    done_text = ""
+    while time.time() < end:
+        done_text = vm.ser.text()[start:]
+        if f"{marker}-Z" in done_text:
+            break
+        time.sleep(3)
+    text = vm.ser.text()[start:]
+    with open(os.path.join(W, "diag-live.txt"), "w", encoding="utf-8", errors="replace") as f:
+        f.write(text)
+    result("INFO", "Live session journal and Anaconda errors (diag-live.txt)", f"{len(text)} bytes read")
+
+
 def drive(vm, W, result):
-    """Returns True when the whole walk reached the reboot. result(status, what, detail) logs a line."""
+    """Returns True when the whole walk reached the reboot. result(status, what, detail) logs a line.
+    A walk that stops on a FAIL also reads the live session's logs (diagnose)."""
+    ok = _walk(vm, W, result)
+    if not ok and vm.alive():
+        try:
+            diagnose(vm, W, result)
+        except Exception as e:  # noqa: BLE001
+            result("INFO", "Live session journal could not be read", str(e))
+    return ok
+
+
+def _walk(vm, W, result):
     scr = Screen(vm)
     # 1. Spark Install opens on its own: greetd starts the session and the window (no sign-in)
     if not step(result, "Spark Install opens by itself in the live session (greetd, compositor)",
