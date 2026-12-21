@@ -9,6 +9,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
 
+from . import palettes
 from .widgets import T, follow, mix, style
 
 # the series colours, by palette key: a graph resolves its key when it paints
@@ -248,13 +249,14 @@ class Icons:
     def _tile(self, key: str) -> tk.PhotoImage:
         token = f"tile:{key}"
         if token not in self.images:
-            # content: an app's fallback icon colour, like its PNG icon, does not follow the theme
-            colours = (T["accent"], T["pink"], T["gold"], T["lilac"], T["ch_b"])
+            # content: fixed icon art, drawn from the dark palette in any theme (like a PNG icon)
+            d = palettes.DARK
+            colours = (d["ACCENT"], d["PINK"], d["GOLD"], d["LILAC"])
             colour = colours[zlib.crc32(key.encode()) % len(colours)]
             s = self.size
             img = tk.PhotoImage(master=self.root, width=s, height=s)
             pad = max(1, s // 8)
-            img.put(mix(colour, T["panel"], 0.65), to=(pad, pad, s - pad, s - pad))
+            img.put(mix(colour, d["PANEL"], 0.65), to=(pad, pad, s - pad, s - pad))
             inner = max(pad + 1, s // 3)
             img.put(colour, to=(inner, inner, s - inner, s - inner))
             self.images[token] = img
