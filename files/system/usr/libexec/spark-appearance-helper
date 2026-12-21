@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/python3 -I
 """Sets the sign-in default look in /etc/spark/appearance.json (the system default; a user's own
 ~/.config/spark/appearance.json wins key by key).
 
@@ -13,20 +13,35 @@ the file as it was.
 import argparse
 import json
 import os
+import stat
 import sys
 import tempfile
 
 SYSTEM_PATH = '/etc/spark/appearance.json'
+MAX_BYTES = 1 << 20
 
 
 def _read(path):
-    """The keys already in the file: {} when there is no file; None when it is not a JSON object."""
+    """The keys already in the file: {} when there is no file; None when it is a link, not a
+    regular file, too big, or not a JSON object. A link is never followed (O_NOFOLLOW)."""
     try:
-        with open(path, encoding='utf-8') as f:
-            data = json.load(f)
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     except FileNotFoundError:
         return {}
+    except OSError:
+        return None
+    try:
+        with os.fdopen(fd, encoding='utf-8') as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                return None
+            text = f.read(MAX_BYTES + 1)
     except (OSError, ValueError):
+        return None
+    if len(text) > MAX_BYTES:
+        return None
+    try:
+        data = json.loads(text)
+    except ValueError:
         return None
     return data if isinstance(data, dict) else None
 

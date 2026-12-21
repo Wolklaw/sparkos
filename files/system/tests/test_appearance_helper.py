@@ -65,6 +65,23 @@ class ApplianceHelper(unittest.TestCase):
         with open(self.path) as f:
             self.assertEqual(f.read(), '{"theme": "dark", "glitch": true}')
 
+    def test_a_symlink_is_not_followed(self):
+        # a link at the settings path is not a settings file: nothing is read through it or replaced
+        target = os.path.join(self.tmp, 'target.json')
+        with open(target, 'w') as f:
+            json.dump({'text_scale': 1.5}, f)
+        os.symlink(target, self.path)
+        r = self.helper('--theme', 'light', '--glitch', 'off')
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertTrue(os.path.islink(self.path))
+        with open(target) as f:
+            self.assertEqual(json.load(f), {'text_scale': 1.5})
+
+    def test_runs_isolated(self):
+        # -I: no user site or PYTHON* variables and no script directory on the path, as root
+        with open(HELPER) as f:
+            self.assertEqual(f.readline().strip(), '#!/usr/bin/python3 -I')
+
     def test_helper_is_executable(self):
         # pkexec runs the helper by its path; the git mode must be 755 (the other libexec helpers are).
         self.assertTrue(os.access(HELPER, os.X_OK), 'spark-appearance-helper must be executable')
