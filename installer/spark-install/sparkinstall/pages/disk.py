@@ -102,13 +102,23 @@ class DiskPage(Page):
         self.encrypt_section.append(self.encrypt)
         self.encrypt_section.append(self.encrypt_box)
 
+        self.bitlocker_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.bitlocker_box.add_css_class("panel")
+        self.bitlocker_box.set_visible(False)
+        self.bitlocker_text = Gtk.Label(xalign=0, wrap=True)
+        self.bitlocker_text.add_css_class("warn")
+        self.bitlocker_text.set_text("\n".join(strings.t(k) for k in (
+            "welcome_bitlocker_title", "welcome_bitlocker_lead", "welcome_bitlocker_a",
+            "welcome_bitlocker_b", "welcome_bitlocker_c")))
+        self.bitlocker_box.append(self.bitlocker_text)
+
         self.summary = Gtk.Label(xalign=0, wrap=True)
         self.summary.add_css_class("body")
         self.message = Gtk.Label(xalign=0, wrap=True)
         self.message.add_css_class("warn")
         self.message.set_visible(False)
 
-        for widget in (self.intro, self._title("disk_list"), self.disk_list,
+        for widget in (self.intro, self._title("disk_list"), self.disk_list, self.bitlocker_box,
                        self.scenario_box, self.reclaim, self.encrypt_section, self.summary,
                        self.message):
             self.append(widget)
@@ -601,6 +611,8 @@ class DiskPage(Page):
             for name, panel in self.disk_parts.items():
                 panel.set_visible(name in selected)
             self.encrypt_section.set_visible(bool(selected))
+            self.bitlocker_box.set_visible(any(p.bitlocker for d in self._disks
+                                               for p in d.partitions))
             self.encrypt_box.set_visible(self.encrypt.get_active())
             self.encrypt_warn.set_visible(self.encrypt.get_active())
         finally:

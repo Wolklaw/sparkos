@@ -148,6 +148,15 @@ class Welcome(GtkCase):
     def test_welcome_without_bitlocker_hides_the_warning(self):
         page, _app, _client = self.page(probe=Probe())
         self.assertFalse(page.bitlocker.get_visible())
+        self.assertFalse(page.shutdown.get_visible())
+
+    def test_bitlocker_warning_offers_shut_down(self):
+        probe = Probe(bitlocker=["nvme0n1p3"])
+        page, _app, _client = self.page(probe=probe)
+        self.assertTrue(page.bitlocker.get_visible())
+        self.assertTrue(page.shutdown.get_visible())
+        page.shutdown.emit("clicked")
+        self.assertTrue(probe.off)
 
     def test_welcome_language_sets_locale(self):
         answers = {"locales": lambda lang: [{"locale-id": "de_DE.UTF-8", "english-name": "German"}]

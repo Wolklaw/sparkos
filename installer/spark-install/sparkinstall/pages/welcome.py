@@ -108,9 +108,8 @@ class Welcome(Page):
         self._blocked = bool(problems)
         self.blocker.set_text("\n".join(problems))
         self.blocker.set_visible(self._blocked)
-        self.shutdown.set_visible(self._blocked)
-
         self._show_bitlocker()
+        self.shutdown.set_visible(self._blocked or self.bitlocker.get_visible())
         if not self._filled:
             app.client.call("languages", done=self._got_languages)
 

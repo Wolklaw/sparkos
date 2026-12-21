@@ -323,6 +323,21 @@ class Encryption(DiskPageTest):
         self.assertNotIn("correct horse", page.encrypt_warn.get_text())
 
 
+class BitLockerWarning(DiskPageTest):
+    def test_warning_shown_when_an_offered_disk_has_bitlocker(self):
+        formats = copy.deepcopy(FORMATS)
+        formats["nvme0n1p3"]["type"] = "BitLocker"
+        page, _app, _client = self.page(formats=formats)
+        self.assertTrue(page.bitlocker_box.get_visible())
+        self.assertIn(strings.t("welcome_bitlocker_title"), page.bitlocker_text.get_text())
+        for key in ("welcome_bitlocker_a", "welcome_bitlocker_b", "welcome_bitlocker_c"):
+            self.assertIn(strings.t(key), page.bitlocker_text.get_text())
+
+    def test_no_warning_without_bitlocker(self):
+        page, _app, _client = self.page()
+        self.assertFalse(page.bitlocker_box.get_visible())
+
+
 class Strings(unittest.TestCase):
     def test_every_disk_string_has_both_languages(self):
         keys = ["disk_title", "disk_intro", "disk_list", "disk_scenario_whole",
