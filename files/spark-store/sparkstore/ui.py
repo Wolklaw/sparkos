@@ -314,7 +314,7 @@ class Icons:
         if token not in self.images:
             # content: app-icon stand-in, fixed art drawn from the dark palette in any theme
             d = palettes.DARK
-            colours = (d['ACCENT'], d['PINK'], d['GOLD'], d['LILAC'], d['CH_B'])
+            colours = (d['ACCENT'], d['PINK'], d['GOLD'], d['LILAC'], d['SKY'])
             colour = colours[zlib.crc32(key.encode()) % len(colours)]
             s = size
             img = tk.PhotoImage(master=self.root, width=s, height=s)
