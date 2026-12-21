@@ -382,12 +382,12 @@ class Previews(unittest.TestCase):
         if not path:
             self.skipTest("no TrueType or OpenType font on this system")
         face = fcdata.query_file(path)[0]
-        png, height = preview.draw_text(face, "Hello", 24, 300, '#ffffff', '#000000')
+        png, height = preview.draw_text(face, "Hello", 24, 300, '#ffffff', '#000000')  # test data
         self.assertEqual(png[:4], b'\x89PNG')
         self.assertGreater(height, 10)
         chars = preview.charset(face.path)
         self.assertTrue(chars)
-        png, w, h = preview.grid_image(face, list(chars)[:40], 30, 8, '#fff', '#000', '#333')
+        png, w, h = preview.grid_image(face, list(chars)[:40], 30, 8, '#fff', '#000', '#333')  # test data
         self.assertEqual(png[:4], b'\x89PNG')
         self.assertGreater(w, 100)
 
