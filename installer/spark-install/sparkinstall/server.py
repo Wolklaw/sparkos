@@ -3,7 +3,9 @@
 One request per line: {"id": n, "call": "<name>", "args": [...]}. Replies are
 {"id": n, "ok": true, "result": ...} or {"id": n, "ok": false, "error": "..."}. Events have no id:
 {"event": "progress", "step", "steps", "message"}, {"event": "done", "ok", "message"},
-{"event": "gone", "message"}.
+{"event": "gone", "message"}, and on connect {"event": "state", "phase": "idle" | "installing" |
+"done" | "failed", "progress": {"step", "steps", "message"} or null}, so a window that reconnects
+after a crash goes to the right page.
 
 Every request is checked before it reaches Anaconda: the call must be on the list, the argument
 count and types must match, and each value must pass its pattern. The socket accepts one client,
@@ -157,6 +159,8 @@ class Dispatcher:
     def __init__(self, anaconda, on_quit, run_path=look.RUN_PATH):
         self.anaconda = anaconda
         self.installing = False
+        self.phase = "idle"          # idle, installing, done or failed: what a new window is told
+        self.progress = None         # the last progress event, as the window's state
         self.sink = None
         self._on_quit = on_quit
         self._install_started = False
@@ -225,25 +229,34 @@ class Dispatcher:
             return _error(rid, "The install has already started.")
         self._install_started = True
         self.installing = True
+        self.phase = "installing"    # before the call: an install that fails at once says so after
         try:
             self.anaconda.install(self._progress, self._done)
         except AnacondaError as e:
             self._install_started = False
             self.installing = False
+            self.phase = "idle"
             return _error(rid, str(e))
         except Exception as e:  # noqa: BLE001
             self._install_started = False
             self.installing = False
+            self.phase = "idle"
             print(f"spark-install-backend: install failed: {type(e).__name__}", file=sys.stderr)
             return _error(rid, "The install could not start.")
         return {"id": rid, "ok": True, "result": None}
 
     def _progress(self, step, steps, message):
+        self.progress = {"step": step, "steps": steps, "message": message}
         self._emit({"event": "progress", "step": step, "steps": steps, "message": message})
 
     def _done(self, ok, message):
         self.installing = False
+        self.phase = "done" if ok else "failed"
         self._emit({"event": "done", "ok": ok, "message": message})
+
+    def state_event(self):
+        """What a window that connects is told first: the backend's state, with the last progress."""
+        return {"event": "state", "phase": self.phase, "progress": self.progress}
 
     def gone(self):
         """Anaconda's bus closed: tell the window, then stop."""
@@ -268,6 +281,7 @@ class Session:
         self._closed = False
         sock.settimeout(SEND_TIMEOUT_S)
         dispatcher.sink = self.send
+        self.send(dispatcher.state_event())
         self._watch = GLib.io_add_watch(sock.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN | GLib.IO_HUP | GLib.IO_ERR,
                                           self._readable)
 

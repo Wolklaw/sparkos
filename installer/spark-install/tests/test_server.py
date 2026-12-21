@@ -198,6 +198,46 @@ class DispatcherTest(unittest.TestCase):
         self.assertNotIn(("shrink", PLAN, "nvme0n1p3", 1048576), self.stub.calls)
 
 
+class ReconnectStateTest(unittest.TestCase):
+    """A window that connects (or reconnects after a crash) is first told the backend's state."""
+
+    def setUp(self):
+        self.stub = StubAnaconda()
+        self.disp = server.Dispatcher(self.stub, on_quit=lambda: None)
+
+    def connect(self):
+        a, b = socket.socketpair()
+        session = server.Session(a, self.disp)
+        self.addCleanup(b.close)
+        self.addCleanup(session.close)
+        return b
+
+    def test_an_idle_backend_says_idle(self):
+        (state,) = read_lines(self.connect(), 1)
+        self.assertEqual(state, {"event": "state", "phase": "idle", "progress": None})
+
+    def test_a_window_that_connects_mid_install_gets_the_last_progress(self):
+        self.stub.hold = True
+        self.disp.handle(request("install"))
+        self.disp._progress(1, 49, "Installation du système")
+        (state,) = read_lines(self.connect(), 1)
+        self.assertEqual(state, {"event": "state", "phase": "installing",
+                                 "progress": {"step": 1, "steps": 49,
+                                              "message": "Installation du système"}})
+
+    def test_a_finished_install_is_reported_done(self):
+        self.disp.handle(request("install"))
+        (state,) = read_lines(self.connect(), 1)
+        self.assertEqual(state["phase"], "done")
+
+    def test_a_failed_install_is_reported_failed(self):
+        self.stub.hold = True
+        self.disp.handle(request("install"))
+        self.stub.on_done(False, "No.")
+        (state,) = read_lines(self.connect(), 1)
+        self.assertEqual(state["phase"], "failed")
+
+
 class SetLookTest(unittest.TestCase):
     """The run copy of the look: the window asks, the backend writes it, nothing else is taken."""
 
@@ -358,7 +398,7 @@ class SocketTest(unittest.TestCase):
         a, b = socket.socketpair()
         session = server.Session(a, server.Dispatcher(self.stub, on_quit=lambda: None))
         b.sendall(b'{"id": 1, "call": "usable_disks", "args": []}\n')
-        (reply,) = read_lines(b, 1)
+        (_state, reply) = read_lines(b, 2)  # the state comes first
         self.assertEqual(reply, {"id": 1, "ok": True, "result": ["sda", "sdb"]})
         session.close()
         b.close()
@@ -367,7 +407,7 @@ class SocketTest(unittest.TestCase):
         a, b = socket.socketpair()
         session = server.Session(a, server.Dispatcher(self.stub, on_quit=lambda: None))
         b.sendall(request("format_everything"))
-        (reply,) = read_lines(b, 1)
+        (_state, reply) = read_lines(b, 2)  # the state comes first
         self.assertFalse(reply["ok"])
         session.close()
         b.close()
@@ -387,7 +427,7 @@ class SocketTest(unittest.TestCase):
             client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             client.connect(self.path)
             client.sendall(request("usable_disks"))
-            (reply,) = read_lines(client, 1)
+            (_state, reply) = read_lines(client, 2)  # the state comes first
             self.assertEqual(reply["result"], ["sda", "sdb"])
             client.close()
         finally:
