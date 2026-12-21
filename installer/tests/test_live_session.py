@@ -107,6 +107,15 @@ class TestHooksAndKickstart(unittest.TestCase):
         self.assertIn("ln -sfn /usr/lib/spark-install/spark-install-backend "
                       "/usr/libexec/anaconda/webui-desktop", hook)
 
+    def test_the_webui_desktop_swap_is_checked_before_it_is_made(self):
+        hook = read(INSTALLER, "titanoboa_hook_postrootfs.sh")
+        self.assertIn("test -f /usr/libexec/anaconda/webui-desktop", hook)
+        self.assertIn("grep -q 'webui-desktop' /usr/bin/liveinst", hook)
+        swap = hook.index("ln -sfn /usr/lib/spark-install/spark-install-backend")
+        self.assertLess(hook.index("test -f /usr/libexec/anaconda/webui-desktop"), swap)
+        self.assertLess(hook.index("grep -q 'webui-desktop' /usr/bin/liveinst"), swap)
+        self.assertIn("exit 1", hook[hook.index("test -f /usr/libexec/anaconda/webui-desktop"):swap])
+
 
 class TestSessionScripts(unittest.TestCase):
     def test_session_script_runs_compositor_with_startup(self):

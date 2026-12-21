@@ -18,6 +18,17 @@ dnf install -qy --allowerasing anaconda-live anaconda-webui libblockdev-{btrfs,l
 mkdir -p /var/lib/rpm-state
 # Anaconda's web UI launcher is the one liveinst starts. Spark Install's backend takes its place:
 # it starts Anaconda's backend and serves the window (installer/spark-install/spark-install-backend).
+# The swap is made only where it can work: the launcher it replaces must be there, and liveinst
+# must still call it. Otherwise the build stops here, with the reason, rather than shipping an
+# installer that quietly starts nothing.
+if ! test -f /usr/libexec/anaconda/webui-desktop; then
+    echo "::error::Spark Install: /usr/libexec/anaconda/webui-desktop is missing; anaconda-webui moved its launcher." >&2
+    exit 1
+fi
+if ! grep -q 'webui-desktop' /usr/bin/liveinst; then
+    echo "::error::Spark Install: /usr/bin/liveinst does not call webui-desktop; the backend would not start." >&2
+    exit 1
+fi
 ln -sfn /usr/lib/spark-install/spark-install-backend /usr/libexec/anaconda/webui-desktop
 
 # The images that can be installed, as loaded into this image's container storage by build.sh.
