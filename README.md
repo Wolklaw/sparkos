@@ -160,7 +160,7 @@ About 44,000 of the SparkOS lines are tests. Most of the code is Python (190,000
 
 **The desktop**
 
-- It has its own look: dark indigo with a mint accent, its own icons, wallpaper, boot splash and startup sound.
+- **Appearance:** Dark (the default, with a mint accent) or Light, and Glitch on (the magenta and cyan channel slip) or off. The Spark apps and the shell follow both switches live, without a restart. Set them in Spark Settings > Appearance, on Spark Welcome's first page, or with `spark access theme dark|light` and `spark access glitch on|off`. The sign-in screen uses a default that an administrator sets in Spark Settings > Appearance > Sign-in screen, until each user picks their own look. The boot splash stays dark, and apps that ignore the desktop's colour setting keep their own look. It also has its own icons, wallpaper and startup sound.
 - Its own compositor and shell (above). KDE's desktop and tools are replaced by Spark apps: the file manager, terminal, app menu, task manager, screenshot tool, clipboard, emoji picker, firewall tool, polkit agent, notifications and tray.
 - No preinstalled apps from other companies. Fedora's apps are removed, and each one can come back from the Store.
 - The Spark apps follow the system language, English or Quebec French.

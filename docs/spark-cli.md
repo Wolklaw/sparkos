@@ -57,7 +57,9 @@ restarts) ask "Continue?" first.
 | **Virtual machines** | | |
 | `spark virt [status\|setup\|undo]` | KVM virtual machines: `setup` turns on libvirt's sockets (the packages are in the image, off), joins you to the `libvirt` group (also from `/usr/lib/group` when `/etc/group` lacks it) and starts the default NAT network; `undo` reverses it and keeps your machines and disks. The window is Spark Boxes ([files/spark-boxes](../files/spark-boxes)), in the image | `setup-virtualization` |
 | **Accessibility** | | |
-| `spark access` / `spark access status` | Every setting below as `name=value` lines | (new) |
+| `spark access` / `spark access status` | Every setting below as `name=value` lines. `theme` and `glitch` show the effective look: your own choice, else the sign-in default in `/etc/spark/appearance.json`, else dark with glitch on | (new) |
+| `spark access theme dark\|light` | `theme` in `~/.config/spark/appearance.json`: the colours of the Spark apps and the shell. The sign-in default is set by an administrator in Spark Settings, not here | (new) |
+| `spark access glitch on\|off` | `glitch` in appearance.json: the magenta and cyan channel slip; off removes it from the Spark apps and the shell | (new) |
 | `spark access screen-reader [on\|off\|toggle]` | The Orca screen reader now and at every sign-in (`spark-screen-reader.service`, a user unit; `/etc/xdg/autostart/spark-screen-reader.desktop` starts it when it was left on). Kept in `~/.config/spark/accessibility.json`. Until the compositor passes keys to Orca, Orca's own keyboard commands only work while an app that supports AT-SPI has the focus | (new) |
 | `spark access text-size 100\|125\|150\|175\|200` | Text size in percent: `text_scale` in `~/.config/spark/appearance.json` for the Spark shell and Spark apps, and GSettings `text-scaling-factor` for other apps (through the settings portal) | (new) |
 | `spark access high-contrast on\|off` | `high_contrast` in appearance.json; the settings portal reports `contrast` = 1 to apps | (new) |

@@ -25,6 +25,9 @@ It opens by itself at the first sign-in (later: menu > Spark Welcome).
   start Windows, turn it off (install.md, "Before", step 3), shut down, and try again.
 - **Checks:** graphics, sound, printers and network. Printers on your network are usually found by
   themselves (driverless printing).
+- **Look:** Theme (Dark or Light) and Glitch (On or Off) are on this page too. Off removes the
+  magenta and cyan channel slip. Both can be changed later in Spark Settings > Appearance, or with
+  `spark access theme light` and `spark access glitch off`.
 
 ## 3. FreeSuite
 

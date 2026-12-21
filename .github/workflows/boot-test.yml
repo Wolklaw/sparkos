@@ -967,6 +967,22 @@ jobs:
           grep -qx 'grim ok' "$WORK/session.txt" || { echo "::error::grim could not capture the Spark session (wlr-screencopy)"; exit 1; }
           $SSH 'cat /tmp/session.png' > "$WORK/shots/4-session-grim.png" || true
 
+      # The same desktop in Light and Calm, switched the way a user switches it (spark access), then
+      # grim again. Screenshot: desktop-light-calm.png (in the boot-test-results artifact with the others)
+      - name: Screenshot the desktop in Light and Calm
+        if: ${{ !cancelled() && steps.ssh.outcome == 'success' }}
+        timeout-minutes: 5
+        run: |
+          $SSH '. /tmp/session-env.sh
+                spark access theme light; spark access glitch off
+                sleep 2
+                spark access status
+                grim /tmp/desktop-light-calm.png && echo "grim ok"' 2>&1 | tee "$WORK/light-calm.txt"
+          grep -qx 'theme=light' "$WORK/light-calm.txt" || { echo "::error::spark access did not set the theme to light"; exit 1; }
+          grep -qx 'glitch=off' "$WORK/light-calm.txt" || { echo "::error::spark access did not turn the glitch off"; exit 1; }
+          grep -qx 'grim ok' "$WORK/light-calm.txt" || { echo "::error::grim could not capture the Light and Calm desktop"; exit 1; }
+          $SSH 'cat /tmp/desktop-light-calm.png' > "$WORK/shots/desktop-light-calm.png" || true
+
       # The Meta key, pressed on QEMU's keyboard, must open Spark Shell's launcher (the compositor
       # runs a lone Super tap's bind, like the Windows key). .github/scripts/launcher-open.py
       # compares the screen before and after (the open launcher fills at least 640x520 with its

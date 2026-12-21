@@ -5,23 +5,32 @@ over D-Bus.
 Run it by tests/headless.sh, which starts the session first. It: waits for the shell, checks the
 panels and wallpapers (one per output), registers a fake StatusNotifierItem and checks the tray
 took it, sends notifications (plain, replacing, critical), opens a real window and checks the
-task list data, opens the launcher, and has the shell render its windows to PNGs.
+task list data, opens the launcher, and has the shell render its windows to PNGs. Last, it
+switches to Light with glitch off (the user file, then one second), screenshots the panel, a
+notification, the launcher and the lock screen again, and checks the panel's background pixel is
+the Light palette's BG (a surface that kept the old theme fails).
 
     session_check.py --outputs 3 --screenshot out-dir
 Exit status 0 when every check passed."""
 
 import argparse
+import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 import gi
 
-from gi.repository import Gio, GLib  # noqa: E402
+gi.require_version('GdkPixbuf', '2.0')
+from gi.repository import Gio, GdkPixbuf, GLib  # noqa: E402
 
 SHELL = 'dev.wolklaw.SparkShell'
+HERE = os.path.dirname(os.path.abspath(__file__))
+SHELL_PY = os.path.join(HERE, '..', 'spark_shell.py')
 results = []
 
 
@@ -144,6 +153,104 @@ def screenshot(conn, directory):
     return bool(files), ', '.join(os.path.basename(f) for f in files)
 
 
+def load_palettes():
+    """The palette source (files/spark-common/palettes.py), else the copy vendored into the shell."""
+    for path in (os.path.join(HERE, '..', '..', 'spark-common', 'palettes.py'),
+                 os.path.join(HERE, '..', 'sparkshell', 'palettes.py')):
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location('spark_palettes', path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+    raise FileNotFoundError('palettes.py not found next to the shell or in spark-common')
+
+
+def rgba_at(path, x, y):
+    """(r, g, b, a) of one pixel of a PNG."""
+    pix = GdkPixbuf.Pixbuf.new_from_file(path)
+    data = pix.get_pixels()
+    off = y * pix.get_rowstride() + x * pix.get_n_channels()
+    alpha = data[off + 3] if pix.get_has_alpha() else 255
+    return (data[off], data[off + 1], data[off + 2], alpha)
+
+
+def hex_rgba(colour):
+    h = colour.lstrip('#')
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+
+
+def set_look(theme, glitch):
+    """Write the user's look file the way the Settings app does (through a temp file, so the shell
+    never reads half of it)."""
+    base = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
+    path = os.path.join(base, 'spark', 'appearance.json')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump({'theme': theme, 'glitch': glitch}, f)
+    os.replace(tmp, path)
+
+
+def look_check(conn, args, env, out):
+    """Light and Calm, switched live; the same surfaces screenshotted again."""
+    light = load_palettes().LIGHT
+    set_look('light', False)
+    pump(1.0)
+    # a notification on screen, the panel and the wallpaper in the same picture
+    conn.call_sync('org.freedesktop.Notifications', '/org/freedesktop/Notifications',
+                   'org.freedesktop.Notifications', 'Notify',
+                   GLib.Variant('(susssasa{sv}i)', ('spark-check', 0, 'dialog-information',
+                                                    'Light and Calm', 'Switched live.', [], {},
+                                                    -1)),
+                   None, Gio.DBusCallFlags.NONE, 3000, None)
+    pump(0.5)
+    ok, detail = screenshot(conn, out)
+    check('light: screenshots of panel, wallpaper and a notification', ok, detail)
+
+    panels = sorted(f for f in os.listdir(out) if f.startswith('panel-') and f.endswith('.png'))
+    check('light: a panel screenshot exists', bool(panels), str(os.listdir(out)))
+    want = hex_rgba(light['BG'])
+    for name in panels:
+        path = os.path.join(out, name)
+        width = GdkPixbuf.Pixbuf.new_from_file(path).get_width()
+        seen = [rgba_at(path, x, 1) for x in (0, width // 4, width // 2, 3 * width // 4, width - 1)]
+        check('light: %s background is the Light BG %s (no dark left)' % (name, light['BG']),
+              all(p == want for p in seen), str(seen[0]) + ' want ' + str(want))
+
+    conn.call_sync(SHELL, '/Shell', SHELL, 'ToggleLauncher', None, None,
+                   Gio.DBusCallFlags.NONE, 3000, None)
+    opened = wait_for(lambda: shell_state(conn)['launcher_open'], 10)
+    check('light: launcher opens', bool(opened))
+    pump(1.0)
+    ok, detail = screenshot(conn, out)
+    check('light: screenshot with the launcher open', ok, detail)
+    conn.call_sync(SHELL, '/Shell', SHELL, 'ToggleLauncher', None, None,
+                   Gio.DBusCallFlags.NONE, 3000, None)
+    pump(0.5)
+
+    # the lock screen is its own process (spark-shell --lock), so the shell can't render it:
+    # grim takes the output, as the compositor's own test does
+    lock = subprocess.Popen([sys.executable, SHELL_PY, '--lock'], env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        pump(3.0)
+        path = os.path.join(out, 'lock.png')
+        grim = subprocess.run(['grim', '-o', 'HEADLESS-1', path], env=env,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
+        check('light: lock screen screenshot', grim.returncode == 0 and os.path.isfile(path),
+              grim.stderr.decode(errors='replace').strip() or 'grim failed')
+        if grim.returncode == 0 and os.path.isfile(path):
+            check('light: lock screen background is the Light BG',
+                  rgba_at(path, 1, 1) == want, str(rgba_at(path, 1, 1)) + ' want ' + str(want))
+        check('light: lock screen process still running', lock.poll() is None)
+    finally:
+        lock.terminate()
+        try:
+            lock.wait(5)
+        except subprocess.TimeoutExpired:
+            lock.kill()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--outputs', type=int, default=1)
@@ -250,6 +357,18 @@ def main():
     pump(0.5)
     check('window gone from the task list after it closes', not [
         w for w in shell_state(conn)['windows'] if w['title'] == 'Spark test window'])
+
+    # Light and Calm, switched while the shell runs (the user file, then one second)
+    own_dir = not args.screenshot
+    out = os.path.join(args.screenshot or tempfile.mkdtemp(prefix='look-'), 'light-calm')
+    os.makedirs(out, exist_ok=True)
+    env = dict(os.environ, WAYLAND_DISPLAY=args.wayland_display, GDK_BACKEND='wayland',
+               GSK_RENDERER='cairo')
+    try:
+        look_check(conn, args, env, out)
+    finally:
+        if own_dir:
+            shutil.rmtree(os.path.dirname(out), ignore_errors=True)
     print('%d of %d checks passed' % (sum(results), len(results)))
     return 0 if all(results) else 1
 
