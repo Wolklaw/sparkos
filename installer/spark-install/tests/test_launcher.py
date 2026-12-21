@@ -38,7 +38,8 @@ class ConnectFailure(unittest.TestCase):
         self.launcher = load_launcher()
 
     def fake_pages(self):
-        return types.SimpleNamespace(PAGES=[A.Page()], FAILED=A.Page())
+        failed = A.Page()
+        return types.SimpleNamespace(build=lambda: ([A.Page()], failed), failed=failed)
 
     def test_timeout_shows_the_failed_page_with_the_connect_text(self):
         pages = self.fake_pages()
@@ -48,7 +49,7 @@ class ConnectFailure(unittest.TestCase):
         window = box["app"]
         self.assertIsNotNone(window.failure)
         self.assertEqual(window.failure[0], strings.t("connect_failed"))
-        self.assertIs(window.current, pages.FAILED)
+        self.assertIs(window.current, pages.failed)
 
     def test_connect_text_is_in_both_languages(self):
         self.assertTrue(strings.t("connect_failed", "fr").startswith("L'installateur"))

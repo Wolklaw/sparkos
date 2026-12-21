@@ -12,7 +12,8 @@ from gi.repository import Gtk
 
 import a11y
 from sparkinstall import look, strings
-from sparkinstall.pages import keyboard, timezone, welcome
+from sparkinstall.pages import account, keyboard, timezone, welcome
+from sparkinstall.pages import look as look_page
 
 
 class FakeClient:
@@ -241,6 +242,117 @@ class Timezone(GtkCase):
         page, client = self.page()
         page.choose("Europe/Paris")
         self.assertIn(("set_timezone", ("Europe/Paris",)), client.calls)
+
+
+class AccountRules(unittest.TestCase):
+    def test_a_good_account_has_no_errors(self):
+        self.assertEqual(account.account_errors("Élodie Test", "etest", "correct horse",
+                                                "correct horse"), [])
+
+    def test_the_full_name_is_required(self):
+        self.assertEqual(account.account_errors("  ", "etest", "correct horse", "correct horse"),
+                         ["account_err_name"])
+
+    def test_the_user_name_starts_with_a_letter_and_is_lowercase(self):
+        for bad in ("1abc", "Root", "a b", "-x", "é"):
+            self.assertEqual(account.account_errors("A", bad, "correct horse", "correct horse"),
+                             ["account_err_user"], bad)
+
+    def test_reserved_user_names_are_refused(self):
+        for name in ("root", "daemon", "liveuser", "systemd-x"):
+            self.assertEqual(account.account_errors("A", name, "correct horse", "correct horse"),
+                             ["account_err_reserved"], name)
+
+    def test_the_password_has_a_minimum_of_eight(self):
+        self.assertEqual(account.account_errors("A", "ok", "1234567", "1234567"),
+                         ["account_err_short"])
+        self.assertEqual(account.account_errors("A", "ok", "12345678", "12345678"), [])
+
+    def test_the_two_passwords_must_match(self):
+        self.assertEqual(account.account_errors("A", "ok", "correct horse", "correct hors"),
+                         ["account_err_mismatch"])
+
+
+class AccountPage(GtkCase):
+    def page(self, answers=None):
+        client = FakeClient({"guess_username": lambda name: "etest", "set_user": (True, None),
+                             **(answers or {})})
+        app = FakeApp(client)
+        page = account.Account()
+        page.enter(app)
+        return page, app, client
+
+    def fill(self, page, name="Élodie Test", user=None, password="correct horse",
+             confirm="correct horse"):
+        page.full_name.set_text(name)
+        if user is not None:
+            page.user.set_text(user)
+        page.password.set_text(password)
+        page.confirm.set_text(confirm)
+
+    def test_the_user_name_is_guessed_from_the_full_name(self):
+        page, _app, client = self.page()
+        page.full_name.set_text("Élodie Test")
+        self.assertIn(("guess_username", ("Élodie Test",)), client.calls)
+        self.assertEqual(page.user.get_text(), "etest")
+
+    def test_a_typed_user_name_is_not_overwritten(self):
+        page, _app, _client = self.page()
+        page.user.set_text("mine")
+        page.full_name.set_text("Élodie Test")
+        self.assertEqual(page.user.get_text(), "mine")
+
+    def test_next_waits_for_valid_fields(self):
+        page, _app, _client = self.page()
+        self.assertFalse(page.can_next())
+        self.fill(page, confirm="correct hors")
+        self.assertFalse(page.can_next())
+        self.assertIn(strings.t("account_err_mismatch"), page.message.get_text())
+        self.fill(page)
+        self.assertTrue(page.can_next())
+
+    def test_the_account_is_sent_with_the_plain_password(self):
+        page, app, client = self.page()
+        self.fill(page)
+        self.assertFalse(page.leave(app))
+        self.assertIn(("set_user", ("Élodie Test", "etest", "correct horse")), client.calls)
+        self.assertEqual(app.nexts, 1)
+
+    def test_the_backend_refusal_keeps_the_page(self):
+        page, app, _client = self.page({"set_user": (False, "The user name is reserved.")})
+        self.fill(page)
+        self.assertFalse(page.leave(app))
+        self.assertEqual(app.nexts, 0)
+        self.assertIn("The user name is reserved.", page.message.get_text())
+
+
+class LookPage(GtkCase):
+    def page(self, environ):
+        app = FakeApp(FakeClient({"set_look": (True, None)}))
+        page = look_page.LookPage(environ=environ)
+        page.enter(app)
+        return page, app
+
+    def test_look_page_applies_live(self):
+        env = {"XDG_CONFIG_HOME": os.path.join(self.tmp, "config"),
+               "SPARK_APPEARANCE_SYSTEM": os.path.join(self.tmp, "system.json")}
+        page, app = self.page(env)
+        page.theme.set_selected(1)
+        self.assertIn(("set_look", ("light", True)), app.client.calls)
+        page.glitch.set_active(False)
+        self.assertIn(("set_look", ("light", False)), app.client.calls)
+        with open(a11y.appearance_path(env), encoding="utf-8") as f:
+            saved = json.load(f)
+        self.assertEqual(saved["theme"], "light")
+        self.assertFalse(saved["glitch"])
+
+    def test_the_page_starts_on_the_saved_look_and_saves_nothing(self):
+        env = {"XDG_CONFIG_HOME": os.path.join(self.tmp, "config"),
+               "SPARK_APPEARANCE_SYSTEM": os.path.join(self.tmp, "system.json")}
+        page, app = self.page(env)
+        self.assertEqual(page.theme.get_selected(), 0)
+        self.assertTrue(page.glitch.get_active())
+        self.assertEqual([c for c in app.client.calls if c[0] == "set_look"], [])
 
 
 if __name__ == "__main__":

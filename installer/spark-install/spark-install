@@ -31,12 +31,13 @@ def launch(socket_path=SOCKET, timeout_s=CONNECT_TIMEOUT_S, spawn=subprocess.Pop
     if not os.path.exists(socket_path):
         spawn(BACKEND_CMD)
     if pages_module is None:
-        from sparkinstall import pages as pages_module  # noqa: E402  (Tasks 5 to 7)
+        from sparkinstall import pages as pages_module  # noqa: E402
     box = {"loop": GLib.MainLoop()}
     conn = client.Client(socket_path)
 
     def connected(ok: bool) -> None:
-        window = app.App(conn, pages_module.PAGES, pages_module.FAILED)
+        pages, failed = pages_module.build()
+        window = app.App(conn, pages, failed, quit_loop=box["loop"].quit)
         if not ok:
             window.fail(strings.t("connect_failed"))
         window.window.present()
