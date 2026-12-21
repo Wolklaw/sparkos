@@ -22,6 +22,7 @@ class StubAnaconda:
         self.install_steps = [(1, 49, "Installation du système")]
         self.hold = False
         self.on_done = None
+        self.install_error = None
 
     def usable_disks(self):
         self.calls.append(("usable_disks",))
@@ -41,6 +42,8 @@ class StubAnaconda:
 
     def install(self, on_progress, on_done):
         self.calls.append(("install",))
+        if self.install_error is not None:
+            raise self.install_error
         if self.hold:
             self.on_done = on_done
             return
@@ -152,6 +155,37 @@ class DispatcherTest(unittest.TestCase):
         again = self.disp.handle(request("install", rid=2))
         self.assertFalse(again["ok"])
         self.assertEqual(self.stub.calls.count(("install",)), 1)
+
+    def test_malformed_call_shapes_get_an_error_reply(self):
+        for line in [b'{"id": 1, "call": []}', b'{"id": 1, "call": {}}', b'{"id": 1, "call": 7}']:
+            reply = self.disp.handle(line)
+            self.assertFalse(reply["ok"], line)
+            self.assertEqual(reply["id"], 1)
+        self.assertEqual(self.disp.handle(request("usable_disks", rid=2))["result"], ["sda", "sdb"])
+        self.assertEqual(self.stub.calls, [("usable_disks",)])
+
+    def test_deep_json_gets_an_error_reply(self):
+        reply = self.disp.handle(b"[" * 60000 + b"]" * 60000)
+        self.assertFalse(reply["ok"])
+        self.assertEqual(self.disp.handle(request("usable_disks", rid=2))["result"], ["sda", "sdb"])
+
+    def test_install_that_raises_glib_error_gets_an_error_reply(self):
+        self.stub.install_error = GLib.Error("Steps could not be read")
+        events = []
+        self.disp.sink = events.append
+        reply = self.disp.handle(request("install"))
+        self.assertFalse(reply["ok"])
+        self.assertFalse(self.disp.installing)
+        self.stub.install_error = None
+        self.assertTrue(self.disp.handle(request("usable_disks", rid=2))["ok"])
+
+    def test_quit_is_refused_while_the_install_runs(self):
+        self.stub.hold = True
+        self.disp.handle(request("install"))
+        self.assertTrue(self.disp.installing)
+        reply = self.disp.handle(request("quit", rid=2))
+        self.assertFalse(reply["ok"])
+        self.assertEqual(self.quits, [])
 
     def test_no_changes_after_install_started(self):
         self.disp.handle(request("install"))

@@ -135,6 +135,14 @@ class Dispatcher:
         self._install_started = False
 
     def handle(self, line):
+        state = {"id": None}
+        try:
+            return self._handle(line, state)
+        except Exception as e:  # noqa: BLE001 - a reply is owed for every line, whatever it holds
+            print(f"spark-install-backend: request failed: {type(e).__name__}", file=sys.stderr)
+            return _error(state["id"], "The request could not be handled.")
+
+    def _handle(self, line, state):
         try:
             req = json.loads(line.decode("utf-8"))
         except (UnicodeDecodeError, ValueError):
@@ -144,8 +152,9 @@ class Dispatcher:
         rid = req.get("id")
         if isinstance(rid, bool) or not isinstance(rid, int) or not 0 <= rid < 2 ** 53:
             return _error(None, "The request has no valid id.")
+        state["id"] = rid
         call = req.get("call")
-        if call not in CALLS:
+        if not isinstance(call, str) or call not in CALLS:
             return _error(rid, "Unknown call.")
         args = req.get("args", [])
         spec = CALLS[call]
@@ -156,6 +165,8 @@ class Dispatcher:
         except ValueError:
             return _error(rid, f"Bad argument for {call}.")
         if call == "quit":
+            if self.installing:
+                return _error(rid, "The install is running; it cannot be stopped from here.")
             self._on_quit()
             return {"id": rid, "ok": True, "result": None}
         if call == "install":
@@ -182,6 +193,11 @@ class Dispatcher:
             self._install_started = False
             self.installing = False
             return _error(rid, str(e))
+        except Exception as e:  # noqa: BLE001
+            self._install_started = False
+            self.installing = False
+            print(f"spark-install-backend: install failed: {type(e).__name__}", file=sys.stderr)
+            return _error(rid, "The install could not start.")
         return {"id": rid, "ok": True, "result": None}
 
     def _progress(self, step, steps, message):
@@ -236,7 +252,11 @@ class Session:
                 self._finish()
                 return False
             if line.strip():
-                self.send(self._d.handle(line))
+                try:
+                    reply = self._d.handle(line)
+                except Exception:  # noqa: BLE001 - the window is owed a reply for every line
+                    reply = _error(None, "The request could not be handled.")
+                self.send(reply)
         if len(self._buf) > MAX_LINE:
             self.send(_error(None, "The request is too long."))
             self._watch = None
