@@ -9,6 +9,7 @@ No subprocess and no shell: every call is a D-Bus method call with typed argumen
 """
 
 import os
+import sys
 import time
 
 from gi.repository import Gio, GLib
@@ -46,6 +47,7 @@ IFACE_PAYLOADS = PAYLOADS
 
 # Anaconda's InitializationMode for "keep existing partitions" (CLEAR_PARTITIONS_NONE)
 TIMEZONE_PRIORITY_USER = 90
+REFUSED = "Anaconda refused that request."
 DEVICE_REFUSED = "That device can't be changed for the install."
 CALL_TIMEOUT_MS = 120_000
 TASK_TIMEOUT_S = 900
@@ -54,6 +56,12 @@ LOG_PATHS = ("/tmp/anaconda.log", "/tmp/storage.log", "/tmp/packaging.log", "/tm
 
 class AnacondaError(Exception):
     """Anaconda refused a call or a task failed. The message is fit to show the user."""
+
+
+def _refused(error):
+    """Keep the bus's own words for the log; the window gets a fixed sentence."""
+    print(f"spark-install-backend: Anaconda refused a call: {error.message}", file=sys.stderr)
+    return AnacondaError(REFUSED)
 
 
 def _unpack(reply):
@@ -161,14 +169,17 @@ class Anaconda:
         try:
             return _unpack(self._raw(bus, path, iface, method, params))
         except GLib.Error as e:
-            raise AnacondaError(e.message) from None
+            raise _refused(e) from None
 
     def _get_variant(self, bus, path, iface, prop):
         reply = self._raw(bus, path, IFACE_PROPS, "Get", GLib.Variant("(ss)", (iface, prop)))
         return reply.get_child_value(0).get_variant()
 
     def _get(self, bus, path, iface, prop):
-        return self._get_variant(bus, path, iface, prop).unpack()
+        try:
+            return self._get_variant(bus, path, iface, prop).unpack()
+        except GLib.Error as e:
+            raise _refused(e) from None
 
     def _set(self, bus, path, iface, prop, value):
         self._raw(bus, path, IFACE_PROPS, "Set", GLib.Variant("(ssv)", (iface, prop, value)))
@@ -360,11 +371,11 @@ class Anaconda:
         try:
             task.start()
             task.steps = self._get(BOSS, paths[index], IFACE_TASK, "Steps")
-        except (AnacondaError, GLib.Error) as e:
+        except AnacondaError as e:
             # Raised from a signal callback, nothing above would report it: close and say so.
             handled.append(True)
             task.close()
-            on_done(False, e.message if isinstance(e, GLib.Error) else str(e))
+            on_done(False, str(e))
             return
         if task.stopped:
             stopped()
@@ -372,7 +383,7 @@ class Anaconda:
     def _pending_error(self):
         try:
             return self._get(BOSS, BOSS_PATH, BOSS, "PendingErrorMessage") or "Anaconda could not finish the install."
-        except (AnacondaError, GLib.Error):
+        except AnacondaError:
             return "Anaconda could not finish the install."
 
     def quit(self):

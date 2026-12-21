@@ -159,18 +159,24 @@ class AnacondaTest(unittest.TestCase):
         self.bus.props[(BOSS_TASK, A.IFACE_TASK, "Steps")] = V("i", 49)
         self.bus.props[(second, A.IFACE_TASK, "Steps")] = V("i", 3)
         self.succeed_on_start(BOSS_TASK)
-        self.bus.errors[(second, "Start")] = "Le démarrage a été refusé"
+        self.bus.errors[(second, "Start")] = "org.freedesktop.DBus.Error.Failed: internal detail"
         done = []
         self.ana.install(lambda *a: None, lambda ok, msg: done.append((ok, msg)))
         pump(lambda: bool(done))
-        self.assertEqual(done, [(False, "Le démarrage a été refusé")])
+        self.assertEqual(done, [(False, "Anaconda refused that request.")])
+
+    def test_bus_error_text_is_not_shown_to_the_window(self):
+        self.bus.errors[(A.BOSS_PATH, "SetLocale")] = "org.freedesktop.DBus.Error.Failed: internal detail"
+        with self.assertRaises(A.AnacondaError) as ctx:
+            self.ana.set_language("fr_FR.UTF-8")
+        self.assertEqual(str(ctx.exception), "Anaconda refused that request.")
 
     def test_steps_that_cannot_be_read_reports_failure(self):
         self.bus.answers[(A.BOSS_PATH, "InstallWithTasks")] = reply([BOSS_TASK])
         self.bus.errors[(BOSS_TASK, "Steps")] = "Steps illisibles"
         done = []
         self.ana.install(lambda *a: None, lambda ok, msg: done.append((ok, msg)))
-        self.assertEqual(done, [(False, "Steps illisibles")])
+        self.assertEqual(done, [(False, "Anaconda refused that request.")])
 
     def test_bus_closing_during_a_task_ends_the_wait(self):
         path = "/org/fedoraproject/Anaconda/Modules/Storage/Task/2"
