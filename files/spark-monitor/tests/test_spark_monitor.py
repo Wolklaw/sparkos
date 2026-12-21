@@ -683,7 +683,7 @@ class UITests(unittest.TestCase):
     def test_graph_moves_items_instead_of_making_new_ones(self):
         from sparkmonitor.ui import Graph
         app = self.open(Source(self.root), tab='performance')
-        g = Graph(app.body, '#3de8c8', height=80, width=200, colour2='#ff4d8d',
+        g = Graph(app.body, '#3de8c8', height=80, width=200, colour2='#ff4d8d',  # test data
                   label=lambda v: f"{v:.0f}%")
         g.pack()
         self.pump(app, 0.2)
