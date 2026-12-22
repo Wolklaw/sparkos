@@ -70,6 +70,7 @@ class AnacondaTest(unittest.TestCase):
         self.bus.answers[(A.GLOBAL_TREE_PATH, "GetDeviceData")] = lambda p: reply(self.tree[p.unpack()[0]])
         self.bus.answers[(PART, "GetDeviceTree")] = reply(TREE)
         self.bus.answers[(TREE, "IsDeviceShrinkable")] = reply(True)
+        self.bus.answers[(A.STORAGE_PATH, "ResetPartitioning")] = lambda _p: GLib.Variant("()", ())
 
     def succeed_on_start(self, path):
         def run():
@@ -217,6 +218,13 @@ class AnacondaTest(unittest.TestCase):
         self.succeed_on_start("/org/fedoraproject/Anaconda/Modules/Storage/Task/2")
         self.assertIsNone(self.ana.scan())
         self.assertIn("Finish", self.bus.methods())
+
+    def test_scan_drops_the_applied_plan_first(self):
+        self.bus.answers[(A.STORAGE_PATH, "ScanDevicesWithTask")] = reply("/org/fedoraproject/Anaconda/Modules/Storage/Task/2")
+        self.succeed_on_start("/org/fedoraproject/Anaconda/Modules/Storage/Task/2")
+        self.ana.scan()
+        methods = self.bus.methods()
+        self.assertLess(methods.index("ResetPartitioning"), methods.index("ScanDevicesWithTask"))
 
     def test_scan_unmounts_before_the_scan_task_starts(self):
         order = []

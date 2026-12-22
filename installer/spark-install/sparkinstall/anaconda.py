@@ -259,6 +259,10 @@ class Anaconda:
             except mounts.UnmountError as e:
                 print(f"spark-install-backend: could not unmount {e.device}", file=sys.stderr)
                 raise AnacondaError(str(e)) from None
+        # A scan copies the storage model Anaconda is using, and that is the applied plan while one
+        # is applied: the scan would then show the planned layout, not the disks (50968487209:
+        # gui-038). The plan is dropped first; the Disk page sends its choice again after a re-check.
+        self._call(STORAGE, STORAGE_PATH, STORAGE, "ResetPartitioning")
         self._run_sync(STORAGE, STORAGE_PATH, STORAGE, "ScanDevicesWithTask")
 
     def usable_disks(self):
