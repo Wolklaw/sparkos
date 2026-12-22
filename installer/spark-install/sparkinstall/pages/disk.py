@@ -258,7 +258,14 @@ class DiskPage(Page):
                   fail)
 
     def _got_devices(self, gen, usable, devices, done, fail) -> None:
-        self._run(gen, [("format_data", (list(devices),)), ("required_size", ())],
+        # Only the usable disks and their partitions: Anaconda also lists the live system's own
+        # devices (e.g. "/LiveOS/squashfs.img"), which the backend rightly refuses as device names.
+        names = [d for d in usable if d in devices]
+        names += [c for d in names for c in devices[d].get("children", []) if c in devices]
+        if not names:
+            done(usable, devices, {}, 0, [], {}, {}, set())
+            return
+        self._run(gen, [("format_data", (names,)), ("required_size", ())],
                   lambda r: self._got_formats(gen, usable, devices, r[0], r[1], done, fail), fail)
 
     def _got_formats(self, gen, usable, devices, formats, required, done, fail) -> None:

@@ -128,3 +128,20 @@ class FakeBus:
         for bus, iface, sub_path, callback in list(self.subs.values()):
             if sub_path == path and iface == TASK_IFACE:
                 callback(self, bus, path, iface, name, params)
+
+
+def refused(name, args):
+    """The backend's own argument check (server.CALLS) for a window call: the refusal sentence, or None."""
+    import json
+    from sparkinstall import server
+    spec = server.CALLS.get(name)
+    if spec is None:
+        return "Unknown call."
+    try:
+        if len(args) != len(spec):
+            raise ValueError
+        for check, arg in zip(spec, json.loads(json.dumps(list(args)))):
+            check(arg)
+    except ValueError:
+        return f"Bad argument for {name}."
+    return None

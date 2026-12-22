@@ -160,10 +160,11 @@ def diagnose(vm, W, result):
            "for f in /proc/[0-9]*/fd/*; do case $(readlink $f 2>/dev/null) in /dev/nvme0n1p3*) echo OPEN $f;; esac; done 2>/dev/null | head -5; "
            "echo PROBE-Z; "
            "echo UNMOUNT-A; cat /run/spark-install/unmount.log 2>/dev/null | tail -60; "
+           "echo SESSION-A; for f in /var/home/liveuser/.local/state/spark-install/logs/session-*.log; do echo FILE $f; grep -a -n -E 'disk call|refus|Traceback|rror|failed|could not|did not' $f | tail -60; done; echo SESSION-Z; echo STORAGE-A; grep -a -n -B2 -A14 -E 'Traceback|Exception|ERROR' /tmp/storage.log /tmp/anaconda.log /tmp/program.log 2>/dev/null | tail -160; echo STORAGE-Z; echo JOURNAL-A; journalctl -b --no-pager -o short-monotonic | grep -a -n -E 'spark-install|liveinst|read-write|mounted|ntfs|sparkos-windows' | tail -80; echo JOURNAL-Z; "
            "grep -a -h -i -E 'spark-install|unmount|umount' /tmp/anaconda.log /tmp/program.log "
            "2>/dev/null | tail -40; echo UNMOUNT-Z")
     vm.ser.send(f'echo "{marker[:4]}""{marker[4:]}-A"; {cmd}; echo "{marker[:4]}""{marker[4:]}-Z"\n')
-    end = time.time() + 90
+    end = time.time() + 240
     done_text = ""
     while time.time() < end:
         done_text = vm.ser.text()[start:]

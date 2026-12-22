@@ -38,6 +38,10 @@ class FakeClient:
 
     def call(self, name, *args, done):
         self.calls.append((name, args))
+        bad = fakes.refused(name, args)
+        if bad:
+            done(False, bad)
+            return
         if name == "install":
             if self.early_done is not None:
                 self.emit("done", self.early_done)

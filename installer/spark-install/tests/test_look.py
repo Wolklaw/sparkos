@@ -26,6 +26,10 @@ class FakeClient:
 
     def call(self, name, *args, done):
         self.calls.append((name, args))
+        bad = fakes.refused(name, args)
+        if bad:
+            done(False, bad)
+            return
         done(*self.reply)
 
 

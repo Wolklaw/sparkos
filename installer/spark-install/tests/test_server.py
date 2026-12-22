@@ -111,7 +111,7 @@ class DispatcherTest(unittest.TestCase):
             json.dumps({"id": 1, "call": "usable_disks", "args": "nope"}).encode(),
             request("languages", ["x"]),
             request("select_disks", [["sda; rm -rf /"]]),
-            request("select_disks", [[]]),
+            request("select_disks", [["sda"] * 33]),
             request("set_language", ["fr_FR.UTF-8; ls"]),
             request("set_timezone", ["../../etc/passwd"]),
             request("set_user", ["Élodie", "root", PASSWORD]),

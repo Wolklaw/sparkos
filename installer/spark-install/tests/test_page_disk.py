@@ -35,6 +35,10 @@ class FakeClient:
 
     def call(self, name, *args, done, timeout_s=None):
         self.calls.append((name, args))
+        bad = fakes.refused(name, args)    # the backend's own argument checks
+        if bad:
+            done(False, bad)
+            return
         answer = self.answers[name]
         if callable(answer):
             answer = answer(*args)
@@ -125,6 +129,18 @@ class DiskPageTest(unittest.TestCase):
     def select(self, page, *names):
         for name in names:
             page.disk_checks[name].set_active(True)
+
+
+class LiveSystemDevices(DiskPageTest):
+    def test_scan_works_when_anaconda_lists_the_live_image(self):
+        devices = copy.deepcopy(DEVICES)
+        devices["/LiveOS/squashfs.img"] = {"is-disk": False, "children": [], "parents": [], "type": "file"}
+        page, app, client = self.page(devices=devices)
+        asked = [c[1][0] for c in client.calls if c[0] == "format_data"]
+        self.assertTrue(asked)
+        self.assertNotIn("/LiveOS/squashfs.img", asked[0])
+        self.assertNotEqual(page._notice, "disk_scan_failed")
+        self.assertTrue(page._disks)
 
 
 class Choices(DiskPageTest):
