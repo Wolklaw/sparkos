@@ -289,9 +289,20 @@ def _walk(vm, W, result):
     vm.keys("tab")
     vm.type("sparkos-install-test")
     time.sleep(1)
-    click_next(scr)
-    if not wait_for(scr, [TITLES["look"]], 60, "look"):
-        return step(result, "Account page goes to Look", False, "no Look title")
+    # 50988111363 and 50989840460: the click on Next here did not reach the backend (no set_user in
+    # the call trace) and the page stayed. Up to three clicks, a look between them, tell whether
+    # the first click is lost or the page refuses.
+    reached = False
+    for attempt in (1, 2, 3):
+        click_next(scr)
+        if wait_for(scr, [TITLES["look"]], 20, "look"):
+            reached = True
+            break
+        scr.grab(f"account-after-click-{attempt}")
+    if not reached:
+        return step(result, "Account page goes to Look", False, "no Look title after three clicks")
+    if attempt > 1:
+        result("INFO", "Account: Next needed more than one click", f"worked on click {attempt}")
     # 7. Look: Light, then Glitch off (Tab from the theme choice reaches the switch)
     click_word(scr, "Dark")
     time.sleep(1)
