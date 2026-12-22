@@ -131,7 +131,12 @@ class App:
 
     def _add(self, page, name) -> None:
         self._names[id(page)] = name
-        self.stack.add_named(page, name)
+        # A page taller than the window (the Disk page with a shrink slider and a summary) scrolls
+        # inside the stack: Back and Next stay on screen (50960184841: gui-036 had them cut off).
+        scroll = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                    propagate_natural_height=False)
+        scroll.set_child(page)
+        self.stack.add_named(scroll, name)
 
     # --- moving between pages -----------------------------------------------------------------
 
