@@ -768,7 +768,7 @@ class App:
                             else 'muted')
         self.message.config(text=text)
         if error and report_problem.available():
-            self.report_button.pack(side="right", padx=(px(8), 0))
+            self.report_button.pack(side="right", padx=(self.px(8), 0))
         else:
             self.report_button.pack_forget()
         if error:
@@ -1226,7 +1226,7 @@ class App:
         else:
             self.apps_checked.config(text=t('apps.never'))
         if not summary.rows:
-            self.label(self.apps_grid, t('apps.none') if os.path.isdir(
+            self.label(self.apps_grid, t('apps.no_rows') if os.path.isdir(
                 self.env.path(liveapps.IMAGE_DIR)) else t('apps.not_installed'), 8, 'muted',
                 bold=False, wraplength=px(700)).pack(anchor="w", pady=(px(6), 0))
             return

@@ -635,7 +635,7 @@ class App:
                 cands, problems = store.plan(paths, work)
             except Exception as exc:                   # noqa: BLE001
                 log.exception("planning failed")
-                self.post(lambda: self._failed(str(exc)))
+                self.post(lambda why=str(exc): self._failed(why))
                 return
             self.post(lambda: self._planned(cands, problems))
         threading.Thread(target=job, daemon=True, name='spark-fonts-plan').start()
@@ -701,7 +701,7 @@ class App:
                 out = store.install(todo, replace=replace)
             except Exception as exc:                   # noqa: BLE001
                 log.exception("install failed")
-                self.post(lambda: self._failed(str(exc)))
+                self.post(lambda why=str(exc): self._failed(why))
                 return
             self.post(lambda: self._installed(todo, out, notes))
         threading.Thread(target=job, daemon=True, name='spark-fonts-install').start()

@@ -1370,6 +1370,16 @@ class UITests(unittest.TestCase):
         app = self.open(root=root)
         self.assertIn('error: Fetching: 503', app.check_line.cget('text'))
 
+    def test_an_error_offers_a_report(self):
+        from sparkupdate import report_problem
+        app = self.open()
+        with mock.patch.object(report_problem, 'available', return_value=True):
+            app.say('something broke', error=True)
+        self.assertEqual(app.report_button.winfo_manager(), 'pack')
+
+    def test_up_to_date_apps_say_when_they_were_checked(self):
+        self.assertIn('12:34', t('apps.none', when='12:34'))
+
     def held_root(self, digest='sha256:' + '2' * 64, updater_on='spark'):
         root = make_root('rpm-ostree-none.json', updater_on=updater_on)
         updater.save_state(Env(root), {'result': 'up_to_date', 'last_check': time.time() - 60,
