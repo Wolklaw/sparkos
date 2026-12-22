@@ -356,7 +356,10 @@ def _walk(vm, W, result):
     except Exception as e:  # noqa: BLE001
         result("FAIL", "Installation stick ejected before Restart", str(e))
         return False
-    click_word(scr, "Restart", last=True)  # the button is read after the page's body text
+    # The Restart button is green on the light page (50996581290: gui-070); tesseract may not read
+    # its label, so the colour finds it first.
+    if not click_green_button(scr):
+        click_word(scr, "Restart", last=True)
     end = time.time() + 240
     while time.time() < end and vm.alive():
         time.sleep(3)
