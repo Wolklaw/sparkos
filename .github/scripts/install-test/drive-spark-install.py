@@ -243,6 +243,14 @@ def _walk(vm, W, result):
         return step(result, "Time zone page goes to Disk", False, "no Disk title")
     # 5. Disk: make room, shrink the NTFS partition to about half with the slider. A scan error
     # on the first try is recorded as a FAIL, then Try again is pressed once and the walk goes on.
+    # The make-room choices appear only after a disk is ticked (50949526531: gui-020 shows the
+    # list with both boxes empty), so the NVMe disk's row is clicked first.
+    end = time.time() + 60
+    while time.time() < end and not scr.has("NVMe", "could not be"):
+        time.sleep(4)
+    if scr.has("NVMe"):
+        click_word(scr, "NVMe")
+        time.sleep(2)
     end = time.time() + 60
     while time.time() < end and not scr.has("room", "could not be"):
         time.sleep(4)
