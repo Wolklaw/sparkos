@@ -121,6 +121,21 @@ def click_word(scr, word, last=False):
     return True
 
 
+def click_green_button(scr):
+    """Clicks the light theme's primary button (green, rgb 8,112,95) wherever it is, above the
+    footer. Used where tesseract cannot read a label on it (50993217870: gui-095, the Review page's
+    Install button sits in the page, under the lists). Returns False when no such button is on screen."""
+    shot = Image.open(scr.grab("find-button")).convert("RGB")
+    w, h = shot.size
+    hits = [(x, y) for y in range(100, h - 60, 2) for x in range(0, w, 2)
+            if (lambda p: abs(p[0] - 8) < 12 and abs(p[1] - 112) < 25 and abs(p[2] - 95) < 25)(shot.getpixel((x, y)))]
+    if len(hits) < 100:
+        return False
+    xs, ys = [p[0] for p in hits], [p[1] for p in hits]
+    scr.click_at((min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2)
+    return True
+
+
 def click_next(scr):
     """The primary button is bottom right on every page, at the same spot on every page in the
     run's screenshots (1224,768 of 1280x800; 50847481008: gui-013, gui-016). tesseract misses its
@@ -320,7 +335,8 @@ def _walk(vm, W, result):
     if not step(result, "Review lists the shrink in words", wait_for(scr, ["Shrinks"], 30, "shrinks"),
                 "'Shrinks' on the Review page"):
         return False
-    click_word(scr, "Install", last=True)
+    if not click_green_button(scr):
+        click_word(scr, "Install", last=True)
     if not wait_for(scr, ["Installing", "Progress"], 240, "progress"):
         return step(result, "Install starts", False, "no Progress page within 4 min")
     step(result, "Install starts from Review", True)
