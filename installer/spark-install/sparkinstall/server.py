@@ -19,6 +19,7 @@ import socket
 import stat
 import struct
 import sys
+import time
 
 from gi.repository import GLib
 
@@ -208,13 +209,21 @@ class Dispatcher:
             return _error(rid, "The install has started; nothing can change now.")
         if call == "set_look":
             return self._set_look(rid, *values)
+        # The journal shows which call ran and how long it took (names only: never the arguments,
+        # which can hold a password).
+        started = time.monotonic()
+        print(f"spark-install-backend: call {call}", file=sys.stderr, flush=True)
         try:
             result = getattr(self.anaconda, call)(*values)
         except AnacondaError as e:
+            print(f"spark-install-backend: call {call} refused after {time.monotonic() - started:.1f}s",
+                  file=sys.stderr, flush=True)
             return _error(rid, str(e))
         except Exception as e:  # noqa: BLE001 - reply, never a traceback, to the window
             print(f"spark-install-backend: {call} failed: {type(e).__name__}", file=sys.stderr)
             return _error(rid, "Anaconda could not do that.")
+        print(f"spark-install-backend: call {call} done in {time.monotonic() - started:.1f}s",
+              file=sys.stderr, flush=True)
         return {"id": rid, "ok": True, "result": result}
 
     def _set_look(self, rid, theme, glitch):
