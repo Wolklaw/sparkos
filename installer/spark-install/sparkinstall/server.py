@@ -132,6 +132,7 @@ CALLS = {
     "select_disks": (_list(DISK, 0, 32),),   # empty clears the selection after the probe
     "new_plan": (MODE,),
     "is_shrinkable": (PLAN, DEVICE),
+    "size_limits": (PLAN, DEVICE),
     "shrink": (PLAN, DEVICE, SIZE),
     "remove": (PLAN, DEVICE),
     "set_encryption": (PLAN, _optional(PASSPHRASE)),

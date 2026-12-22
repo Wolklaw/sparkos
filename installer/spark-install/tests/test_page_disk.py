@@ -110,6 +110,9 @@ class DiskPageTest(unittest.TestCase):
             "select_disks": None,
             "new_plan": lambda mode: PLAN_PATH,
             "is_shrinkable": lambda path, name: shrink.get(name, False),
+            # GetDeviceSizeLimits; a fixture's "min-size" says what it answers
+            "size_limits": lambda path, name: [formats.get(name, {}).get("min-size", 0),
+                                               int(devices[name]["size"])],
             "free_space": lambda names: sum(free.get(n, 0) for n in names),
             "shrink": None,
             "remove": None,
@@ -187,6 +190,15 @@ class Reclaim(DiskPageTest):
         page.scenario_checks["make-room"].set_active(True)
         self.assertNotIn("nvme0n1p3", page.shrink_scales)
         self.assertEqual(page.part_reason["nvme0n1p3"].get_text(), strings.t("cant_shrink"))
+
+    def test_minimum_comes_from_the_size_limits_call(self):
+        formats = copy.deepcopy(FORMATS)
+        formats["nvme0n1p3"]["min-size"] = 40 * GB
+        page, _app, client = self.page(formats=formats, shrink={"nvme0n1p3": True})
+        asked = [c[0] for c in client.calls]
+        self.assertIn("size_limits", asked)
+        self.assertLess(asked.index("is_shrinkable"), asked.index("size_limits"))
+        self.assertIn("nvme0n1p3", page.shrink_scales)
 
     def test_bitlocker_marked_without_slider(self):
         formats = copy.deepcopy(FORMATS)

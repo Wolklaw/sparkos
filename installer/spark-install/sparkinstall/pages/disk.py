@@ -289,11 +289,27 @@ class DiskPage(Page):
         def got_shrink(answers):
             shrink = {n: ok and bool(value) for n, (ok, value) in zip(parts, answers)}
             refused = {n for n, (ok, _value) in zip(parts, answers) if not ok}
+            can = [n for n in parts if shrink[n]]
+            # Anaconda's GetFormatData has no minimum size: the smallest size a shrinkable
+            # partition can have comes from GetDeviceSizeLimits. A partition whose limits can't
+            # be had gets no minimum, so it is not offered for shrinking.
+            self._ask_each(gen, [("size_limits", (path, n)) for n in can],
+                           lambda lim: got_limits(shrink, refused, can, lim))
+
+        def got_limits(shrink, refused, can, limits):
+            with_min = {n: dict(f) for n, f in formats.items()}
+            for n, (ok, value) in zip(can, limits):
+                if ok and value and int(value[0]) > 0:
+                    with_min.setdefault(n, {})["min-size"] = int(value[0])
+                else:
+                    shrink[n] = False
+                    if not ok:
+                        refused.add(n)
 
             def got_free(results):
                 free = {d.name: int(results[i]) for i, d in enumerate(offered)}
                 self._run(gen, [("select_disks", ([],)), ("new_plan", (S.MODE_KEEP,))],
-                          lambda _r: done(usable, devices, formats, required, offered, shrink, free,
+                          lambda _r: done(usable, devices, with_min, required, offered, shrink, free,
                                           refused),
                           fail)
             self._run(gen, [("free_space", ([d.name],)) for d in offered], got_free, fail)

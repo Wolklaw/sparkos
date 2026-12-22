@@ -313,6 +313,14 @@ class Anaconda:
         return bool(self._call(STORAGE, self._tree(plan), IFACE_RESIZABLE, "IsDeviceShrinkable",
                                GLib.Variant("(s)", (dev,))))
 
+    def size_limits(self, plan, dev):
+        """(smallest, largest) size in bytes the partition can have. GetFormatData has no minimum
+        in Anaconda 45 (anaconda-core 45.30); this call on the resizable interface has."""
+        self._check_device(dev)
+        limits = self._call(STORAGE, self._tree(plan), IFACE_RESIZABLE, "GetDeviceSizeLimits",
+                            GLib.Variant("(s)", (dev,)))
+        return [int(limits[0]), int(limits[1])]
+
     def shrink(self, plan, dev, size):
         self._check_device(dev)
         self._call(STORAGE, self._tree(plan), IFACE_RESIZABLE, "ShrinkDevice", GLib.Variant("(st)", (dev, size)))
