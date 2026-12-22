@@ -985,8 +985,8 @@ jobs:
 
       # The Meta key, pressed on QEMU's keyboard, must open Spark Shell's launcher (the compositor
       # runs a lone Super tap's bind, like the Windows key). .github/scripts/launcher-open.py
-      # compares the screen before and after (the open launcher fills at least 640x520 with its
-      # background colour, #04090b, the same in Spark Shell's theme). Then a sum typed into it,
+      # compares the screen before and after (the open launcher changes at least 640x520 of it, in
+      # any look: the step above leaves the session in Light). Then a sum typed into it,
       # answered by Spark Calc. Screenshots: 5-launcher-*.png
       - name: Open the launcher with the Meta key
         if: ${{ !cancelled() && steps.ssh.outcome == 'success' }}

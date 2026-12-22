@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Did the launcher open? Compares two QEMU screenshots (PNG) of the test VM, taken before
-and after pressing Meta, and counts the pixels in the launcher's background colour (#04090b,
-BG in files/spark-shell/sparkshell/theme.py). The open launcher covers at least
-640x520 of the screen, nearly all of it that colour; nothing else on the SparkOS desktop is.
+and after pressing Meta, and counts the pixels that changed. The open launcher covers at least
+640x520 of the screen (333,000 px), so a change of 120,000 px or more means it opened. This works in
+every look: the boot test switches the session to Light before this step, and the launcher's
+background is then not the dark #04090b it was counted by before (run 51118911683: 20 px of that
+colour, launcher open in 5b-launcher-meta.png).
 
-    launcher-open.py before.png after.png [min-new-pixels]
+    launcher-open.py before.png after.png [min-changed-pixels]
 
-Exit 0 if at least min-new-pixels (default 150000) more pixels have the colour after than
-before. Standard library only (QEMU writes plain 8-bit RGB or RGBA PNGs)."""
+Exit 0 if at least min-changed-pixels differ between the two pictures. Standard library only (QEMU
+writes plain 8-bit RGB or RGBA PNGs)."""
 
 import struct
 import sys
 import zlib
 
-BG = (0x04, 0x09, 0x0b)
+TOLERANCE = 6   # per channel; the clock and a blinking cursor stay under the threshold anyway
 
 
 def pixels(path):
@@ -36,7 +38,7 @@ def pixels(path):
     raw = zlib.decompress(idat)
     stride = width * bpp
     prev = bytearray(stride)
-    count = 0
+    rows = []
     i = 0
     for _ in range(height):
         kind = raw[i]
@@ -56,21 +58,35 @@ def pixels(path):
                 p = a + b - c
                 pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
                 line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        for x in range(0, stride, bpp):
-            if abs(line[x] - BG[0]) <= 2 and abs(line[x + 1] - BG[1]) <= 2 and abs(line[x + 2] - BG[2]) <= 2:
-                count += 1
+        rows.append(bytes(line))
         prev = line
-    return count, width, height
+    return rows, width, height, bpp
+
+
+def changed(a, b, bpp):
+    """How many pixels differ by more than TOLERANCE in any channel."""
+    n = 0
+    for ra, rb in zip(a, b):
+        if ra == rb:
+            continue
+        for x in range(0, len(ra), bpp):
+            if (abs(ra[x] - rb[x]) > TOLERANCE or abs(ra[x + 1] - rb[x + 1]) > TOLERANCE
+                    or abs(ra[x + 2] - rb[x + 2]) > TOLERANCE):
+                n += 1
+    return n
 
 
 def main():
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
-    need = int(sys.argv[3]) if len(sys.argv) > 3 else 150000
-    before, w, h = pixels(sys.argv[1])
-    after, _, _ = pixels(sys.argv[2])
-    print(f"screen {w}x{h}: launcher colour {before} px before, {after} px after (need +{need})")
-    return 0 if after - before >= need else 1
+    need = int(sys.argv[3]) if len(sys.argv) > 3 else 120000
+    before, w, h, bpp = pixels(sys.argv[1])
+    after, w2, h2, bpp2 = pixels(sys.argv[2])
+    if (w, h, bpp) != (w2, h2, bpp2):
+        raise SystemExit("the two screenshots differ in size or format")
+    n = changed(before, after, bpp)
+    print(f"screen {w}x{h}: {n} px changed (need {need})")
+    return 0 if n >= need else 1
 
 
 if __name__ == '__main__':
