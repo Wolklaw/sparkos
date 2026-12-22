@@ -148,7 +148,7 @@ class VM:
                 # makes a reboot from the kiosk end the QEMU process, which the driver checks
                 cmd += ["-device", "usb-tablet,bus=xhci.0", "-no-reboot"]
             cmd += ["-drive", f"file={a.iso},format=raw,if=none,id=stick,readonly=on",
-                    "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=0",
+                    "-device", "usb-storage,bus=xhci.0,drive=stick,id=stickdev,removable=on,bootindex=0",
                     "-drive", f"file={W}/kstest.img,format=raw,if=none,id=kst",
                     "-device", "virtio-blk-pci,drive=kst,serial=KSTEST"]
         cmd += ["-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
