@@ -239,7 +239,7 @@ jobs:
         if: always()
         run: |
           [ -f "$W/disk-before/data-table.txt" ] || exit 0
-          extra=(); [ "$SPIKE" = true ] && extra=(shrunk)
+          extra=(); [ "$SPIKE" = true ] && extra=(shrunk); [ "$GUI" = true ] && extra=(shrunk-gui)
           "$T/disks.sh" verify "$LAYOUT" "$W" "${extra[@]}"
 
       - name: Summary

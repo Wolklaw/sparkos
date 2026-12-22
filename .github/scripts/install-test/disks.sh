@@ -215,8 +215,12 @@ verify() {
     case $layout in
     shared-esp)
         cmp_part esp-data "EFI partition (shared with Windows)"
-        if [ "$mode" = shrunk ]; then
+        if [ "$mode" = shrunk ] || [ "$mode" = shrunk-gui ]; then
             cmp_part_shrunk ntfs-data "NTFS data partition"
+        fi
+        if [ "$mode" = shrunk-gui ]; then
+            : # the window's shrink has no scratch partition on the disk
+        elif [ "$mode" = shrunk ]; then
             if ! grep -q SPIKESCRATCH "$W/disk-before/data-parts.txt"; then
                 result FAIL "Scratch partition removed" "SPIKESCRATCH was not on the disk before the install"
             elif grep -q SPIKESCRATCH "$W/disk-after/data-parts.txt"; then

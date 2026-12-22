@@ -352,7 +352,7 @@ def _walk(vm, W, result):
         return False
     # 10. Take the stick out, then Restart: the kiosk runs systemctl reboot, which ends the VM
     try:
-        vm.qmp.cmd("eject", id="stickdev", force=True)  # the usb-storage device (vm.py names it)
+        vm.qmp.cmd("device_del", id="stickdev")  # pull the stick: the usb-storage device (vm.py names it)
     except Exception as e:  # noqa: BLE001
         result("FAIL", "Installation stick ejected before Restart", str(e))
         return False
