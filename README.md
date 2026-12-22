@@ -211,7 +211,7 @@ Tested on real hardware so far: one PC, with a Ryzen 7 7800X3D and a Radeon RX 6
 
 SparkOS can take a whole drive (that drive is erased), or go into free space next to Windows while you move over, with a choice at power-on.
 
-CI builds the installer every Monday, boots it in a VM and installs it next to a Windows disk there ([installer-install-test](.github/workflows/installer-install-test.yml)). The whole-drive install uses the installer's standard Erase option, which CI doesn't test yet. So far it has been installed on one real PC. There are two images: `sparkos` for AMD and Intel graphics, and `sparkos-nvidia` for Nvidia GTX 16, RTX 20 and newer. The Nvidia one hasn't been tried on a real Nvidia PC yet.
+CI builds the installer every Monday, boots it in a VM and installs it next to a Windows disk there ([installer-install-test](.github/workflows/installer-install-test.yml)). The installer's window, [Spark Install](installer/spark-install/README.md), is walked from Welcome to Done in that VM too; its whole-disk and free-space choices and encrypted installs are not tested yet. So far it has been installed on one real PC. There are two images: `sparkos` for AMD and Intel graphics, and `sparkos-nvidia` for Nvidia GTX 16, RTX 20 and newer. The Nvidia one hasn't been tried on a real Nvidia PC yet.
 
 ## Switching from another Fedora atomic desktop
 
