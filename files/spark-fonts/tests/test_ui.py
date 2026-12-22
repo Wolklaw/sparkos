@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
@@ -185,6 +186,23 @@ class Window(unittest.TestCase):
         self.assertEqual(self.mine(), [])
         self.assertEqual(app.status_key, 'status.removed')
         self.assertEqual(os.listdir(core.fonts_dir()), [])
+
+    def test_a_failed_check_says_why(self):
+        app = self.make()
+        with mock.patch.object(store, 'plan', side_effect=OSError('disk went away')):
+            app.install_paths(['x.ttf'])
+            self.settle(5)
+        self.assertEqual(len(self.say.errors), 1)
+        self.assertIn('disk went away', self.say.errors[0][1])
+
+    def test_a_failed_install_says_why(self):
+        path = self.font()
+        app = self.make()
+        with mock.patch.object(store, 'install', side_effect=OSError('disk is full')):
+            app.install_paths([path])
+            self.settle(5)
+        self.assertEqual(len(self.say.errors), 1)
+        self.assertIn('disk is full', self.say.errors[0][1])
 
     def test_remove_declined_keeps_the_font(self):
         path = self.font()

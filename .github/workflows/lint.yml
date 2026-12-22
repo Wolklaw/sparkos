@@ -1,0 +1,20 @@
+name: lint
+# Catches Python mistakes no test may reach: undefined names, a message key written twice and
+# syntax errors (tools/lint-python.sh).
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  python:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: ruff
+        run: |
+          pipx install ruff==0.17.8
+          bash tools/lint-python.sh

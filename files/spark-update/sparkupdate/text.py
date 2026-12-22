@@ -111,7 +111,7 @@ EN = {
     'apps.heading': "Spark apps",
     'apps.intro': "Spark apps get their own updates, signed by SparkOS, without a restart. "
                   "Restart an app to use its new version.",
-    'apps.none': "No app takes live updates on this PC.",
+    'apps.no_rows': "No app takes live updates on this PC.",
     'apps.not_installed': "This copy of Spark Update isn't on a SparkOS image that has app "
                           "updates.",
     'apps.versions': "{version}, from the updates",
@@ -352,7 +352,7 @@ FR = {
     'apps.intro': "Les applications Spark reçoivent leurs propres mises à jour, signées par "
                   "SparkOS, sans redémarrage. Relancez une application pour utiliser sa "
                   "nouvelle version.",
-    'apps.none': "Aucune application de ce PC ne reçoit de mises à jour en direct.",
+    'apps.no_rows': "Aucune application de ce PC ne reçoit de mises à jour en direct.",
     'apps.not_installed': "Cette copie de Spark Update n'est pas sur une image SparkOS qui "
                           "a les mises à jour d'apps.",
     'apps.versions': "{version}, reçue en mise à jour",
