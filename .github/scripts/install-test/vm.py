@@ -410,9 +410,19 @@ def boot(a):
     since = time.time()
     deadline = time.time() + 25 * 60
     last_shot = 0
+    seen_signin = False
+    last_ocr = 0
     while time.time() < deadline and vm.alive():
         if "=== SPARKOS-CHECK-END" in vm.ser.text():
             break
+        if a.gui and time.time() - last_ocr > 20:
+            # A window install leaves no test service on the system, so nothing reports: the
+            # sign-in screen on screen is the proof the installed disk boots.
+            last_ocr = time.time()
+            t = vm.norm(vm.ocr())
+            if "signin" in t and "password" in t:
+                seen_signin = True
+                break
         if not mok_seen and time.time() - since < 90:
             t = vm.norm(vm.ocr())
             if "mok" in t and ("anykey" in t or "enrollmok" in t):
@@ -430,6 +440,11 @@ def boot(a):
     W = a.work
     result(W, "FAIL" if mok_seen else "PASS", "No Secure Boot key to enroll (Fedora's signed kernel)",
            "MokManager asked to enroll a key" if mok_seen else "no MokManager screen")
+    if a.gui:
+        result(W, "PASS" if seen_signin else "FAIL", "Installed SparkOS boots without the ISO",
+               "sign-in screen with a password field on screen" if seen_signin
+               else "no sign-in screen in 25 min")
+        return 0 if seen_signin else 1
     if not done:
         result(W, "FAIL", "Installed SparkOS boots without the ISO", "no report from the installed system in 25 min")
         return 1
@@ -509,6 +524,8 @@ def main():
                     help="install: script name on the KSTEST disk to run in the live session")
     ap.add_argument("--drive-gui", action="store_true",
                     help="install: no kickstart; drive the Spark Install window with the mouse and keys")
+    ap.add_argument("--gui", action="store_true",
+                    help="boot: the install was driven through the window; no report comes from the system")
     ap.add_argument("--check-look", default="",
                     help="boot: verify user sparktest and appearance.json theme (e.g. light)")
     ap.add_argument("--timeout", type=int, default=120, help="install minutes")

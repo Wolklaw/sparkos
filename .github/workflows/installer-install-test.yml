@@ -230,10 +230,17 @@ jobs:
 
       - name: Boot the installed disk without the ISO
         run: |
-          look=(); { [ "$SPIKE" = true ] || [ "$GUI" = true ]; } && look=(--check-look light)
+          look=(); [ "$SPIKE" = true ] && look=(--check-look light)
+          [ "$GUI" = true ] && look=(--gui)
           /usr/bin/python3 "$T/vm.py" boot --work "$W" --layout "$LAYOUT" $SB --image "$IMAGE_NAME" \
             --expect-digest "$(cat "$W/expected-digest" 2>/dev/null)" "${look[@]}"
           cat "$W/installed-check.txt" | tr -d '\r' || true
+
+      - name: Read the look and the account from the installed disk
+        if: always() && matrix.gui
+        run: |
+          [ -f "$W/disk-before/data-table.txt" ] || exit 0
+          "$T/disks.sh" look "$LAYOUT" "$W" light
 
       - name: Check nothing that was on the disks changed
         if: always()

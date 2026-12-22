@@ -210,6 +210,36 @@ cmp_part_shrunk() { # kind label (NTFS partition expected to be shrunk in place)
     fi
 }
 
+# Reads what the window's Look page and Account page left on the installed disk (the btrfs
+# partition labelled sparkos): the user, and the system and user appearance.json.
+look() { # theme
+    local want=${1:-$mode} L p m found sys usr
+    L=$(attach "$W/data.img")
+    p=$(for d in "$L"p*; do [ "$(sudo blkid -o value -s LABEL "$d" 2>/dev/null)" = sparkos ] && echo "$d"; done | head -1)
+    if [ -z "$p" ]; then
+        result FAIL "Installed disk: SparkOS partition found" "no partition labelled sparkos"
+        detach "$L"; return
+    fi
+    m=$(mktemp -d)
+    sudo mount -o ro,subvolid=5 "$p" "$m" 2>/dev/null || sudo mount -o ro "$p" "$m"
+    sys=$(sudo find "$m" -path '*/etc/spark/appearance.json' 2>/dev/null | head -1)
+    usr=$(sudo find "$m" -path '*/home/sparktest/.config/spark/appearance.json' 2>/dev/null | head -1)
+    found=$(sudo find "$m" -path '*/etc/passwd' -exec grep -l '^sparktest:' {} + 2>/dev/null | head -1)
+    result "$([ -n "$found" ] && echo PASS || echo FAIL)" "User sparktest exists on the installed system" "${found:+in /etc/passwd}"
+    for f in "$sys:System default /etc/spark/appearance.json has the picked look" \
+             "$usr:User ~/.config/spark/appearance.json has the picked look"; do
+        local path=${f%%:*} label=${f#*:} raw
+        raw=$([ -n "$path" ] && sudo cat "$path" | tr -d '\n\r' || true)
+        if [ -n "$raw" ] && jq -e --arg t "$want" '.theme == $t and .glitch == false' <<<"$raw" >/dev/null 2>&1; then
+            result PASS "$label" "$raw"
+        else
+            result FAIL "$label" "${raw:-missing}"
+        fi
+    done
+    sudo umount "$m"; rmdir "$m"
+    detach "$L"
+}
+
 verify() {
     record_all "$W/disk-after"
     case $layout in
