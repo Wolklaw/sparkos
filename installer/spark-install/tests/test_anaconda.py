@@ -354,7 +354,8 @@ class AnacondaTest(unittest.TestCase):
         self.assertEqual(formats["nvme0n1p3"]["type"], "ntfs")
 
     def test_required_size_passes_the_payload_space(self):
-        self.bus.props[(A.PAYLOADS_PATH, A.IFACE_PAYLOADS, "RequiredSpace")] = V("t", 10 * 1024 ** 3)
+        # Anaconda 45 has a CalculateRequiredSpace() method, no RequiredSpace property
+        self.bus.answers[(A.PAYLOADS_PATH, "CalculateRequiredSpace")] = reply(10 * 1024 ** 3)
         self.bus.answers[(A.GLOBAL_TREE_PATH, "GetRequiredDeviceSize")] = reply(13421772800)
         self.assertEqual(self.ana.required_size(), 13421772800)
         call = next(c for c in self.bus.calls if c[3] == "GetRequiredDeviceSize")

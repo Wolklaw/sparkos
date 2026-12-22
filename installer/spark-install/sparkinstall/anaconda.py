@@ -346,7 +346,7 @@ class Anaconda:
                               GLib.Variant("(as)", (list(disks),))))
 
     def required_size(self):
-        payload_space = self._get(PAYLOADS, PAYLOADS_PATH, IFACE_PAYLOADS, "RequiredSpace")
+        payload_space = self._call(PAYLOADS, PAYLOADS_PATH, IFACE_PAYLOADS, "CalculateRequiredSpace")
         return int(self._call(STORAGE, GLOBAL_TREE_PATH, IFACE_VIEWER, "GetRequiredDeviceSize",
                               GLib.Variant("(t)", (payload_space,))))
 
