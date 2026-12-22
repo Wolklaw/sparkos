@@ -12,6 +12,7 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gdk, GLib, Gtk   # noqa: E402
 
+from . import a11y   # noqa: E402
 from .text import t   # noqa: E402
 
 try:                                       # optional: where Wayland puts a popup (no x, y there)
@@ -20,59 +21,69 @@ try:                                       # optional: where Wayland puts a popu
 except (ImportError, ValueError):
     GtkLayerShell = None
 
-CSS = """
-.spark-popup { background-color: #04090b; color: #d4f1ec; border: 1px solid #1f6a66;
-  border-radius: 3px; font-family: "Cascadia Mono", "Cascadia Code", "JetBrains Mono",
-  "DejaVu Sans Mono", monospace; font-size: 10pt; }
-.spark-popup label { color: #d4f1ec; }
-.spark-popup .muted { color: #6f9f98; }
-.spark-popup .micro { color: #6f9f98; font-weight: bold; font-size: 8pt; letter-spacing: 1px; }
-.spark-popup .title { color: #d4f1ec; font-weight: bold; font-size: 11pt; letter-spacing: 1px;
-  text-shadow: 2px 0 #ff2e88, -2px 0 #22d8ff; }
-.spark-popup .ok { color: #3de8c8; }
-.spark-popup .bad { color: #ff4d8d; }
-.spark-popup .panel { background-color: #0a1517; border: 1px solid #143a3d; border-radius: 3px; }
-.spark-popup .row { background-color: #0a1517; border: 1px solid #143a3d; border-radius: 3px;
-  padding: 4px 8px; margin: 1px 0; }
-.spark-popup .row:hover { background-color: #12292c; }
-.spark-popup .row.active { border-color: #3de8c8; }
-.spark-popup button { background-image: none; background-color: #0e1f22; color: #d4f1ec;
-  border: 1px solid #1f6a66; border-radius: 3px; padding: 3px 10px; box-shadow: none;
-  text-shadow: none; font-weight: bold; }
-.spark-popup button:hover, .spark-popup button:focus { background-color: #12292c;
-  box-shadow: 3px 0 0 #ff2e88, -3px 0 0 #22d8ff; }
-.spark-popup button.primary { background-color: #3de8c8; color: #02130f; border-color: #3de8c8; }
-.spark-popup button.primary label { color: #02130f; }
-.spark-popup button.danger { color: #ff4d8d; border-color: #ff4d8d; }
-.spark-popup button.danger label { color: #ff4d8d; }
-.spark-popup button:disabled { color: #3b6460; border-color: #143a3d; box-shadow: none; }
-.spark-popup entry { background-color: #0a1517; color: #d4f1ec; border: 1px solid #1f6a66;
-  border-radius: 3px; padding: 3px 6px; box-shadow: none; }
-.spark-popup entry:focus { border-color: #3de8c8; }
-.spark-popup scale trough { background-color: #143a3d; min-height: 4px; border-radius: 0; }
-.spark-popup scale highlight { background-color: #3de8c8; border-radius: 0; }
-.spark-popup scale slider { background-color: #d4f1ec; min-width: 10px; min-height: 14px;
-  border-radius: 2px; border: none; }
-.spark-popup switch { background-color: #143a3d; border: 1px solid #1f6a66; border-radius: 3px; }
-.spark-popup switch:checked { background-color: #3de8c8; }
-.spark-popup switch slider { background-color: #d4f1ec; border-radius: 2px; }
-.spark-popup separator { background-color: #143a3d; min-height: 1px; }
-.spark-popup .glitch { text-shadow: 3px 0 #ff2e88, -3px 0 #22d8ff;
-  box-shadow: 3px 0 0 #ff2e88, -3px 0 0 #22d8ff; }
-"""
 
-_css_ready = False
+def build(settings: Optional[a11y.Settings] = None) -> str:
+    """The popup CSS for one set of look settings (theme, glitch, text size). The channel slip
+    is written only while glitch is on, so with glitch off no slip colour is in the CSS."""
+    settings = settings or a11y.Settings()
+    C = a11y.palette(settings)
+    on = C['CH_A'] != 'transparent'
+
+    def slip(prop: str, decl: str) -> str:
+        """The channel-slip shadow, or nothing when glitch is off."""
+        return f"{prop}: {decl};" if on else ''
+
+    css = f"""
+.spark-popup {{ background-color: {C['BG']}; color: {C['TEXT']}; border: 1px solid {C['LINE2']};
+  border-radius: 3px; font-family: "Cascadia Mono", "Cascadia Code", "JetBrains Mono",
+  "DejaVu Sans Mono", monospace; font-size: 10pt; }}
+.spark-popup label {{ color: {C['TEXT']}; }}
+.spark-popup .muted {{ color: {C['MUTED']}; }}
+.spark-popup .micro {{ color: {C['MUTED']}; font-weight: bold; font-size: 8pt; letter-spacing: 1px; }}
+.spark-popup .title {{ color: {C['TEXT']}; font-weight: bold; font-size: 11pt; letter-spacing: 1px;
+  {slip('text-shadow', f"2px 0 {C['CH_A']}, -2px 0 {C['CH_B']}")} }}
+.spark-popup .ok {{ color: {C['ACCENT']}; }}
+.spark-popup .bad {{ color: {C['PINK']}; }}
+.spark-popup .panel {{ background-color: {C['PANEL']}; border: 1px solid {C['LINE']}; border-radius: 3px; }}
+.spark-popup .row {{ background-color: {C['PANEL']}; border: 1px solid {C['LINE']}; border-radius: 3px;
+  padding: 4px 8px; margin: 1px 0; }}
+.spark-popup .row:hover {{ background-color: {C['HOVER']}; }}
+.spark-popup .row.active {{ border-color: {C['ACCENT']}; }}
+.spark-popup button {{ background-image: none; background-color: {C['PANEL2']}; color: {C['TEXT']};
+  border: 1px solid {C['LINE2']}; border-radius: 3px; padding: 3px 10px; box-shadow: none;
+  text-shadow: none; font-weight: bold; }}
+.spark-popup button:hover, .spark-popup button:focus {{ background-color: {C['HOVER']};
+  {slip('box-shadow', f"3px 0 0 {C['CH_A']}, -3px 0 0 {C['CH_B']}")} }}
+.spark-popup button.primary {{ background-color: {C['ACCENT']}; color: {C['ON_ACCENT']}; border-color: {C['ACCENT']}; }}
+.spark-popup button.primary label {{ color: {C['ON_ACCENT']}; }}
+.spark-popup button.danger {{ color: {C['PINK']}; border-color: {C['PINK']}; }}
+.spark-popup button.danger label {{ color: {C['PINK']}; }}
+.spark-popup button:disabled {{ color: {C['DIM']}; border-color: {C['LINE']}; box-shadow: none; }}
+.spark-popup entry {{ background-color: {C['PANEL']}; color: {C['TEXT']}; border: 1px solid {C['LINE2']};
+  border-radius: 3px; padding: 3px 6px; box-shadow: none; }}
+.spark-popup entry:focus {{ border-color: {C['ACCENT']}; }}
+.spark-popup scale trough {{ background-color: {C['LINE']}; min-height: 4px; border-radius: 0; }}
+.spark-popup scale highlight {{ background-color: {C['ACCENT']}; border-radius: 0; }}
+.spark-popup scale slider {{ background-color: {C['TEXT']}; min-width: 10px; min-height: 14px;
+  border-radius: 2px; border: none; }}
+.spark-popup switch {{ background-color: {C['LINE']}; border: 1px solid {C['LINE2']}; border-radius: 3px; }}
+.spark-popup switch:checked {{ background-color: {C['ACCENT']}; }}
+.spark-popup switch slider {{ background-color: {C['TEXT']}; border-radius: 2px; }}
+.spark-popup separator {{ background-color: {C['LINE']}; min-height: 1px; }}
+.spark-popup .glitch {{ {slip('text-shadow', f"3px 0 {C['CH_A']}, -3px 0 {C['CH_B']}")}
+  {slip('box-shadow', f"3px 0 0 {C['CH_A']}, -3px 0 0 {C['CH_B']}")} }}
+"""
+    return a11y.scale_css(css, settings.scale)
+
+
+_live = None
 
 
 def apply_css() -> None:
-    global _css_ready
-    if _css_ready:
-        return
-    provider = Gtk.CssProvider()
-    provider.load_from_data(CSS.encode('utf-8'))
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider,
-                                             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-    _css_ready = True
+    """Loads the popup CSS and keeps it live: a theme or glitch switch repaints open popups."""
+    global _live
+    if _live is None:
+        _live = a11y.Live(build)
 
 
 def glitch(widget: Gtk.Widget, millis: int = 450) -> None:

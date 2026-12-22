@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 
 from gi.repository import GLib  # noqa: E402
 
+from sparksession import palettes  # noqa: E402
 from sparksession import portal_backend as backend  # noqa: E402
 from sparksession import portal_logic as logic  # noqa: E402
 from sparksession import strings  # noqa: E402
@@ -55,19 +56,109 @@ class Settings(unittest.TestCase):
             self.assertEqual(logic.high_contrast(self.env), want, text)
             self.assertEqual(logic.appearance_values(self.env)['contrast'].unpack(), want, text)
 
+    def test_color_scheme_dark_default(self):
+        self.assertEqual(logic.appearance_values(self.env)['color-scheme'].unpack(), 1)
+
+    def test_color_scheme_follows_theme(self):
+        path = logic.appearance_file(self.env)
+        with open(path, 'w') as f:
+            json.dump({'theme': 'light'}, f)
+        v = logic.appearance_values(self.env)
+        self.assertEqual(v['color-scheme'].unpack(), 2)
+        r, g, b = v['accent-color'].unpack()
+        want = logic.accent_rgb(palettes.LIGHT['ACCENT'])
+        self.assertEqual((round(r * 255), round(g * 255), round(b * 255)),
+                         tuple(round(c * 255) for c in want))
+
+    def test_accent_color_follows_palettes_pick(self):
+        path = logic.appearance_file(self.env)
+        for theme in ('dark', 'light'):
+            for hc in (False, True):
+                with open(path, 'w') as f:
+                    json.dump({'theme': theme, 'high_contrast': hc}, f)
+                r, g, b = logic.appearance_values(self.env)['accent-color'].unpack()
+                want = logic.accent_rgb(palettes.pick(theme, hc, True)['ACCENT'])
+                self.assertEqual((round(r * 255), round(g * 255), round(b * 255)),
+                                 tuple(round(c * 255) for c in want), (theme, hc))
+
+    def test_no_forced_color_scheme(self):
+        self.assertNotIn(('org.gnome.desktop.interface', 'color-scheme'), logic.GSETTINGS_FORCED)
+        self.assertNotIn(('org.gnome.desktop.interface', 'gtk-theme'), logic.GSETTINGS_FORCED)
+
+    def test_mirror_gsettings_variants(self):
+        path = logic.appearance_file(self.env)
+        cases = (
+            ({}, 'SparkOS', 'prefer-dark'),
+            ({'theme': 'dark', 'glitch': False}, 'SparkOS-Calm', 'prefer-dark'),
+            ({'theme': 'dark', 'glitch': True, 'high_contrast': True}, 'SparkOS-Calm', 'prefer-dark'),
+            ({'theme': 'light', 'glitch': True}, 'SparkOS-Light', 'prefer-light'),
+            ({'theme': 'light', 'glitch': False}, 'SparkOS-Light-Calm', 'prefer-light'),
+            ({'theme': 'light', 'glitch': True, 'high_contrast': True}, 'SparkOS-Light-Calm', 'prefer-light'),
+        )
+        for data, gtk_theme, scheme in cases:
+            with open(path, 'w') as f:
+                json.dump(data, f)
+            calls = []
+            logic.mirror(self.env, runner=lambda cmd, **kw: calls.append(cmd))
+            self.assertEqual(calls, [
+                ['gsettings', 'set', 'org.gnome.desktop.interface', 'gtk-theme', gtk_theme],
+                ['gsettings', 'set', 'org.gnome.desktop.interface', 'color-scheme', scheme],
+            ], data)
+
+    def test_mirror_writes_kdeglobals_and_keeps_keys(self):
+        kdeglobals = os.path.join(self.tmp.name, 'kdeglobals')
+        with open(kdeglobals, 'w') as f:
+            f.write('[KDE]\nSingleClick=false\n')
+        with open(logic.appearance_file(self.env), 'w') as f:
+            json.dump({'theme': 'light'}, f)
+        calls = []
+        logic.mirror(self.env, runner=lambda cmd, **kw: calls.append(cmd))
+        with open(kdeglobals) as f:
+            text = f.read()
+        self.assertIn('ColorScheme=SparkOSLight', text)
+        self.assertIn('SingleClick=false', text)
+        # updating an existing [General] section keeps its other keys too
+        with open(kdeglobals, 'w') as f:
+            f.write('[General]\nColorScheme=SparkOSLight\nfont=Inter,10\n\n[KDE]\nSingleClick=false\n')
+        with open(logic.appearance_file(self.env), 'w') as f:
+            json.dump({'theme': 'dark'}, f)
+        logic.mirror(self.env, runner=lambda cmd, **kw: calls.append(cmd))
+        with open(kdeglobals) as f:
+            text = f.read()
+        self.assertIn('ColorScheme=SparkOS\n', text)
+        self.assertIn('font=Inter,10', text)
+        self.assertIn('SingleClick=false', text)
+
     def test_file_change_reports_each_key(self):
         path = logic.appearance_file(self.env)
-        seen = []
+        seen, mirrored = [], []
         store = logic.SettingsStore(changed=lambda ns, key, value: seen.append((key, value.unpack())),
-                                    environ=self.env)
+                                    environ=self.env,
+                                    mirror_runner=lambda cmd, **kw: mirrored.append(cmd))
         store._last = store._file_values()
         with open(path, 'w') as f:
             f.write('{"high_contrast": true, "animations": false}')
         store._file_changed()
-        self.assertEqual(sorted(seen), [('contrast', 1), ('reduced-motion', 1)])
+        store.wait_mirror()
+        keys = dict(seen)
+        self.assertEqual(keys['contrast'], 1)
+        self.assertEqual(keys['reduced-motion'], 1)
+        self.assertIn('accent-color', keys)
+        self.assertTrue(mirrored)
         seen.clear()
+        mirrored.clear()
         store._file_changed()
         self.assertEqual(seen, [])
+        self.assertEqual(mirrored, [])
+        with open(path, 'w') as f:
+            f.write('{"theme": "light", "high_contrast": true, "animations": false}')
+        store._file_changed()
+        store.wait_mirror()
+        keys = dict(seen)
+        self.assertEqual(keys['color-scheme'], 2)
+        self.assertIn('accent-color', keys)
+        self.assertIn(['gsettings', 'set', 'org.gnome.desktop.interface', 'gtk-theme', 'SparkOS-Light-Calm'],
+                      mirrored)
 
     def test_namespace_globs(self):
         m = logic.namespace_matches

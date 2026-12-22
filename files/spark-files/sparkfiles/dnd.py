@@ -10,7 +10,7 @@ from typing import List, Optional
 import tkinter as tk
 
 from .text import t
-from .widgets import T
+from .widgets import style
 
 
 def same_drive(paths: List[str], folder: str) -> bool:
@@ -47,14 +47,14 @@ class DragController:
             pass
 
     def _make_label(self) -> None:
-        win = tk.Toplevel(self.app.root, bg=T["line2"], padx=1, pady=1)
+        win = style(tk.Toplevel(self.app.root, padx=1, pady=1), bg='line2')
         win.wm_overrideredirect(True)
         try:
             win.wm_attributes('-type', 'dnd')
         except tk.TclError:
             pass
-        self.label_text = tk.Label(win, text='', font=self.app.font(9, True), bg=T["panel2"],
-                                   fg=T["text"], padx=8, pady=3)
+        self.label_text = style(tk.Label(win, text='', font=self.app.font(9, True), padx=8, pady=3),
+                                bg='panel2', fg='text')
         self.label_text.pack()
         self.label = win
 

@@ -21,7 +21,7 @@ Box = Tuple[int, int, int, int]
 TOOLS = ("arrow", "rect", "ellipse", "pen", "highlight", "text", "step", "pixelate")
 SHAPE_TOOLS = ("arrow", "rect", "ellipse", "pixelate")     # drawn by dragging two corners
 STROKE_TOOLS = ("pen", "highlight")                         # drawn by dragging a path
-PRESET_COLOURS = ("#ff2e88", "#22d8ff", "#f4c95d", "#3de8c8", "#ffffff", "#000000")
+PRESET_COLOURS = ("#ff2e88", "#22d8ff", "#f4c95d", "#3de8c8", "#ffffff", "#000000")  # content: pen colours
 SUPERSAMPLE = 3                 # shapes are drawn 3x larger, then shrunk, for smooth edges
 HIGHLIGHT_ALPHA = 0.4
 MAX_TEXT_CHARS = 2000
@@ -40,7 +40,7 @@ FONT_PATHS = (
 class Item:
     kind: str                           # one of TOOLS
     points: Tuple[Point, ...]           # two corners for shapes, a path for strokes, one point
-    colour: str = "#ff2e88"             # for text and steps
+    colour: str = "#ff2e88"             # content: for text and steps
     width: float = 4.0                  # stroke width in image pixels (text size, step size, ...)
     text: str = ""                      # for text; for a step, its number
 
@@ -90,7 +90,7 @@ def load_font(size: int) -> ImageFont.ImageFont:
 
 def contrast_colour(colour: str) -> str:
     r, g, b = hex_to_rgb(colour)
-    return "#000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 140 else "#ffffff"
+    return "#000000" if (0.299 * r + 0.587 * g + 0.114 * b) > 140 else "#ffffff"  # content
 
 
 def normalise(a: Point, b: Point) -> Box:

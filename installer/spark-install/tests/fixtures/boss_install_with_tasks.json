@@ -1,0 +1,17 @@
+{
+  "call": "boss_install_with_tasks",
+  "status": "PASS",
+  "args": null,
+  "reply": [
+    "/org/fedoraproject/Anaconda/Boss/Task/2"
+  ],
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Boss",
+    "path": "/org/fedoraproject/Anaconda/Boss",
+    "interface": "org.fedoraproject.Anaconda.Boss",
+    "method": "InstallWithTasks",
+    "in_sig": "",
+    "out_sig": "ao",
+    "reply_type": "(ao)"
+  }
+}

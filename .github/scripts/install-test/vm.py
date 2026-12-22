@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Test-only VM driver for installer-install-test.yml.
 
-  vm.py install --work W --layout L --iso ISO [--sb]
+  vm.py install --work W --layout L --iso ISO [--sb] [--image sparkos-nvidia] [--live-script NAME]
       Boots the installer ISO from a USB stick, types test-only kernel arguments at GRUB
-      (a root shell on ttyS0), runs run-in-live.sh from the KSTEST disk, waits for it.
-  vm.py boot --work W --layout L [--sb] [--expect-digest sha256:...]
+      (a root shell on ttyS0, and sparkos.image= when --image is given, since the VM has no
+      Nvidia card), runs --live-script (default run-in-live.sh) from the KSTEST disk, waits for it.
+  vm.py boot --work W --layout L [--sb] [--expect-digest sha256:...] [--image NAME] [--check-look THEME]
       Boots the installed disks without the ISO and waits for the installed system's report.
       SparkOS runs Fedora's kernel, signed by Fedora, so Secure Boot needs no key enrollment;
       a MokManager screen is a failure (the MokManager driver below stays for that check).
@@ -142,8 +143,12 @@ class VM:
             cmd += ["-drive", f"file={W}/{img},format=raw,if=none,id={serial}",
                     "-device", f"nvme,serial={serial},drive={serial}"]
         if self.phase == "install":
+            if getattr(a, "drive_gui", False):
+                # Mouse clicks land on words the window shows (drive-spark-install.py); -no-reboot
+                # makes a reboot from the kiosk end the QEMU process, which the driver checks
+                cmd += ["-device", "usb-tablet,bus=xhci.0", "-no-reboot"]
             cmd += ["-drive", f"file={a.iso},format=raw,if=none,id=stick,readonly=on",
-                    "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on,bootindex=0",
+                    "-device", "usb-storage,bus=xhci.0,drive=stick,id=stickdev,removable=on,bootindex=0",
                     "-drive", f"file={W}/kstest.img,format=raw,if=none,id=kst",
                     "-device", "virtio-blk-pci,drive=kst,serial=KSTEST"]
         cmd += ["-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0",
@@ -292,7 +297,8 @@ def install(a):
             vm.keys("c", delay=1.5)
             lines = [
                 "search --no-floppy --set=root --file /images/pxeboot/vmlinuz",
-                "linux /images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=SparkOS-Live enforcing=0 rd.live.image systemd.debug_shell=ttyS0",
+                "linux /images/pxeboot/vmlinuz quiet rhgb root=live:CDLABEL=SparkOS-Live enforcing=0 rd.live.image systemd.debug_shell=ttyS0"
+                + (f" sparkos.image={a.image}" if a.image else ""),
                 "initrd /images/pxeboot/initrd.img",
             ]
             for ln in lines:
@@ -311,8 +317,23 @@ def install(a):
         vm.qmp.cmd("system_reset")
     result(a.work, "PASS", f"ISO boots from a USB stick ({fw})", "SparkOS GRUB menu on screen")
     vm.type("boot\n")
-    # Wait for the root shell, then start the install from the KSTEST disk
-    start_cmd = "mkdir -p /run/kst; until mount -L KSTEST /run/kst; do sleep 2; done; cp /run/kst/run-in-live.sh /tmp/; bash /tmp/run-in-live.sh\n"
+    if getattr(a, "drive_gui", False):
+        # The live session opens Spark Install by itself (no kickstart): drive the window
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "drive_spark_install", os.path.join(os.path.dirname(os.path.abspath(__file__)), "drive-spark-install.py"))
+        drv = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(drv)
+        ok = drv.drive(vm, a.work, lambda status, what, detail: result(a.work, status, what, detail))
+        vm.stop(240)
+        if not ok:
+            result(a.work, "FAIL", "Spark Install walk finished", "the walk stopped at a FAIL above")
+            return 1
+        result(a.work, "PASS", "Spark Install walk finished", f"{vm.minutes()} from power on")
+        return 0
+    # Wait for the root shell, then start the live script from the KSTEST disk
+    script = a.live_script
+    start_cmd = f"mkdir -p /run/kst; until mount -L KSTEST /run/kst; do sleep 2; done; cp /run/kst/{script} /tmp/; bash /tmp/{script}\n"
     deadline = time.time() + 420
     shell = False
     while time.time() < deadline and vm.alive():
@@ -327,35 +348,24 @@ def install(a):
         vm.ocr("tty9", keep=True)
         vm.type(start_cmd)
     else:
-        # What a person sees on the live system: the desktop with the installer prompt, or a
-        # sign-in screen (livesys sets up autologin for SDDM; SparkOS uses greetd)
-        def wait_prompt(secs):
+        # What a person sees on the live system: the Spark Install window. greetd's
+        # initial_session starts it without a sign-in screen (the ISO's session, not Anaconda's
+        # old prompt). Its Welcome page reads "This installs SparkOS on this computer."
+        def wait_window(secs):
             t, end = "", time.time() + secs
             while time.time() < end:
                 t = vm.norm(vm.ocr())
-                if "sparkosinstaller" in t or "installsparkos" in t:
+                if "installssparkos" in t:
                     return True, t
                 time.sleep(4)
             return False, t
 
-        prompt, t = wait_prompt(150)
+        window, t = wait_window(150)
         vm.ocr("live-session", keep=True)
-        if prompt:
-            result(a.work, "PASS", "Live session opens the desktop by itself", "no sign-in screen")
-        else:
-            # the sign-in screen may show only a clock: a key shows the password box
-            result(a.work, "FAIL", "Live session opens the desktop by itself",
-                   "stops at the sign-in screen (Live System User)")
-            vm.keys("ret", delay=4)
-            vm.ocr("live-sign-in", keep=True)
-            vm.keys("ret", delay=2)
-            prompt, t = wait_prompt(120)
-            vm.ocr("live-after-enter", keep=True)
-            result(a.work, "PASS" if "password" not in t else "FAIL",
-                   "Pressing Enter (empty password) signs in to the live desktop",
-                   "desktop after Enter" if "password" not in t else "still at the sign-in screen")
-        result(a.work, "PASS" if prompt else "FAIL", "The SparkOS installer prompt appears on the live desktop",
-               "Install SparkOS / Edit partitions / Close" if prompt else "not seen")
+        result(a.work, "PASS" if window else "FAIL", "Live session opens Spark Install by itself",
+               "Welcome page on screen, no sign-in" if window else f"window not seen; screen text: {t[:120]}")
+        # The kickstart leg needs no Enter and no sign-in: run-in-live.sh stops the window's
+        # installer first (it holds /run/anaconda.pid).
         vm.ser.send(start_cmd)
     last = time.time()
     deadline = time.time() + a.timeout * 60
@@ -400,9 +410,19 @@ def boot(a):
     since = time.time()
     deadline = time.time() + 25 * 60
     last_shot = 0
+    seen_signin = False
+    last_ocr = 0
     while time.time() < deadline and vm.alive():
         if "=== SPARKOS-CHECK-END" in vm.ser.text():
             break
+        if a.gui and time.time() - last_ocr > 20:
+            # A window install leaves no test service on the system, so nothing reports: the
+            # sign-in screen on screen is the proof the installed disk boots.
+            last_ocr = time.time()
+            t = vm.norm(vm.ocr())
+            if "signin" in t and "password" in t:
+                seen_signin = True
+                break
         if not mok_seen and time.time() - since < 90:
             t = vm.norm(vm.ocr())
             if "mok" in t and ("anykey" in t or "enrollmok" in t):
@@ -420,6 +440,11 @@ def boot(a):
     W = a.work
     result(W, "FAIL" if mok_seen else "PASS", "No Secure Boot key to enroll (Fedora's signed kernel)",
            "MokManager asked to enroll a key" if mok_seen else "no MokManager screen")
+    if a.gui:
+        result(W, "PASS" if seen_signin else "FAIL", "Installed SparkOS boots without the ISO",
+               "sign-in screen with a password field on screen" if seen_signin
+               else "no sign-in screen in 25 min")
+        return 0 if seen_signin else 1
     if not done:
         result(W, "FAIL", "Installed SparkOS boots without the ISO", "no report from the installed system in 25 min")
         return 1
@@ -433,6 +458,10 @@ def boot(a):
     img, dig = c.get("booted_image", ""), c.get("booted_digest", "")
     result(W, "PASS" if img.startswith("ghcr.io/wolklaw/sparkos") else "FAIL",
            "bootc follows the signed SparkOS image", f"{c.get('booted_transport')}:{img}")
+    if a.image:
+        # The image the installer picked: sparkos in a VM, or the one forced with sparkos.image=
+        result(W, "PASS" if img.split("@")[0].split(":")[0] == f"ghcr.io/wolklaw/{a.image}" else "FAIL",
+               f"Installed the {a.image} image", img)
     if a.expect_digest:
         result(W, "PASS" if dig == a.expect_digest else "FAIL", "Booted image is the one the ISO was built from",
                f"{dig[:19]}... (release notes: {a.expect_digest[:19]}...)")
@@ -461,6 +490,21 @@ def boot(a):
            "Spark Update's Check now works on the installed system", f"exit {c.get('update_code')}: {up}")
     bc = c.get("bootc_check", "")
     result(W, "PASS" if bc.startswith("0") else "FAIL", "bootc upgrade --check accepts the signed image", bc)
+    if a.check_look:
+        u = c.get("user_sparktest", "").strip()
+        result(W, "PASS" if u.startswith("sparktest:") else "FAIL",
+               "User sparktest exists on the installed system", u or "not found")
+        for key, label in (
+            ("appearance_sys", "System default /etc/spark/appearance.json has the picked look"),
+            ("appearance_user", "User ~/.config/spark/appearance.json has the picked look"),
+        ):
+            raw = c.get(key, "").strip()
+            try:
+                parsed = json.loads(raw) if raw else {}
+            except ValueError:
+                parsed = {}
+            ok_look = parsed.get("theme") == a.check_look and parsed.get("glitch") is False
+            result(W, "PASS" if ok_look else "FAIL", label, raw or "missing")
     failed = c.get("failed_units", "").strip()
     result(W, "INFO" if not failed else "WARN", "Failed units on the installed system", failed or "none")
     return 0
@@ -474,6 +518,16 @@ def main():
     ap.add_argument("--iso")
     ap.add_argument("--sb", action="store_true")
     ap.add_argument("--expect-digest", default="")
+    ap.add_argument("--image", default="", choices=["", "sparkos", "sparkos-nvidia"],
+                    help="install: force this image (sparkos.image= at GRUB); boot: expect it")
+    ap.add_argument("--live-script", default="run-in-live.sh",
+                    help="install: script name on the KSTEST disk to run in the live session")
+    ap.add_argument("--drive-gui", action="store_true",
+                    help="install: no kickstart; drive the Spark Install window with the mouse and keys")
+    ap.add_argument("--gui", action="store_true",
+                    help="boot: the install was driven through the window; no report comes from the system")
+    ap.add_argument("--check-look", default="",
+                    help="boot: verify user sparktest and appearance.json theme (e.g. light)")
     ap.add_argument("--timeout", type=int, default=120, help="install minutes")
     a = ap.parse_args()
     sys.exit(install(a) if a.phase == "install" else boot(a))

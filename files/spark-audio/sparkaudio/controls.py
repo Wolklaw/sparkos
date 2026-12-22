@@ -1,71 +1,23 @@
 """Spark Audio's own widgets: the mark, tabs, sliders, level meter, dropdown and a scrolling
 frame. The shared look (palette, glitch, buttons) is in widgets.py."""
 
-import random
 import tkinter as tk
 from typing import Any, Callable, List, Optional, Tuple
 
-from .widgets import T
+from .widgets import T, MarkBase, bg_key, follow, style
 
 
-class Mark(tk.Canvas):
+class Mark(MarkBase):
     """Spark Audio's mark: three level bars split into channels. Same 32-unit geometry as
     make_icons.py."""
 
     BARS = ((9.0, 12.0, 15.0), (14.5, 17.5, 8.0), (20.0, 23.0, 12.0))   # x0, x1, height
 
-    def __init__(self, parent: tk.Misc, size: int, bg: str):
-        super().__init__(parent, width=size, height=size, bg=bg, highlightthickness=0, bd=0)
-        self.size = size
-        self.running = False
-        self.bind("<Enter>", lambda _e: self.micro())
-        self.draw()
-
-    def draw(self, a=(-1.0, 0.0), b=(1.0, 0.0), c=(0.0, 0.0), bars=()):
-        self.delete("all")
-        s = self.size
-        k = s / 32
-
-        def shape(offset, colour):
-            ox, oy = offset[0] * k, offset[1] * k
-            for x0, x1, h in self.BARS:
-                self.create_rectangle(x0 * k + ox, (24 - h) * k + oy, x1 * k + ox, 24 * k + oy,
-                                      fill=colour, outline=colour)
-
-        self.create_rectangle(0, 0, s - 1, s - 1, fill=T["tile"], outline=T["line2"])
-        shape(a, T["ch_a"])
-        shape(b, T["ch_b"])
-        shape(c, T["accent"])
-        for y0, h, colour in bars:
-            self.create_rectangle(1, y0, s - 1, y0 + h, fill=colour, stipple="gray50", width=0)
-
-    def micro(self):
-        if not self.running:
-            self.draw(a=(-2.6, 0.4), b=(2.6, -0.4))
-            self.after(130, lambda: None if self.running or not self.winfo_exists() else self.draw())
-
-    def burst(self, strong: bool = False):
-        if self.running:
-            return
-        self.running = True
-        frames = [((random.uniform(-5, -2), random.uniform(-1, 1)),
-                   (random.uniform(2, 5), random.uniform(-1, 1)),
-                   (random.uniform(-1.2, 1.2), 0.0),
-                   [(random.randint(2, max(3, self.size - 4)), random.randint(1, 3),
-                     random.choice([T["ch_a"], T["ch_b"]])) for _ in range(random.randint(1, 3))])
-                  for _ in range(8 if strong else 6)]
-
-        def step(i=0):
-            if not self.winfo_exists():
-                return
-            if i < len(frames):
-                self.draw(*frames[i])
-                self.after(48, lambda: step(i + 1))
-            else:
-                self.draw()
-                self.running = False
-
-        step()
+    def shape(self, offset, colour, k, width):
+        ox, oy = offset[0] * k, offset[1] * k
+        for x0, x1, h in self.BARS:
+            self.create_rectangle(x0 * k + ox, (24 - h) * k + oy, x1 * k + ox, 24 * k + oy,
+                                  fill=colour, outline=colour)
 
 
 class TabBar(tk.Frame):
@@ -73,10 +25,13 @@ class TabBar(tk.Frame):
 
     def __init__(self, parent: tk.Misc, tabs, command: Callable[[str], None], font,
                  px: Callable[[float], int]):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.command, self.current, self.font, self.px = command, None, font, px
         self.labels = {}
+        self.hovered = None
         self.set_tabs(tabs)
+        follow(self, self._paint)
 
     def set_tabs(self, tabs) -> None:
         for child in self.winfo_children():
@@ -84,12 +39,12 @@ class TabBar(tk.Frame):
         self.labels = {}
         px = self.px
         for i, (key, text) in enumerate(tabs):
-            cell = tk.Frame(self, bg=T["bg"])
+            cell = style(tk.Frame(self), bg='bg')
             cell.pack(side="left", padx=(0 if i == 0 else px(2), 0))
-            label = tk.Label(cell, text=text.upper(), font=self.font, bg=T["bg"], fg=T["muted"],
-                             padx=px(12), pady=px(6), cursor="hand2", takefocus=1)
+            label = tk.Label(cell, text=text.upper(), font=self.font, padx=px(12), pady=px(6),
+                             cursor="hand2", takefocus=1)
             label.pack()
-            bar = tk.Frame(cell, height=max(2, px(2)), bg=T["bg"])
+            bar = tk.Frame(cell, height=max(2, px(2)))
             bar.pack(fill="x")
             for seq in ("<ButtonRelease-1>", "<Return>", "<space>"):
                 label.bind(seq, lambda _e, k=key: self.command(k))
@@ -98,26 +53,34 @@ class TabBar(tk.Frame):
             self.labels[key] = (label, bar)
         if self.current in self.labels:
             self.select(self.current)
+        else:
+            self._paint()
 
     def _hover(self, key: str, on: bool):
-        if key != self.current and key in self.labels:
-            self.labels[key][0].config(bg=T["hover"] if on else T["bg"],
-                                       fg=T["text"] if on else T["muted"])
+        self.hovered = key if on else None
+        self._paint()
 
     def select(self, key: str):
         self.current = key
+        self._paint()
+
+    def _paint(self):
+        """Colour every tab from the palette: the open one lit, the one under the mouse raised."""
         for k, (label, bar) in self.labels.items():
-            on = k == key
-            label.config(fg=T["accent"] if on else T["muted"], bg=T["bg"])
-            bar.config(bg=T["accent"] if on else T["bg"])
+            on = k == self.current
+            hot = k == self.hovered and not on
+            label.configure(fg=T["accent"] if on else T["text"] if hot else T["muted"],
+                            bg=T["hover"] if hot else T["bg"])
+            bar.configure(bg=T["accent"] if on else T["bg"])
 
 
 class Chip(tk.Label):
     """A small outlined label: DEFAULT, EQ, MUTED."""
 
-    def __init__(self, parent: tk.Misc, text: str, font, colour: str = T["accent"]):
-        super().__init__(parent, text=text.upper(), font=font, fg=colour, bg=parent.cget("bg"),
-                         padx=6, pady=1, highlightthickness=1, highlightbackground=colour)
+    def __init__(self, parent: tk.Misc, text: str, font, colour: str = 'accent'):
+        super().__init__(parent, text=text.upper(), font=font, padx=6, pady=1,
+                         highlightthickness=1)
+        style(self, fg=colour, bg=bg_key(parent), highlightbackground=colour)
 
 
 class Slider(tk.Canvas):
@@ -126,8 +89,10 @@ class Slider(tk.Canvas):
 
     def __init__(self, parent: tk.Misc, command: Callable[[float], None], height: int = 26,
                  lo: float = 0.0, hi: float = 1.0, step: float = 0.01, center: bool = False):
-        super().__init__(parent, height=height, bg=parent.cget("bg"), highlightthickness=0, bd=0,
+        super().__init__(parent, height=height, highlightthickness=0, bd=0,
                          takefocus=1, cursor="hand2")
+        style(self, bg=bg_key(parent))
+        follow(self, self.draw)
         self.command, self.lo, self.hi, self.step = command, lo, hi, step
         self.center, self.value, self.muted = center, lo, False
         self.dragging, self.hover, self.enabled = False, False, True
@@ -217,7 +182,7 @@ class Slider(tk.Canvas):
         else:
             self.create_rectangle(7, mid - 1, max(7, x), mid + 2, fill=fill, width=0)
         kh = h // 2 - 1
-        if self.hover or self.dragging:      # the channels slip apart under the knob
+        if T.glitch and (self.hover or self.dragging):      # the channels slip apart under the knob
             self.create_rectangle(x - 7, mid - kh, x + 1, mid + kh, fill=T["ch_a"], width=0)
             self.create_rectangle(x - 1, mid - kh, x + 7, mid + kh, fill=T["ch_b"], width=0)
         self.create_rectangle(x - 4, mid - kh, x + 4, mid + kh,
@@ -233,8 +198,10 @@ class VSlider(tk.Canvas):
     def __init__(self, parent: tk.Misc, command: Callable[[float], None], width: int = 40,
                  height: int = 170, lo: float = -12.0, hi: float = 12.0, step: float = 0.5,
                  center: bool = True):
-        super().__init__(parent, width=width, height=height, bg=parent.cget("bg"),
-                         highlightthickness=0, bd=0, takefocus=1, cursor="hand2")
+        super().__init__(parent, width=width, height=height, highlightthickness=0, bd=0,
+                         takefocus=1, cursor="hand2")
+        style(self, bg=bg_key(parent))
+        follow(self, self.draw)
         self.command, self.lo, self.hi, self.step, self.center = command, lo, hi, step, center
         self.value = 0.0 if center else lo
         self.dragging, self.hover, self.enabled = False, False, True
@@ -312,7 +279,7 @@ class VSlider(tk.Canvas):
             self.create_line(cx - 10, zero, cx + 10, zero, fill=T["muted"])
         else:
             self.create_rectangle(cx - 1, y, cx + 2, h - 8, fill=fill, width=0)
-        if self.hover or self.dragging:
+        if T.glitch and (self.hover or self.dragging):
             self.create_rectangle(cx - 12, y - 4, cx + 6, y + 4, fill=T["ch_a"], width=0)
             self.create_rectangle(cx - 6, y - 4, cx + 12, y + 4, fill=T["ch_b"], width=0)
         self.create_rectangle(cx - 9, y - 4, cx + 9, y + 4, fill=T["text"] if self.enabled else T["dim"],
@@ -327,9 +294,11 @@ class Meter(tk.Canvas):
     SEGMENTS = 32
 
     def __init__(self, parent: tk.Misc, height: int = 8):
-        super().__init__(parent, height=height, bg=parent.cget("bg"), highlightthickness=0, bd=0)
+        super().__init__(parent, height=height, highlightthickness=0, bd=0)
+        style(self, bg=bg_key(parent))
         self.lit, self.active = -1, True
         self.bind("<Configure>", lambda _e: self._redraw())
+        follow(self, self._redraw)
 
     def set(self, level: float, active: bool = True):
         lit = int(round(max(0.0, min(1.0, level)) * self.SEGMENTS)) if active else 0
@@ -360,13 +329,15 @@ class Dropdown(tk.Menubutton):
     """A menu button: the current choice, a chevron, a flat menu."""
 
     def __init__(self, parent: tk.Misc, font, width: int = 24):
-        super().__init__(parent, font=font, bg=T["panel2"], fg=T["text"], activebackground=T["hover"],
-                         activeforeground=T["accent"], relief="flat", bd=0, padx=10, pady=5,
-                         highlightthickness=1, highlightbackground=T["line2"], anchor="w",
-                         width=width, cursor="hand2", takefocus=1, indicatoron=False)
-        self.menu = tk.Menu(self, tearoff=False, bg=T["panel2"], fg=T["text"], font=font,
-                            activebackground=T["hover"], activeforeground=T["accent"], bd=1,
-                            relief="flat", activeborderwidth=0)
+        super().__init__(parent, font=font, relief="flat", bd=0, padx=10, pady=5,
+                         highlightthickness=1, anchor="w", width=width, cursor="hand2",
+                         takefocus=1, indicatoron=False)
+        style(self, bg='panel2', fg='text', activebackground='hover', activeforeground='accent',
+              highlightbackground='line2')
+        self.menu = tk.Menu(self, tearoff=False, font=font, bd=1, relief="flat",
+                            activeborderwidth=0)
+        style(self.menu, bg='panel2', fg='text', activebackground='hover',
+              activeforeground='accent')
         self.configure(menu=self.menu)
         self.min_width = width
         self.options: List[Tuple[str, Any]] = []
@@ -374,7 +345,7 @@ class Dropdown(tk.Menubutton):
         self.command: Optional[Callable[[Any], None]] = None
         for seq, colour in (("<Enter>", "accent"), ("<Leave>", "line2"),
                             ("<FocusIn>", "accent"), ("<FocusOut>", "line2")):
-            self.bind(seq, lambda _e, c=colour: self.config(highlightbackground=T[c]))
+            self.bind(seq, lambda _e, c=colour: style(self, highlightbackground=c))
 
     def set_options(self, options: List[Tuple[str, Any]], value: Any,
                     command: Optional[Callable[[Any], None]] = None) -> None:
@@ -405,16 +376,17 @@ class Dropdown(tk.Menubutton):
 class ScrollFrame(tk.Frame):
     """A frame that scrolls vertically; put children in .body."""
 
-    def __init__(self, parent: tk.Misc, bg: str = T["bg"]):
-        super().__init__(parent, bg=bg)
-        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0, bd=0)
-        self.bar = tk.Scrollbar(self, orient="vertical", command=self.canvas.yview,
-                                bg=T["panel2"], troughcolor=T["bg"], activebackground=T["line2"],
-                                highlightthickness=0, bd=0, relief="flat", width=10,
-                                elementborderwidth=0)
+    def __init__(self, parent: tk.Misc, bg: str = 'bg'):
+        super().__init__(parent)
+        style(self, bg=bg)
+        self.canvas = style(tk.Canvas(self, highlightthickness=0, bd=0), bg=bg)
+        self.bar = style(tk.Scrollbar(self, orient="vertical", command=self.canvas.yview,
+                                      highlightthickness=0, bd=0, relief="flat", width=10,
+                                      elementborderwidth=0),
+                         bg='panel2', troughcolor='bg', activebackground='line2')
         self.canvas.configure(yscrollcommand=self._scrolled)
         self.canvas.pack(side="left", fill="both", expand=True)
-        self.body = tk.Frame(self.canvas, bg=bg)
+        self.body = style(tk.Frame(self.canvas), bg=bg)
         self.window = self.canvas.create_window(0, 0, window=self.body, anchor="nw")
         self.body.bind("<Configure>", lambda _e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(self.window, width=e.width))

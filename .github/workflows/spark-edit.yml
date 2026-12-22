@@ -50,20 +50,34 @@ jobs:
       - name: Tests (Xvfb, as a normal user)
         run: |
           dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth \
-            shared-mime-info util-linux
+            shared-mime-info util-linux python3-pillow-tk
           useradd -m tester
           cp -r files/spark-edit /home/tester/spark-edit
-          chown -R tester: /home/tester/spark-edit
+          cp -r files/spark-common /home/tester/spark-common   # tests/test_look.py uses its looktest.py
+          mkdir -p /home/tester/shots-en /home/tester/shots-fr
+          chown -R tester: /home/tester
           # a normal user, so the permission tests mean something (root can write anything)
           setpriv --reuid=tester --regid=tester --init-groups env -i HOME=/home/tester \
             USER=tester PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 \
+            SPARK_SHOT_DIR=/home/tester/shots-en \
             bash -c 'cd ~/spark-edit && xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v'
 
       - name: Tests in French (SPARK_LANG=fr, with the text width checks)
         run: |
           setpriv --reuid=tester --regid=tester --init-groups env -i HOME=/home/tester \
             USER=tester PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 SPARK_LANG=fr \
+            SPARK_SHOT_DIR=/home/tester/shots-fr \
             bash -c 'cd ~/spark-edit && xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v'
+
+      - name: Look screenshots (theme and glitch, both languages)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: look-shots-spark-edit
+          path: |
+            /home/tester/shots-en
+            /home/tester/shots-fr
+          if-no-files-found: ignore
 
       - name: Speed (start-up, 50 MB log file)
         run: |

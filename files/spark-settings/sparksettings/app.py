@@ -12,7 +12,7 @@ import tkinter.font as tkfont
 from . import APP_CLASS, APP_NAME, VERSION, core
 from .i18n import _, both
 from .ui import entry, label, rule
-from .widgets import T, Glitch, GlitchText, Strip, WolkButton, pick_mono
+from .widgets import T, Glitch, GlitchText, Strip, WolkButton, pick_mono, style
 
 
 class Watcher:
@@ -66,9 +66,9 @@ class Page:
     # --- pieces
     def mount(self, parent: tk.Frame) -> tk.Frame:
         if self.frame is None:
-            self.frame = tk.Frame(parent, bg=T["bg"])
+            self.frame = style(tk.Frame(parent), bg='bg')
             self.build(self.frame)
-            self.status = label(self.frame, '', self.app.font(9, False), fg=T["muted"], bg=T["bg"])
+            self.status = label(self.frame, '', self.app.font(9, False), fg='muted', bg='bg')
             self.status.pack(side='bottom', fill='x', padx=24, pady=(0, 10))
         return self.frame
 
@@ -106,40 +106,41 @@ class Page:
 
     def say(self, text: str, error: bool = False) -> None:
         if self.status is not None:
-            self.status.config(text=text, fg=T["pink"] if error else T["muted"])
+            style(self.status, fg='pink' if error else 'muted')
+            self.status.config(text=text)
         if error:
             self.app.glitch.now(strong=True)
 
     def section(self, f: tk.Frame, title: str, fill: bool = True) -> tk.Frame:
         """A flat panel with an uppercase micro-label; returns the inside to add to."""
-        outer = tk.Frame(f, bg=T["line"], padx=1, pady=1)
+        outer = style(tk.Frame(f, padx=1, pady=1), bg='line')
         outer.pack(fill='x' if fill else 'none', padx=24, pady=(0, 12), anchor='w')
-        inner = tk.Frame(outer, bg=T["panel"], padx=16, pady=12)
+        inner = style(tk.Frame(outer, padx=16, pady=12), bg='panel')
         inner.pack(fill='both', expand=True)
         if title:
-            label(inner, title.upper(), self.app.font(8), fg=T["muted"]).pack(anchor='w', pady=(0, 8))
+            label(inner, title.upper(), self.app.font(8), fg='muted').pack(anchor='w', pady=(0, 8))
         return inner
 
     def row(self, parent: tk.Frame, text: str, hint: str = '') -> tk.Frame:
         """A line: the name on the left; returns the frame the control goes into."""
-        r = tk.Frame(parent, bg=T["panel"])
+        r = style(tk.Frame(parent), bg='panel')
         r.pack(fill='x', pady=4)
-        col = tk.Frame(r, bg=T["panel"], width=190)
+        col = style(tk.Frame(r, width=190), bg='panel')
         col.pack(side='left', anchor='n')
         col.pack_propagate(False)
         name = label(col, text, self.app.font(10))
         name.pack(anchor='w', fill='x')
         col.configure(height=name.winfo_reqheight())   # a fixed-width column has no height of its own
-        right = tk.Frame(r, bg=T["panel"])
+        right = style(tk.Frame(r), bg='panel')
         right.pack(side='left', fill='x', expand=True)
         if hint:
-            label(r, hint, self.app.font(8, False), fg=T["dim"]).pack(side='right')
+            label(r, hint, self.app.font(8, False), fg='dim').pack(side='right')
         return right
 
     def missing(self, f: tk.Frame, tool: str, what: str) -> None:
         box = self.section(f, '')
         label(box, _("{tool} isn't installed here, so this page can't {what}.").format(
-            tool=tool, what=what), self.app.font(10), fg=T["gold"], wraplength=640).pack(anchor='w')
+            tool=tool, what=what), self.app.font(10), fg='gold', wraplength=640).pack(anchor='w')
 
 
 class App:
@@ -147,7 +148,8 @@ class App:
         from .pages import PAGES, SIDEBAR
         self.root = tk.Tk(className=APP_CLASS)
         self.root.title(APP_NAME)
-        self.root.configure(bg=T["bg"])
+        T.watch(self.root)      # follows the theme and glitch switches live
+        style(self.root, bg='bg')
         self.root.geometry("1080x720")
         self.root.minsize(760, 520)
         self.root.option_add('*Font', 'TkDefaultFont')
@@ -239,53 +241,53 @@ class App:
 
     # --- layout
     def _build(self):
-        side = tk.Frame(self.root, bg=T["panel"], width=268)
+        side = style(tk.Frame(self.root, width=268), bg='panel')
         side.pack(side='left', fill='y')
         side.pack_propagate(False)
-        head = tk.Frame(side, bg=T["panel"])
+        head = style(tk.Frame(side), bg='panel')
         head.pack(fill='x', padx=16, pady=(14, 8))
-        self.logo = GlitchText(head, APP_NAME.upper(), self.font(11), T["panel"], T["accent"])
+        self.logo = GlitchText(head, APP_NAME.upper(), self.font(11), 'panel', 'accent')
         self.logo.pack(anchor='w')
         self.glitch.add(self.logo)
         self.search_var = tk.StringVar()
         self.search_entry = entry(side, self.font(10), 22)
         self.search_entry.configure(textvariable=self.search_var)
         self.search_entry.pack(fill='x', padx=16, pady=(0, 4), ipady=4)
-        self.hint = label(side, _("Search every setting"), self.font(8, False), fg=T["dim"])
+        self.hint = label(side, _("Search every setting"), self.font(8, False), fg='dim')
         self.hint.pack(fill='x', padx=16, pady=(0, 8))
         self.search_var.trace_add('write', lambda *_a: self.on_search())
         self.search_entry.bind('<Return>', lambda _e: self.open_first_result())
         self.search_entry.bind('<Escape>', lambda _e: self.search_var.set(''))
         rule(side).pack(fill='x')
-        self.list = tk.Frame(side, bg=T["panel"])
+        self.list = style(tk.Frame(side), bg='panel')
         self.list.pack(fill='both', expand=True, pady=6)
         for key in self.sidebar_order:
             page = self.pages[key]
-            item = tk.Label(self.list, text='  ' + _(page.title), font=self.font(10), anchor='w',
-                            bg=T["panel"], fg=T["muted"], padx=10, pady=5, cursor='hand2',
-                            takefocus=1)
+            item = style(tk.Label(self.list, text='  ' + _(page.title), font=self.font(10),
+                                  anchor='w', padx=10, pady=5, cursor='hand2', takefocus=1),
+                         bg='panel', fg='muted')
             item.pack(fill='x')
             item.bind('<ButtonRelease-1>', lambda _e, k=key: self.open_page(k))
             item.bind('<Return>', lambda _e, k=key: self.open_page(k))
             item.bind('<Enter>', lambda _e, k=key: self._hover(k, True))
             item.bind('<Leave>', lambda _e, k=key: self._hover(k, False))
             self.items[key] = item
-        tk.Frame(self.root, bg=T["line"], width=1).pack(side='left', fill='y')
-        right = tk.Frame(self.root, bg=T["bg"])
+        style(tk.Frame(self.root, width=1), bg='line').pack(side='left', fill='y')
+        right = style(tk.Frame(self.root), bg='bg')
         right.pack(side='left', fill='both', expand=True)
-        self.title_bar = tk.Frame(right, bg=T["bg"])
+        self.title_bar = style(tk.Frame(right), bg='bg')
         self.title_bar.pack(fill='x', padx=24, pady=(18, 6))
-        self.title = GlitchText(self.title_bar, '', self.font(16), T["bg"])
+        self.title = GlitchText(self.title_bar, '', self.font(16), 'bg')
         self.title.pack(anchor='w')
         self.glitch.add(self.title)
         Strip(right).pack(fill='x', padx=24, pady=(0, 12))
-        self.body = tk.Frame(right, bg=T["bg"])
+        self.body = style(tk.Frame(right), bg='bg')
         self.body.pack(fill='both', expand=True)
-        self.results = tk.Frame(right, bg=T["bg"])
+        self.results = style(tk.Frame(right), bg='bg')
 
     def _hover(self, key: str, on: bool):
         if self.current is not self.pages[key]:
-            self.items[key].config(bg=T["hover"] if on else T["panel"])
+            style(self.items[key], bg='hover' if on else 'panel')
 
     # --- pages
     def open_page(self, key: str, burst: bool = True):
@@ -297,11 +299,10 @@ class App:
                 self.current.frame.pack_forget()
         for k, item in self.items.items():
             on = k == key
-            item.config(bg=T["accent"] if on else T["panel"],
-                        fg=T["on_accent"] if on else T["muted"])
+            style(item, bg='accent' if on else 'panel', fg='on_accent' if on else 'muted')
         self.current = page
         self.body.pack(fill='both', expand=True)
-        self.title.set_text(_(page.title).upper(), T["text"])
+        self.title.set_text(_(page.title).upper(), 'text')
         page.mount(self.body).pack(fill='both', expand=True)
         page.enter()
         if burst:
@@ -338,17 +339,17 @@ class App:
         for w in self.results.winfo_children():
             w.destroy()
         self.results.pack(fill='both', expand=True)
-        label(self.results, _("Results").upper(), self.font(8), fg=T["muted"],
-              bg=T["bg"]).pack(anchor='w', padx=24, pady=(4, 6))
+        label(self.results, _("Results").upper(), self.font(8), fg='muted',
+              bg='bg').pack(anchor='w', padx=24, pady=(4, 6))
         if not self.search_results:
             label(self.results, _("Nothing matches. Try another word."), self.font(10),
-                  fg=T["muted"], bg=T["bg"]).pack(anchor='w', padx=24)
+                  fg='muted', bg='bg').pack(anchor='w', padx=24)
         for shown, target in self.search_results:
-            row = tk.Label(self.results, text=shown, font=self.font(10), anchor='w',
-                           bg=T["panel"], fg=T["text"], padx=12, pady=6, cursor='hand2')
+            row = style(tk.Label(self.results, text=shown, font=self.font(10), anchor='w',
+                                 padx=12, pady=6, cursor='hand2'), bg='panel', fg='text')
             row.pack(fill='x', padx=24, pady=1)
-            row.bind('<Enter>', lambda _e, r=row: r.config(bg=T["hover"], fg=T["accent"]))
-            row.bind('<Leave>', lambda _e, r=row: r.config(bg=T["panel"], fg=T["text"]))
+            row.bind('<Enter>', lambda _e, r=row: style(r, bg='hover', fg='accent'))
+            row.bind('<Leave>', lambda _e, r=row: style(r, bg='panel', fg='text'))
             row.bind('<ButtonRelease-1>', lambda _e, t=target: self.go(t))
 
     def go(self, target: str):

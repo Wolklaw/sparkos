@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>SparkOS</vendor>
+  <vendor_url>https://github.com/Wolklaw/sparkos</vendor_url>
+
+  <!-- The helper sets the sign-in default theme and glitch switch in /etc/spark/appearance.json.
+       It runs no other command. An administrator's password is needed each time. -->
+  <action id="dev.wolklaw.spark.appearance.set-default">
+    <description>Change the sign-in screen and default look of this PC</description>
+    <description xml:lang="fr">Changer l'écran de connexion et l'apparence par défaut de cet ordinateur</description>
+    <message>Authentication is required to change the default look</message>
+    <message xml:lang="fr">Une authentification est requise pour changer l'apparence par défaut</message>
+    <icon_name>preferences-desktop-theme</icon_name>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/spark-appearance-helper</annotate>
+  </action>
+</policyconfig>

@@ -48,17 +48,33 @@ jobs:
         run: |
           # a session bus for the MPRIS tests (gdbus calls Spark Media like a desktop shell does), and
           # heif-enc to make an AVIF here
-          dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth \
+          dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth python3-pillow-tk \
             mesa-dri-drivers shared-mime-info dbus-daemon dbus-tools glib2 libheif-tools
           cd files/spark-media
-          xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- \
-            python3 -m unittest discover -s tests -v 2>&1 | tee /tmp/tests.txt
+          SPARK_SHOT_DIR="$RUNNER_TEMP/shots-en" xvfb-run -a -s "-screen 0 1920x1080x24" \
+            dbus-run-session -- python3 -m unittest discover -s tests -v 2>&1 | tee /tmp/tests.txt
           rc=${PIPESTATUS[0]}
           { echo "### Tests in Fedora: $(tail -n 1 /tmp/tests.txt)"
             echo '```'; grep -E '^(speed|scan|raw|mime|heif|mpris):' /tmp/tests.txt || true; echo '```'
             if [ "$rc" != 0 ]; then echo '```'; sed -n '/^=====/,$p' /tmp/tests.txt | head -300; echo '```'; fi
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
+
+      - name: Tests in French (SPARK_LANG=fr, with the text width checks)
+        run: |
+          cd files/spark-media
+          SPARK_LANG=fr SPARK_SHOT_DIR="$RUNNER_TEMP/shots-fr" xvfb-run -a -s "-screen 0 1920x1080x24" \
+            dbus-run-session -- python3 -m unittest discover -s tests -v
+
+      - name: Look screenshots (theme and glitch, both languages)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: look-shots-spark-media
+          path: |
+            ${{ runner.temp }}/shots-en
+            ${{ runner.temp }}/shots-fr
+          if-no-files-found: ignore
 
       - name: Screenshots (Xvfb, invented music and photos)
         if: success() || failure()

@@ -19,7 +19,7 @@ from .engine import DISPLAY, CalcError, Num, Result, format_number
 from .keypad import LAYOUTS, Key, Keypad
 from .text import DECIMAL, t
 from .widgets import (MONO_FAMILIES, T, Glitch, GlitchPanel, GlitchText, IconButton, Mark,
-                      Segmented, Strip, WolkButton)
+                      Segmented, Strip, WolkButton, follow, style)
 
 BASE_ORDER = (16, 10, 8, 2)
 ENTRY_SIZES = (26, 21, 17, 14, 12)
@@ -106,6 +106,7 @@ class App:
         self.root = tk.Tk(className=APP_CLASS)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
+        T.watch(self.root)                        # follow the theme and glitch switches live
         self.scale = detect_scale(self.root)
         try:
             self.root.tk.call('tk', 'scaling', self.scale * 96 / 72)
@@ -162,15 +163,15 @@ class App:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(t('status.crashed'), T["pink"])
+        self.set_status(t('status.crashed'), 'pink')
         self.glitch.now(self.title, strong=True)
 
     # ─── Building ─────────────────────────────────────────────
 
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(320), px(480))
         icon = load_icon(root)
@@ -178,47 +179,48 @@ class App:
             root.iconphoto(True, icon)
             self._icon = icon
 
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(30), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK CALC", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="", bg=bg, fg=T["accent"], font=self.font(7),
-                               anchor="w")
+        self.status = style(tk.Label(col, text="", font=self.font(7), anchor="w"),
+                            bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7), padx=px(6), pady=px(2),
+                       highlightthickness=1),
+              bg='panel', fg='muted', highlightbackground='line').pack(
+                  side="right", anchor="n", pady=(px(4), 0))
         self.hist_button = IconButton(head, "history", self.toggle_history, px(26))
         self.hist_button.pack(side="right", anchor="n", padx=(0, px(8)))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
 
-        bar = tk.Frame(root, bg=bg)
+        bar = style(tk.Frame(root), bg=bg)
         bar.pack(fill="x", padx=px(12), pady=(px(8), px(4)))
         self.modes = Segmented(bar, [(t(f'mode.{m}').upper(), m) for m in MODES], self.mode,
                                self.set_mode, self.font(8))
         self.modes.pack(side="left")
-        self.opts = tk.Frame(bar, bg=bg)
+        self.opts = style(tk.Frame(bar), bg=bg)
         self.opts.pack(side="right")
         self.angle_seg = Segmented(self.opts, [(t('angle.deg'), 'deg'), (t('angle.rad'), 'rad')],
                                    self.angle, self.set_angle, self.font(8))
         self.bits_seg = Segmented(self.opts, [(str(b), str(b)) for b in prog.BITS],
                                   str(self.bits), lambda v: self.set_bits(int(v)), self.font(8))
 
-        main = tk.Frame(root, bg=bg)
+        main = style(tk.Frame(root), bg=bg)
         main.pack(fill="both", expand=True, padx=px(12), pady=(px(4), px(12)))
-        self.hist = tk.Frame(main, bg=bg, width=px(240))
-        self.calc = tk.Frame(main, bg=bg)
+        self.hist = style(tk.Frame(main, width=px(240)), bg=bg)
+        self.calc = style(tk.Frame(main), bg=bg)
         if self.history_on:
             self.hist.pack(side="right", fill="y", padx=(px(10), 0))
         self.calc.pack(side="left", fill="both", expand=True)
         self._build_display()
         self._build_memory()
-        self.pad_holder = tk.Frame(self.calc, bg=bg)
+        self.pad_holder = style(tk.Frame(self.calc), bg=bg)
         self.pad_holder.pack(fill="both", expand=True, pady=(px(2), 0))
         self._build_history()
 
@@ -251,44 +253,43 @@ class App:
 
     def _build_display(self):
         px = self.px
-        self.display = GlitchPanel(self.calc, bg=T["panel"])
+        self.display = GlitchPanel(self.calc, bg='panel')
         self.display.pack(fill="x")
         inner = self.display.inner
-        self.line = tk.Label(inner, text="", bg=T["panel"], fg=T["muted"],
-                             font=self.font(9, False), anchor="e")
+        self.line = style(tk.Label(inner, text="", font=self.font(9, False), anchor="e"),
+                          bg='panel', fg='muted')
         self.line.pack(fill="x", padx=px(10), pady=(px(8), 0))
         self.entry_var = tk.StringVar(master=self.root)
-        self.entry = tk.Entry(inner, textvariable=self.entry_var, font=self.tkfont(ENTRY_SIZES[0]),
-                              bg=T["panel"], fg=T["text"], insertbackground=T["accent"],
-                              insertwidth=px(2), relief="flat", bd=0, highlightthickness=0,
-                              justify="right", selectbackground=T["line2"],
-                              selectforeground=T["text"], exportselection=False)
+        self.entry = style(tk.Entry(inner, textvariable=self.entry_var,
+                                    font=self.tkfont(ENTRY_SIZES[0]), insertwidth=px(2),
+                                    relief="flat", bd=0, highlightthickness=0, justify="right",
+                                    exportselection=False),
+                           bg='panel', fg='text', insertbackground='accent',
+                           selectbackground='line2', selectforeground='text')
         self.entry.pack(fill="x", padx=px(10))
-        self.note = tk.Label(inner, text="", bg=T["panel"], fg=T["muted"],
-                             font=self.font(8, False), anchor="e", justify="right")
+        self.note = style(tk.Label(inner, text="", font=self.font(8, False), anchor="e",
+                                   justify="right"), bg='panel', fg='muted')
         self.note.pack(fill="x", padx=px(10), pady=(0, px(8)))
         self.note.bind('<Configure>', lambda e: self.note.configure(wraplength=max(50, e.width)))
 
-        self.rows = tk.Frame(inner, bg=T["panel"])
+        self.rows = style(tk.Frame(inner), bg='panel')
         self.row_parts: Dict[int, Tuple[tk.Frame, tk.Label, tk.Label]] = {}
         for base in BASE_ORDER:
-            row = tk.Frame(self.rows, bg=T["panel"], cursor="hand2")
+            row = style(tk.Frame(self.rows, cursor="hand2"), bg='panel')
             row.pack(fill="x", padx=(0, px(10)), pady=px(1))
-            marker = tk.Frame(row, bg=T["panel"], width=px(3))
+            marker = style(tk.Frame(row, width=px(3)), bg='panel')
             marker.pack(side="left", fill="y")
-            name = tk.Label(row, text=t(f'base.{prog.BASES[base]}'), bg=T["panel"],
-                            fg=T["muted"], font=self.font(8), width=4, anchor="w",
-                            cursor="hand2")
+            name = style(tk.Label(row, text=t(f'base.{prog.BASES[base]}'), font=self.font(8),
+                                  width=4, anchor="w", cursor="hand2"), bg='panel', fg='muted')
             name.pack(side="left", padx=(px(7), px(6)), anchor="n")
-            value = tk.Label(row, text="0", bg=T["panel"], fg=T["text"],
-                             font=self.font(9, False), anchor="w", justify="left",
-                             cursor="hand2")
+            value = style(tk.Label(row, text="0", font=self.font(9, False), anchor="w",
+                                   justify="left", cursor="hand2"), bg='panel', fg='text')
             value.pack(side="left", fill="x", expand=True)
             value.bind('<Configure>', lambda e, v=value: v.configure(wraplength=max(50, e.width)))
             for w in (row, name, value, marker):
                 w.bind('<ButtonRelease-1>', lambda _e, b=base: self.set_base(b))
             self.row_parts[base] = (marker, name, value)
-        tk.Frame(self.rows, bg=T["panel"], height=px(6)).pack()
+        style(tk.Frame(self.rows, height=px(6)), bg='panel').pack()
 
         e = self.entry
         e.bind('<Key>', self._on_key)
@@ -307,7 +308,7 @@ class App:
 
     def _build_memory(self):
         px = self.px
-        row = tk.Frame(self.calc, bg=T["bg"], height=px(30))
+        row = style(tk.Frame(self.calc, height=px(30)), bg='bg')
         row.pack(fill="x", pady=(px(6), 0))
         row.grid_propagate(False)
         row.rowconfigure(0, weight=1)
@@ -318,32 +319,26 @@ class App:
             key = Key(row, label, action, 'mem', self.press, self.font(9))
             key.grid(row=0, column=i, sticky="nsew")
         row.columnconfigure(5, weight=3)
-        self.mem_label = tk.Label(row, text="", bg=T["bg"], fg=T["muted"], font=self.font(8),
-                                  anchor="e")
+        self.mem_label = style(tk.Label(row, text="", font=self.font(8), anchor="e"),
+                               bg='bg', fg='muted')
         self.mem_label.grid(row=0, column=5, sticky="nsew", padx=(px(6), px(2)))
 
     def _build_history(self):
         px = self.px
-        top = tk.Frame(self.hist, bg=T["bg"])
+        top = style(tk.Frame(self.hist), bg='bg')
         top.pack(fill="x", pady=(0, px(4)))
-        tk.Label(top, text=t('history.title').upper(), bg=T["bg"], fg=T["muted"],
-                 font=self.font(8)).pack(side="left")
+        style(tk.Label(top, text=t('history.title').upper(), font=self.font(8)),
+              bg='bg', fg='muted').pack(side="left")
         WolkButton(top, t('history.clear'), self.clear_history, self.font(7),
                    padx=px(6), pady=px(1)).pack(side="right")
-        self.htext = tk.Text(self.hist, bg=T["panel"], fg=T["text"], bd=0, width=1,
-                             highlightthickness=1, highlightbackground=T["line"],
-                             highlightcolor=T["line"], wrap="char", cursor="arrow",
-                             padx=px(10), pady=px(8), takefocus=0, font=self.font(9, False),
-                             selectbackground=T["panel"], inactiveselectbackground=T["panel"],
-                             spacing1=0, spacing3=0)
+        self.htext = style(tk.Text(self.hist, bd=0, width=1, highlightthickness=1, wrap="char",
+                                   cursor="arrow", padx=px(10), pady=px(8), takefocus=0,
+                                   font=self.font(9, False), spacing1=0, spacing3=0),
+                           bg='panel', fg='text', highlightbackground='line',
+                           highlightcolor='line', selectbackground='panel',
+                           inactiveselectbackground='panel')
         self.htext.pack(fill="both", expand=True)
-        self.htext.tag_configure('expr', foreground=T["muted"], justify="right",
-                                 font=self.font(9, False))
-        self.htext.tag_configure('res', foreground=T["text"], justify="right",
-                                 font=self.font(11), spacing3=px(10))
-        self.htext.tag_configure('hint', foreground=T["dim"], font=self.font(8, False),
-                                 spacing1=px(6))
-        self.htext.tag_configure('hover', background=T["hover"])
+        follow(self.htext, self._style_history)
         self.htext.configure(state="disabled")
         # bound once; the item under the pointer is found from its tag (e3: sum, r3: answer)
         self._hovered: Optional[str] = None
@@ -376,7 +371,7 @@ class App:
                 self._set_entry(prog.to_base(v, self.base, self.bits), fresh=True)
                 self.last = Result(v, prog.to_base(v, self.base, self.bits), True, changed)
                 if changed:
-                    self.set_status(t('status.wrapped', bits=self.bits), T["gold"])
+                    self.set_status(t('status.wrapped', bits=self.bits), 'gold')
             else:
                 text, _ = format_number(Fraction(value), comma=self.comma)
                 self._set_entry(text, fresh=True)
@@ -434,9 +429,17 @@ class App:
             self._set_entry(text, fresh=True)
             self.last = Result(w, text, True, w != value)
             if w != value:
-                self.set_status(t('status.wrapped', bits=bits), T["gold"])
+                self.set_status(t('status.wrapped', bits=bits), 'gold')
         self.ans_prog = prog.wrap(self.ans_prog, bits)
         self._preview()
+
+    def _style_history(self):
+        px, h = self.px, self.htext
+        h.tag_configure('expr', foreground=T["muted"], justify="right", font=self.font(9, False))
+        h.tag_configure('res', foreground=T["text"], justify="right", font=self.font(11),
+                        spacing3=px(10))
+        h.tag_configure('hint', foreground=T["dim"], font=self.font(8, False), spacing1=px(6))
+        h.tag_configure('hover', background=T["hover"])
 
     def set_base(self, base: int):
         if base == self.base:
@@ -453,8 +456,8 @@ class App:
     def _paint_base(self):
         for base, (marker, name, _value) in self.row_parts.items():
             on = base == self.base
-            marker.configure(bg=T["accent"] if on else T["panel"])
-            name.configure(fg=T["accent"] if on else T["muted"])
+            style(marker, bg='accent' if on else 'panel')
+            style(name, fg='accent' if on else 'muted')
         pad = self.pads.get('programmer')
         if pad is not None:
             allowed = HEX_DIGITS[:self.base]
@@ -492,7 +495,8 @@ class App:
         if not self._internal:
             self.fresh = False
             self.recall = None
-            self.note.configure(text="", fg=T["muted"])
+            self.note.configure(text="")
+            style(self.note, fg='muted')
         self._fit_font()
         self._preview()
 
@@ -557,7 +561,8 @@ class App:
         if kind == 'clear':
             self._set_entry('', fresh=False)
             self.line.configure(text="")
-            self.note.configure(text="", fg=T["muted"])
+            self.note.configure(text="")
+            style(self.note, fg='muted')
             self._show_rows(None)
             self.entry.focus_set()
             return
@@ -649,21 +654,25 @@ class App:
         self.line.configure(text=f"{text} {'=' if r.exact else chr(0x2248)}")
         self._set_entry(r.text, fresh=True)
         if r.wrapped:
-            self.note.configure(text=t('display.wrapped', bits=self.bits), fg=T["gold"])
-            self.set_status(t('status.wrapped', bits=self.bits), T["gold"])
+            self.note.configure(text=t('display.wrapped', bits=self.bits))
+            style(self.note, fg='gold')
+            self.set_status(t('status.wrapped', bits=self.bits), 'gold')
         elif not r.exact:
-            self.note.configure(text=t('display.rounded', digits=DISPLAY), fg=T["muted"])
-            self.set_status(t('status.rounded', digits=DISPLAY), T["muted"])
+            self.note.configure(text=t('display.rounded', digits=DISPLAY))
+            style(self.note, fg='muted')
+            self.set_status(t('status.rounded', digits=DISPLAY), 'muted')
         else:
-            self.note.configure(text="", fg=T["muted"])
-            self.set_status(t('status.exact'), T["accent"])
+            self.note.configure(text="")
+            style(self.note, fg='muted')
+            self.set_status(t('status.exact'), 'accent')
         if self.programmer:
             self._show_rows(r.value)
         self.glitch.now(self.display)
 
     def _error(self, exc: CalcError):
-        self.note.configure(text=exc.message(), fg=T["pink"])
-        self.set_status(t('status.error'), T["pink"])
+        self.note.configure(text=exc.message())
+        style(self.note, fg='pink')
+        self.set_status(t('status.error'), 'pink')
         if exc.pos is not None:
             self.entry.icursor(exc.pos)
             self._show_cursor()
@@ -718,7 +727,7 @@ class App:
             except CalcError as exc:
                 self._error(exc)
                 return
-            self.set_status(t('status.memory'), T["accent"])
+            self.set_status(t('status.memory'), 'accent')
         self._paint_memory()
 
     def _paint_memory(self):
@@ -744,11 +753,11 @@ class App:
             try:
                 text = self.calculate(self.entry.get()).text
             except CalcError:
-                self.set_status(t('status.nothing'), T["muted"])
+                self.set_status(t('status.nothing'), 'muted')
                 return 'break'
         self.root.clipboard_clear()
         self.root.clipboard_append(text)
-        self.set_status(t('status.copied'), T["accent"])
+        self.set_status(t('status.copied'), 'accent')
         return 'break'
 
     def paste(self, _event=None):
@@ -881,14 +890,17 @@ class App:
     # ─── Status, closing ──────────────────────────────────────
 
     def set_status(self, text: str, colour: str, revert_ms: int = 2500):
-        self.status.configure(text=text, fg=colour)
+        """colour is a palette key ('accent', 'gold', 'pink', 'muted')."""
+        self.status.configure(text=text)
+        style(self.status, fg=colour)
         if self._status_id:
             self.root.after_cancel(self._status_id)
         self._status_id = self.root.after(revert_ms, self._status_idle)
 
     def _status_idle(self):
         self._status_id = None
-        self.status.configure(text=t('status.ready'), fg=T["accent"])
+        self.status.configure(text=t('status.ready'))
+        style(self.status, fg='accent')
 
     def close(self):
         try:                              # glitch frames and other short timers still queued

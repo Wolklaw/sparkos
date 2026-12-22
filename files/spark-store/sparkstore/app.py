@@ -23,8 +23,8 @@ from .catalog import Catalog
 from .core import load_json, log, reduced_motion, save_json
 from .jobs import DONE, FAILED, RUNNING, WAITING, Job, JobQueue
 from .text import t
-from .ui import Icons, Progress, SearchBox, TabBar, style
-from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, Mark, Strip, WolkButton
+from .ui import Icons, Progress, SearchBox, TabBar, ttk_style
+from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, Mark, Strip, WolkButton, style
 from . import core
 
 TABS = ('home', 'installed', 'updates', 'queue')
@@ -107,7 +107,8 @@ class Store:
         self.offline = offline or os.environ.get('SPARK_STORE_OFFLINE') == '1'
         self.glitch = Glitch(self.root, enabled=not reduced_motion()
                              and self.settings.get("glitch", True) is not False)
-        style(self.root)
+        T.watch(self.root)      # follows the theme and glitch switches live
+        ttk_style(self.root)
         self.icons = Icons(self.root)
         self.headings: List[Any] = []
 
@@ -186,13 +187,13 @@ class Store:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(t('status.wrong'), T["pink"])
+        self.set_status(t('status.wrong'), 'pink')
         self.glitch.now(self.title, strong=True)
 
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'   # bg is a palette key
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(820), px(540))
         icon = load_icon(root)
@@ -200,21 +201,22 @@ class Store:
             root.iconphoto(True, icon)
             self._icon = icon
 
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
         self.mark.bind("<ButtonRelease-1>", lambda _e: self.go('home'))
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK STORE", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="", bg=bg, fg=T["accent"], font=self.font(7),
-                               anchor="w")
+        self.status = style(tk.Label(col, text="", font=self.font(7), anchor="w"),
+                            bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7), padx=px(6), pady=px(2),
+                       highlightthickness=1),
+              bg='panel', fg='muted', highlightbackground='line').pack(
+                  side="right", anchor="n", pady=(px(4), 0))
         self.search = SearchBox(head, t('search.placeholder'), self.font(10, False), px, 34,
                                 self._search_changed, self._search_enter)
         self.search.pack(side="right", padx=(0, px(12)))
@@ -222,13 +224,13 @@ class Store:
         self.strip.pack(fill="x")
         self.tabs = TabBar(root, [(k, t(f'tab.{k}')) for k in TABS], self.go, self.font(9), px)
         self.tabs.pack(fill="x", padx=px(10), pady=(px(6), 0))
-        tk.Frame(root, bg=T["line"], height=1).pack(fill="x")
+        style(tk.Frame(root, height=1), bg='line').pack(fill="x")
 
         # the queue bar, shown while there is work or a failure to see
-        self.qbar = tk.Frame(root, bg=T["panel"], highlightthickness=1,
-                             highlightbackground=T["line"])
-        self.qbar_text = tk.Label(self.qbar, text="", font=self.font(8), bg=T["panel"],
-                                  fg=T["accent"], anchor="w")
+        self.qbar = style(tk.Frame(root, highlightthickness=1),
+                          bg='panel', highlightbackground='line')
+        self.qbar_text = style(tk.Label(self.qbar, text="", font=self.font(8), anchor="w"),
+                               bg='panel', fg='accent')
         self.qbar_text.pack(side="left", padx=(px(12), px(10)), pady=px(7))
         WolkButton(self.qbar, t('qbar.view'), lambda: self.go('queue'), self.font(8),
                    padx=10, pady=3).pack(side="right", padx=px(8), pady=px(4))
@@ -236,7 +238,7 @@ class Store:
         self.qbar_progress.pack(side="right", padx=px(8))
         self.qbar_shown = False
 
-        self.body = tk.Frame(root, bg=bg)
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True)
 
         root.bind("<KeyPress>", self._key)
@@ -284,7 +286,7 @@ class Store:
                 break
             self.bg_count -= 1
             if isinstance(result, Exception):
-                self.set_status(t('status.wrong'), T["pink"])
+                self.set_status(t('status.wrong'), 'pink')
                 continue
             try:
                 done(result)
@@ -355,7 +357,7 @@ class Store:
                            int(new.mtime) == int(old.mtime) and new.size == old.size):
             return
         self.catalog_busy = True
-        self.set_status(t('status.reading_catalog'), T["accent"], hold_ms=60000)
+        self.set_status(t('status.reading_catalog'), 'accent', hold_ms=60000)
         self.bg(lambda: Catalog(sources).load(), self._catalog_loaded)
 
     def refresh_catalog(self):
@@ -504,7 +506,7 @@ class Store:
         if flatpak.is_flatpakrepo(target):
             repo = flatpak.read_flatpakrepo(flatpak.local_path(target))
             if repo is None:
-                self.set_status(t('link.bad_repo'), T["pink"], hold_ms=8000)
+                self.set_status(t('link.bad_repo'), 'pink', hold_ms=8000)
                 self.glitch.now(self.title, strong=True)
                 return
             self.open_app(repo)
@@ -512,7 +514,7 @@ class Store:
         if flatpak.is_flatpakref(target):
             ref = flatpak.read_flatpakref(flatpak.local_path(target))
             if ref is None:
-                self.set_status(t('link.bad_ref'), T["pink"], hold_ms=8000)
+                self.set_status(t('link.bad_ref'), 'pink', hold_ms=8000)
                 self.glitch.now(self.title, strong=True)
                 return
             if self.catalog_busy and ref.from_flathub:
@@ -522,7 +524,7 @@ class Store:
             return
         app_id = flatpak.app_id_from_link(target)
         if not app_id:
-            self.set_status(t('link.bad', link=target[:60]), T["pink"], hold_ms=8000)
+            self.set_status(t('link.bad', link=target[:60]), 'pink', hold_ms=8000)
             self.glitch.now(self.title, strong=True)
             return
         if self.catalog_busy:
@@ -531,7 +533,7 @@ class Store:
         if self.pages['app'].subject_for(app_id) is not None:
             self.open_app(app_id)
         else:
-            self.set_status(t('link.not_found', id=app_id), T["gold"], hold_ms=8000)
+            self.set_status(t('link.not_found', id=app_id), 'gold', hold_ms=8000)
             self.go('search', app_id.rsplit('.', 1)[-1])
             self.search.set(app_id.rsplit('.', 1)[-1], fire=False)
 
@@ -662,16 +664,16 @@ class Store:
 
     def launch_spark(self, sp: sparkapps.SparkApp):
         if sparkapps.launch(sp):
-            self.set_status(t('status.opening', name=sp.name), T["accent"])
+            self.set_status(t('status.opening', name=sp.name), 'accent')
         else:
-            self.set_status(t('status.open_failed', name=sp.name), T["pink"])
+            self.set_status(t('status.open_failed', name=sp.name), 'pink')
 
     def launch_id(self, app_id: str):
         name = self.name_of(app_id)
         if flatpak.launch(app_id):
-            self.set_status(t('status.opening', name=name), T["accent"])
+            self.set_status(t('status.opening', name=name), 'accent')
         else:
-            self.set_status(t('status.open_failed', name=name), T["pink"])
+            self.set_status(t('status.open_failed', name=name), 'pink')
 
     def _jobs_changed(self, jobs: List[Job]):
         refresh_installed = False
@@ -681,10 +683,10 @@ class Store:
             self.handled.add(job.id)         # report each finished job once
             name = job.title
             if job.state == DONE:
-                self.set_status(t(f'done.{job.kind}', name=name), T["accent"], hold_ms=6000)
+                self.set_status(t(f'done.{job.kind}', name=name), 'accent', hold_ms=6000)
                 self.glitch.now(self.title)
             elif job.state == FAILED:
-                self.set_status(t(f'failed.{job.kind}', name=name), T["pink"], hold_ms=10000)
+                self.set_status(t(f'failed.{job.kind}', name=name), 'pink', hold_ms=10000)
                 self.glitch.now(self.title, self.strip, strong=True)
             if job.kind in ('install', 'install_ref', 'remove', 'update', 'update_all',
                             'addon_install', 'addon_remove', 'unused'):
@@ -735,16 +737,17 @@ class Store:
             waiting = len(active) - 1
             if waiting > 0:
                 text += "  ·  " + t('qbar.waiting', n=waiting)
-            colour = T["accent"]
+            colour = 'accent'
             self.qbar_progress.set(current.progress)
         elif active:
-            text, colour = f"● {t('qbar.starting')}", T["accent"]
+            text, colour = f"● {t('qbar.starting')}", 'accent'
             self.qbar_progress.set(0.0)
         else:
             text = "● " + t('qbar.failed', n=len(failed))
-            colour = T["pink"]
+            colour = 'pink'
             self.qbar_progress.set(0.0)
-        self.qbar_text.config(text=text, fg=colour)
+        style(self.qbar_text, fg=colour)
+        self.qbar_text.config(text=text)
         if not self.qbar_shown:
             self.qbar.pack(side="bottom", fill="x", before=self.body)
             self.qbar_shown = True
@@ -784,41 +787,43 @@ class Store:
         chips = []
         job = self.queue.for_app(app.id)
         if job is not None and job.state in (RUNNING, WAITING):
-            chips.append((t(f'doing.{job.kind}') + "…", T["gold"], False))
+            chips.append((t(f'doing.{job.kind}') + "…", 'gold', False))
         if app.kind == 'spark':
             sp = self.spark_by_id.get(app.id)
             if sp is not None and sp.installed == 'system':
-                chips.append((t('chip.in_sparkos'), T["accent"], False))
+                chips.append((t('chip.in_sparkos'), 'accent', False))
             elif sp is not None and sp.installed == 'user':
-                chips.append((t('chip.installed'), T["accent"], True))
+                chips.append((t('chip.installed'), 'accent', True))
             else:
-                chips.append((t('chip.optional'), T["muted"], False))
+                chips.append((t('chip.optional'), 'muted', False))
             return chips
         if app.id in self.installed:
-            chips.append((t('chip.installed'), T["accent"], True))
+            chips.append((t('chip.installed'), 'accent', True))
         if app.verified:
-            chips.append((t('chip.verified'), T["accent"], False))
+            chips.append((t('chip.verified'), 'accent', False))
         if app.proprietary:
-            chips.append((t('chip.proprietary'), T["gold"], False))
+            chips.append((t('chip.proprietary'), 'gold', False))
         return chips
 
     # — status line —
     def _status_idle(self):
         self._status_id = None
         if self.catalog_busy:
-            text, colour = t('status.reading_catalog'), T["accent"]
+            text, colour = t('status.reading_catalog'), 'accent'
         elif not self.flatpak_ok:
-            text, colour = t('status.no_flatpak'), T["gold"]
+            text, colour = t('status.no_flatpak'), 'gold'
         elif self.catalog.apps:
-            text, colour = t('status.ready', n=len(self.catalog.apps)), T["accent"]
+            text, colour = t('status.ready', n=len(self.catalog.apps)), 'accent'
         else:
-            text, colour = t('status.no_catalog'), T["gold"]
-        self.status.config(text=f"● {text}", fg=colour)
+            text, colour = t('status.no_catalog'), 'gold'
+        style(self.status, fg=colour)
+        self.status.config(text=f"● {text}")
 
-    def set_status(self, text: str, colour: str = T["accent"], hold_ms: int = 4000):
+    def set_status(self, text: str, colour: str = 'accent', hold_ms: int = 4000):
         if self.closed:
             return
-        self.status.config(text=f"● {text.upper()}", fg=colour)
+        style(self.status, fg=colour)       # colour is a palette key
+        self.status.config(text=f"● {text.upper()}")
         if self._status_id:
             self.root.after_cancel(self._status_id)
         self._status_id = self.root.after(hold_ms, self._status_idle)

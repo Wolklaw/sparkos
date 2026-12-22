@@ -444,7 +444,7 @@ def main(argv=None) -> int:
     if not os.environ.get('GREETD_SOCK'):
         print('spark-greeter: GREETD_SOCK is not set; greetd starts this program', file=sys.stderr)
         return 1
-    style.install()
+    style.install(greeter=True)
     loop = GLib.MainLoop()
     window = build_window(fullscreen='SPARK_GREETER_WINDOWED' not in os.environ,
                           on_done=lambda: GLib.timeout_add(300, loop.quit))

@@ -1,0 +1,9 @@
+# build outputs (make): the program, the reader probe and the protocol files wayland-scanner writes
+/spark-compositor
+/look-probe
+/palette.h.tmp
+/*-protocol.h
+/*-protocol.c
+/spark-wl-windows/spark-wl-windows
+/spark-wl-windows/*-protocol.h
+/spark-wl-windows/*-protocol.c

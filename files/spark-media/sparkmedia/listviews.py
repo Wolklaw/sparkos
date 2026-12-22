@@ -10,7 +10,7 @@ import tkinter as tk
 
 from PIL import Image, ImageTk
 
-from .widgets import T
+from .widgets import T, follow, style
 
 Column = Tuple[str, float, str]          # (field, width: <1 = share of the rest, >=1 = px), anchor
 
@@ -19,13 +19,15 @@ class ScrollBar(tk.Canvas):
     """A thin flat scrollbar in the house style; drag it or click the track."""
 
     def __init__(self, parent: tk.Misc, target: tk.Canvas, width: int):
-        super().__init__(parent, width=width, bg=T["bg"], highlightthickness=0, bd=0)
+        super().__init__(parent, width=width, highlightthickness=0, bd=0)
+        style(self, bg='bg')
         self.target, self.first, self.last = target, 0.0, 1.0
         self._grab: Optional[float] = None
         self.bind("<Configure>", lambda _e: self.draw())
         self.bind("<ButtonPress-1>", self._press)
         self.bind("<B1-Motion>", self._drag)
         self.bind("<ButtonRelease-1>", lambda _e: setattr(self, '_grab', None))
+        follow(self, self.draw)         # draw() reads T, so a switch redraws it
 
     def set(self, first, last):
         self.first, self.last = float(first), float(last)
@@ -60,10 +62,11 @@ class _Virtual(tk.Frame):
 
     def __init__(self, parent: tk.Misc, app, on_activate: Callable[[int], None],
                  on_menu: Optional[Callable[[int, Any], None]] = None):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.app = app
         self.on_activate, self.on_menu = on_activate, on_menu
-        self.canvas = tk.Canvas(self, bg=T["bg"], highlightthickness=0, bd=0, takefocus=1)
+        self.canvas = style(tk.Canvas(self, highlightthickness=0, bd=0, takefocus=1), bg='bg')
         self.scroll = ScrollBar(self, self.canvas, app.px(6))
         self.scroll.pack(side="right", fill="y", padx=(app.px(6), 0))
         self.canvas.pack(side="left", fill="both", expand=True)
@@ -85,6 +88,13 @@ class _Virtual(tk.Frame):
         c.bind("<FocusOut>", lambda _e: self._redraw_rows((self.selected,)))
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             c.bind(seq, self._wheel)
+        self._ready = False               # the subclass is still building: nothing to draw yet
+        self.after_idle(lambda: setattr(self, '_ready', True))
+        follow(c, self._restyle)          # the rows read T when drawn: draw them again
+
+    def _restyle(self):
+        if self._ready and self.winfo_exists():
+            self.layout()
 
     # subclasses: box(i) -> (x0, y0, x1, y1); total_height(); index_at(x, y); draw_item(i, tag)
     def _scrolled(self, first, last):
@@ -294,8 +304,11 @@ class RowList(_Virtual):
         mark = self.marks[i] if i < len(self.marks) else ''
         if self.hot(i):
             c.create_rectangle(x0, y0, x1, y1, fill=T["hover"], outline="", tags=tag)
-            c.create_rectangle(x0, y0, x0 + 2, y1, fill=T["ch_a"], outline="", tags=tag)
-            c.create_rectangle(x0 + 2, y0, x0 + 4, y1, fill=T["ch_b"], outline="", tags=tag)
+            if T.glitch:
+                c.create_rectangle(x0, y0, x0 + 2, y1, fill=T["ch_a"], outline="", tags=tag)
+                c.create_rectangle(x0 + 2, y0, x0 + 4, y1, fill=T["ch_b"], outline="", tags=tag)
+            else:
+                c.create_rectangle(x0, y0, x0 + 3, y1, fill=T["accent"], outline="", tags=tag)
         c.create_line(x0, y1, x1, y1, fill=T["line"], tags=tag)
         mid = (y0 + y1) / 2
         for n, ((x, span, anchor), text) in enumerate(zip(self._xs, self.rows[i])):
@@ -391,7 +404,7 @@ class TileGrid(_Virtual):
         hot = self.hot(i)
         c.create_rectangle(x0, y0, x1, y0 + cover_h, fill=T["tile"],
                            outline=T["accent"] if hot else T["line"], tags=tag)
-        if hot:
+        if hot and T.glitch:
             c.create_rectangle(x0 - 3, y0, x0 - 1, y0 + cover_h, fill=T["ch_a"], outline="",
                                tags=tag)
             c.create_rectangle(x1 + 1, y0, x1 + 3, y0 + cover_h, fill=T["ch_b"], outline="",

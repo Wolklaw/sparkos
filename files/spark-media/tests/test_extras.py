@@ -371,7 +371,7 @@ class TagTests(Temp):
                                       'ALBUMARTIST': 'Signal & Co', 'ALBUM': 'Test Tones',
                                       'TRACKNUMBER': '3/9', 'DISCNUMBER': '2', 'DATE': '2009-05-01',
                                       'GENRE': 'Électro'},
-                           picture=fixtures.cover_jpeg('#ff4d8d'))
+                           picture=fixtures.cover_jpeg('#ff4d8d'))  # test data
         cls.ogg = os.path.join(cls.files, 'tone.ogg')
         fixtures.encode(gst, cls.ogg, 1.0, {'title': 'Ogg Tone', 'artist': 'Vorbis Band',
                                             'album': 'Ogg Album', 'track-number': 5})
@@ -512,7 +512,7 @@ class RawTests(Temp):
 class EditTests(Temp):
     def photo_with_exif(self, name='photo.jpg', size=(400, 300), orientation=1):
         path = os.path.join(self.dir, name)
-        image = Image.new('RGB', size, '#406080')
+        image = Image.new('RGB', size, '#406080')  # test data
         image.paste((200, 220, 240), (0, 0, size[0] // 2, size[1]))
         exif = image.getexif()
         exif[0x010F] = 'Canon'
@@ -786,7 +786,7 @@ class UITests(Temp):
         pics = os.path.join(self.home, 'Pictures')
         os.makedirs(pics)
         photo = os.path.join(pics, 'a.jpg')
-        Image.new('RGB', (800, 600), '#3de8c8').save(photo)
+        Image.new('RGB', (800, 600), '#3de8c8').save(photo)  # test data
         dng = fixtures.make_dng(os.path.join(pics, 'b.dng'), orientation=6)
         self.app = App([photo])
         self.pump(0.6)

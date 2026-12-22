@@ -1,0 +1,24 @@
+{
+  "call": "storage_default_partitioning_scheme",
+  "status": "PASS",
+  "args": {
+    "source": "Automatic.Request default"
+  },
+  "reply": {
+    "partitioning-scheme": 1,
+    "default_scheme": null
+  },
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/Partitioning/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.Partitioning.Automatic",
+    "property": "Request",
+    "scheme_ids": {
+      "PLAIN": 0,
+      "BTRFS": 1,
+      "LVM": 2,
+      "LVM_THINP": 3,
+      "STRATIS": 4
+    }
+  }
+}

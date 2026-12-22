@@ -12,6 +12,8 @@ set -exo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE_IMAGE=${BASE_IMAGE:?}
 INSTALL_IMAGE_PAYLOAD=${INSTALL_IMAGE_PAYLOAD:?}
+INSTALL_IMAGE_PAYLOAD_NVIDIA=${INSTALL_IMAGE_PAYLOAD_NVIDIA:?}
+export INSTALL_IMAGE_PAYLOAD INSTALL_IMAGE_PAYLOAD_NVIDIA
 
 # Create the directory that /root is symlinked to
 mkdir -p "$(realpath /root)"
@@ -56,15 +58,42 @@ done </src/flatpaks
 [ "$missing" = 0 ]
 echo "Flatpaks in the installer: $(flatpak list --system --app | wc -l) apps"
 
-# The SparkOS image that gets installed
-if mountpoint -q /usr/lib/containers/storage; then
-    podman save --format oci-archive "$INSTALL_IMAGE_PAYLOAD" | podman load --storage-opt additionalimagestore=''
-else
-    podman pull "$INSTALL_IMAGE_PAYLOAD"
-fi
+# The SparkOS images that get installed: both are on the ISO, and the installer installs the
+# one for the PC's graphics (system_files/shared/usr/libexec/sparkos-pick-image)
+for payload in "$INSTALL_IMAGE_PAYLOAD" "$INSTALL_IMAGE_PAYLOAD_NVIDIA"; do
+    if mountpoint -q /usr/lib/containers/storage; then
+        podman save --format oci-archive "$payload" | podman load --storage-opt additionalimagestore=''
+    else
+        podman pull "$payload"
+    fi
+done
 
 echo "Copying installer system files..."
 cp -a /src/system_files/shared/. /
+
+# Spark Install: the live installer window (installer/spark-install). spike/ (the Anaconda spike,
+# test-only) and the tests stay out of the image. Its shared modules are vendored into the
+# package before this build (installer-iso.yml runs files/spark-common/vendor.sh on it, because
+# this build's context is installer/ and can't see files/spark-common/).
+for f in sparkinstall/a11y.py sparkinstall/palettes.py sparkinstall/lang.py; do
+    test -s "/src/spark-install/$f" || { echo "::error::/src/spark-install/$f is missing: run files/spark-common/vendor.sh installer/spark-install first"; exit 1; }
+done
+mkdir -p /usr/lib/spark-install
+tar -C /src/spark-install --exclude=./spike --exclude=./tests --exclude=__pycache__ -cf - . | tar -C /usr/lib/spark-install -xf -
+# strings.py and the storage and page modules import the shared language module at the top
+# level (the launcher and the backend put /usr/lib/spark-install on the path, not its package).
+install -m 0644 /src/spark-install/sparkinstall/lang.py /usr/lib/spark-install/lang.py
+test -s /usr/lib/spark-install/sparkinstall/a11y.py
+chmod 0755 /usr/lib/spark-install/spark-install /usr/lib/spark-install/spark-install-backend \
+    /usr/lib/spark-install/spark-install-session /usr/lib/spark-install/spark-install-startup
+ln -sfn /usr/lib/spark-install/spark-install /usr/bin/spark-install
+ln -sfn /usr/lib/spark-install/spark-install-session /usr/bin/spark-install-session
+mkdir -p /usr/libexec
+ln -sfn /usr/lib/spark-install/spark-install-startup /usr/libexec/spark-install-startup
+# The polkit action's program: a real file, not a link, so pkexec sees the path the policy names.
+install -m 0755 /usr/lib/spark-install/spark-install-backend-start /usr/libexec/spark-install-backend-start
+# /usr/libexec/anaconda/webui-desktop is set in titanoboa_hook_postrootfs.sh, after anaconda-webui
+# is installed: that package would overwrite a link made here.
 
 "$SCRIPT_DIR/titanoboa_hook_preinitramfs.sh"
 
@@ -129,5 +158,11 @@ mkdir /mnt
 
 mkdir -p /usr/lib/bootc-image-builder
 cp /src/iso.yaml /usr/lib/bootc-image-builder/iso.yaml
+
+# Spark Install replaces Firefox and yad: neither may be on the ISO. The hook removes Firefox; this
+# checks the image as built.
+for pkg in firefox yad; do
+    if rpm -q "$pkg" >/dev/null 2>&1; then echo "::error::$pkg is on the ISO"; exit 1; fi
+done
 
 dnf clean all

@@ -1,0 +1,14 @@
+{
+  "call": "storage_set_encrypt",
+  "status": "PASS",
+  "args": {
+    "encrypted": true
+  },
+  "reply": {
+    "encrypted": true
+  },
+  "meta": {
+    "mechanism": "property Request.encrypted",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.Partitioning.Automatic"
+  }
+}

@@ -1,1 +1,3 @@
 lang.py
+a11y.py
+palettes.py

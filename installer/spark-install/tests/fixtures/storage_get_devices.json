@@ -1,0 +1,25 @@
+{
+  "call": "storage_get_devices",
+  "status": "PASS",
+  "args": null,
+  "reply": [
+    "/LiveOS/squashfs.img",
+    "loop0",
+    "nvme0n1",
+    "nvme0n1p1",
+    "nvme0n1p2",
+    "nvme0n1p3",
+    "nvme0n1p4",
+    "sda",
+    "sr0"
+  ],
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Viewer",
+    "method": "GetDevices",
+    "in_sig": "",
+    "out_sig": "as",
+    "reply_type": "(as)"
+  }
+}

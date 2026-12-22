@@ -10,7 +10,7 @@ from . import core
 from .procs import Proc, users
 from .text import t
 from .ui import heading_width, make_table
-from .widgets import T, WolkButton
+from .widgets import WolkButton, style
 
 COLUMNS = ('name', 'pid', 'user', 'state', 'cpu', 'memory', 'nice', 'command')
 WIDTHS = {'name': 170, 'pid': 70, 'user': 90, 'state': 110, 'cpu': 70, 'memory': 90,
@@ -20,7 +20,8 @@ RIGHT = ('pid', 'cpu', 'memory', 'nice')
 
 class DetailsView(tk.Frame):
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
         sort = app.settings.get('details_sort')
@@ -39,9 +40,9 @@ class DetailsView(tk.Frame):
                              stretch=col == 'command')
         self.users = users()
         self.shown: Dict[str, tuple] = {}
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(14), pady=px(10))
-        self.summary = tk.Label(bar, text="", bg=T["bg"], fg=T["muted"], font=app.font(8))
+        self.summary = style(tk.Label(bar, text="", font=app.font(8)), bg='bg', fg='muted')
         self.summary.pack(side="left")
         self.tree_button = WolkButton(bar, t('end.tree'), lambda: self.end(tree=True),
                                       app.font(9), variant="ghost")

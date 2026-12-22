@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 from . import clipfile, library, short, vertical
 from .core import duration_text
 from .text import t
-from .widgets import T, Segmented, Toggle, WolkButton
+from .widgets import Segmented, Toggle, WolkButton, style
 
 MIN_MOMENT = short.MIN_MOMENT
 PREVIEW_W = 180
@@ -66,29 +66,27 @@ class ShortWindow:
         app.short_window = win
         app.short_add = self.add
         win.title(t('short.title'))
-        win.configure(bg=T["bg"])
+        style(win, bg='bg')
         win.transient(app.root)
         win.bind("<Destroy>", self._gone, add="+")
-        body = tk.Frame(win, bg=T["bg"])
+        body = style(tk.Frame(win), bg='bg')
         body.pack(fill="both", expand=True, padx=px(16), pady=px(14))
 
         # the phone
-        self.phone = tk.Label(body, bg=T["tile"], width=px(PREVIEW_W), height=px(320), bd=0,
-                              highlightthickness=1, highlightbackground=T["line2"])
+        self.phone = style(tk.Label(body, width=px(PREVIEW_W), height=px(320), bd=0,
+                              highlightthickness=1), bg='tile', highlightbackground='line2')
         self.phone.grid(row=0, column=0, rowspan=2, sticky="n", padx=(0, px(16)))
 
         # the moments, in order
-        left = tk.Frame(body, bg=T["bg"])
+        left = style(tk.Frame(body), bg='bg')
         left.grid(row=0, column=1, sticky="nsew", padx=(0, px(16)))
         self.label(left, t('short.moments'))
-        self.listbox = tk.Listbox(left, height=9, width=30, activestyle="none", exportselection=False,
-                                  bg=T["panel"], fg=T["text"], selectbackground=T["hover"],
-                                  selectforeground=T["accent"], highlightthickness=1,
-                                  highlightbackground=T["line"], highlightcolor=T["accent"],
-                                  relief="flat", bd=0, font=app.f_small)
+        self.listbox = style(tk.Listbox(left, height=9, width=30, activestyle="none", exportselection=False,
+                                  highlightthickness=1,
+                                  relief="flat", bd=0, font=app.f_small), bg='panel', fg='text', selectbackground='hover', selectforeground='accent', highlightbackground='line', highlightcolor='accent')
         self.listbox.pack(fill="both", expand=True)
         self.listbox.bind("<<ListboxSelect>>", self._listed)
-        row = tk.Frame(left, bg=T["bg"])
+        row = style(tk.Frame(left), bg='bg')
         row.pack(fill="x", pady=(px(6), 0))
         for key, command in (('up', lambda: self.move(-1)), ('down', lambda: self.move(1)),
                              ('remove', self.remove)):
@@ -97,33 +95,33 @@ class ShortWindow:
         self.add_button = WolkButton(left, t('short.add'), self._add_selected, app.f_label,
                                      padx=px(6), pady=px(2))
         self.add_button.pack(anchor="w", pady=(px(6), 0))
-        tk.Label(left, text=t('short.add_note'), bg=T["bg"], fg=T["muted"], font=app.f_small,
-                 anchor="w", justify="left", wraplength=px(240)).pack(fill="x", pady=(px(4), 0))
+        style(tk.Label(left, text=t('short.add_note'), font=app.f_small,
+                 anchor="w", justify="left", wraplength=px(240)), bg='bg', fg='muted').pack(fill="x", pady=(px(4), 0))
 
         # the moment you are on
-        edit = self.edit = tk.Frame(body, bg=T["bg"])
+        edit = self.edit = style(tk.Frame(body), bg='bg')
         edit.grid(row=0, column=2, sticky="nsew")
-        self.name = tk.Label(edit, text="", bg=T["bg"], fg=T["text"], font=app.f_title,
-                             anchor="w", wraplength=px(340), justify="left")
+        self.name = style(tk.Label(edit, text="", font=app.f_title,
+                             anchor="w", wraplength=px(340), justify="left"), bg='bg', fg='text')
         self.name.pack(fill="x", pady=(0, px(4)))
         self.label(edit, t('vertical.framing'))
         self.framing = Segmented(edit, [(t('vertical.crop'), 'crop'), (t('vertical.fit'), 'fit')],
                                  'crop', self._mode, app.f_label)
         self.framing.pack(anchor="w")
-        self.where = tk.Frame(edit, bg=T["bg"])
+        self.where = style(tk.Frame(edit), bg='bg')
         self.where.pack(fill="x")
         self.position = tk.DoubleVar(value=0.5)
         self.label(self.where, t('vertical.position'))
         self.scale(self.where, self.position, 1.0, 0.01, self._changed)
-        self.times = tk.Frame(edit, bg=T["bg"])
+        self.times = style(tk.Frame(edit), bg='bg')
         self.times.pack(fill="x")
         self.start, self.end = tk.DoubleVar(value=0.0), tk.DoubleVar(value=1.0)
         self.label(self.times, t('trim.start'))
         self.start_bar = self.scale(self.times, self.start, 1.0, 0.1, self._changed)
         self.label(self.times, t('trim.end'))
         self.end_bar = self.scale(self.times, self.end, 1.0, 0.1, self._changed)
-        self.span = tk.Label(self.times, text="", bg=T["bg"], fg=T["accent"], font=app.f_body,
-                             anchor="w")
+        self.span = style(tk.Label(self.times, text="", font=app.f_body,
+                             anchor="w"), bg='bg', fg='accent')
         self.span.pack(fill="x", pady=(px(4), 0))
         self.label(self.times, t('short.caption'))
         self.caption = tk.StringVar()
@@ -133,11 +131,11 @@ class ShortWindow:
                           app.f_label)
 
         # cards and sound
-        lower = tk.Frame(body, bg=T["bg"])
+        lower = style(tk.Frame(body), bg='bg')
         lower.grid(row=1, column=1, columnspan=2, sticky="nsew", pady=(px(10), 0))
         lower.columnconfigure(0, weight=1)
         lower.columnconfigure(1, weight=1)
-        cards = tk.Frame(lower, bg=T["bg"])
+        cards = style(tk.Frame(lower), bg='bg')
         cards.grid(row=0, column=0, sticky="nsew", padx=(0, px(16)))
         self.cards = {k: tk.StringVar() for k in ('title', 'subtitle', 'end')}
         for key, text in (('title', 'short.card_title'), ('subtitle', 'short.card_sub'),
@@ -145,16 +143,15 @@ class ShortWindow:
             self.label(cards, t(text))
             self.entry(cards, self.cards[key], 30)
             self.cards[key].trace_add('write', lambda *_: self._summary())
-        tk.Label(cards, text=t('short.cards_note'), bg=T["bg"], fg=T["muted"], font=app.f_small,
-                 anchor="w").pack(fill="x", pady=(px(4), 0))
-        sound = tk.Frame(lower, bg=T["bg"])
+        style(tk.Label(cards, text=t('short.cards_note'), font=app.f_small,
+                 anchor="w"), bg='bg', fg='muted').pack(fill="x", pady=(px(4), 0))
+        sound = style(tk.Frame(lower), bg='bg')
         sound.grid(row=0, column=1, sticky="nsew")
         self.label(sound, t('short.music'))
-        self.music_label = tk.Label(sound, text=t('short.no_music'), bg=T["bg"], fg=T["muted"],
-                                    font=app.f_small, anchor="w", justify="left",
-                                    wraplength=px(300))
+        self.music_label = style(tk.Label(sound, text=t('short.no_music'), font=app.f_small, anchor="w", justify="left",
+                                    wraplength=px(300)), bg='bg', fg='muted')
         self.music_label.pack(fill="x")
-        row = tk.Frame(sound, bg=T["bg"])
+        row = style(tk.Frame(sound), bg='bg')
         row.pack(fill="x", pady=(px(4), 0))
         WolkButton(row, t('short.choose'), self._choose, app.f_label, padx=px(6),
                    pady=px(2)).pack(side="left")
@@ -166,15 +163,15 @@ class ShortWindow:
         self.label(sound, t('short.music_level'))
         self.scale(sound, self.music_level, 1.0, 0.05, None, px(260))
 
-        foot = tk.Frame(win, bg=T["bg"])
+        foot = style(tk.Frame(win), bg='bg')
         foot.pack(fill="x", padx=px(16), pady=(0, px(14)))
-        self.total = tk.Label(foot, text="", bg=T["bg"], fg=T["accent"], font=app.f_body,
-                              anchor="w")
+        self.total = style(tk.Label(foot, text="", font=app.f_body,
+                              anchor="w"), bg='bg', fg='accent')
         self.total.pack(fill="x")
-        tk.Label(foot, text=t('short.note'), bg=T["bg"], fg=T["muted"], font=app.f_small,
-                 anchor="w", justify="left", wraplength=px(760)).pack(fill="x",
+        style(tk.Label(foot, text=t('short.note'), font=app.f_small,
+                 anchor="w", justify="left", wraplength=px(760)), bg='bg', fg='muted').pack(fill="x",
                                                                       pady=(px(4), px(10)))
-        row = tk.Frame(foot, bg=T["bg"])
+        row = style(tk.Frame(foot), bg='bg')
         row.pack(fill="x")
         self.save_button = WolkButton(row, t('short.save'), self.go, app.f_label,
                                       variant="primary")
@@ -188,23 +185,20 @@ class ShortWindow:
     # ── little builders ──
 
     def label(self, parent: tk.Misc, text: str) -> None:
-        tk.Label(parent, text=text.upper(), bg=T["bg"], fg=T["muted"], font=self.app.f_label,
-                 anchor="w").pack(fill="x", pady=(self.px(8), self.px(2)))
+        style(tk.Label(parent, text=text.upper(), font=self.app.f_label,
+                 anchor="w"), bg='bg', fg='muted').pack(fill="x", pady=(self.px(8), self.px(2)))
 
     def scale(self, parent: tk.Misc, var, top, step, command, length: Optional[int] = None):
-        bar = tk.Scale(parent, variable=var, from_=0.0, to=top, resolution=step,
+        bar = style(tk.Scale(parent, variable=var, from_=0.0, to=top, resolution=step,
                        orient="horizontal", length=length or self.px(340), showvalue=False,
-                       command=command, bg=T["bg"], fg=T["text"], troughcolor=T["panel2"],
-                       activebackground=T["accent"], highlightthickness=0, bd=0,
-                       sliderrelief="flat")
+                       command=command, highlightthickness=0, bd=0,
+                       sliderrelief="flat"), bg='bg', fg='text', troughcolor='panel2', activebackground='accent')
         bar.pack(anchor="w")
         return bar
 
     def entry(self, parent: tk.Misc, var: tk.StringVar, width: int) -> tk.Entry:
-        box = tk.Entry(parent, textvariable=var, width=width, bg=T["panel"], fg=T["text"],
-                       insertbackground=T["accent"], relief="flat", bd=self.px(4),
-                       highlightthickness=1, highlightbackground=T["line"],
-                       highlightcolor=T["accent"], font=self.app.f_body)
+        box = style(tk.Entry(parent, textvariable=var, width=width, relief="flat", bd=self.px(4),
+                       highlightthickness=1, font=self.app.f_body), bg='panel', fg='text', insertbackground='accent', highlightbackground='line', highlightcolor='accent')
         box.pack(anchor="w", fill="x")
         return box
 
@@ -326,8 +320,8 @@ class ShortWindow:
             m = self.moments[self.index]
             ok = m['to'] - m['from'] >= MIN_MOMENT
             self.span.config(text=t('trim.summary', start=_time(m['from']), end=_time(m['to']),
-                                    length=duration_text(max(0.0, m['to'] - m['from']))),
-                             fg=T["accent"] if ok else T["pink"])
+                                    length=duration_text(max(0.0, m['to'] - m['from']))))
+            style(self.span, fg='accent' if ok else 'pink')
         plan = self.plan()
         self.total.config(text=t('short.summary', count=len(self.moments),
                                  length=duration_text(total_seconds(plan))))
@@ -342,8 +336,8 @@ class ShortWindow:
             return
         self.music = path or ''
         self.music_label.config(text=os.path.basename(self.music) if self.music
-                                else t('short.no_music'),
-                                fg=T["text"] if self.music else T["muted"])
+                                else t('short.no_music'))
+        style(self.music_label, fg='text' if self.music else 'muted')
 
     # ── the preview ──
 

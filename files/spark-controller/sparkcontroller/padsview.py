@@ -11,8 +11,8 @@ from . import pads as padlib
 from .fwupd import Fwupd, FwDevice
 from .text import t
 from .ui import make_table, scrollable
-from .viewkit import View
-from .widgets import T, GlitchPanel
+from .viewkit import View, paint
+from .widgets import T, GlitchPanel, style
 
 POLL_MS = 25
 MEASURE_S = 3
@@ -46,9 +46,9 @@ class PadsView(View):
         self._arm_id: Optional[str] = None
         self.first_scan = True
 
-        outer, body = scrollable(self, T["bg"])
+        outer, body = scrollable(self, "bg")
         outer.pack(fill="both", expand=True)
-        pad = tk.Frame(body, bg=T["bg"])
+        pad = style(tk.Frame(body), bg="bg")
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
 
         self.heading(pad, t("pads.list")).pack(anchor="w", pady=(0, px(4)))
@@ -65,13 +65,13 @@ class PadsView(View):
         self.list_note.pack(anchor="w", pady=(px(6), 0))
 
         self.heading(pad, t("pads.tester")).pack(anchor="w", pady=(px(14), px(4)))
-        self.panel = GlitchPanel(pad, T["panel"])
+        self.panel = GlitchPanel(pad, "panel")
         self.panel.pack(fill="x")
-        self.canvas = tk.Canvas(self.panel.inner, height=px(318), bg=T["panel"],
-                                highlightthickness=0, bd=0)
+        self.canvas = style(tk.Canvas(self.panel.inner, height=px(318), highlightthickness=0, bd=0),
+                            bg="panel")
         self.canvas.pack(fill="x")
         self.canvas.bind("<Configure>", lambda _e: self._dirty())
-        bar = tk.Frame(pad, bg=T["bg"])
+        bar = style(tk.Frame(pad), bg="bg")
         bar.pack(fill="x", pady=(px(8), 0))
         self.measure_button = self.button(bar, t("pads.measure"), self.measure)
         self.measure_button.pack(side="left")
@@ -85,9 +85,9 @@ class PadsView(View):
 
         self.heading(pad, t("pads.firmware")).pack(anchor="w", pady=(px(16), 0))
         self.note(pad, t("pads.firmware_note"), px(860)).pack(anchor="w", pady=(0, px(6)))
-        self.support = tk.Frame(pad, bg=T["bg"])
+        self.support = style(tk.Frame(pad), bg="bg")
         self.support.pack(fill="x", pady=(0, px(6)))
-        fbar = tk.Frame(pad, bg=T["bg"])
+        fbar = style(tk.Frame(pad), bg="bg")
         fbar.pack(fill="x", pady=(0, px(6)))
         self.check_button = self.button(fbar, t("drivers.check"), self.fw_check)
         self.check_button.pack(side="left")
@@ -103,12 +103,16 @@ class PadsView(View):
         self.fw_tree.configure(height=3)
         ffr.pack(fill="x")
         self.fw_tree.bind("<<TreeviewSelect>>", lambda _e: self._fw_buttons())
-        self.note(pad, t("pads.fw_warn"), px(860), T["gold"]).pack(anchor="w", pady=(px(6), 0))
+        self.note(pad, t("pads.fw_warn"), px(860), "gold").pack(anchor="w", pady=(px(6), 0))
         self.note(pad, t("pads.remap"), px(860)).pack(anchor="w", pady=(px(14), px(4)))
         self._fw_buttons()
         self._buttons()
         self.bind("<Destroy>", lambda _e: self._close_reader(), add="+")
         self.bind("<Map>", lambda _e: self._start_polling(), add="+")
+        # the drawing reads T at draw time; a switch repaints the tester at once
+        T.on_change(self.draw)
+        self.bind("<Destroy>", lambda e: T.off_change(self.draw) if e.widget is self else None,
+                  add="+")
 
     # — the list, and arrivals and departures —
     def refresh(self) -> None:
@@ -135,19 +139,20 @@ class PadsView(View):
         if not self.first_scan:
             for path, name in now.items():
                 if path not in self.known:
-                    self._event(t("status.pads_in"), t("pads.connected", name=name), T["accent"])
+                    self._event(t("status.pads_in"), t("pads.connected", name=name), "accent")
             for path, name in self.known.items():
                 if path not in now:
-                    self._event(t("status.pads_out"), t("pads.gone", name=name), T["pink"])
+                    self._event(t("status.pads_out"), t("pads.gone", name=name), "pink")
         self.first_scan = False
         self.known = now
 
     def _event(self, status: str, line: str, colour: str) -> None:
         """A controller arriving or leaving tears the title and the tester's edge."""
         self.app.set_status(status, colour, hold_ms=4000)
-        self.list_note.config(text=line, fg=colour)
-        self.app.glitch.now(self.app.title, strong=colour == T["pink"])
-        self.panel.burst(colour == T["pink"])
+        self.list_note.config(text=line)
+        paint(self.list_note, fg=colour)
+        self.app.glitch.now(self.app.title, strong=colour == "pink")
+        self.panel.burst(colour == "pink")
 
     def _fill_list(self) -> None:
         self.tree.delete(*self.tree.get_children())
@@ -159,9 +164,11 @@ class PadsView(View):
             if self.picked is not None and p.path == self.picked.path:
                 self.tree.selection_set(str(i))
         if not self.pads:
-            self.list_note.config(text=t("pads.none"), fg=T["muted"])
+            self.list_note.config(text=t("pads.none"))
+            paint(self.list_note, fg="muted")
         elif any(p.bus == "virtual" for p in self.pads) and not self.list_note.cget("text"):
-            self.list_note.config(text=t("pads.virtual_note"), fg=T["muted"])
+            self.list_note.config(text=t("pads.virtual_note"))
+            paint(self.list_note, fg="muted")
 
     def _select(self, _event=None) -> None:
         chosen = self.tree.selection()
@@ -180,7 +187,8 @@ class PadsView(View):
                 self.reader = None
         self.tester_note.config(text="")
         if pad is not None and pad.bus == "virtual":
-            self.list_note.config(text=t("pads.virtual_note"), fg=T["muted"])
+            self.list_note.config(text=t("pads.virtual_note"))
+            paint(self.list_note, fg="muted")
         self._buttons()
         self._support()
         self._dirty()
@@ -258,11 +266,14 @@ class PadsView(View):
                                    fill=T["panel2"])
                 if value > 0:
                     full = value > 0.97
-                    if full:
+                    if full and T.glitch:
                         c.create_rectangle(x - px(2), px(18), x + (slot - px(14)) - px(2), px(28),
                                            outline=T["ch_a"])
                         c.create_rectangle(x + px(2), px(18), x + (slot - px(14)) + px(2), px(28),
                                            outline=T["ch_b"])
+                    elif full:                    # calm: an accent bar under the full meter
+                        c.create_line(x, px(31), x + (slot - px(14)), px(31),
+                                      fill=T["accent"], width=px(2))
                     c.create_rectangle(x, px(18), x + (slot - px(14)) * value, px(28), width=0,
                                        fill=T["accent"])
                 x += slot
@@ -303,7 +314,7 @@ class PadsView(View):
             c.create_oval(cx - d, cy - d, cx + d, cy + d, outline=T["gold"], dash=(3, 3))
         dx, dy = cx + x * r, cy + y * r
         dot = px(6)
-        if mag > 0.97:                       # at the rim: the two channels slip
+        if mag > 0.97 and T.glitch:          # at the rim: the two channels slip
             for offset, colour in ((-px(3), T["ch_a"]), (px(3), T["ch_b"])):
                 c.create_oval(dx - dot + offset, dy - dot, dx + dot + offset, dy + dot,
                               outline=colour)
@@ -318,7 +329,7 @@ class PadsView(View):
 
     def _tile(self, x0, y0, x1, y1, label: str, on: bool, font) -> None:
         c, px = self.canvas, self.app.px
-        if on:                               # lit: the channels sit a little apart
+        if on and T.glitch:                  # lit: the channels sit a little apart
             c.create_rectangle(x0 - px(2), y0, x1 - px(2), y1, outline=T["ch_a"])
             c.create_rectangle(x0 + px(2), y0, x1 + px(2), y1, outline=T["ch_b"])
         c.create_rectangle(x0, y0, x1, y1, outline=T["accent"] if on else T["line"],
@@ -368,7 +379,8 @@ class PadsView(View):
             self.measure_left = 0
             return
         if self.measure_left > 0:
-            self.tester_note.config(text=t("pads.measuring", n=self.measure_left), fg=T["gold"])
+            self.tester_note.config(text=t("pads.measuring", n=self.measure_left))
+            paint(self.tester_note, fg="gold")
             self.measure_left -= 1
             self.after(1000, self._measure_tick)
             return
@@ -380,7 +392,8 @@ class PadsView(View):
                 t("pads.stick_n", n=i + 1)
             items.append(t("pads.drift_item", name=name, pct=f"{value * 100:.1f}",
                            dz=str(padlib.suggested_deadzone(value))))
-        self.tester_note.config(text=t("pads.drift", values="; ".join(items)), fg=T["accent"])
+        self.tester_note.config(text=t("pads.drift", values="; ".join(items)))
+        paint(self.tester_note, fg="accent")
         self.panel.burst()
         self._buttons()
         self._dirty()
@@ -391,20 +404,23 @@ class PadsView(View):
         if pad is None:
             return
         if not pad.has_rumble:
-            self.tester_note.config(text=t("pads.rumble_none"), fg=T["gold"])
+            self.tester_note.config(text=t("pads.rumble_none"))
+            paint(self.tester_note, fg="gold")
             return
         if not pad.can_write:
-            self.tester_note.config(text=t("pads.rumble_blocked"), fg=T["gold"])
+            self.tester_note.config(text=t("pads.rumble_blocked"))
+            paint(self.tester_note, fg="gold")
             self.app.glitch.now(self.app.title)
             return
         try:
             motor = padlib.Rumble(pad.path)
             motor.play(strong, weak, RUMBLE_MS)
         except OSError as exc:
-            self.tester_note.config(text=t("pads.rumble_failed", error=str(exc)), fg=T["pink"])
+            self.tester_note.config(text=t("pads.rumble_failed", error=str(exc)))
+            paint(self.tester_note, fg="pink")
             self.app.glitch.now(self.app.title, strong=True)
             return
-        self.app.set_status(t("status.rumble"), T["gold"], hold_ms=RUMBLE_MS)
+        self.app.set_status(t("status.rumble"), "gold", hold_ms=RUMBLE_MS)
         self.panel.burst()
         self.after(RUMBLE_MS + 250, motor.close)
 
@@ -416,13 +432,13 @@ class PadsView(View):
         real = [p for p in self.pads if p.bus in ("usb", "bluetooth")]
         for p in real:
             if p.bus == "bluetooth":
-                line, colour = t("pads.fw_bluetooth", name=p.name), T["muted"]
+                line, colour = t("pads.fw_bluetooth", name=p.name), "muted"
             else:
                 plugin = padlib.fwupd_plugin_for(p.vendor, p.product)
                 if plugin:
-                    line, colour = t("pads.fw_known", name=p.name, plugin=plugin), T["accent"]
+                    line, colour = t("pads.fw_known", name=p.name, plugin=plugin), "accent"
                 else:
-                    line, colour = t("pads.fw_unknown", name=p.name, id=p.usb_id), T["muted"]
+                    line, colour = t("pads.fw_unknown", name=p.name, id=p.usb_id), "muted"
             self.note(self.support, line, self.app.px(860), colour).pack(anchor="w")
 
     def _fw_buttons(self) -> None:
@@ -444,17 +460,18 @@ class PadsView(View):
     fw_listed: List[FwDevice] = []
 
     def _say(self, text: str, colour: str = "") -> None:
-        self.fw_status.config(text=text, fg=colour or T["muted"])
+        self.fw_status.config(text=text)
+        paint(self.fw_status, fg=colour or "muted")
 
     def fw_load(self, refresh: bool = False) -> None:
         if not self.fwupd.available:
-            self._say(t("drivers.no_fwupd"), T["gold"])
+            self._say(t("drivers.no_fwupd"), "gold")
             return
         self.fw_busy = True
         self._fw_buttons()
         self._say(t("drivers.checking") if refresh else t("drivers.reading"))
         if refresh:
-            self.app.set_status(t("status.checking"), T["gold"])
+            self.app.set_status(t("status.checking"), "gold")
 
         def job():
             if refresh:
@@ -464,9 +481,9 @@ class PadsView(View):
         def done(value, error) -> None:
             self.fw_busy = False
             if refresh:
-                self.app.set_status(t("status.watching"), T["accent"])
+                self.app.set_status(t("status.watching"), "accent")
             if error is not None:
-                self._say(t("drivers.failed", error=str(error)), T["pink"])
+                self._say(t("drivers.failed", error=str(error)), "pink")
                 if refresh:
                     self.app.glitch.now(self.app.title, strong=True)
             else:
@@ -494,7 +511,7 @@ class PadsView(View):
                                 tags=tag)
         self._say(t("pads.fw_listed", n=len(self.fw_listed)) if self.fw_listed
                   else t("pads.fw_none_listed"),
-                  T["gold"] if any(d.id in pending for d in self.fw_listed) else T["muted"])
+                  "gold" if any(d.id in pending for d in self.fw_listed) else "muted")
 
     def fw_install(self) -> None:
         """Two presses: the first arms the button, the second (within five seconds) installs
@@ -513,18 +530,18 @@ class PadsView(View):
         self._disarm()
         self.fw_busy = True
         self._fw_buttons()
-        self._say(t("drivers.installing"), T["gold"])
-        self.app.set_status(t("status.updating"), T["gold"])
+        self._say(t("drivers.installing"), "gold")
+        self.app.set_status(t("status.updating"), "gold")
 
         def done(value, error) -> None:
             self.fw_busy = False
-            self.app.set_status(t("status.watching"), T["accent"])
+            self.app.set_status(t("status.watching"), "accent")
             if error is not None:
-                self._say(t("drivers.failed", error=str(error)), T["pink"])
+                self._say(t("drivers.failed", error=str(error)), "pink")
                 self.app.glitch.now(self.app.title, strong=True)
                 self._fw_buttons()
             else:
-                self._say(t("drivers.installed", detail=value or ""), T["accent"])
+                self._say(t("drivers.installed", detail=value or ""), "accent")
                 self.app.glitch.now(self.app.title)
                 self.fw_load()
         self.app.worker.run(lambda: self.fwupd.update(device.id), done)

@@ -9,14 +9,15 @@ from typing import Callable, List, Optional, Tuple
 from . import fcdata, store, winfonts
 from .core import log
 from .text import t
-from .widgets import T, GlitchText, WolkButton, make_table
+from .widgets import T, GlitchText, WolkButton, make_table, style
 
 ON, OFF = "■", "□"
 
 
 class WindowsDialog(tk.Toplevel):
     def __init__(self, app, finder: Callable[[], Tuple[List[winfonts.Source], str]]):
-        super().__init__(app.root, bg=T["bg"])
+        super().__init__(app.root)
+        style(self, bg='bg')
         self.app, self.finder = app, finder
         self.title(t('win.title'))
         px = app.px
@@ -27,14 +28,14 @@ class WindowsDialog(tk.Toplevel):
         self.cands: List[store.Candidate] = []
         self.chosen = set()
         self.closed = False
-        self.heading = GlitchText(self, t('win.heading'), app.f_title, T["bg"])
+        self.heading = GlitchText(self, t('win.heading'), app.f_title, 'bg')
         self.heading.pack(anchor="w", padx=px(16), pady=(px(12), 0))
         app.glitch.add(self.heading)
-        tk.Label(self, text=t('win.note'), bg=T["bg"], fg=T["muted"], font=app.f_small,
-                 anchor="w", justify="left", wraplength=px(700)).pack(
+        style(tk.Label(self, text=t('win.note'), font=app.f_small,
+                 anchor="w", justify="left", wraplength=px(700)), bg='bg', fg='muted').pack(
             fill="x", padx=px(16), pady=(px(4), px(8)))
-        self.status = tk.Label(self, text=t('win.looking'), bg=T["bg"], fg=T["gold"],
-                               font=app.f_body, anchor="w")
+        self.status = style(tk.Label(self, text=t('win.looking'), font=app.f_body, anchor="w"),
+                            bg='bg', fg='gold')
         self.status.pack(fill="x", padx=px(16))
         frame, self.tree = make_table(self, ("family", "where"), show="tree headings")
         self.tree.heading("#0", text=t('win.col_file'))
@@ -46,7 +47,7 @@ class WindowsDialog(tk.Toplevel):
         frame.pack(fill="both", expand=True, padx=px(16), pady=px(8))
         self.tree.bind("<ButtonRelease-1>", self._click)
         self.tree.bind("<space>", lambda _e: self._toggle_selected())
-        row = tk.Frame(self, bg=T["bg"])
+        row = style(tk.Frame(self), bg='bg')
         row.pack(fill="x", padx=px(16), pady=(0, px(14)))
         self.import_button = WolkButton(row, t('win.import'), self.do_import, app.f_label,
                                         variant="primary")
@@ -96,7 +97,8 @@ class WindowsDialog(tk.Toplevel):
             while True:
                 msg = self.inbox.get_nowait()
                 if msg[0] == 'problem':
-                    self.status.config(text=t('win.problem.' + msg[1]), fg=T["pink"])
+                    self.status.config(text=t('win.problem.' + msg[1]))
+                    style(self.status, fg='pink')
                     self.app.event(self.heading, strong=True)
                 else:
                     self._show(msg[1], msg[2])
@@ -111,7 +113,8 @@ class WindowsDialog(tk.Toplevel):
             self.tree.insert('', 'end', iid=str(i), text=f"{ON} {cand.name}",
                              values=(cand.family, cand.reason))
         if not cands:
-            self.status.config(text=t('win.none_new', n=total), fg=T["muted"])
+            self.status.config(text=t('win.none_new', n=total))
+            style(self.status, fg='muted')
         else:
             self._count()
         self.app.event(self.heading)
@@ -119,8 +122,8 @@ class WindowsDialog(tk.Toplevel):
     # ── ticking ──
 
     def _count(self):
-        self.status.config(text=t('win.count', n=len(self.chosen), total=len(self.cands)),
-                           fg=T["accent"])
+        self.status.config(text=t('win.count', n=len(self.chosen), total=len(self.cands)))
+        style(self.status, fg='accent')
         self.import_button.set_enabled(bool(self.chosen))
 
     def _paint(self, i: int):

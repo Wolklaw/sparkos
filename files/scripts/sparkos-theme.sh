@@ -48,19 +48,36 @@ done
 render "$BOT" 256 /usr/share/pixmaps/sparkos-logo.png
 gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || true
 
-# --- wallpaper: the dark field, the bot large and faint, one slipped magenta/cyan scan line
-WALL=/usr/share/wallpapers/SparkOS/contents/images
-mkdir -p "$WALL"
+# --- wallpapers: dark and light fields, with and without the slipped magenta/cyan scan line
 # (positions from the approved 1440x900 mockup, scaled by height: x2.4)
+BOT_CALM="$SRC/sparkos-bot-calm.svg"
+test -f "$BOT_CALM" || { echo "missing $BOT_CALM"; exit 1; }
+# Glitch Off removes the channel slip everywhere: the calm bot must not hold either channel colour
+if grep -qiE '#ff2e88|#22d8ff|filter=' "$BOT_CALM"; then echo "$BOT_CALM still has the channel slip"; exit 1; fi
 render "$BOT" 1488 "$WORK/bot-wall.png"
-magick -size 3840x2160 xc:'#0a0919' \
-  \( "$WORK/bot-wall.png" -alpha on -channel A -evaluate multiply 0.13 +channel \) \
-  -gravity southeast -geometry +144+96 -composite -gravity northwest \
-  -fill 'rgba(255,46,136,0.35)' -draw 'rectangle 0,1469 3839,1471' \
-  -fill 'rgba(34,216,255,0.35)' -draw 'rectangle 0,1476 3839,1478' \
-  "$WALL/3840x2160.png"
-magick "$WALL/3840x2160.png" -resize 1920x1080 "$WALL/1920x1080.png"
-magick "$WALL/3840x2160.png" -resize 400x225 /usr/share/wallpapers/SparkOS/contents/screenshot.png
+render "$BOT_CALM" 1488 "$WORK/bot-wall-calm.png"
+# make_wall NAME FIELD BOT_PNG BOT_ALPHA SCAN_LINE(1|0)
+make_wall() {
+  local name="$1" bg="$2" botpng="$3" alpha="$4" line="$5"
+  local dir="/usr/share/wallpapers/$name"
+  local imgs="$dir/contents/images"
+  mkdir -p "$imgs"
+  local draw=()
+  if [ "$line" = "1" ]; then
+    draw=(-fill 'rgba(255,46,136,0.35)' -draw 'rectangle 0,1469 3839,1471'
+          -fill 'rgba(34,216,255,0.35)' -draw 'rectangle 0,1476 3839,1478')
+  fi
+  magick -size 3840x2160 "xc:$bg" \
+    \( "$botpng" -alpha on -channel A -evaluate multiply "$alpha" +channel \) \
+    -gravity southeast -geometry +144+96 -composite -gravity northwest \
+    "${draw[@]}" "$imgs/3840x2160.png"
+  magick "$imgs/3840x2160.png" -resize 1920x1080 "$imgs/1920x1080.png"
+  magick "$imgs/3840x2160.png" -resize 400x225 "$dir/contents/screenshot.png"
+}
+make_wall SparkOS '#0a0919' "$WORK/bot-wall.png" 0.13 1
+make_wall SparkOS-Calm '#0a0919' "$WORK/bot-wall-calm.png" 0.13 0
+make_wall SparkOS-Light '#f3f5f7' "$WORK/bot-wall.png" 0.13 1
+make_wall SparkOS-Light-Calm '#f3f5f7' "$WORK/bot-wall-calm.png" 0.13 0
 
 # --- boot splash (Plymouth): the bot hammering the anvil over the spaced wordmark, with the
 # magenta/cyan slip, on every screen
@@ -145,10 +162,23 @@ grep -q 'Theme=sparkos' <(lsinitrd -f etc/plymouth/plymouthd.conf "/usr/lib/modu
 grep -q 'UseSimpledrmNoLuks=0' <(lsinitrd -f etc/plymouth/plymouthd.conf "/usr/lib/modules/$KVER/initramfs.img") \
   || { echo "initramfs plymouthd.conf still lets the splash start on simpledrm"; exit 1; }
 
-# --- the SparkOS GTK theme, made from the dark theme of the GTK 3 and GTK 4 in the image (Spark
-# colours, 3px corners), and the GTK defaults that pick it (glib-2.0/schemas/zz-sparkos.gschema.override)
-rm -rf /usr/share/themes/SparkOS
+# --- shared SparkOS Python modules (palettes, a11y, Tk widgets) for scripts outside an app package
+COMMON_SRC="${CONFIG_DIRECTORY:-/tmp/files}/spark-common"
+install -d -m 0755 /usr/share/spark/common
+for f in palettes.py a11y.py shared_widgets.py; do
+  install -m 0644 "$COMMON_SRC/$f" "/usr/share/spark/common/$f"
+done
+
+# --- the SparkOS GTK themes (dark/light x glitch/calm), made from the GTK 3 and GTK 4 in the
+# image (Spark colours, 3px corners), and the GTK defaults that pick SparkOS
+# (glib-2.0/schemas/zz-sparkos.gschema.override)
+for t in SparkOS SparkOS-Calm SparkOS-Light SparkOS-Light-Calm; do
+  rm -rf "/usr/share/themes/$t"
+done
 python3 "$SRC/make-gtk-theme.py" /usr/share/themes/SparkOS
+python3 "$SRC/make-gtk-theme.py" /usr/share/themes/SparkOS-Calm --calm
+python3 "$SRC/make-gtk-theme.py" /usr/share/themes/SparkOS-Light --light
+python3 "$SRC/make-gtk-theme.py" /usr/share/themes/SparkOS-Light-Calm --light --calm
 glib-compile-schemas /usr/share/glib-2.0/schemas
 test "$(GSETTINGS_BACKEND=memory gsettings get org.gnome.desktop.interface gtk-theme)" = "'SparkOS'" \
   || { echo "the SparkOS GTK theme is not the default"; exit 1; }
@@ -159,11 +189,19 @@ rm -rf "$WORK"
 
 # --- check every piece is in place
 for f in \
-  /usr/share/color-schemes/SparkOS.colors \
-  "$WALL/3840x2160.png" /usr/share/wallpapers/SparkOS/metadata.json \
+  /usr/share/color-schemes/SparkOS.colors /usr/share/color-schemes/SparkOSLight.colors \
+  /usr/share/spark/common/palettes.py /usr/share/spark/common/a11y.py /usr/share/spark/common/shared_widgets.py \
+  /usr/share/wallpapers/SparkOS/contents/images/3840x2160.png \
+  /usr/share/wallpapers/SparkOS-Calm/contents/images/3840x2160.png \
+  /usr/share/wallpapers/SparkOS-Light/contents/images/3840x2160.png \
+  /usr/share/wallpapers/SparkOS-Light-Calm/contents/images/3840x2160.png \
+  /usr/share/wallpapers/SparkOS/metadata.json \
   "$PLY/sparkos.plymouth" "$PLY/throbber-0001.png" "$PLY/throbber-0050.png" \
   /usr/share/icons/hicolor/256x256/apps/sparkos.png /usr/share/pixmaps/sparkos-logo.png \
-  /usr/share/themes/SparkOS/gtk-3.0/gtk.css /usr/share/themes/SparkOS/gtk-4.0/gtk.css; do
+  /usr/share/themes/SparkOS/gtk-3.0/gtk.css /usr/share/themes/SparkOS/gtk-4.0/gtk.css \
+  /usr/share/themes/SparkOS-Calm/gtk-3.0/gtk.css /usr/share/themes/SparkOS-Calm/gtk-4.0/gtk.css \
+  /usr/share/themes/SparkOS-Light/gtk-3.0/gtk.css /usr/share/themes/SparkOS-Light/gtk-4.0/gtk.css \
+  /usr/share/themes/SparkOS-Light-Calm/gtk-3.0/gtk.css /usr/share/themes/SparkOS-Light-Calm/gtk-4.0/gtk.css; do
   test -s "$f" || { echo "missing $f"; exit 1; }
 done
 echo "SparkOS look installed (kernel $KVER)."

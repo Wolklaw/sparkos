@@ -156,7 +156,7 @@ def parse_char_query(text: str) -> Optional[int]:
 
 def grid_image(face: 'fcdata.Face', chars: List[int], cell: int, columns: int, fg: str,
                bg: str, edge: str, mark: Optional[int] = None,
-               mark_fill: str = '#12292c') -> Tuple[bytes, int, int]:
+               mark_fill: str = '#12292c') -> Tuple[bytes, int, int]:  # content: specimen cell
     """(PNG bytes, width, height) of a grid of cells, one character each, with a hairline
     between cells; the cell of mark is filled."""
     font = open_face(face, max(8, int(cell * 0.5)))

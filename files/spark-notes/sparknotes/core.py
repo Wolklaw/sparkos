@@ -15,16 +15,20 @@ from contextlib import contextmanager
 from logging.handlers import RotatingFileHandler
 from typing import Any, Dict, Iterator, List, NamedTuple, Optional
 
-from . import APP_SLUG
+from . import APP_SLUG, a11y
 
 log = logging.getLogger(APP_SLUG)
 
-CHROME = {
-    'bg': '#04090b', 'panel': '#0a1517', 'panel2': '#0e1f22', 'hover': '#12292c',
-    'line': '#143a3d', 'line2': '#1f6a66', 'text': '#d4f1ec', 'muted': '#6f9f98',
-    'dim': '#3b6460', 'accent': '#3de8c8', 'on_accent': '#02130f', 'pink': '#ff4d8d',
-    'ch_a': '#ff2e88', 'ch_b': '#22d8ff', 'gold': '#f4c95d',
-}
+def chrome(settings=None) -> Dict[str, str]:
+    """The notes' colours for the look settings: the shared palette (a11y.palette), with the
+    keys the notes use. Without settings: the default look (Dark, glitch on)."""
+    c = a11y.palette(settings or a11y.Settings())
+    return {
+        'bg': c['BG'], 'panel': c['PANEL'], 'panel2': c['PANEL2'], 'hover': c['HOVER'],
+        'line': c['LINE'], 'line2': c['LINE2'], 'text': c['TEXT'], 'muted': c['MUTED'],
+        'dim': c['DIM'], 'accent': c['ACCENT'], 'on_accent': c['ON_ACCENT'], 'pink': c['PINK'],
+        'ch_a': c['CH_A'], 'ch_b': c['CH_B'], 'gold': c['GOLD'],
+    }
 
 MAX_TEXT_BYTES = 1024 * 1024          # a copy bigger than this is not kept
 MAX_IMAGE_BYTES = 8 * 1024 * 1024

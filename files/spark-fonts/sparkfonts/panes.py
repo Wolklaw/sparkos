@@ -8,10 +8,10 @@ from typing import Callable, List, Optional, Sequence, Tuple
 from . import fcdata, fontfile, preview
 from .core import home_short, human_size
 from .text import t
-from .widgets import T, WolkButton, Toggle
+from .widgets import T, WolkButton, Toggle, follow, style
 
-LIGHT = {"fg": "#10171a", "bg": "#eef6f4"}
-DARK = {"fg": T["text"], "bg": T["panel"]}
+# The specimen page for the light sample is content: a fixed paper for judging a face.
+LIGHT = {"fg": "#10171a", "bg": "#eef6f4"}  # content
 
 
 class Pick(tk.Menubutton):
@@ -19,16 +19,16 @@ class Pick(tk.Menubutton):
 
     def __init__(self, parent: tk.Misc, label: str, options: Sequence[Tuple[str, str]],
                  value: str, command: Callable[[str], None], font):
-        super().__init__(parent, font=font, bg=T["panel"], fg=T["text"], bd=0, relief="flat",
-                         activebackground=T["hover"], activeforeground=T["accent"],
-                         highlightthickness=1, highlightbackground=T["line2"],
-                         highlightcolor=T["accent"], padx=8, pady=3, cursor="hand2",
-                         anchor="w", indicatoron=False, takefocus=1)
+        super().__init__(parent, font=font, bd=0, relief="flat", highlightthickness=1,
+                         padx=8, pady=3, cursor="hand2", anchor="w", indicatoron=False,
+                         takefocus=1)
+        style(self, bg='panel', fg='text', activebackground='hover',
+              activeforeground='accent', highlightbackground='line2', highlightcolor='accent')
         self.label, self.command, self.font = label, command, font
         self.value, self.options = value, list(options)
-        self.menu = tk.Menu(self, tearoff=False, bg=T["panel"], fg=T["text"],
-                            activebackground=T["accent"], activeforeground=T["on_accent"],
-                            bd=0, relief="flat", font=font)
+        self.menu = style(tk.Menu(self, tearoff=False, bd=0, relief="flat", font=font),
+                          bg='panel', fg='text', activebackground='accent',
+                          activeforeground='on_accent')
         self["menu"] = self.menu
         self.set_options(self.options, value)
 
@@ -48,11 +48,11 @@ class Pick(tk.Menubutton):
 
 
 def entry(parent: tk.Misc, var: tk.StringVar, font, width: int = 20) -> tk.Entry:
-    return tk.Entry(parent, textvariable=var, font=font, bg=T["panel"], fg=T["text"],
-                    insertbackground=T["accent"], relief="flat", bd=0, width=width,
-                    highlightthickness=1, highlightbackground=T["line2"],
-                    highlightcolor=T["accent"], selectbackground=T["line2"],
-                    selectforeground=T["text"])
+    entry_widget = tk.Entry(parent, textvariable=var, font=font, relief="flat", bd=0,
+                            width=width, highlightthickness=1)
+    return style(entry_widget, bg='panel', fg='text', insertbackground='accent',
+                 highlightbackground='line2', highlightcolor='accent',
+                 selectbackground='line2', selectforeground='text')
 
 
 def wheel_bind(widget: tk.Misc, canvas: tk.Canvas) -> None:
@@ -71,7 +71,8 @@ class PreviewPane(tk.Frame):
     MAX_STYLES = 60
 
     def __init__(self, parent: tk.Misc, app):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.app = app
         px = app.px
         self.faces: List[fcdata.Face] = []
@@ -79,51 +80,56 @@ class PreviewPane(tk.Frame):
         self.blocks: List[Tuple[tk.Label, tk.Label]] = []
         self._later: Optional[str] = None
 
-        ctl = tk.Frame(self, bg=T["bg"])
+        ctl = style(tk.Frame(self), bg='bg')
         ctl.pack(fill="x", pady=(0, px(6)))
-        tk.Label(ctl, text=t('prev.sample'), bg=T["bg"], fg=T["muted"],
-                 font=app.f_label).grid(row=0, column=0, sticky="w")
+        style(tk.Label(ctl, text=t('prev.sample'), font=app.f_label),
+              bg='bg', fg='muted').grid(row=0, column=0, sticky="w")
         self.var = tk.StringVar(value='')
         self.entry = entry(ctl, self.var, app.f_body)
         self.entry.grid(row=1, column=0, sticky="we", ipady=px(3), padx=(0, px(10)))
         self.var.trace_add('write', lambda *_a: self.later())
-        tk.Label(ctl, text=t('prev.size'), bg=T["bg"], fg=T["muted"],
-                 font=app.f_label).grid(row=0, column=1, sticky="w")
-        row = tk.Frame(ctl, bg=T["bg"])
+        style(tk.Label(ctl, text=t('prev.size'), font=app.f_label),
+              bg='bg', fg='muted').grid(row=0, column=1, sticky="w")
+        row = style(tk.Frame(ctl), bg='bg')
         row.grid(row=1, column=1, sticky="w")
-        self.size = tk.Scale(row, from_=8, to=96, orient="horizontal", showvalue=False,
-                             length=px(150), bg=T["bg"], troughcolor=T["panel2"],
-                             activebackground=T["accent"], highlightthickness=0, bd=0,
+        self.size = style(tk.Scale(row, from_=8, to=96, orient="horizontal", showvalue=False,
+                             length=px(150), highlightthickness=0, bd=0,
                              sliderrelief="flat", sliderlength=px(14), width=px(10),
-                             command=lambda _v: self._size_changed())
+                             command=lambda _v: self._size_changed()),
+                       bg='bg', troughcolor='panel2', activebackground='accent')
         self.size.set(36)
         self.size.pack(side="left")
-        self.size_label = tk.Label(row, text="36", bg=T["bg"], fg=T["text"], font=app.f_body,
-                                   width=3, anchor="e")
+        self.size_label = style(tk.Label(row, text="36", font=app.f_body,
+                                   width=3, anchor="e"), bg='bg', fg='text')
         self.size_label.pack(side="left")
         self.toggle = Toggle(ctl, t('prev.light'), False, self._set_light, app.f_label)
         self.toggle.grid(row=1, column=2, padx=(px(10), 0))
         ctl.columnconfigure(0, weight=1)
 
-        self.canvas = tk.Canvas(self, bg=T["bg"], highlightthickness=0, bd=0)
+        self.canvas = style(tk.Canvas(self, highlightthickness=0, bd=0), bg='bg')
         from tkinter import ttk
         self.bar = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview,
                                  style="Spark.Vertical.TScrollbar")
         self.canvas.configure(yscrollcommand=self.bar.set)
         self.bar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
-        self.inner = tk.Frame(self.canvas, bg=T["bg"])
+        self.inner = style(tk.Frame(self.canvas), bg='bg')
         self.window = self.canvas.create_window(0, 0, window=self.inner, anchor="nw")
         self.inner.bind("<Configure>", lambda _e: self.canvas.configure(
             scrollregion=self.canvas.bbox("all")))
         self.canvas.bind("<Configure>", self._resized)
         for w in (self.canvas, self.inner):
             wheel_bind(w, self.canvas)
-        self.empty = tk.Label(self.inner, text=t('prev.none'), bg=T["bg"], fg=T["muted"],
-                              font=app.f_body, anchor="w")
+        self.empty = style(tk.Label(self.inner, text=t('prev.none'), font=app.f_body,
+                                    anchor="w"), bg='bg', fg='muted')
+        # the specimens re-render on a palette switch (their dark background is chrome)
+        self._repaint = self.refresh
+        T.on_change(self._repaint)
+        self.bind("<Destroy>", lambda e: T.off_change(self._repaint) if e.widget is self else None,
+                  add="+")
 
     def colours(self) -> dict:
-        return LIGHT if self.light else DARK
+        return LIGHT if self.light else {"fg": T["text"], "bg": T["panel"]}
 
     def sample(self) -> str:
         return self.var.get() or t('prev.pangram')
@@ -160,8 +166,8 @@ class PreviewPane(tk.Frame):
             self.empty.pack(fill="x")
             return
         for face in self.faces:
-            head = tk.Label(self.inner, text=face.style.upper() or face.family.upper(),
-                            bg=T["bg"], fg=T["muted"], font=self.app.f_label, anchor="w")
+            head = style(tk.Label(self.inner, text=face.style.upper() or face.family.upper(),
+                            font=self.app.f_label, anchor="w"), bg='bg', fg='muted')
             head.pack(fill="x", pady=(px(8), 0))
             body = tk.Label(self.inner, text='', bg=self.colours()["bg"], anchor="w",
                             bd=0, padx=0, pady=0)
@@ -170,8 +176,8 @@ class PreviewPane(tk.Frame):
                 wheel_bind(w, self.canvas)
             self.blocks.append((head, body))
         if len(faces) > self.MAX_STYLES:
-            more = tk.Label(self.inner, text=t('prev.more', n=len(faces) - self.MAX_STYLES),
-                            bg=T["bg"], fg=T["muted"], font=self.app.f_small, anchor="w")
+            more = style(tk.Label(self.inner, text=t('prev.more', n=len(faces) - self.MAX_STYLES),
+                            font=self.app.f_small, anchor="w"), bg='bg', fg='muted')
             more.pack(fill="x", pady=(px(8), 0))
             self.blocks.append((more, more))
         self.canvas.yview_moveto(0)
@@ -192,8 +198,8 @@ class PreviewPane(tk.Frame):
                 if not body.winfo_exists():
                     return
                 if result is None:
-                    body.config(image='', text=t('prev.cant'), fg=T["pink"], bg=T["bg"],
-                                font=self.app.f_small, height=1)
+                    body.config(image='', text=t('prev.cant'), font=self.app.f_small, height=1)
+                    style(body, fg='pink', bg='bg')
                     body.image = None
                     return
                 png, _h = result
@@ -210,7 +216,8 @@ class CharsPane(tk.Frame):
     PAGE = 256
 
     def __init__(self, parent: tk.Misc, app):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.app = app
         px = app.px
         self.face: Optional[fcdata.Face] = None
@@ -221,19 +228,19 @@ class CharsPane(tk.Frame):
         self.image = None
         self._token = 0
 
-        top = tk.Frame(self, bg=T["bg"])
+        top = style(tk.Frame(self), bg='bg')
         top.pack(fill="x", pady=(0, px(6)))
-        tk.Label(top, text=t('chars.find'), bg=T["bg"], fg=T["muted"],
-                 font=app.f_label).pack(side="left")
+        style(tk.Label(top, text=t('chars.find'), font=app.f_label),
+              bg='bg', fg='muted').pack(side="left")
         self.var = tk.StringVar()
         self.entry = entry(top, self.var, app.f_body, width=14)
         self.entry.pack(side="left", padx=(px(8), px(6)), ipady=px(3))
         self.entry.bind("<Return>", lambda _e: self.find())
         WolkButton(top, t('chars.go'), self.find, app.f_label).pack(side="left")
-        self.count = tk.Label(top, text='', bg=T["bg"], fg=T["muted"], font=app.f_small)
+        self.count = style(tk.Label(top, text='', font=app.f_small), bg='bg', fg='muted')
         self.count.pack(side="right")
 
-        pager = tk.Frame(self, bg=T["bg"])
+        pager = style(tk.Frame(self), bg='bg')
         pager.pack(fill="x", pady=(0, px(6)))
         self.prev = WolkButton(pager, t('chars.prev'), lambda: self.go(self.page - 1),
                                app.f_label, padx=10, pady=3)
@@ -241,22 +248,21 @@ class CharsPane(tk.Frame):
         self.next = WolkButton(pager, t('chars.next'), lambda: self.go(self.page + 1),
                                app.f_label, padx=10, pady=3)
         self.next.pack(side="left", padx=(px(6), 0))
-        self.range = tk.Label(pager, text='', bg=T["bg"], fg=T["text"], font=app.f_body)
+        self.range = style(tk.Label(pager, text='', font=app.f_body), bg='bg', fg='text')
         self.range.pack(side="left", padx=(px(10), 0))
 
-        self.canvas = tk.Canvas(self, bg=T["panel"], highlightthickness=1,
-                                highlightbackground=T["line"], bd=0,
-                                width=self.cell * self.COLS + 1, height=self.cell * 4)
+        self.canvas = style(tk.Canvas(self, highlightthickness=1, bd=0,
+                                      width=self.cell * self.COLS + 1, height=self.cell * 4),
+                            bg='panel', highlightbackground='line')
         self.canvas.pack(anchor="nw")
         self.canvas.bind("<Motion>", self._hover)
         self.canvas.bind("<Leave>", lambda _e: self.info.config(text=self._default_info()))
         self.canvas.bind("<ButtonRelease-1>", self._click)
-        self.info = tk.Label(self, text='', bg=T["bg"], fg=T["text"], font=app.f_body,
-                             anchor="w")
+        self.info = style(tk.Label(self, text='', font=app.f_body, anchor="w"),
+                          bg='bg', fg='text')
         self.info.pack(fill="x", pady=(px(8), 0))
-        self.hint = tk.Label(self, text=t('chars.hint'), bg=T["bg"], fg=T["muted"],
-                             font=app.f_small, anchor="w", justify="left",
-                             wraplength=px(520))
+        self.hint = style(tk.Label(self, text=t('chars.hint'), font=app.f_small, anchor="w",
+                                   justify="left", wraplength=px(520)), bg='bg', fg='muted')
         self.hint.pack(fill="x")
 
     def _default_info(self) -> str:
@@ -294,6 +300,10 @@ class CharsPane(tk.Frame):
     def _buttons(self):
         self.prev.set_enabled(self.page > 0)
         self.next.set_enabled(self.page < self.pages() - 1)
+        self._repaint = self.draw  # the glyph grid redraws on a palette switch
+        T.on_change(self._repaint)
+        self.bind("<Destroy>", lambda e: T.off_change(self._repaint) if e.widget is self else None,
+                  add="+")
 
     def go(self, page: int):
         page = max(0, min(self.pages() - 1, page))
@@ -377,25 +387,31 @@ class CharsPane(tk.Frame):
 
 class DetailsPane(tk.Frame):
     def __init__(self, parent: tk.Misc, app):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.app = app
         from tkinter import ttk
-        self.text = tk.Text(self, bg=T["panel"], fg=T["text"], font=app.f_body, wrap="word",
-                            relief="flat", bd=0, highlightthickness=1,
-                            highlightbackground=T["line"], padx=app.px(12), pady=app.px(10),
-                            cursor="arrow", state="disabled", spacing3=app.px(3),
-                            selectbackground=T["line2"], inactiveselectbackground=T["line2"])
+        self.text = style(tk.Text(self, font=app.f_body, wrap="word", relief="flat", bd=0,
+                                  highlightthickness=1, padx=app.px(12), pady=app.px(10),
+                                  cursor="arrow", state="disabled", spacing3=app.px(3)),
+                          bg='panel', fg='text', highlightbackground='line',
+                          selectbackground='line2', inactiveselectbackground='line2')
         bar = ttk.Scrollbar(self, orient="vertical", command=self.text.yview,
                             style="Spark.Vertical.TScrollbar")
         self.text.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         self.text.pack(side="left", fill="both", expand=True)
-        self.text.tag_configure("key", foreground=T["muted"], font=app.f_label)
+        self.text.tag_configure("key", font=app.f_label)
+        self.text.tag_configure("head", font=app.f_label, spacing1=app.px(8))
+        self.text.tag_configure("small", font=app.f_small)
+        follow(self.text, self._tags)
+
+    def _tags(self):  # the tag colours, re-read on every palette switch
+        self.text.tag_configure("key", foreground=T["muted"])
         self.text.tag_configure("val", foreground=T["text"])
         self.text.tag_configure("warn", foreground=T["gold"])
-        self.text.tag_configure("head", foreground=T["accent"], font=app.f_label,
-                                spacing1=app.px(8))
-        self.text.tag_configure("small", foreground=T["muted"], font=app.f_small)
+        self.text.tag_configure("head", foreground=T["accent"])
+        self.text.tag_configure("small", foreground=T["muted"])
 
     def put(self, rows: List[Tuple[str, str, str]]):
         """rows: (kind, label, value); kind is 'row', 'head', 'note' or 'long'."""

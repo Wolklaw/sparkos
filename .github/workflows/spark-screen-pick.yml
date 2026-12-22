@@ -32,4 +32,8 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Unit and headless tests
+        env:
+          # the script imports the shared look (a11y) from /usr/share/spark/common on a
+          # system; here that is the checkout's copy
+          PYTHONPATH: files/spark-common
         run: python3 -m unittest discover -s .github/scripts/screen-pick -v

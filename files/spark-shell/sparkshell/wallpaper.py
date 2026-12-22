@@ -90,7 +90,7 @@ def screen_sizes(monitors):
 
 
 class Wallpaper(Gtk.Window):
-    def __init__(self, monitor, cfg, screens=None):
+    def __init__(self, monitor, cfg, screens=None, settings=None):
         super().__init__()
         self.set_decorated(False)
         self.add_css_class('spark-wallpaper')
@@ -102,9 +102,10 @@ class Wallpaper(Gtk.Window):
         self.picture = Gtk.Picture()
         self.picture.set_can_shrink(True)
         self.set_child(self.picture)
-        self.apply(cfg)
+        self.apply(cfg, settings)
 
-    def apply(self, cfg):
+    def apply(self, cfg, settings=None):
         mode = cfg['wallpaper_mode']
         self.picture.set_content_fit(FIT.get(mode, Gtk.ContentFit.COVER))
-        self.picture.set_paintable(texture_for(config.wallpaper_file(cfg), self.screens, mode))
+        self.picture.set_paintable(
+            texture_for(config.wallpaper_file(cfg, settings), self.screens, mode))

@@ -1,7 +1,9 @@
 #!/bin/bash
 # Boots the Spark shell on a headless Spark compositor (no real screen) and runs session_check.py
 # against it (test_leaks.py first, on the same compositor). Needs spark-compositor,
-# spark-wl-windows, PyGObject with Gtk 4 and gtk4-layer-shell: run it in the SparkOS image.
+# spark-wl-windows, grim (the lock screen is captured with it), PyGObject with Gtk 4 and
+# gtk4-layer-shell: run it in the SparkOS image. session_check.py ends by switching the look to
+# Light and Calm and screenshotting the surfaces again (light-calm/ in the screenshot folder).
 # Never on a desktop.
 #
 #   tests/headless.sh [outputs] [screenshot-dir]

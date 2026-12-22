@@ -33,6 +33,19 @@ fi
 sed "s|@DATADISK@|$data|g" "$W/ks.cfg" >"$W/ks-final.cfg"
 echo "--- interactive-defaults.ks from the ISO"
 cat /usr/share/anaconda/interactive-defaults.ks
+echo "--- image picked for this PC's graphics (sparkos-pick-image)"
+systemctl status --no-pager sparkos-pick-image.service | head -12
+cat /run/sparkos-installer/pick.json
+if grep -q '@SPARKOS_IMAGE@' /usr/share/anaconda/interactive-defaults.ks /usr/share/anaconda/post-scripts/install-configure-upgrade.ks; then
+    echo "KSTEST-RESULT rc=95 (sparkos-pick-image did not set the image in the kickstart)"
+    exit 95
+fi
+
+# The live session starts Spark Install (spark-install-session). This run drives Anaconda in
+# command-line mode itself, so the window and its backend stop first: they would hold Anaconda's
+# bus and the disks.
+pkill -f 'spark-install-startup|/usr/bin/spark-install|spark-install-backend|liveinst|webui-desktop|/usr/sbin/anaconda' || true
+sleep 2
 
 # Nothing of ours stays mounted while Anaconda scans the disks
 umount "$SRC"
@@ -65,6 +78,15 @@ grep -n "if options.ksfile:  # install test" "$su" || { echo "KSTEST-RESULT rc=9
 rm -rf "$(dirname "$su")/__pycache__/startup_utils"*
 args=(--liveinst --cmdline --kickstart "$W/ks-final.cfg")
 sestatus | grep -q enabled || args+=(--noselinux)
+# The live session has started Spark Install (greetd's initial_session), and its liveinst already
+# runs Anaconda and holds /run/anaconda.pid, so this run's Anaconda refused to start ("already
+# exists, exiting", 50828738790). This leg runs the kickstart instead: stop the window's installer
+# first. Test VM only; the ISO itself is unchanged.
+pkill -TERM -f 'anaconda --liveinst --graphical' || true
+pkill -TERM -f '/usr/bin/liveinst' || true
+for _ in $(seq 1 30); do pgrep -f 'anaconda --liveinst' >/dev/null || break; sleep 1; done
+if pgrep -f 'anaconda --liveinst' >/dev/null; then echo "KSTEST-STAGE window-installer-still-running"; fi
+rm -f /run/anaconda.pid
 anaconda-cleanup anaconda "${args[@]}"
 
 echo "KSTEST-STAGE anaconda-start $(date -u +%T)"

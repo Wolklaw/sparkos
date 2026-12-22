@@ -1,0 +1,19 @@
+{
+  "call": "storage_get_disk_free_space",
+  "status": "PASS",
+  "args": [
+    [
+      "nvme0n1"
+    ]
+  ],
+  "reply": 42291132928,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Viewer",
+    "method": "GetDiskFreeSpace",
+    "in_sig": "as",
+    "out_sig": "t",
+    "reply_type": "(t)"
+  }
+}

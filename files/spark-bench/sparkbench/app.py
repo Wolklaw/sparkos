@@ -23,7 +23,7 @@ from . import (APP_CLASS, APP_NAME, APP_SLUG, VERSION, WATCH_INTERVAL_MS, core, 
                mangohud, watch)
 from .core import log, reduced_motion
 from .text import t
-from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, Mark, Segmented, Strip
+from .widgets import MONO_FAMILIES, T, follow, style, Glitch, GlitchText, Mark, Segmented, Strip
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TABS = ('setup', 'recordings', 'compare')
@@ -99,6 +99,7 @@ class App:
         self.pending = 0
 
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
         self.scale = detect_scale(self.root)
@@ -138,38 +139,42 @@ class App:
         return self._fonts[key]
 
     def _style(self):
-        style = ttk.Style(self.root)
+        """The ttk styles (list, scrollbar), set again on every palette change."""
+        follow(self.root, self._ttk_style)
+
+    def _ttk_style(self):
+        st = ttk.Style(self.root)
         try:
-            style.theme_use('clam')
+            st.theme_use('clam')
         except tk.TclError:
             pass
         row = self.tkfont(9, False).metrics('linespace') + self.px(8)
-        style.configure("Spark.Treeview", background=T["panel"], fieldbackground=T["panel"],
+        st.configure("Spark.Treeview", background=T["panel"], fieldbackground=T["panel"],
                         foreground=T["text"], bordercolor=T["line"], lightcolor=T["panel"],
                         darkcolor=T["panel"], rowheight=row, font=self.font(9, False),
                         borderwidth=0)
-        style.map("Spark.Treeview", background=[("selected", T["hover"])],
+        st.map("Spark.Treeview", background=[("selected", T["hover"])],
                   foreground=[("selected", T["accent"])])
-        style.configure("Spark.Treeview.Heading", background=T["panel2"], foreground=T["muted"],
+        st.configure("Spark.Treeview.Heading", background=T["panel2"], foreground=T["muted"],
                         bordercolor=T["line"], lightcolor=T["panel2"], darkcolor=T["panel2"],
                         font=self.font(7), relief="flat", padding=(6, 4))
-        style.map("Spark.Treeview.Heading", background=[("active", T["hover"])],
+        st.map("Spark.Treeview.Heading", background=[("active", T["hover"])],
                   foreground=[("active", T["text"])])
-        style.layout("Spark.Treeview", [("Spark.Treeview.treearea", {"sticky": "nswe"})])
-        style.configure("Spark.Vertical.TScrollbar", background=T["panel2"], troughcolor=T["bg"],
+        st.layout("Spark.Treeview", [("Spark.Treeview.treearea", {"sticky": "nswe"})])
+        st.configure("Spark.Vertical.TScrollbar", background=T["panel2"], troughcolor=T["bg"],
                         bordercolor=T["bg"], arrowcolor=T["muted"], lightcolor=T["panel2"],
                         darkcolor=T["panel2"], gripcount=0)
-        style.map("Spark.Vertical.TScrollbar", background=[("active", T["line2"])])
+        st.map("Spark.Vertical.TScrollbar", background=[("active", T["line2"])])
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(t('status.crashed'), T["pink"])
+        self.set_status(t('status.crashed'), 'pink')
         self.glitch.now(self.title, strong=True)
 
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(760), px(500))
         for path in (os.path.join(APP_DIR, 'icons', f'{APP_SLUG}-64.png'),
@@ -181,26 +186,25 @@ class App:
                     break
                 except tk.TclError:
                     pass
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK BENCH", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="", bg=bg, fg=T["accent"], font=self.font(7),
-                               anchor="w")
+        self.status = style(tk.Label(col, text="", font=self.font(7),
+                               anchor="w"), bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7),
+                 padx=px(6), pady=px(2), highlightthickness=1), bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
         self.tabs = Segmented(head, [(t('tab.' + k), k) for k in TABS], 'recordings',
                               self.show, self.font(8))
         self.tabs.pack(side="right", padx=(0, px(14)))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
-        self.body = tk.Frame(root, bg=bg)
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True)
         root.bind("<F5>", lambda _e: self.refresh_all())
         root.bind("<Control-w>", lambda _e: self.close())
@@ -233,16 +237,20 @@ class App:
             return
         r = self.report
         if r is None:
-            self.status.config(text="● " + t('status.checking'), fg=T["muted"])
+            self.status.config(text="● " + t('status.checking'))
+            style(self.status, fg='muted')
         elif not r.ready:
-            self.status.config(text="● " + t('status.setup_needed'), fg=T["gold"])
+            self.status.config(text="● " + t('status.setup_needed'))
+            style(self.status, fg='gold')
         else:
             key = mangohud.pretty_key(self.settings['hotkey']).upper()
             self.status.config(text="● " + t('status.ready', key=key,
-                                             s=self.settings['duration']), fg=T["accent"])
+                                             s=self.settings['duration']))
+            style(self.status, fg='accent')
 
-    def set_status(self, text: str, colour: str = T["accent"], hold_ms: int = 6000):
-        self.status.config(text="● " + text.upper(), fg=colour)
+    def set_status(self, text: str, colour: str = 'accent', hold_ms: int = 6000):
+        self.status.config(text="● " + text.upper())
+        style(self.status, fg=colour)
         if self._status_after:
             self.root.after_cancel(self._status_after)
         self._status_after = self.root.after(hold_ms, self.status_idle)
@@ -351,8 +359,8 @@ class App:
             else:
                 self.strip.draw(fraction=max(0.0, left / duration))
                 self.status.config(text="● " + t('status.recording',
-                                                 left=core.seconds(max(0, left))),
-                                   fg=T["pink"])
+                                                 left=core.seconds(max(0, left))))
+                style(self.status, fg='pink')
 
     def on_event(self, kind: str, path: str):
         alerting = self.lock.try_take()
@@ -366,7 +374,7 @@ class App:
         else:
             self.live = None
             self.strip.draw(fraction=1.0)
-            self.set_status(t('status.saved'), T["accent"])
+            self.set_status(t('status.saved'), 'accent')
             self.glitch.now(self.title, self.mark, self.strip)
             self.root.after(300, self.rescan)
 

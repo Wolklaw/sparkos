@@ -27,7 +27,7 @@ from .engine import SPARK, engine
 from .updater import (direct_state_path, load_state, rollback as do_rollback, system_run,
                       update_flatpak, user_state_path)
 from .widgets import (MONO_FAMILIES, T, Glitch, GlitchPanel, GlitchText, Mark, Segmented,
-                      Strip, Toggle, WolkButton)
+                      Strip, Toggle, WolkButton, bg_key, follow, style)
 
 NOW_UNIT = '/usr/lib/systemd/system/spark-update-now@.service'
 
@@ -171,12 +171,14 @@ class FlatScrollbar(tk.Canvas):
     thumb or click the track; set(first, last) is the yscrollcommand."""
 
     def __init__(self, parent: tk.Misc, yview: Callable, width: int):
-        super().__init__(parent, width=width, bg=T["bg"], highlightthickness=0, bd=0)
+        super().__init__(parent, width=width, highlightthickness=0, bd=0)
+        style(self, bg='bg')
         self.yview, self.first, self.last, self.grab = yview, 0.0, 1.0, None
         self.bind("<Configure>", lambda _e: self.draw())
         self.bind("<ButtonPress-1>", self._press)
         self.bind("<B1-Motion>", self._drag)
         self.bind("<ButtonRelease-1>", lambda _e: setattr(self, 'grab', None))
+        follow(self, self.draw)       # the thumb is drawn with the palette of the moment
 
     def set(self, first, last):
         self.first, self.last = float(first), float(last)
@@ -207,23 +209,25 @@ class Dialog(tk.Toplevel):
 
     def __init__(self, app: 'App', title: str, body: str,
                  buttons: List[Tuple[str, str, str]], on_answer: Callable[[Optional[str]], None]):
-        super().__init__(app.root, bg=T["bg"])
+        super().__init__(app.root)
+        style(self, bg='bg')
         self.app, self.on_answer, self.done = app, on_answer, False
         px = app.px
         self.title(title)
         self.transient(app.root)
         self.resizable(False, False)
         self.protocol("WM_DELETE_WINDOW", lambda: self.answer(None))
-        edge = tk.Frame(self, bg=T["line2"], padx=1, pady=1)
+        edge = style(tk.Frame(self, padx=1, pady=1), bg='line2')
         edge.pack(fill="both", expand=True)
-        inner = tk.Frame(edge, bg=T["panel"], padx=px(18), pady=px(14))
+        inner = style(tk.Frame(edge, padx=px(18), pady=px(14)), bg='panel')
         inner.pack(fill="both", expand=True)
-        self.heading = GlitchText(inner, title.upper(), app.tkfont(11), T["panel"])
+        self.heading = GlitchText(inner, title.upper(), app.tkfont(11), 'panel')
         self.heading.pack(anchor="w")
-        tk.Label(inner, text=body, bg=T["panel"], fg=T["text"], font=app.font(9, False),
-                 justify="left", anchor="w", wraplength=px(460)).pack(anchor="w",
+        style(tk.Label(inner, text=body, font=app.font(9, False), justify="left", anchor="w",
+                       wraplength=px(460)),
+              bg='panel', fg='text').pack(anchor="w",
                                                                        pady=(px(8), px(14)))
-        row = tk.Frame(inner, bg=T["panel"])
+        row = style(tk.Frame(inner), bg='panel')
         row.pack(anchor="e")
         self.buttons: Dict[str, WolkButton] = {}
         for key, label, variant in buttons:
@@ -266,6 +270,7 @@ class App:
         self.env = env or Env()
         self.root = tk.Tk(className=APP_CLASS)
         self.root.withdraw()
+        T.watch(self.root)      # follows the theme and glitch switches live
         self.root.report_callback_exception = self._on_tk_error
         self.scale = detect_scale(self.root)
         try:
@@ -324,29 +329,29 @@ class App:
 
     # — building —
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'   # bg is a palette key
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(640), px(460))
         icon = load_icon(root)
         if icon is not None:
             root.iconphoto(True, icon)
             self._icon = icon
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK UPDATE", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="● " + t('status.reading'), bg=bg, fg=T["muted"],
-                               font=self.font(7), anchor="w")
+        self.status = style(tk.Label(col, text="● " + t('status.reading'),
+                               font=self.font(7), anchor="w"), bg=bg, fg='muted')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7), padx=px(6), pady=px(2),
+                       highlightthickness=1),
+              bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
         # App updates sit in the header: the button row below is as wide as French allows
         self.apps_button = WolkButton(head, t('btn.apps'), lambda: self.show('apps'),
                                       self.font(8), 'ghost')
@@ -354,12 +359,12 @@ class App:
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
         # the footer is packed before the body so a short window shrinks the body, not it
-        foot = tk.Frame(root, bg=bg)
+        foot = style(tk.Frame(root), bg=bg)
         foot.pack(side="bottom", fill="x", padx=px(14), pady=(px(6), px(10)))
-        self.body = tk.Frame(root, bg=bg)
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True, padx=px(14), pady=(px(10), 0))
-        self.message = tk.Label(foot, text="", bg=bg, fg=T["muted"], font=self.font(8, False),
-                                anchor="w", justify="left")
+        self.message = style(tk.Label(foot, text="", font=self.font(8, False),
+                                anchor="w", justify="left"), bg=bg, fg='muted')
         self.message.pack(side="left", fill="x", expand=True)
         # shown only when something failed (see say)
         self.report_button = WolkButton(foot, t('btn.report'), self.on_report, self.font(8),
@@ -394,14 +399,16 @@ class App:
                         add='+')
 
     def label(self, parent, text, size=7, fg=None, bold=True, **kw) -> tk.Label:
-        return tk.Label(parent, text=text, bg=parent.cget("bg"), fg=fg or T["muted"],
-                        font=self.font(size, bold), anchor="w", justify="left", **kw)
+        """fg is a palette key (default muted); the label sits on its parent's colour."""
+        return style(tk.Label(parent, text=text, font=self.font(size, bold), anchor="w",
+                              justify="left", **kw), bg=bg_key(parent), fg=fg or 'muted')
 
     def panel(self, parent, heading: str) -> Tuple[GlitchPanel, tk.Frame]:
-        p = GlitchPanel(parent, T["panel"])
-        inner = tk.Frame(p.inner, bg=T["panel"], padx=self.px(12), pady=self.px(10))
+        p = GlitchPanel(parent, 'panel')
+        style(p.inner, bg='panel')            # so labels on it can ask bg_key(p.inner)
+        inner = style(tk.Frame(p.inner, padx=self.px(12), pady=self.px(10)), bg='panel')
         inner.pack(fill="both", expand=True)
-        self.label(inner, heading.upper(), 7, T["accent"]).pack(anchor="w")
+        self.label(inner, heading.upper(), 7, 'accent').pack(anchor="w")
         return p, inner
 
     # — views —
@@ -414,7 +421,7 @@ class App:
         if name not in self.views or name in ('log', 'apps'):
             if name in self.views:
                 self.views[name].destroy()
-            frame = tk.Frame(self.body, bg=T["bg"])
+            frame = style(tk.Frame(self.body), bg='bg')
             self.views[name] = frame
             {'main': self._build_main, 'settings': self._build_settings,
              'log': self._build_log, 'apps': self._build_apps}[name](frame)
@@ -426,55 +433,58 @@ class App:
 
     def _build_main(self, f: tk.Frame):
         px = self.px
-        top = tk.Frame(f, bg=T["bg"])
+        top = style(tk.Frame(f), bg='bg')
         top.pack(fill="x")
         top.columnconfigure(0, weight=1, uniform="pc")
         top.columnconfigure(1, weight=1, uniform="pc")
         self.pc_panel, pc = self.panel(top, t('panel.this_pc'))
         self.pc_panel.grid(row=0, column=0, sticky="nsew", padx=(0, px(5)))
-        self.pc_version = self.label(pc, "—", 12, T["text"])
+        self.pc_version = self.label(pc, "—", 12, 'text')
         self.pc_version.pack(anchor="w", pady=(px(4), 0))
-        self.pc_detail = self.label(pc, "", 8, T["muted"], bold=False, wraplength=px(250))
+        self.pc_detail = self.label(pc, "", 8, 'muted', bold=False, wraplength=px(250))
         self.pc_detail.pack(anchor="w")
         self.next_panel, nx = self.panel(top, t('panel.next'))
         self.next_panel.grid(row=0, column=1, sticky="nsew", padx=(px(5), 0))
-        self.next_version = self.label(nx, "—", 12, T["text"])
+        self.next_version = self.label(nx, "—", 12, 'text')
         self.next_version.pack(anchor="w", pady=(px(4), 0))
-        self.next_detail = self.label(nx, "", 8, T["muted"], bold=False, wraplength=px(250))
+        self.next_detail = self.label(nx, "", 8, 'muted', bold=False, wraplength=px(250))
         self.next_detail.pack(anchor="w")
 
         self.changes_panel, ch = self.panel(f, t('panel.changes_current'))
         self.changes_head = ch.winfo_children()[0]
-        self.changes_note = self.label(ch, "", 8, T["muted"], bold=False, wraplength=px(780))
+        self.changes_note = self.label(ch, "", 8, 'muted', bold=False, wraplength=px(780))
         self.changes_note.pack(anchor="w", pady=(px(2), px(6)))
         self.fit_width(self.changes_note)
         # the release notes (scrolls when there are many: several updates' worth)
-        self.notes_box = tk.Frame(ch, bg=T["panel"])
-        notes = tk.Text(self.notes_box, bg=T["panel"], fg=T["text"], font=self.font(9, False),
-                        relief="flat", borderwidth=0, padx=0, pady=0, wrap="word", height=1,
-                        highlightthickness=0, cursor="arrow", spacing1=px(1), spacing3=px(3))
+        self.notes_box = style(tk.Frame(ch), bg='panel')
+        notes = style(tk.Text(self.notes_box, font=self.font(9, False), relief="flat",
+                              borderwidth=0, padx=0, pady=0, wrap="word", height=1,
+                              highlightthickness=0, cursor="arrow", spacing1=px(1), spacing3=px(3)),
+                      bg='panel', fg='text')
         bar = FlatScrollbar(self.notes_box, notes.yview, px(5))
-        bar.configure(bg=T["panel"])
+        style(bar, bg='panel')
         notes.config(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         notes.pack(side="left", fill="both", expand=True)
-        notes.tag_config('day', foreground=T["accent"], font=self.font(8), spacing1=px(6))
+        notes.tag_config('day', font=self.font(8), spacing1=px(6))
         notes.tag_config('note', lmargin1=px(4), lmargin2=px(18))
-        notes.tag_config('when', foreground=T["dim"], font=self.font(8, False))
+        notes.tag_config('when', font=self.font(8, False))
+        follow(notes, lambda: (notes.tag_config('day', foreground=T["accent"]),
+                               notes.tag_config('when', foreground=T["dim"])))
         notes.bind("<Button-1>", lambda _e: "break")       # read only, no text cursor
         self.notes_text = notes
-        self.versions_head = self.label(ch, t('changes.versions').upper(), 7, T["accent"])
-        self.changes_grid = tk.Frame(ch, bg=T["panel"])
+        self.versions_head = self.label(ch, t('changes.versions').upper(), 7, 'accent')
+        self.changes_grid = style(tk.Frame(ch), bg='panel')
         self.changes_grid.pack(side="bottom", fill="x", anchor="w")   # before the notes: they shrink
 
-        info = tk.Frame(f, bg=T["bg"])
-        self.apps_line = self.label(info, "", 8, T["text"], bold=False, wraplength=px(800))
+        info = style(tk.Frame(f), bg='bg')
+        self.apps_line = self.label(info, "", 8, 'text', bold=False, wraplength=px(800))
         self.apps_line.pack(anchor="w")
-        self.check_line = self.label(info, "", 8, T["muted"], bold=False, wraplength=px(800))
+        self.check_line = self.label(info, "", 8, 'muted', bold=False, wraplength=px(800))
         self.check_line.pack(anchor="w", pady=(px(2), 0))
         self.fit_width(self.apps_line, self.check_line)
 
-        row = tk.Frame(f, bg=T["bg"])
+        row = style(tk.Frame(f), bg='bg')
         b = self.buttons = {}
         b['restart'] = WolkButton(row, t('btn.restart'), self.on_restart, self.font(8), 'primary')
         b['check'] = WolkButton(row, t('btn.check'), self.on_check, self.font(8), 'ghost')
@@ -514,28 +524,29 @@ class App:
             return
         host, state, running = snap.host, snap.state, self.running()
         if self.env.fake:
-            status, colour = t('status.test_data'), T["gold"]
+            status, colour = t('status.test_data'), 'gold'
         elif running:
             status = t({'downloading': 'status.downloading', 'flatpak': 'status.flatpak'}
                        .get(state.get('phase'), 'status.checking'))
             # A clock that moves, so a long download doesn't look frozen.
             status += " · " + elapsed(state.get('phase_since') or state.get('last_run'))
-            colour = T["gold"]
+            colour = 'gold'
         elif host.booted is None:
-            status, colour = t('status.no_image'), T["pink"]
+            status, colour = t('status.no_image'), 'pink'
         elif host.rollback_queued:
-            status, colour = t('status.rolled_back'), T["gold"]
+            status, colour = t('status.rolled_back'), 'gold'
         elif host.update_ready:
-            status, colour = t('status.ready'), T["accent"]
+            status, colour = t('status.ready'), 'accent'
         elif state.get('result') == 'available':
-            status, colour = t('status.available'), T["accent"]
+            status, colour = t('status.available'), 'accent'
         elif state.get('result') == 'failed':
-            status, colour = t('status.failed'), T["pink"]
+            status, colour = t('status.failed'), 'pink'
         elif snap.held:
-            status, colour = t('status.held', version=snap.held), T["gold"]
+            status, colour = t('status.held', version=snap.held), 'gold'
         else:
-            status, colour = t('status.up_to_date'), T["accent"]
-        self.status.config(text="● " + status, fg=colour)
+            status, colour = t('status.up_to_date'), 'accent'
+        style(self.status, fg=colour)
+        self.status.config(text="● " + status)
 
     def render(self):
         snap = self.snap
@@ -559,8 +570,8 @@ class App:
         # next restart
         nxt = host.next_boot if host.restart_changes else None
         if nxt is not None:
-            self.next_version.config(text=t('pc.version', version=nxt.version or '?'),
-                                     fg=T["accent"] if host.update_ready else T["gold"])
+            style(self.next_version, fg='accent' if host.update_ready else 'gold')
+            self.next_version.config(text=t('pc.version', version=nxt.version or '?'))
             words = t('next.rollback', version=nxt.version) if host.rollback_queued else \
                 t('next.staged', version=nxt.version)
             words = words.split(', ', 1)[-1]
@@ -569,7 +580,8 @@ class App:
                 extra.append(t('pc.built', date=core.when(nxt.timestamp)))
             self.next_detail.config(text='\n'.join(extra))
         else:
-            self.next_version.config(text="—", fg=T["dim"])
+            style(self.next_version, fg='dim')
+            self.next_version.config(text="—")
             self.next_detail.config(text=t('next.same'))
 
         self._render_changes(snap)
@@ -648,13 +660,13 @@ class App:
         moved = [c for c in changes if c.kind != 'same']
         same = [c for c in changes if c.kind == 'same']
         if not moved:
-            self.label(g, t('changes.none'), 8, T["text"], bold=False).grid(
+            self.label(g, t('changes.none'), 8, 'text', bold=False).grid(
                 row=0, column=0, columnspan=3, sticky="w")
         for i, c in enumerate(moved):
             self._row(g, i, c.name, c.old, c.new, c.kind)
         if same:
             self.label(g, t('changes.same', n=len(same)) + ": " +
-                       core.short([c.name for c in same], 4), 7, T["dim"], bold=False,
+                       core.short([c.name for c in same], 4), 7, 'dim', bold=False,
                        wraplength=px(760)).grid(row=len(moved) + 1, column=0, columnspan=3,
                                                 sticky="w", pady=(px(6), 0))
 
@@ -687,17 +699,17 @@ class App:
     def _row(self, g, i, name, old, new, kind):
         px = self.px
         self.change_rows.append((name, old, new, kind))
-        self.label(g, name, 9, T["text"], bold=kind != 'same').grid(row=i, column=0, sticky="w",
+        self.label(g, name, 9, 'text', bold=kind != 'same').grid(row=i, column=0, sticky="w",
                                                                     padx=(0, px(18)))
         if kind == 'same':
-            self.label(g, new, 9, T["muted"], bold=False).grid(row=i, column=1, sticky="w")
+            self.label(g, new, 9, 'muted', bold=False).grid(row=i, column=1, sticky="w")
             return
         if kind == 'added':
-            text, colour = f"{new}  {t('changes.added').upper()}", T["gold"]
+            text, colour = f"{new}  {t('changes.added').upper()}", 'gold'
         elif kind == 'removed':
-            text, colour = f"{old}  {t('changes.removed').upper()}", T["pink"]
+            text, colour = f"{old}  {t('changes.removed').upper()}", 'pink'
         else:
-            text, colour = f"{old}  →  {new}", T["accent"]
+            text, colour = f"{old}  →  {new}", 'accent'
         self.label(g, text, 9, colour, bold=False).grid(row=i, column=1, sticky="w")
 
     def _render_lines(self, snap: Snapshot, running: bool):
@@ -748,12 +760,13 @@ class App:
                                                             + conf.every_hours * 3600)))
         if snap.conf_warnings:
             lines.append(t('set.conf_warnings', lines='; '.join(snap.conf_warnings)))
-        self.check_line.config(text=' '.join(lines),
-                               fg=T["pink"] if state.get('result') == 'failed' else T["muted"])
+        style(self.check_line, fg='pink' if state.get('result') == 'failed' else 'muted')
+        self.check_line.config(text=' '.join(lines))
 
     def say(self, text: str, error: bool = False, good: bool = False):
-        self.message.config(text=text, fg=T["pink"] if error else T["accent"] if good
-                            else T["muted"])
+        style(self.message, fg='pink' if error else 'accent' if good
+                            else 'muted')
+        self.message.config(text=text)
         if error and report_problem.available():
             self.report_button.pack(side="right", padx=(px(8), 0))
         else:
@@ -894,7 +907,8 @@ class App:
                            snap.state.get('result') == 'available') else 'check'
         self.busy = 'check'
         self.say(t('msg.checking'))
-        self.status.config(text="● " + t('status.checking'), fg=T["gold"])
+        style(self.status, fg='gold')
+        self.status.config(text="● " + t('status.checking'))
         self.buttons['check'].set_enabled(False)
         self.glitch.now(self.title)
         self.check_started = time.time()
@@ -1054,16 +1068,16 @@ class App:
         w['automatic'] = Toggle(sysp, t('set.automatic'), self.edit.automatic,
                                 setter(self.edit, 'automatic'), self.font(8))
         w['automatic'].pack(anchor="w", pady=(px(8), 0))
-        self.label(sysp, t('set.automatic_note'), 8, T["muted"], bold=False,
+        self.label(sysp, t('set.automatic_note'), 8, 'muted', bold=False,
                    wraplength=px(700)).pack(anchor="w", pady=(px(2), px(8)))
-        line = tk.Frame(sysp, bg=T["panel"])
+        line = style(tk.Frame(sysp), bg='panel')
         line.pack(anchor="w", pady=(0, px(6)))
         self.label(line, t('set.every').upper(), 7).pack(side="left", padx=(0, px(10)))
         w['every'] = Segmented(line, [(t('set.hours', n=h), h) for h in EVERY_HOURS],
                                self.edit.every_hours, setter(self.edit, 'every_hours'),
                                self.font(8))
         w['every'].pack(side="left")
-        line = tk.Frame(sysp, bg=T["panel"])
+        line = style(tk.Frame(sysp), bg='panel')
         line.pack(anchor="w", pady=(0, px(6)))
         self.label(line, t('set.mode').upper(), 7).pack(side="left", padx=(0, px(10)))
         w['mode'] = Segmented(line, [(t('set.mode.stage'), STAGE), (t('set.mode.notify'), NOTIFY)],
@@ -1077,7 +1091,7 @@ class App:
         self.channel_edit = self.channel_now or 'testing'
         self.channel_can = bool(can_system and booted is not None and not self.env.fake
                                 and os.path.isfile(HELPER))
-        line = tk.Frame(sysp, bg=T["panel"])
+        line = style(tk.Frame(sysp), bg='panel')
         line.pack(anchor="w", pady=(0, px(2)))
         self.label(line, t('set.channel').upper(), 7).pack(side="left", padx=(0, px(10)))
         w['channel'] = Segmented(line, [(t('set.channel.stable'), 'stable'),
@@ -1085,22 +1099,23 @@ class App:
                                  self.channel_edit, self.set_channel, self.font(8))
         w['channel'].pack(side="left")
         self.label(sysp, t('set.channel_note') if self.channel_now
-                   else t('set.channel_none'), 7, T["muted"], bold=False,
+                   else t('set.channel_none'), 7, 'muted', bold=False,
                    wraplength=px(700)).pack(anchor="w", pady=(0, px(6)))
         self.label(sysp, t('set.admin_note') if can_system else t('set.no_helper'), 7,
-                   T["dim"] if can_system else T["gold"], bold=False,
+                   'dim' if can_system else 'gold', bold=False,
                    wraplength=px(540)).pack(anchor="w")
         if not can_system:
             for key in ('automatic', 'flatpak'):
                 w[key].unbind("<ButtonRelease-1>")
-                w[key].config(fg=T["dim"], cursor="arrow")
+                style(w[key], fg='dim')
+                w[key].config(cursor="arrow")
 
         p2, user = self.panel(f, t('set.user'))
         p2.pack(fill="x", pady=(px(10), 0))
         w['notify'] = Toggle(user, t('set.notify'), self.edit_prefs.notify,
                              setter(self.edit_prefs, 'notify'), self.font(8))
         w['notify'].pack(anchor="w", pady=(px(8), px(6)))
-        line = tk.Frame(user, bg=T["panel"])
+        line = style(tk.Frame(user), bg='panel')
         line.pack(anchor="w")
         self.label(line, t('set.remind').upper(), 7).pack(side="left", padx=(0, px(10)))
         w['remind'] = Segmented(line, [(t(f'set.remind.{h}'), h) for h in REMIND_HOURS],
@@ -1108,7 +1123,7 @@ class App:
                                 setter(self.edit_prefs, 'remind_hours'), self.font(8))
         w['remind'].pack(side="left")
 
-        row = tk.Frame(f, bg=T["bg"])
+        row = style(tk.Frame(f), bg='bg')
         row.pack(fill="x", pady=(px(12), 0))
         WolkButton(row, t('btn.save'), self.on_save, self.font(8), 'primary').pack(side="left")
         WolkButton(row, t('btn.back'), lambda: self.show('main'), self.font(8),
@@ -1180,16 +1195,16 @@ class App:
         self.apps_summary = liveapps.read(self.env)
         p, inner = self.panel(f, t('apps.heading'))
         p.pack(fill="both", expand=True)
-        intro = self.label(inner, t('apps.intro'), 8, T["muted"], bold=False, wraplength=px(780))
+        intro = self.label(inner, t('apps.intro'), 8, 'muted', bold=False, wraplength=px(780))
         intro.pack(anchor="w", pady=(px(4), px(2)))
         self.fit_width(intro)
-        self.apps_checked = self.label(inner, "", 7, T["dim"], bold=False, wraplength=px(780))
+        self.apps_checked = self.label(inner, "", 7, 'dim', bold=False, wraplength=px(780))
         self.apps_checked.pack(anchor="w", pady=(0, px(6)))
         self.fit_width(self.apps_checked)
-        self.apps_grid = tk.Frame(inner, bg=T["panel"])
+        self.apps_grid = style(tk.Frame(inner), bg='panel')
         self.apps_grid.pack(fill="x", anchor="w")
         self.render_apps()
-        row = tk.Frame(f, bg=T["bg"])
+        row = style(tk.Frame(f), bg='bg')
         row.pack(fill="x", pady=(px(12), 0))
         self.apps_now_button = WolkButton(row, t('btn.apps_now'), self.on_apps_now,
                                               self.font(8), 'primary')
@@ -1212,28 +1227,28 @@ class App:
             self.apps_checked.config(text=t('apps.never'))
         if not summary.rows:
             self.label(self.apps_grid, t('apps.none') if os.path.isdir(
-                self.env.path(liveapps.IMAGE_DIR)) else t('apps.not_installed'), 8, T["muted"],
+                self.env.path(liveapps.IMAGE_DIR)) else t('apps.not_installed'), 8, 'muted',
                 bold=False, wraplength=px(700)).pack(anchor="w", pady=(px(6), 0))
             return
         for i, app in enumerate(summary.rows):
             if app.use == 'builtin':
-                state, colour = t('apps.state.held'), T["gold"]
+                state, colour = t('apps.state.held'), 'gold'
             elif app.error:
-                state, colour = t('apps.state.error', why=app.error), T["pink"]
+                state, colour = t('apps.state.error', why=app.error), 'pink'
             elif app.waiting:
-                state, colour = t('apps.state.needs_os', version=app.latest), T["gold"]
+                state, colour = t('apps.state.needs_os', version=app.latest), 'gold'
             elif app.newer:
-                state, colour = t('apps.state.newer', version=app.latest), T["accent"]
+                state, colour = t('apps.state.newer', version=app.latest), 'accent'
             else:
-                state, colour = t('apps.state.current'), T["muted"]
+                state, colour = t('apps.state.current'), 'muted'
             version = t('apps.versions' if app.on_live else 'apps.versions_builtin',
                         version=app.running)
             self.app_rows.append((app.slug, app.running, state))
-            cell = tk.Frame(self.apps_grid, bg=T["panel"])
+            cell = style(tk.Frame(self.apps_grid), bg='panel')
             cell.grid(row=i, column=0, sticky="ew", pady=(0, px(8)))
             self.apps_grid.columnconfigure(0, weight=1)
-            self.label(cell, app.name, 9, T["text"]).pack(anchor="w")
-            self.label(cell, version, 8, T["muted"], bold=False).pack(anchor="w")
+            self.label(cell, app.name, 9, 'text').pack(anchor="w")
+            self.label(cell, version, 8, 'muted', bold=False).pack(anchor="w")
             line = self.label(cell, state, 8, colour, bold=False, wraplength=px(560))
             line.pack(anchor="w")
             self.fit_width(line)
@@ -1301,18 +1316,19 @@ class App:
     # — the log —
     def _build_log(self, f: tk.Frame):
         px = self.px
-        box = tk.Frame(f, bg=T["line"], padx=1, pady=1)
+        box = style(tk.Frame(f, padx=1, pady=1), bg='line')
         box.pack(fill="both", expand=True)
-        text = tk.Text(box, bg=T["out_bg"], fg=T["text"], font=self.font(8, False),
-                       relief="flat", borderwidth=0, padx=px(10), pady=px(8), wrap="word",
-                       insertbackground=T["accent"], highlightthickness=0)
+        text = style(tk.Text(box, font=self.font(8, False), relief="flat", borderwidth=0,
+                             padx=px(10), pady=px(8), wrap="word", highlightthickness=0),
+                     bg='out_bg', fg='text', insertbackground='accent')
         bar = FlatScrollbar(box, text.yview, px(6))      # Tk's own scrollbar looks like 1995
         text.config(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         text.pack(side="left", fill="both", expand=True)
-        text.tag_config('h', foreground=T["accent"], font=self.font(8))
-        text.tag_config('cmd', foreground=T["ch_b"])
-        text.tag_config('err', foreground=T["pink"])
+        text.tag_config('h', font=self.font(8))
+        follow(text, lambda: (text.tag_config('h', foreground=T["accent"]),
+                              text.tag_config('cmd', foreground=T["sky"]),
+                              text.tag_config('err', foreground=T["pink"])))
         for heading, path in ((t('log.system'), self.env.path(SYSTEM_LOG)),
                               (t('log.user'), core.user_log_path())):
             text.insert('end', f"{heading.upper()}  {path}\n", 'h')
@@ -1327,7 +1343,7 @@ class App:
         text.config(state="disabled")
         text.see('end')
         self.log_text = text
-        row = tk.Frame(f, bg=T["bg"])
+        row = style(tk.Frame(f), bg='bg')
         row.pack(fill="x", pady=(px(10), 0))
         WolkButton(row, t('btn.back'), lambda: self.show('main'), self.font(8),
                    'ghost').pack(side="left")

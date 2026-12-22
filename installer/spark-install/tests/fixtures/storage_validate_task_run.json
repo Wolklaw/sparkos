@@ -1,0 +1,22 @@
+{
+  "call": "storage_validate_task_run",
+  "status": "PASS",
+  "args": {
+    "task": "/org/fedoraproject/Anaconda/Modules/Storage/Task/4"
+  },
+  "reply": {
+    "events": {
+      "progress": [],
+      "succeeded": true,
+      "failed": false,
+      "stopped": true,
+      "timed_out": false
+    },
+    "report": {
+      "error-messages": [],
+      "warning-messages": [
+        "La taille de votre partition /boot/efi est inférieure à 500 Mio, ce qui est inférieure à la taille recommandée pour une installation normale de SparkOS."
+      ]
+    }
+  }
+}

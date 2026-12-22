@@ -20,7 +20,7 @@ from . import catalog as catalog_mod
 from . import checks, core, flatpak, switch
 from .core import log
 from .strings import LANG, t
-from .widgets import T, Glitch, GlitchText, Mark, Strip, WolkButton, pick_mono
+from .widgets import T, Glitch, GlitchText, Mark, Strip, WolkButton, pick_mono, style
 
 
 def detect_scale(root: tk.Tk) -> float:
@@ -70,6 +70,7 @@ class App:
                 pass
         self.root = tk.Tk(className=APP_CLASS)
         self.root.withdraw()
+        T.watch(self.root)      # follows the theme and glitch switches live
         self.root.report_callback_exception = self._on_tk_error
         self.scale = detect_scale(self.root)
         try:
@@ -131,7 +132,7 @@ class App:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(t('status.error'), T["pink"])
+        self.set_status(t('status.error'), 'pink')
         self.glitch.now(self.title, strong=True)
         if os.environ.get('SPARK_WELCOME_TEST'):
             raise exc_value
@@ -139,78 +140,79 @@ class App:
 
     # window
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'   # bg is a palette key
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(760), px(520))
 
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, APP_NAME.upper(), self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text=f"● {t('status.ready')}", bg=bg, fg=T["accent"],
-                               font=self.font(7))
+        self.status = style(tk.Label(col, text=f"● {t('status.ready')}", font=self.font(7)),
+                            bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7), padx=px(6), pady=px(2),
+                       highlightthickness=1),
+              bg='panel', fg='muted', highlightbackground='line').pack(
+                  side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
 
         # bottom bar: install progress on the left, the list of ticked apps, Back and Next
-        foot = tk.Frame(root, bg=T["panel"], highlightthickness=1, highlightbackground=T["line"])
+        foot = style(tk.Frame(root, highlightthickness=1), bg='panel', highlightbackground='line')
         foot.pack(side="bottom", fill="x")
-        inner = tk.Frame(foot, bg=T["panel"])
+        inner = style(tk.Frame(foot), bg='panel')
         inner.pack(fill="x", padx=px(14), pady=px(10))
         self.next_btn = WolkButton(inner, t('nav.next'), self.next, self.font(9), "primary")
         self.next_btn.pack(side="right")
         self.back_btn = WolkButton(inner, t('nav.back'), self.back, self.font(9))
         self.back_btn.pack(side="right", padx=(0, px(8)))
-        self.list_box = tk.Frame(inner, bg=T["panel"])      # packed only while the list has some
+        self.list_box = style(tk.Frame(inner), bg='panel')      # packed only while the list has some
         self.install_now_btn = WolkButton(self.list_box, t('list.install_now'),
                                           self.install_chosen, self.font(9), "primary")
         self.install_now_btn.pack(side="right")
-        self.list_label = tk.Label(self.list_box, text="", bg=T["panel"], fg=T["accent"],
-                                   font=self.font(8))
+        self.list_label = style(tk.Label(self.list_box, text="",
+                                   font=self.font(8)), bg='panel', fg='accent')
         self.list_label.pack(side="right", padx=(0, px(8)))
-        work = tk.Frame(inner, bg=T["panel"])
+        work = style(tk.Frame(inner), bg='panel')
         work.pack(side="left", fill="x", expand=True, padx=(0, px(16)))
-        self.work_label = tk.Label(work, text="", bg=T["panel"], fg=T["muted"], font=self.font(8),
-                                   anchor="w")
+        self.work_label = style(tk.Label(work, text="", font=self.font(8),
+                                   anchor="w"), bg='panel', fg='muted')
         self.work_label.pack(fill="x")
         self.work_bar = Strip(work, height=px(3))
-        self.work_bar.configure(bg=T["panel"])
+        style(self.work_bar, bg='panel')      # after Strip's own hook, so it wins on a switch
 
-        body = tk.Frame(root, bg=bg)
+        body = style(tk.Frame(root), bg=bg)
         body.pack(fill="both", expand=True)
-        side = tk.Frame(body, bg=T["panel"], width=px(210), highlightthickness=1,
-                        highlightbackground=T["line"])
+        side = style(tk.Frame(body, width=px(210), highlightthickness=1),
+                     bg='panel', highlightbackground='line')
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
-        tk.Label(side, text=t('nav.steps'), bg=T["panel"], fg=T["dim"], font=self.font(7),
-                 anchor="w").pack(fill="x", padx=px(14), pady=(px(14), px(6)))
+        style(tk.Label(side, text=t('nav.steps'), font=self.font(7),
+                 anchor="w"), bg='panel', fg='dim').pack(fill="x", padx=px(14), pady=(px(14), px(6)))
         self.steps: Dict[str, Tuple[tk.Frame, tk.Label]] = {}
         for i, name in enumerate(self.order, 1):
-            row = tk.Frame(side, bg=T["panel"], cursor="hand2")
+            row = style(tk.Frame(side, cursor="hand2"), bg='panel')
             row.pack(fill="x")
-            bar = tk.Frame(row, bg=T["panel"], width=px(3))
+            bar = style(tk.Frame(row, width=px(3)), bg='panel')
             bar.pack(side="left", fill="y")
-            label = tk.Label(row, text=f"{i:02d}  {t(f'nav.{name}')}", bg=T["panel"],
-                             fg=T["muted"], font=self.font(9), anchor="w", padx=px(11),
-                             pady=px(7), cursor="hand2")
+            label = style(tk.Label(row, text=f"{i:02d}  {t(f'nav.{name}')}", font=self.font(9),
+                                   anchor="w", padx=px(11), pady=px(7), cursor="hand2"),
+                          bg='panel', fg='muted')
             label.pack(side="left", fill="x", expand=True)
             for w in (row, label):
                 w.bind("<ButtonRelease-1>", lambda _e, n=name: self.go(n))
             self.steps[name] = (bar, label)
-        tk.Label(side, text=t('nav.note'), bg=T["panel"], fg=T["dim"], font=self.font(8, False),
-                 justify="left", anchor="w", wraplength=px(180)).pack(
+        style(tk.Label(side, text=t('nav.note'), font=self.font(8, False),
+                 justify="left", anchor="w", wraplength=px(180)), bg='panel', fg='dim').pack(
                      side="bottom", fill="x", padx=px(14), pady=px(14))
-        self.content = tk.Frame(body, bg=bg)
+        self.content = style(tk.Frame(body), bg=bg)
         self.content.pack(side="left", fill="both", expand=True)
 
         root.bind_all("<MouseWheel>", self._wheel)
@@ -235,15 +237,18 @@ class App:
         page.scroll(units)
 
     # status line in the header
-    def set_status(self, text: str, colour: str = T["accent"], hold_ms: int = 3000):
-        self.status.config(text=f"● {text}", fg=colour)
+    def set_status(self, text: str, colour: str = 'accent', hold_ms: int = 3000):
+        """colour is a palette key."""
+        style(self.status, fg=colour)
+        self.status.config(text=f"● {text}")
         if self._status_id:
             self.root.after_cancel(self._status_id)
         self._status_id = self.root.after(hold_ms, self._status_idle)
 
     def _status_idle(self):
         self._status_id = None
-        self.status.config(text=f"● {t('status.ready')}", fg=T["accent"])
+        style(self.status, fg='accent')
+        self.status.config(text=f"● {t('status.ready')}")
 
     def event(self, error: bool = False):
         """Something happened: the heading and the page's panel tear."""
@@ -265,9 +270,8 @@ class App:
         self.page = name
         for step, (bar, label) in self.steps.items():
             on = step == name
-            bar.config(bg=T["accent"] if on else T["panel"])
-            label.config(fg=T["accent"] if on else T["muted"],
-                         bg=T["panel2"] if on else T["panel"])
+            style(bar, bg='accent' if on else 'panel')
+            style(label, fg='accent' if on else 'muted', bg='panel2' if on else 'panel')
         self.back_btn.set_enabled(self._step(name, -1) is not None)
         self.next_btn.set_text(t('nav.close') if name == 'done' else
                                t('nav.next_to', step=t(f'nav.{self._step(name, 1)}')))
@@ -423,7 +427,7 @@ class App:
             self.installed.add(job.app_id)
             self.set_status(t('status.installed', name=job.name.upper()))
         elif job.state == flatpak.FAILED:
-            self.set_status(t('status.failed', name=job.name.upper()), T["pink"], 6000)
+            self.set_status(t('status.failed', name=job.name.upper()), 'pink', 6000)
             self.event(error=True)
 
     def _show_install_progress(self):
@@ -431,18 +435,20 @@ class App:
         finished, total = self.installer.counts()
         if job is not None:
             pct = f" {job.percent}%" if job.percent is not None else ''
+            style(self.work_label, fg='accent')
             self.work_label.config(text=t('work.installing', name=job.name, pct=pct,
-                                          n=finished + 1, total=total), fg=T["accent"])
+                                          n=finished + 1, total=total))
             if not self.work_bar.winfo_ismapped():
                 self.work_bar.pack(fill="x", pady=(self.px(4), 0))
             self.work_bar.draw(fraction=(job.percent or 0) / 100)
         elif self.installer.busy():
-            self.work_label.config(text=t('work.starting'), fg=T["accent"])
+            style(self.work_label, fg='accent')
+            self.work_label.config(text=t('work.starting'))
         elif total:
             failed = sum(1 for j in self.installer.jobs.values() if j.state == flatpak.FAILED)
+            style(self.work_label, fg='pink' if failed else 'muted')
             self.work_label.config(text=t('work.done_failed', failed=failed, total=total)
-                                   if failed else t('work.done', total=total),
-                                   fg=T["pink"] if failed else T["muted"])
+                                   if failed else t('work.done', total=total))
             if self.work_bar.winfo_ismapped():
                 self.work_bar.pack_forget()
 
@@ -469,7 +475,7 @@ class App:
             self.set_status(t('status.opened'))
             self.event()
         else:
-            self.set_status(t('status.cant_open'), T["pink"], 6000)
+            self.set_status(t('status.cant_open'), 'pink', 6000)
             self.event(error=True)
 
     def set_show_again(self, value: bool) -> None:

@@ -1,0 +1,19 @@
+#!/bin/sh
+# Started by spark-compositor once the Wayland display is up (spark-install-session). Runs Spark
+# Install. When it exits with an error it is started again, up to five times, with a pause
+# between. After that the window comes back in safe mode (--failed-only): the Failed page with
+# the logs, and no install is started again. A clean exit (the window was closed, or the
+# install ended and the user chose Restart) ends the session.
+# SPARK_INSTALL_BIN is for the tests (a stub stands in for the window); the ISO never sets it.
+bin=${SPARK_INSTALL_BIN:-/usr/bin/spark-install}
+delay=${SPARK_INSTALL_RESTART_DELAY:-2}
+tries=0
+while [ "$tries" -lt 5 ]; do
+    "$bin"
+    status=$?
+    [ "$status" -eq 0 ] && exit 0
+    tries=$((tries + 1))
+    echo "spark-install-startup: spark-install exited with $status (try $tries of 5)" >&2
+    sleep "$delay"
+done
+exec "$bin" --failed-only

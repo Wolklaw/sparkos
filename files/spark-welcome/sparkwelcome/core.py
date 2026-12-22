@@ -142,6 +142,50 @@ def save_json(name: str, data: Dict[str, Any]) -> None:
         log.warning("could not write %s: %s", name, exc)
 
 
+def _read_dict(path: str) -> Dict[str, Any]:
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def appearance_file() -> str:
+    """The user's look file, ~/.config/spark/appearance.json, which every Spark app reads."""
+    return os.path.join(_xdg_base('XDG_CONFIG_HOME', '.config'), 'spark', 'appearance.json')
+
+
+def look_now() -> Tuple[str, bool]:
+    """(theme, glitch) in effect: the user's own choice, else the sign-in default."""
+    system = _read_dict(os.environ.get('SPARK_APPEARANCE_SYSTEM') or '/etc/spark/appearance.json')
+    user = _read_dict(appearance_file())
+    theme = user.get('theme') if user.get('theme') in ('dark', 'light') else (
+        system.get('theme') if system.get('theme') in ('dark', 'light') else 'dark')
+    if isinstance(user.get('glitch'), bool):
+        glitch = user['glitch']
+    else:
+        glitch = system.get('glitch') is not False
+    return theme, glitch
+
+
+def save_appearance(**values) -> bool:
+    """Merge `values` into the user's appearance.json (the other keys stay), then swap it in."""
+    path = appearance_file()
+    data = _read_dict(path)
+    data.update(values)
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=2, sort_keys=True)
+            f.write('\n')
+        os.replace(path + '.tmp', path)
+        return True
+    except OSError as exc:
+        log.warning("could not write the look: %s", exc)
+        return False
+
+
 def reduced_motion() -> bool:
     """True when animations are turned off in Spark Settings (appearance.json) or by env."""
     if os.environ.get('SPARK_WELCOME_REDUCED_MOTION', '').lower() in ('1', 'true', 'yes'):

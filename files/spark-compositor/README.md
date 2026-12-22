@@ -19,6 +19,16 @@ array (`[{"identifier","title","app_id"}]`) and exits.
 Test mode: `SPARK_HEADLESS_OUTPUTS=3 ./spark-compositor` runs on virtual outputs with a software
 renderer and puts nothing on a screen. CI uses it (`.github/scripts/spark-compositor/test.py`).
 
+## Look
+
+Titlebars, the Alt-Tab switcher, the snap preview and the lock screen's backdrop follow
+`theme`, `glitch` and `high_contrast` in `~/.config/spark/appearance.json` over the system default
+`/etc/spark/appearance.json` (`SPARK_APPEARANCE_SYSTEM` overrides it), live: both folders are
+watched with inotify. Glitch off or high contrast on draws no magenta/cyan slip. The colours are
+`palette.h`, generated from `files/spark-common/palettes.py` by `gen_palette.py` and committed (the
+image build sees only this folder): run `make palette` after changing palettes.py. `make check`
+fails while palette.h is out of date and tests the reader (`look.h`) against `a11y.py`.
+
 ## Config
 
 Files in `~/.config/spark/compositor/` (`SPARK_COMPOSITOR_CONFIG_DIR` overrides the folder). Spark Settings

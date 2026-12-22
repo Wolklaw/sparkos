@@ -1,0 +1,17 @@
+{
+  "call": "storage_get_required_device_size",
+  "status": "PASS",
+  "args": [
+    10737418240
+  ],
+  "reply": 13421772800,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Viewer",
+    "method": "GetRequiredDeviceSize",
+    "in_sig": "t",
+    "out_sig": "t",
+    "reply_type": "(t)"
+  }
+}

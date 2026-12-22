@@ -16,21 +16,33 @@ As spark-askpass (a symlink), it is SUDO_ASKPASS: the prompt sudo passes is the 
 import os
 import sys
 
+sys.path.insert(0, '/usr/share/spark/common')
+import a11y  # noqa: E402  (the shared look: the palette and the live switches)
+
 USAGE = ('usage: spark-ask [--title T] (--yesno|--warningyesno|--yesnocancel|--error|--sorry|--msgbox'
          '|--password) TEXT')
 
-CSS = b"""
-window, dialog { background: #04090b; color: #d4f1ec; }
-.panel { padding: 22px; }
-.title { font-family: monospace; font-weight: 700; font-size: 9pt; color: #3de8c8; letter-spacing: 1px; }
-.title.warn { color: #ff4d8d; }
-.body { font-size: 11pt; }
-button { border-radius: 3px; padding: 6px 16px; background: #0e1f22; color: #d4f1ec;
-         border: 1px solid #1f6a66; box-shadow: none; }
-button:hover, button:focus-visible { box-shadow: 3px 0 0 #ff2e88, -3px 0 0 #22d8ff; }
-button.primary { background: #3de8c8; color: #02130f; border-color: #3de8c8; font-weight: 700; }
-button.danger { background: #ff4d8d; color: #04090b; border-color: #ff4d8d; font-weight: 700; }
+def build(settings=None) -> str:
+    """The CSS for one set of look settings. The channel slip on hover and focus is written only
+    while glitch is on."""
+    settings = settings or a11y.Settings()
+    C = a11y.palette(settings)
+    slip = (f"box-shadow: 3px 0 0 {C['CH_A']}, -3px 0 0 {C['CH_B']};"
+            if C['CH_A'] != 'transparent' else '')
+    css = f"""
+window, dialog {{ background: {C['BG']}; color: {C['TEXT']}; }}
+.panel {{ padding: 22px; }}
+.title {{ font-family: monospace; font-weight: 700; font-size: 9pt; color: {C['ACCENT']}; letter-spacing: 1px; }}
+.title.warn {{ color: {C['PINK']}; }}
+.body {{ font-size: 11pt; }}
+button {{ border-radius: 3px; padding: 6px 16px; background: {C['PANEL2']}; color: {C['TEXT']};
+         border: 1px solid {C['LINE2']}; box-shadow: none; }}
+button:hover, button:focus-visible {{ {slip} }}
+button.primary {{ background: {C['ACCENT']}; color: {C['ON_ACCENT']}; border-color: {C['ACCENT']}; font-weight: 700; }}
+button.danger {{ background: {C['PINK']}; color: {C['ON_ACCENT']}; border-color: {C['PINK']}; font-weight: 700; }}
 """
+    return a11y.scale_css(css, settings.scale)
+
 
 
 def parse(argv):
@@ -95,11 +107,7 @@ def main(argv):
         dlg.select_folder(win, None, done)
 
     def activate(_app):
-        css = Gtk.CssProvider()
-        css.load_from_data(CSS)
-        from gi.repository import Gdk
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css,
-                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        result['live'] = a11y.Live(build)   # kept here: it watches the switches while open
         win = Gtk.ApplicationWindow(application=app, title=opts['title'], resizable=False)
         win.connect('close-request', lambda *_: finish(2 if kind == 'yesnocancel' else
                                                        (0 if kind in ('error', 'sorry', 'msgbox') else 1)) or False)

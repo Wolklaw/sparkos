@@ -1,0 +1,108 @@
+name: installer-publish
+# Publishes the installer ISO to the "installer" release, and only when installer-install-test.yml
+# passed every leg on main. It publishes the very ISO the tests installed: the installer-iso run
+# each install-test leg names in its tested-iso.txt. The release is a draft (not public) until the
+# owner publishes it by hand.
+on:
+  workflow_run:
+    workflows: [installer-install-test]
+    types: [completed]
+
+permissions:
+  contents: write # publish the release
+  actions: read # the tested runs' artifacts
+
+concurrency:
+  group: installer-publish
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/wolklaw/sparkos:stable
+  IMAGE_NVIDIA: ghcr.io/wolklaw/sparkos-nvidia:stable
+  ISO_NAME: SparkOS-installer.iso
+  RELEASE: installer
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TESTED_RUN: ${{ github.event.workflow_run.id }}
+      TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Find the ISO the tests installed
+        run: |
+          mkdir -p "$RUNNER_TEMP/tested" && cd "$RUNNER_TEMP/tested"
+          gh run download "$TESTED_RUN" -R "$GITHUB_REPOSITORY" -p 'install-test-*' -D .
+          runs=$(cat install-test-*/tested-iso.txt | sort -u)
+          [ "$(wc -l <<<"$runs")" = 1 ] || { echo "::error::the legs tested different ISOs: $runs"; exit 1; }
+          case "$runs" in
+            ''|*[!0-9]*) echo "::error::the legs did not name an installer-iso run ($runs)"; exit 1 ;;
+          esac
+          # The install-test run's own branch is main for a workflow_run, so ask the ISO run which
+          # branch it was built from: only main's ISO is published
+          iso_branch=$(gh run view "$runs" -R "$GITHUB_REPOSITORY" --json headBranch --jq .headBranch)
+          [ "$iso_branch" = main ] || { echo "::error::the tested ISO is from branch $iso_branch, not main; not publishing"; exit 1; }
+          echo "ISO_RUN=$runs" >> "$GITHUB_ENV"
+          echo "Publishing the ISO of installer-iso run $runs, tested by run $TESTED_RUN"
+
+      - name: Download the tested ISO
+        run: |
+          mkdir -p "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
+          gh run download "$ISO_RUN" -R "$GITHUB_REPOSITORY" -n installer-iso -D .
+          sha256sum -c --ignore-missing SHA256SUMS
+          ls -lh
+
+      - name: Publish to the installer release
+        run: |
+          cd "$RUNNER_TEMP/out"
+          IMG=$(grep '^sparkos ' image-digest.txt | cut -d' ' -f2)
+          IMG_NV=$(grep '^sparkos-nvidia ' image-digest.txt | cut -d' ' -f2)
+          SIZE=$(awk '{s+=$1} END {printf "%.1f", s/1024/1024/1024}' < <(stat -c %s "$ISO_NAME".part*))
+          {
+            echo "The SparkOS installer, built $(date -u +%Y-%m-%d) from \`$IMAGE\` (\`$IMG\`) and \`$IMAGE_NVIDIA\` (\`$IMG_NV\`)."
+            echo
+            echo "**Download all the files below**, then run \`join-iso.cmd\` (Windows) or \`join-iso.sh\` (Linux)."
+            echo "It joins the parts into \`$ISO_NAME\` ($SIZE GiB) and checks its SHA-256."
+            echo "Write the ISO to a USB stick (16 GB or larger) with Fedora Media Writer (Custom image) or Rufus (DD mode)."
+            echo "The parts exist because GitHub limits each release file to 2 GiB."
+            echo
+            echo "**Apps:** SparkOS ships only its own apps, as part of the system: Soot, FreeSuite, Spark Files, Spark Terminal, Spark Snip, Spark Media, Spark Welcome, Spark Games, Spark Monitor, Spark Edit, Spark Calc, Spark Archive, Spark Scan, Spark Run, Spark Link, Spark Store and Spark Update."
+            echo "Everything else installs from Spark Store, or by double-clicking a downloaded .exe, .AppImage or .rpm."
+            if grep -q . installer-apps.txt; then
+              echo; echo "Extra Flatpaks carried by this installer:"; echo '```'; cat installer-apps.txt; echo '```'
+            fi
+            echo
+            echo "**Install guide:** [docs/install.md](https://github.com/$GITHUB_REPOSITORY/blob/main/docs/install.md). It installs next to Windows, which stays; you pick the system at power-on. Back up first."
+            echo
+            echo "**Graphics:** one installer for every PC. It checks the graphics card when it starts: with an Nvidia GeForce GTX 16, RTX 20 or newer, SparkOS installs with Nvidia's own driver; with AMD, Intel or an older Nvidia card, it installs with the open drivers. Only one of the two goes on the disk. The Nvidia driver has not been tested on a real Nvidia PC yet."
+            echo
+            echo "**Tested:** every installer build is installed next to a Windows disk in a VM (separate disks, a shared boot partition, and Secure Boot on), then booted. SparkOS has been installed on one real PC so far, so expect rough edges."
+            echo
+            echo "SparkOS is source-available, not open source: see [LICENSE](https://github.com/$GITHUB_REPOSITORY/blob/main/LICENSE)."
+          } > notes.md
+          TITLE="SparkOS installer"
+          gh release view "$RELEASE" >/dev/null 2>&1 || \
+            gh release create "$RELEASE" --draft --target main --title "$TITLE" --notes "Building..." --latest=false
+          gh release upload "$RELEASE" "$ISO_NAME".part* join-iso.cmd join-iso.sh SHA256SUMS --clobber
+          gh release edit "$RELEASE" --notes-file notes.md --title "$TITLE ($(date -u +%Y-%m-%d))"
+          # Point the tag at the commit this ISO was built from, and if the release is already
+          # public, publish it again so GitHub shows this build's date instead of the first one's.
+          # A draft stays a draft: the owner publishes it by hand. A draft has no tag yet, so
+          # create it when it is missing.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$RELEASE" -f sha="$TESTED_SHA" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$RELEASE" -f sha="$TESTED_SHA" >/dev/null
+          fi
+          if [ "$(gh release view "$RELEASE" --json isDraft --jq .isDraft)" = false ]; then
+            gh release edit "$RELEASE" --draft=true
+            gh release edit "$RELEASE" --draft=false --latest
+          fi
+          # Remove parts left over from an older, larger ISO
+          keep=$(ls "$ISO_NAME".part* join-iso.cmd join-iso.sh SHA256SUMS)
+          gh release view "$RELEASE" --json assets --jq '.assets[].name' | while read -r a; do
+            grep -qxF "$a" <<<"$keep" || gh release delete-asset "$RELEASE" "$a" --yes
+          done

@@ -4,12 +4,17 @@
 
 ARG BASE_IMAGE=${BASE_IMAGE:-ghcr.io/wolklaw/sparkos:stable}
 ARG INSTALL_IMAGE_PAYLOAD=${INSTALL_IMAGE_PAYLOAD:-ghcr.io/wolklaw/sparkos:stable}
+# One ISO for every PC: it carries the Nvidia image too, and installs it only on a PC with an
+# Nvidia card the driver supports (system_files/shared/usr/libexec/sparkos-pick-image)
+ARG INSTALL_IMAGE_PAYLOAD_NVIDIA=${INSTALL_IMAGE_PAYLOAD_NVIDIA:-ghcr.io/wolklaw/sparkos-nvidia:stable}
 
 FROM $BASE_IMAGE
 ARG BASE_IMAGE
 ARG INSTALL_IMAGE_PAYLOAD
+ARG INSTALL_IMAGE_PAYLOAD_NVIDIA
 RUN --mount=type=bind,source=./.,target=/src \
     env \
     BASE_IMAGE="$BASE_IMAGE" \
     INSTALL_IMAGE_PAYLOAD="$INSTALL_IMAGE_PAYLOAD" \
+    INSTALL_IMAGE_PAYLOAD_NVIDIA="$INSTALL_IMAGE_PAYLOAD_NVIDIA" \
     /src/build.sh

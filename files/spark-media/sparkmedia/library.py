@@ -14,7 +14,7 @@ from . import player as gst
 from .core import folder_items, log, photo_thumbnail, pick_files, pick_folder, user_dir
 from .listviews import ScrollBar
 from .text import tr
-from .widgets import T, IconButton, Segmented, WolkButton
+from .widgets import T, bg_key, follow, style, IconButton, Segmented, WolkButton
 
 MAX_THUMBS = 3000
 
@@ -28,14 +28,15 @@ class HomeView(tk.Frame):
     """A folder of one kind of media, as tiles (photos, videos) or rows (music)."""
 
     def __init__(self, app, kind: str, folder: Optional[str] = None):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app, self.kind = app, kind
         self.folder = folder or app.last_folder.get(kind) or user_dir(kind)
         if not os.path.isdir(self.folder):
             self.folder = user_dir(kind)
         px, font = app.px, app.font
 
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(16), pady=(px(12), px(8)))
         self.switch = Segmented(bar, [(kind_words(k)[0], k) for k in ('photo', 'video', 'music')],
                                 kind, self._switch_kind, font(8))
@@ -55,24 +56,24 @@ class HomeView(tk.Frame):
                                        padx=px(10), pady=px(3))
             self.play_all.pack(side="right", padx=(0, px(6)))
 
-        where = tk.Frame(self, bg=T["bg"])
+        where = style(tk.Frame(self), bg='bg')
         where.pack(fill="x", padx=px(16), pady=(0, px(8)))
         self.up = IconButton(where, "back", self._go_up, px(22))
         self.up.pack(side="left")
-        self.path_label = tk.Label(where, text="", bg=T["bg"], fg=T["muted"], font=font(8, False),
-                                   anchor="w")
+        self.path_label = style(tk.Label(where, text="", font=font(8, False),
+                                   anchor="w"), bg='bg', fg='muted')
         self.path_label.pack(side="left", fill="x", expand=True, padx=(px(6), 0))
-        self.count_label = tk.Label(where, text="", bg=T["bg"], fg=T["dim"], font=font(7))
+        self.count_label = style(tk.Label(where, text="", font=font(7)), bg='bg', fg='dim')
         self.count_label.pack(side="right")
 
-        tk.Frame(self, bg=T["line"], height=1).pack(fill="x", padx=px(16))
+        style(tk.Frame(self, height=1), bg='line').pack(fill="x", padx=px(16))
         self.now_bar = None
         if kind == 'music':
             from .musicview import NowPlayingBar
             self.now_bar = NowPlayingBar(self, app)
-        holder = tk.Frame(self, bg=T["bg"])
+        holder = style(tk.Frame(self), bg='bg')
         holder.pack(fill="both", expand=True, padx=(px(16), px(4)), pady=(px(10), px(8)))
-        self.canvas = tk.Canvas(holder, bg=T["bg"], highlightthickness=0, bd=0, takefocus=1)
+        self.canvas = style(tk.Canvas(holder, highlightthickness=0, bd=0, takefocus=1), bg='bg')
         self.scroll = ScrollBar(holder, self.canvas, px(6))
         self.scroll.pack(side="right", fill="y", padx=(px(6), 0))
         self.canvas.pack(side="left", fill="both", expand=True)
@@ -87,6 +88,7 @@ class HomeView(tk.Frame):
         self.entries: List[Tuple[str, str]] = []        # (kind: 'dir' or media kind, path)
         self.boxes: List[Tuple[int, int, int, int]] = []
         self.photos: Dict[int, ImageTk.PhotoImage] = {}
+        self.photo_key: tuple = ()        # the tile colour and size the photos were made for
         self.thumbs: Dict[int, Image.Image] = {}
         self.no_preview: set = set()
         self.hover: Optional[int] = None
@@ -99,6 +101,7 @@ class HomeView(tk.Frame):
         self.worker.start()
         self._poll_id: Optional[str] = None
         self.load(self.folder)
+        follow(self.canvas, self._layout)     # the tiles read T when drawn: draw them again
 
     # ── data ──
     def load(self, folder: str):
@@ -229,8 +232,11 @@ class HomeView(tk.Frame):
         if self.kind == 'music':
             if hot:
                 c.create_rectangle(x0, y0, x1, y1, fill=T["hover"], outline="", tags=tag)
-                c.create_rectangle(x0, y0, x0 + 2, y1, fill=T["ch_a"], outline="", tags=tag)
-                c.create_rectangle(x0 + 2, y0, x0 + 4, y1, fill=T["ch_b"], outline="", tags=tag)
+                if T.glitch:
+                    c.create_rectangle(x0, y0, x0 + 2, y1, fill=T["ch_a"], outline="", tags=tag)
+                    c.create_rectangle(x0 + 2, y0, x0 + 4, y1, fill=T["ch_b"], outline="", tags=tag)
+                else:
+                    c.create_rectangle(x0, y0, x0 + 3, y1, fill=T["accent"], outline="", tags=tag)
             c.create_line(x0, y1, x1, y1, fill=T["line"], tags=tag)
             mid = (y0 + y1) / 2
             label = self._fit(name + ("/" if kind == 'dir' else ""), x1 - x0 - px(90), 9)
@@ -244,7 +250,7 @@ class HomeView(tk.Frame):
         tile_w, thumb_h, label_h, _gap = self._metrics()
         c.create_rectangle(x0, y0, x1, y0 + thumb_h, fill=T["tile"],
                            outline=T["accent"] if hot else T["line"], tags=tag)
-        if hot:
+        if hot and T.glitch:
             c.create_rectangle(x0 - 3, y0, x0 - 1, y0 + thumb_h, fill=T["ch_a"], outline="",
                                tags=tag)
             c.create_rectangle(x1 + 1, y0, x1 + 3, y0 + thumb_h, fill=T["ch_b"], outline="",
@@ -275,6 +281,10 @@ class HomeView(tk.Frame):
     def _place_thumb(self, i: int, tag: str):
         tile_w, thumb_h, _label_h, _gap = self._metrics()
         x0, y0, x1, _y1 = self.boxes[i]
+        key = (T["tile"], tile_w, thumb_h)      # a transparent thumb is flattened onto the tile
+        if key != self.photo_key:                # a switch or a resize: the cache is stale
+            self.photos.clear()
+            self.photo_key = key
         if i not in self.photos:
             image = self.thumbs[i].copy()
             if image.mode == 'RGBA':

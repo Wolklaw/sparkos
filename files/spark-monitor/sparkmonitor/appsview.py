@@ -8,7 +8,7 @@ from . import core
 from .procs import APP, BACKGROUND, SECTIONS, SYSTEM, Group
 from .text import t
 from .ui import make_table
-from .widgets import T, WolkButton
+from .widgets import WolkButton, style
 
 COLUMNS = ('cpu', 'memory', 'gpu', 'disk')
 NUMERIC = {'cpu': lambda g: g.cpu, 'memory': lambda g: g.mem,
@@ -17,7 +17,8 @@ NUMERIC = {'cpu': lambda g: g.cpu, 'memory': lambda g: g.mem,
 
 class AppsView(tk.Frame):
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
         sort = app.settings.get('apps_sort')
@@ -47,16 +48,16 @@ class AppsView(tk.Frame):
         self.kids: Dict[str, str] = {}         # row id -> 'placeholder' or 'open'
         self.section_labels: Dict[str, str] = {}
 
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(14), pady=px(10))
-        self.summary = tk.Label(bar, text="", bg=T["bg"], fg=T["muted"], font=app.font(8))
+        self.summary = style(tk.Label(bar, text="", font=app.font(8)), bg='bg', fg='muted')
         self.summary.pack(side="left")
         self.end_button = WolkButton(bar, t('apps.end'), self.end_task, app.font(9),
                                      variant="danger")
         self.end_button.pack(side="right")
         self.end_button.set_enabled(False)
-        self.note = tk.Label(self, text="", bg=T["bg"], fg=T["gold"], font=app.font(8, False),
-                             anchor="w", justify="left")
+        self.note = style(tk.Label(self, text="", font=app.font(8, False),
+                             anchor="w", justify="left"), bg='bg', fg='gold')
         self.note.bind("<Configure>", lambda e: self.note.config(wraplength=e.width - px(4)))
 
         tree.bind("<<TreeviewSelect>>", lambda _e: self.selection_changed())

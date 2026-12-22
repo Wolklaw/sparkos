@@ -9,7 +9,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import tkinter as tk
 
 from .text import t
-from .widgets import T, Segmented, Toggle, WolkButton
+from .widgets import Segmented, Toggle, WolkButton, style
 
 
 @dataclass
@@ -45,7 +45,8 @@ def ask(app, spec: Ask) -> Optional[Dict[str, Any]]:
 
 class _Window(tk.Toplevel):
     def __init__(self, app, spec: Ask):
-        super().__init__(app.root, bg=T["bg"])
+        super().__init__(app.root)
+        style(self, bg='bg')
         self.app, self.spec = app, spec
         px = app.px
         self.title(spec.title)
@@ -53,43 +54,43 @@ class _Window(tk.Toplevel):
         self.resizable(False, False)
         self.values: Dict[str, Any] = {f.key: f.default for f in spec.fields}
         self.entries: Dict[str, tk.Entry] = {}
-        edge = tk.Frame(self, bg=T["pink"] if spec.danger else T["line2"], padx=1, pady=1)
+        edge = style(tk.Frame(self, padx=1, pady=1), bg='pink' if spec.danger else 'line2')
         edge.pack(fill="both", expand=True)
-        body = tk.Frame(edge, bg=T["panel"])
+        body = style(tk.Frame(edge), bg='panel')
         body.pack(fill="both", expand=True)
-        pad = tk.Frame(body, bg=T["panel"])
+        pad = style(tk.Frame(body), bg='panel')
         pad.pack(fill="both", expand=True, padx=px(16), pady=px(14))
-        tk.Label(pad, text=spec.title.upper(), bg=T["panel"], font=app.font(10, True),
-                 fg=T["pink"] if spec.danger else T["accent"], anchor="w").pack(anchor="w")
-        facts = tk.Frame(pad, bg=T["panel"])
+        style(tk.Label(pad, text=spec.title.upper(), font=app.font(10, True), anchor="w"),
+              bg='panel', fg='pink' if spec.danger else 'accent').pack(anchor="w")
+        facts = style(tk.Frame(pad), bg='panel')
         facts.pack(anchor="w", pady=(px(8), px(6)))
         for i, (name, value) in enumerate(spec.facts):
-            tk.Label(facts, text=name, bg=T["panel"], fg=T["muted"], font=app.font(8, False),
-                     anchor="w").grid(row=i, column=0, sticky="w", padx=(0, px(16)))
-            tk.Label(facts, text=value, bg=T["panel"], fg=T["text"], font=app.font(9, True),
-                     anchor="w", justify="left", wraplength=px(420)).grid(row=i, column=1,
-                                                                          sticky="w")
+            style(tk.Label(facts, text=name, font=app.font(8, False), anchor="w"),
+                  bg='panel', fg='muted').grid(row=i, column=0, sticky="w", padx=(0, px(16)))
+            style(tk.Label(facts, text=value, font=app.font(9, True), anchor="w",
+                           justify="left", wraplength=px(420)),
+                  bg='panel', fg='text').grid(row=i, column=1, sticky="w")
         for note in spec.notes:
-            tk.Label(pad, text=note, bg=T["panel"], fg=T["gold"], font=app.font(8, False),
-                     justify="left", wraplength=px(520), anchor="w").pack(anchor="w",
-                                                                        pady=(px(2), 0))
+            style(tk.Label(pad, text=note, font=app.font(8, False), justify="left",
+                           wraplength=px(520), anchor="w"),
+                  bg='panel', fg='gold').pack(anchor="w", pady=(px(2), 0))
         if spec.fields:
-            form = tk.Frame(pad, bg=T["panel"])
+            form = style(tk.Frame(pad), bg='panel')
             form.pack(anchor="w", pady=(px(10), 0), fill="x")
             for i, f in enumerate(spec.fields):
                 self._field(form, i, f)
         self.typed_var = tk.StringVar()
         if spec.typed:
-            tk.Label(pad, text=t('dialog.type', name=spec.typed), bg=T["panel"], fg=T["pink"],
-                     font=app.font(8, True), anchor="w", justify="left",
-                     wraplength=px(520)).pack(anchor="w", pady=(px(12), px(3)))
+            style(tk.Label(pad, text=t('dialog.type', name=spec.typed), font=app.font(8, True),
+                           anchor="w", justify="left", wraplength=px(520)),
+                  bg='panel', fg='pink').pack(anchor="w", pady=(px(12), px(3)))
             self.typed_entry = self._entry(pad, self.typed_var)
             self.typed_entry.pack(anchor="w", fill="x")
             self.typed_var.trace_add('write', lambda *_: self._sync())
-        self.error = tk.Label(pad, text="", bg=T["panel"], fg=T["pink"], font=app.font(8, False),
-                              justify="left", wraplength=px(520), anchor="w")
+        self.error = style(tk.Label(pad, text="", font=app.font(8, False), justify="left",
+                                    wraplength=px(520), anchor="w"), bg='panel', fg='pink')
         self.error.pack(anchor="w", pady=(px(8), 0))
-        bar = tk.Frame(pad, bg=T["panel"])
+        bar = style(tk.Frame(pad), bg='panel')
         bar.pack(anchor="e", pady=(px(10), 0))
         self.go = WolkButton(bar, spec.action, self._go, app.font(8),
                              "danger" if spec.danger else "primary", padx=px(12), pady=px(5))
@@ -115,15 +116,16 @@ class _Window(tk.Toplevel):
         self.geometry(f"+{x}+{y}")
 
     def _entry(self, parent: tk.Misc, var: tk.StringVar) -> tk.Entry:
-        return tk.Entry(parent, textvariable=var, bg=T["out_bg"], fg=T["text"],
-                        insertbackground=T["accent"], relief="flat", highlightthickness=1,
-                        highlightbackground=T["line2"], highlightcolor=T["accent"],
-                        font=self.app.font(9, False), width=34)
+        return style(tk.Entry(parent, textvariable=var, relief="flat", highlightthickness=1,
+                              font=self.app.font(9, False), width=34),
+                     bg='out_bg', fg='text', insertbackground='accent',
+                     highlightbackground='line2', highlightcolor='accent')
 
     def _field(self, form: tk.Frame, row: int, f: Field) -> None:
         px = self.app.px
-        tk.Label(form, text=f.label, bg=T["panel"], fg=T["muted"], font=self.app.font(8, False),
-                 anchor="w").grid(row=row, column=0, sticky="nw", padx=(0, px(14)), pady=px(3))
+        style(tk.Label(form, text=f.label, font=self.app.font(8, False), anchor="w"),
+              bg='panel', fg='muted').grid(row=row, column=0, sticky="nw", padx=(0, px(14)),
+                                           pady=px(3))
         if f.kind == 'choice':
             widget: tk.Misc = Segmented(
                 form, [(text, val) for text, val in f.options], str(f.default),

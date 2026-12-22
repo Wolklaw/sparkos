@@ -79,7 +79,7 @@ def page(dpi, mode, area_mm, number):
     draw = ImageDraw.Draw(image)
     s = dpi / 25.4                                  # px per mm
     ox, oy = area_mm[0] * s, area_mm[1] * s         # where this area sits on the glass
-    draw.rectangle((20 * s - ox, 20 * s - oy, 120 * s - ox, 60 * s - oy), fill='#3de8c8')
+    draw.rectangle((20 * s - ox, 20 * s - oy, 120 * s - ox, 60 * s - oy), fill='#3de8c8')  # test data
     draw.rectangle((20 * s - ox, 80 * s - oy, 190 * s - ox, 84 * s - oy), fill='black')
     draw.text((20 * s - ox, 100 * s - oy), f"PAGE {number}", fill='black')
     if mode == 'Gray':

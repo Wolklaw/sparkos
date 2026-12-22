@@ -128,6 +128,11 @@ class PickerWindow(Gtk.ApplicationWindow):
 
     # --- showing and hiding ---
 
+    def apply_look(self, look, glitch_setting: bool) -> None:
+        """The theme or glitch switch changed: the slip plays only while glitch is on."""
+        if self.glitch is not None:
+            self.glitch.enabled = bool(glitch_setting) and look.glitch
+
     def show_default(self) -> None:
         self.entry.set_text('')
         recents = core.load_recents()

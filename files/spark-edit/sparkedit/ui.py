@@ -6,75 +6,81 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import tkinter as tk
 from tkinter import ttk
 
-from .widgets import T, GlitchText, WolkButton, mix
+from .widgets import T, GlitchText, WolkButton, follow, mix, style
+
+
+def _scrollbar_styles(root: tk.Misc) -> None:
+    ts = ttk.Style(root)
+    for orient in ('Vertical', 'Horizontal'):
+        name = f"Spark.{orient}.TScrollbar"
+        ts.configure(name, background=T["panel2"], troughcolor=T["bg"], bordercolor=T["bg"],
+                     arrowcolor=T["muted"], lightcolor=T["panel2"], darkcolor=T["panel2"],
+                     gripcount=0, arrowsize=12)
+        ts.map(name, background=[("active", T["line2"])])
 
 
 def style_scrollbars(root: tk.Misc) -> None:
-    style = ttk.Style(root)
+    """Style the scrollbars now, and again on every theme or glitch switch."""
     try:
-        style.theme_use('clam')
+        ttk.Style(root).theme_use('clam')
     except tk.TclError:
         pass
-    for orient in ('Vertical', 'Horizontal'):
-        name = f"Spark.{orient}.TScrollbar"
-        style.configure(name, background=T["panel2"], troughcolor=T["bg"], bordercolor=T["bg"],
-                        arrowcolor=T["muted"], lightcolor=T["panel2"], darkcolor=T["panel2"],
-                        gripcount=0, arrowsize=12)
-        style.map(name, background=[("active", T["line2"])])
+    follow(root, lambda: _scrollbar_styles(root))
 
 
 def menu(root: tk.Misc, font) -> tk.Menu:
-    return tk.Menu(root, tearoff=0, bg=T["panel"], fg=T["text"], activebackground=T["hover"],
-                   activeforeground=T["accent"], disabledforeground=T["dim"],
-                   selectcolor=T["accent"], bd=1, relief='flat', font=font,
-                   activeborderwidth=0)
+    return style(tk.Menu(root, tearoff=0, bd=1, relief='flat', font=font, activeborderwidth=0),
+                 bg='panel', fg='text', activebackground='hover', activeforeground='accent',
+                 disabledforeground='dim', selectcolor='accent')
 
 
 def entry(parent: tk.Misc, font, width: int = 30) -> tk.Entry:
-    e = tk.Entry(parent, font=font, width=width, bg=T["out_bg"], fg=T["text"],
-                 insertbackground=T["accent"], selectbackground=T["line2"],
-                 selectforeground=T["text"], relief='flat', bd=0, highlightthickness=1,
-                 highlightbackground=T["line"], highlightcolor=T["accent"])
-    return e
+    return style(tk.Entry(parent, font=font, width=width, relief='flat', bd=0,
+                          highlightthickness=1),
+                 bg='out_bg', fg='text', insertbackground='accent', selectbackground='line2',
+                 selectforeground='text', highlightbackground='line', highlightcolor='accent')
 
 
 def set_entry_error(e: tk.Entry, error: bool) -> None:
-    e.configure(highlightbackground=T["pink"] if error else T["line"],
-                highlightcolor=T["pink"] if error else T["accent"])
+    style(e, highlightbackground='pink' if error else 'line',
+          highlightcolor='pink' if error else 'accent')
 
 
 class Tab:
     def __init__(self, strip: 'TabStrip', key: object):
         self.key = key
         app_font, px = strip.font, strip.px
-        self.cell = tk.Frame(strip.inner, bg=T["bg"])
-        row = tk.Frame(self.cell, bg=T["bg"])
+        self.cell = style(tk.Frame(strip.inner), bg='bg')
+        row = style(tk.Frame(self.cell), bg='bg')
         row.pack(fill='x')
         self.row = row
-        self.label = tk.Label(row, text='', font=app_font, bg=T["bg"], fg=T["muted"],
-                              padx=px(10), pady=px(6), cursor='hand2')
+        self.label = style(tk.Label(row, text='', font=app_font, padx=px(10), pady=px(6),
+                                    cursor='hand2'), bg='bg', fg='muted')
         self.label.pack(side='left')
-        self.close = tk.Label(row, text=' ', font=app_font, bg=T["bg"], fg=T["muted"],
-                              padx=px(4), pady=px(6), cursor='hand2', width=2)
+        self.close = style(tk.Label(row, text=' ', font=app_font, padx=px(4), pady=px(6),
+                                    cursor='hand2', width=2), bg='bg', fg='muted')
         self.close.pack(side='left', padx=(0, px(4)))
-        self.bar = tk.Frame(self.cell, height=max(2, px(2)), bg=T["bg"])
+        self.bar = style(tk.Frame(self.cell, height=max(2, px(2))), bg='bg')
         self.bar.pack(fill='x')
         self.name, self.dirty, self.current, self.hover = '', False, False, False
         self.tip = ''
 
     def paint(self) -> None:
-        bg = T["panel"] if self.current else (T["hover"] if self.hover else T["bg"])
-        fg = T["text"] if self.current else (T["text"] if self.hover else T["muted"])
+        bg = 'panel' if self.current else ('hover' if self.hover else 'bg')
+        fg = 'text' if (self.current or self.hover) else 'muted'
         for w in (self.row, self.label, self.close):
-            w.configure(bg=bg)
-        self.label.configure(fg=fg, text=self.name)
+            style(w, bg=bg)
+        style(self.label, fg=fg)
+        self.label.configure(text=self.name)
         if self.dirty and not self.hover:
-            self.close.configure(text='●', fg=T["gold"])
+            self.close.configure(text='●')
+            style(self.close, fg='gold')
         elif self.current or self.hover:
-            self.close.configure(text='×', fg=T["muted"])
+            self.close.configure(text='×')
+            style(self.close, fg='muted')
         else:
             self.close.configure(text=' ')
-        self.bar.configure(bg=T["accent"] if self.current else bg)
+        style(self.bar, bg='accent' if self.current else bg)
 
 
 class TabStrip(tk.Frame):
@@ -84,13 +90,14 @@ class TabStrip(tk.Frame):
                  on_select: Callable[[object], None], on_close: Callable[[object], None],
                  on_menu: Callable[[object, tk.Event], None],
                  on_hover: Callable[[Optional[str]], None]):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.font, self.px = font, px
         self.on_select, self.on_close, self.on_menu, self.on_hover = \
             on_select, on_close, on_menu, on_hover
-        self.canvas = tk.Canvas(self, bg=T["bg"], highlightthickness=0, bd=0, height=10)
+        self.canvas = style(tk.Canvas(self, highlightthickness=0, bd=0, height=10), bg='bg')
         self.canvas.pack(fill='both', expand=True)
-        self.inner = tk.Frame(self.canvas, bg=T["bg"])
+        self.inner = style(tk.Frame(self.canvas), bg='bg')
         self.window = self.canvas.create_window(0, 0, anchor='nw', window=self.inner)
         self.inner.bind('<Configure>', self._fit)
         self.canvas.bind('<Configure>', self._fit)
@@ -176,18 +183,21 @@ class StatusItem(tk.Label):
 
     def __init__(self, parent: tk.Misc, font, px, command: Optional[Callable[[tk.Event], None]],
                  tip: str = ''):
-        super().__init__(parent, text='', font=font, bg=T["panel"], fg=T["muted"],
-                         padx=px(8), pady=px(3), cursor='hand2' if command else '')
+        super().__init__(parent, text='', font=font, padx=px(8), pady=px(3),
+                         cursor='hand2' if command else '')
+        style(self, bg='panel', fg='muted')
         self.command = command
+        self.fg = 'muted'                        # a palette key
         if command:
             self.bind('<ButtonRelease-1>', lambda e: command(e))
-            self.bind('<Enter>', lambda _e: self.configure(bg=T["hover"], fg=T["text"]))
-            self.bind('<Leave>', lambda _e: self.configure(bg=T["panel"], fg=self.fg))
-        self.fg = T["muted"]
+            self.bind('<Enter>', lambda _e: style(self, bg='hover', fg='text'))
+            self.bind('<Leave>', lambda _e: style(self, bg='panel', fg=self.fg))
 
     def set(self, text: str, fg: Optional[str] = None) -> None:
-        self.fg = fg or T["muted"]
-        self.configure(text=text.upper(), fg=self.fg)
+        """fg is a palette key ('accent', 'gold'), or None for muted."""
+        self.fg = fg or 'muted'
+        self.configure(text=text.upper())
+        style(self, fg=self.fg)
 
 
 def ask(app, title: str, message: str, buttons: Sequence[Tuple[str, str, str]],
@@ -197,19 +207,19 @@ def ask(app, title: str, message: str, buttons: Sequence[Tuple[str, str, str]],
     Returns the key of the button pressed."""
     root = app.root
     px = app.px
-    win = tk.Toplevel(root, bg=T["line2"], padx=1, pady=1)
+    win = style(tk.Toplevel(root, padx=1, pady=1), bg='line2')
     win.withdraw()
     win.title(title)
     win.transient(root)
     win.resizable(False, False)
-    body = tk.Frame(win, bg=T["panel"], padx=px(20), pady=px(16))
+    body = style(tk.Frame(win, padx=px(20), pady=px(16)), bg='panel')
     body.pack(fill='both', expand=True)
-    head = GlitchText(body, title.upper(), app.font(11, True), bg=T["panel"])
+    head = GlitchText(body, title.upper(), app.font(11, True), bg='panel')
     head.pack(anchor='w')
-    tk.Label(body, text=message, font=app.font(10, False), bg=T["panel"], fg=T["text"],
-             justify='left', anchor='w', wraplength=px(440)).pack(anchor='w', pady=(px(8),
-                                                                               px(16)))
-    row = tk.Frame(body, bg=T["panel"])
+    style(tk.Label(body, text=message, font=app.font(10, False), justify='left', anchor='w',
+                   wraplength=px(440)), bg='panel', fg='text').pack(anchor='w',
+                                                                    pady=(px(8), px(16)))
+    row = style(tk.Frame(body), bg='panel')
     row.pack(anchor='e')
     result = {'key': cancel}
 
@@ -245,8 +255,8 @@ def ask(app, title: str, message: str, buttons: Sequence[Tuple[str, str, str]],
 
 
 def separator(parent: tk.Misc, vertical: bool = False) -> tk.Frame:
-    f = tk.Frame(parent, bg=T["line"], width=1 if vertical else 0, height=0 if vertical else 1)
-    return f
+    return style(tk.Frame(parent, width=1 if vertical else 0, height=0 if vertical else 1),
+                 bg='line')
 
 
 def dim(colour: str, t: float = 0.5) -> str:

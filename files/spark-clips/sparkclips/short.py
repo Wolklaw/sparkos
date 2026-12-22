@@ -43,8 +43,8 @@ BG = (4, 9, 11)              # the app's colours (widgets.T)
 TEXT = (212, 241, 236)
 MUTED = (111, 159, 152)
 ACCENT = (61, 232, 200)
-CH_A = (255, 46, 136)
-CH_B = (34, 216, 255)
+CH_A = (255, 46, 136)    # content: the exported short carries the house fault, whatever the look
+CH_B = (34, 216, 255)    # content: see CH_A
 
 FONT_FILES = {
     'display': ('/usr/share/fonts/chakra-petch/ChakraPetch-Bold.ttf',),

@@ -11,23 +11,25 @@ from .core import run
 from .model import Card, Node, State
 from .scarlett import Control, Interface, classify
 from .text import t
-from .widgets import T, GlitchPanel, Toggle, WolkButton
+from .widgets import Frame, GlitchPanel, Toggle, WolkButton, bg_key, style
 
 
 def pct(v: Optional[float]) -> str:
     return "--" if v is None else f"{round(v * 100)}%"
 
 
-def label(parent, text, font, fg=None, bg=None, anchor="w", **kw) -> tk.Label:
-    return tk.Label(parent, text=text, font=font, fg=fg or T["text"],
-                    bg=bg or parent.cget("bg"), anchor=anchor, **kw)
+def label(parent, text, font, fg='text', bg=None, anchor="w", **kw) -> tk.Label:
+    """A label; fg and bg are palette keys, so it follows the theme."""
+    return style(tk.Label(parent, text=text, font=font, anchor=anchor, **kw),
+                 fg=fg or 'text', bg=bg or bg_key(parent))
 
 
 class Page(tk.Frame):
     """A scrolling page. Subclasses fill self.body and implement refresh()."""
 
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         self.scroll = ScrollFrame(self)
         self.scroll.pack(fill="both", expand=True)
@@ -36,17 +38,17 @@ class Page(tk.Frame):
 
     def heading(self, text: str, hint: str = "") -> tk.Frame:
         app = self.app
-        row = tk.Frame(self.body, bg=T["bg"])
+        row = Frame(self.body, 'bg')
         row.pack(fill="x", padx=self.pad, pady=(app.px(16), app.px(6)))
-        label(row, text.upper(), app.font(8), T["muted"]).pack(side="left")
+        label(row, text.upper(), app.font(8), 'muted').pack(side="left")
         if hint:
-            label(row, hint, app.font(8, False), T["dim"]).pack(side="left", padx=(app.px(10), 0))
-        tk.Frame(row, bg=T["line"], height=1).pack(side="left", fill="x", expand=True,
+            label(row, hint, app.font(8, False), 'dim').pack(side="left", padx=(app.px(10), 0))
+        Frame(row, 'line', height=1).pack(side="left", fill="x", expand=True,
                                                    padx=(app.px(10), 0))
         return row
 
     def note(self, text: str, colour: str = None) -> tk.Label:
-        lab = label(self.body, text, self.app.font(8, False), colour or T["muted"],
+        lab = label(self.body, text, self.app.font(8, False), colour or 'muted',
                     justify="left", wraplength=self.app.px(860))
         lab.pack(fill="x", padx=self.pad, pady=(self.app.px(4), 0))
         return lab
@@ -71,26 +73,26 @@ class DeviceRow:
         self.app, self.node, self.on_default, self.is_sink = app, node, on_default, is_sink
         self.is_default = False
         px = app.px
-        bg = T["panel"]
+        bg = 'panel'
         self.panel = GlitchPanel(parent, bg)
         f = self.panel.inner
-        top = tk.Frame(f, bg=bg)
+        top = Frame(f, bg)
         top.pack(fill="x", padx=px(12), pady=(px(10), px(2)))
         self.mute = Toggle(top, t('row.mute'), False, self._muted, app.font(8))
         self.mute.pack(side="right")
-        self.slot = tk.Frame(top, bg=bg)
+        self.slot = Frame(top, bg)
         self.slot.pack(side="right", padx=(0, px(8)))
         self.default_btn = WolkButton(self.slot, t('row.set_default'), self._set_default,
                                       app.font(8), padx=px(10), pady=px(3))
         self.default_chip = Chip(self.slot, t('row.default'), app.font(8))
         self.title = label(top, "", app.font(10), bg=bg)
         self.title.pack(side="left")
-        self.chips = tk.Frame(top, bg=bg)
+        self.chips = Frame(top, bg)
         self.chips.pack(side="left", padx=(px(8), 0))
-        self.eq_chip = Chip(self.chips, t('row.eq'), app.font(8), T["ch_b"])
-        self.detail = label(f, "", app.font(8, False), T["muted"], bg=bg)
+        self.eq_chip = Chip(self.chips, t('row.eq'), app.font(8), 'sky')
+        self.detail = label(f, "", app.font(8, False), 'muted', bg=bg)
         self.detail.pack(fill="x", padx=px(12))
-        mid = tk.Frame(f, bg=bg)
+        mid = Frame(f, bg)
         mid.pack(fill="x", padx=px(12), pady=(px(4), px(2)))
         self.value = label(mid, "", app.font(9), bg=bg, width=5, anchor="e")
         self.value.pack(side="right")
@@ -144,13 +146,13 @@ class DevicesView(Page):
         super().__init__(app)
         self.rows: Dict[int, DeviceRow] = {}
         self.order: List[int] = []
-        self.top = tk.Frame(self.body, bg=T["bg"])
+        self.top = Frame(self.body, 'bg')
         self.top.pack(fill="x")
-        self.list = tk.Frame(self.body, bg=T["bg"])
+        self.list = Frame(self.body, 'bg')
         self.list.pack(fill="x", pady=(app.px(12), 0))
-        self.empty = self.note(t('empty.outputs' if self.is_sink else 'empty.inputs'), T["muted"])
+        self.empty = self.note(t('empty.outputs' if self.is_sink else 'empty.inputs'), 'muted')
         self.empty.pack_forget()
-        self.extra = tk.Frame(self.body, bg=T["bg"])
+        self.extra = Frame(self.body, 'bg')
         self.extra.pack(fill="x")
         self.build_top()
 
@@ -224,18 +226,18 @@ class OutputsView(DevicesView):
                 child.destroy()
             self.cards = {}
             if cards:
-                head = tk.Frame(self.extra, bg=T["bg"])
+                head = Frame(self.extra, 'bg')
                 head.pack(fill="x", padx=self.pad, pady=(app.px(10), app.px(6)))
-                label(head, t('cards.title').upper(), app.font(8), T["muted"]).pack(side="left")
-                tk.Frame(head, bg=T["line"], height=1).pack(side="left", fill="x", expand=True,
+                label(head, t('cards.title').upper(), app.font(8), 'muted').pack(side="left")
+                Frame(head, 'line', height=1).pack(side="left", fill="x", expand=True,
                                                             padx=(app.px(10), 0))
-                label(self.extra, t('cards.hint'), app.font(8, False), T["muted"],
+                label(self.extra, t('cards.hint'), app.font(8, False), 'muted',
                       justify="left", wraplength=app.px(860)).pack(fill="x", padx=self.pad)
             for card in cards:
-                panel = GlitchPanel(self.extra, T["panel"])
+                panel = GlitchPanel(self.extra, 'panel')
                 panel.pack(fill="x", padx=self.pad, pady=(app.px(6), 0))
                 inner = panel.inner
-                row = tk.Frame(inner, bg=T["panel"])
+                row = Frame(inner, 'panel')
                 row.pack(fill="x", padx=app.px(12), pady=app.px(8))
                 name = label(row, card.title, app.font(10))
                 name.pack(side="left")
@@ -262,18 +264,18 @@ class InputsView(DevicesView):
 
     def build_top(self):
         app = self.app
-        panel = GlitchPanel(self.top, T["panel"])
+        panel = GlitchPanel(self.top, 'panel')
         panel.pack(fill="x", padx=self.pad, pady=(app.px(12), app.px(8)))
         self.mic_panel = panel
         inner = panel.inner
-        row = tk.Frame(inner, bg=T["panel"])
+        row = Frame(inner, 'panel')
         row.pack(fill="x", padx=app.px(12), pady=app.px(10))
-        col = tk.Frame(row, bg=T["panel"])
+        col = Frame(row, 'panel')
         col.pack(side="left", fill="x", expand=True)
         label(col, t('mic.title').upper(), app.font(9)).pack(fill="x")
-        label(col, t('mic.hint'), app.font(8, False), T["muted"], justify="left",
+        label(col, t('mic.hint'), app.font(8, False), 'muted', justify="left",
               wraplength=app.px(560)).pack(fill="x")
-        self.mic_status = label(col, "", app.font(8), T["accent"])
+        self.mic_status = label(col, "", app.font(8), 'accent')
         self.mic_status.pack(fill="x", pady=(app.px(4), 0))
         self.mic_btn = WolkButton(row, t('mic.start'), self._mic_click, app.font(9), "primary",
                                   padx=app.px(14), pady=app.px(6))
@@ -289,7 +291,7 @@ class InputsView(DevicesView):
         st = app.backend.state()
         src = st.source_by_id(st.default_source)
         if src is None:
-            app.message(t('mic.no_input'), T["pink"])
+            app.message(t('mic.no_input'), 'pink')
             return
         raw = st.nodes.get(st.default_sink_raw) if st.default_sink_raw else None
         app.mic.start(src.name, raw.name if raw else None)
@@ -301,11 +303,14 @@ class InputsView(DevicesView):
         if mic.state == 'recording':
             import time
             left = max(0, int(mic.SECONDS - (time.monotonic() - mic.started)) + 1)
-            self.mic_status.config(text="● " + t('mic.recording', secs=left), fg=T["pink"])
+            self.mic_status.config(text="● " + t('mic.recording', secs=left))
+            style(self.mic_status, fg='pink')
         elif mic.state == 'playing':
-            self.mic_status.config(text="● " + t('mic.playing'), fg=T["accent"])
+            self.mic_status.config(text="● " + t('mic.playing'))
+            style(self.mic_status, fg='accent')
         elif mic.state == 'failed':
-            self.mic_status.config(text="● " + t('mic.failed', error=mic.error), fg=T["pink"])
+            self.mic_status.config(text="● " + t('mic.failed', error=mic.error))
+            style(self.mic_status, fg='pink')
         else:
             self.mic_status.config(text="")
         if busy and self._mic_job is None:
@@ -322,10 +327,10 @@ class AppRow:
     def __init__(self, app, parent, node: Node, playback: bool):
         self.app, self.node, self.playback = app, node, playback
         px = app.px
-        bg = T["panel"]
+        bg = 'panel'
         self.panel = GlitchPanel(parent, bg)
         f = self.panel.inner
-        top = tk.Frame(f, bg=bg)
+        top = Frame(f, bg)
         top.pack(fill="x", padx=px(12), pady=(px(10), px(2)))
         self.mute = Toggle(top, t('row.mute'), False, self._muted, app.font(8))
         self.mute.pack(side="right")
@@ -333,9 +338,9 @@ class AppRow:
         self.menu.pack(side="right", padx=(0, px(8)))
         self.title = label(top, "", app.font(10), bg=bg)
         self.title.pack(side="left")
-        self.detail = label(f, "", app.font(8, False), T["muted"], bg=bg)
+        self.detail = label(f, "", app.font(8, False), 'muted', bg=bg)
         self.detail.pack(fill="x", padx=px(12))
-        mid = tk.Frame(f, bg=bg)
+        mid = Frame(f, bg)
         mid.pack(fill="x", padx=px(12), pady=(px(4), px(10)))
         self.value = label(mid, "", app.font(9), bg=bg, width=5, anchor="e")
         self.value.pack(side="right")
@@ -389,9 +394,9 @@ class AppsView(Page):
         self.sections = {}
         for key in ('playing', 'recording'):
             head = self.heading(t(f'apps.{key}'))
-            frame = tk.Frame(self.body, bg=T["bg"])
+            frame = Frame(self.body, 'bg')
             frame.pack(fill="x")
-            empty = label(frame, t(f'apps.none_{key}'), app.font(8, False), T["muted"])
+            empty = label(frame, t(f'apps.none_{key}'), app.font(8, False), 'muted')
             self.sections[key] = (head, frame, empty)
 
     def refresh(self):
@@ -434,41 +439,41 @@ class EqView(Page):
         px = app.px
         self.note(t('eq.intro'))
         self.heading(t('eq.output'))
-        row = tk.Frame(self.body, bg=T["bg"])
+        row = Frame(self.body, 'bg')
         row.pack(fill="x", padx=self.pad)
         self.menu = Dropdown(row, app.font(9, False), width=36)
         self.menu.pack(side="left")
-        self.state_label = label(row, "", app.font(8), T["muted"])
+        self.state_label = label(row, "", app.font(8), 'muted')
         self.state_label.pack(side="left", padx=(px(12), 0))
-        panel = GlitchPanel(self.body, T["panel"])
+        panel = GlitchPanel(self.body, 'panel')
         panel.pack(fill="x", padx=self.pad, pady=(px(10), 0))
         self.panel = panel
         inner = panel.inner
-        bar = tk.Frame(inner, bg=T["panel"])
+        bar = Frame(inner, 'panel')
         bar.pack(fill="x", padx=px(12), pady=(px(10), px(4)))
         self.toggle = Toggle(bar, t('eq.on'), False, self._enable, app.font(9))
         self.toggle.pack(side="left")
-        label(bar, t('eq.preset').upper(), app.font(8), T["muted"]).pack(side="left", padx=(px(18), px(6)))
+        label(bar, t('eq.preset').upper(), app.font(8), 'muted').pack(side="left", padx=(px(18), px(6)))
         self.preset = Dropdown(bar, app.font(8, False), width=12)
         self.preset.pack(side="left")
-        cols = tk.Frame(inner, bg=T["panel"])
+        cols = Frame(inner, 'panel')
         cols.pack(fill="x", padx=px(12), pady=(px(6), px(12)))
         self.sliders: List[VSlider] = []
         self.values: List[tk.Label] = []
         for i, (name, _kind, freq, _q) in enumerate(eqmod.BANDS):
-            col = tk.Frame(cols, bg=T["panel"])
+            col = Frame(cols, 'panel')
             col.pack(side="left", expand=True, fill="x")
-            val = label(col, "0 dB", app.font(9), bg=T["panel"], anchor="center")
+            val = label(col, "0 dB", app.font(9), bg='panel', anchor="center")
             val.pack(fill="x")
             slider = VSlider(col, lambda v, i=i: self._band(i, v), width=px(60), height=px(170))
             slider.pack()
-            label(col, t(f'eq.band.{i + 1}').upper(), app.font(8), T["muted"], bg=T["panel"],
+            label(col, t(f'eq.band.{i + 1}').upper(), app.font(8), 'muted', bg='panel',
                   anchor="center").pack(fill="x")
             label(col, f"{freq / 1000:g} kHz" if freq >= 1000 else f"{freq:g} Hz",
-                  app.font(8, False), T["dim"], bg=T["panel"], anchor="center").pack(fill="x")
+                  app.font(8, False), 'dim', bg='panel', anchor="center").pack(fill="x")
             self.sliders.append(slider)
             self.values.append(val)
-        buttons = tk.Frame(self.body, bg=T["bg"])
+        buttons = Frame(self.body, 'bg')
         buttons.pack(fill="x", padx=self.pad, pady=(px(12), 0))
         self.remove_one = WolkButton(buttons, t('eq.remove_one'), self._remove_one, app.font(8),
                                      "ghost", padx=px(10), pady=px(4))
@@ -477,7 +482,7 @@ class EqView(Page):
                                      "danger", padx=px(10), pady=px(4))
         self.remove_all.pack(side="left", padx=(px(8), 0))
         self.footer = self.note(t('eq.footer'))
-        self.footer.config(fg=T["dim"])
+        style(self.footer, fg='dim')
 
     def _node(self, st: State) -> Optional[Node]:
         return next((n for n in st.sinks if n.name == self.sel), None)
@@ -504,11 +509,14 @@ class EqView(Page):
                                 eqmod.preset_name(self.gains), self._preset)
         live = node.name in st.eq_sinks
         if saved.enabled and live:
-            self.state_label.config(text="● " + t('eq.active'), fg=T["accent"])
+            self.state_label.config(text="● " + t('eq.active'))
+            style(self.state_label, fg='accent')
         elif saved.enabled:
-            self.state_label.config(text="● " + t('eq.starting'), fg=T["gold"])
+            self.state_label.config(text="● " + t('eq.starting'))
+            style(self.state_label, fg='gold')
         else:
-            self.state_label.config(text=t('eq.off'), fg=T["muted"])
+            self.state_label.config(text=t('eq.off'))
+            style(self.state_label, fg='muted')
         if self.pending_default and self.pending_default in st.eq_sinks:
             sink = st.eq_sinks[self.pending_default]
             self.pending_default = None
@@ -600,11 +608,12 @@ class EqView(Page):
         if on:
             if st.default_sink == node.id:
                 self.pending_default = node.name
-            self.state_label.config(text="● " + t('eq.starting'), fg=T["gold"])
+            self.state_label.config(text="● " + t('eq.starting'))
+            style(self.state_label, fg='gold')
             gains = list(self.gains)
             app.backend.submit(lambda: app.eqm.enable(node.name, node.title, gains),
                                lambda ok: (app.message(t('msg.eq_on' if ok is True else 'msg.eq_failed'),
-                                                       None if ok is True else T["pink"]),
+                                                       None if ok is True else 'pink'),
                                            self.refresh()))
         else:
             self.pending_default = None
@@ -637,34 +646,34 @@ class ControlWidget:
         self.view, self.control = view, control
         app = view.app
         px = app.px
-        self.row = tk.Frame(parent, bg=T["panel"])
+        self.row = Frame(parent, 'panel')
         self.row.pack(fill="x", padx=px(12), pady=px(3))
         self.kind = control.kind
         self.dragging = False
         self.job: Optional[str] = None
         if not control.writable:
-            label(self.row, name, app.font(9), T["muted"], bg=T["panel"]).pack(side="left")
-            self.text = label(self.row, "", app.font(9), bg=T["panel"])
+            label(self.row, name, app.font(9), 'muted', bg='panel').pack(side="left")
+            self.text = label(self.row, "", app.font(9), bg='panel')
             self.text.pack(side="right")
             self.kind = 'READONLY'
         elif control.kind == 'BOOLEAN':
             self.toggle = Toggle(self.row, name, control.on, self._toggle, app.font(8))
             self.toggle.pack(side="left")
         elif control.kind == 'ENUMERATED':
-            label(self.row, name, app.font(9), bg=T["panel"]).pack(side="left")
+            label(self.row, name, app.font(9), bg='panel').pack(side="left")
             self.menu = Dropdown(self.row, app.font(8, False), width=22)
             self.menu.pack(side="right")
         elif control.kind == 'INTEGER':
-            label(self.row, name, app.font(9), bg=T["panel"], width=26).pack(side="left")
-            self.text = label(self.row, "", app.font(8), T["muted"], bg=T["panel"], width=10, anchor="e")
+            label(self.row, name, app.font(9), bg='panel', width=26).pack(side="left")
+            self.text = label(self.row, "", app.font(8), 'muted', bg='panel', width=10, anchor="e")
             self.text.pack(side="right")
             self.slider = Slider(self.row, self._slide, height=px(22), lo=control.lo, hi=max(control.hi, control.lo + 1),
                                  step=1)
             self.slider.pack(side="left", fill="x", expand=True)
         else:
-            label(self.row, name, app.font(9), T["muted"], bg=T["panel"]).pack(side="left")
+            label(self.row, name, app.font(9), 'muted', bg='panel').pack(side="left")
             self.kind = 'READONLY'
-            self.text = label(self.row, "", app.font(8), bg=T["panel"])
+            self.text = label(self.row, "", app.font(8), bg='panel')
             self.text.pack(side="right")
         self.update(control)
 
@@ -712,7 +721,7 @@ class ScarlettView(Page):
         self.widgets: Dict[int, ControlWidget] = {}
         self.mix_letter = 'A'
         self._busy = False
-        self.content = tk.Frame(self.body, bg=T["bg"])
+        self.content = Frame(self.body, 'bg')
         self.content.pack(fill="x")
 
     def interfaces(self) -> List[Interface]:
@@ -747,7 +756,7 @@ class ScarlettView(Page):
 
         def done(ok):
             if ok is not True:
-                self.app.message(t('scarlett.write_failed', name=control.name), T["pink"])
+                self.app.message(t('scarlett.write_failed', name=control.name), 'pink')
             self.poll()
         self.app.backend.submit(lambda: iface.set(control, value), done)
 
@@ -774,27 +783,27 @@ class ScarlettView(Page):
         page = classify(controls)
 
         def section(title: str, hint: str = ""):
-            head = tk.Frame(self.content, bg=T["bg"])
+            head = Frame(self.content, 'bg')
             head.pack(fill="x", padx=self.pad, pady=(app.px(16), app.px(6)))
-            label(head, title.upper(), app.font(8), T["muted"]).pack(side="left")
+            label(head, title.upper(), app.font(8), 'muted').pack(side="left")
             if hint:
-                label(head, hint, app.font(8, False), T["dim"]).pack(side="left", padx=(app.px(10), 0))
-            tk.Frame(head, bg=T["line"], height=1).pack(side="left", fill="x", expand=True,
+                label(head, hint, app.font(8, False), 'dim').pack(side="left", padx=(app.px(10), 0))
+            Frame(head, 'line', height=1).pack(side="left", fill="x", expand=True,
                                                         padx=(app.px(10), 0))
-            panel = GlitchPanel(self.content, T["panel"])
+            panel = GlitchPanel(self.content, 'panel')
             panel.pack(fill="x", padx=self.pad)
-            box = tk.Frame(panel.inner, bg=T["panel"])
+            box = Frame(panel.inner, 'panel')
             box.pack(fill="x", pady=app.px(6))
             return box
 
         def add(box, c: Control, name: str):
             self.widgets[c.numid] = ControlWidget(self, box, c, name)
 
-        intro = label(self.content, t('scarlett.note', name=iface.name), app.font(8, False), T["muted"],
+        intro = label(self.content, t('scarlett.note', name=iface.name), app.font(8, False), 'muted',
                       justify="left", wraplength=app.px(860))
         intro.pack(fill="x", padx=self.pad, pady=(app.px(8), 0))
         if len(self.interfaces()) > 1:
-            row = tk.Frame(self.content, bg=T["bg"])
+            row = Frame(self.content, 'bg')
             row.pack(fill="x", padx=self.pad, pady=(app.px(8), 0))
             menu = Dropdown(row, app.font(9, False), width=30)
             menu.pack(side="left")
@@ -821,7 +830,7 @@ class ScarlettView(Page):
             if self.mix_letter not in letters:
                 self.mix_letter = letters[0]
             box = section(t('scarlett.mix'), t('scarlett.mix_hint'))
-            sel = tk.Frame(box, bg=T["panel"])
+            sel = Frame(box, 'panel')
             sel.pack(fill="x", padx=app.px(12), pady=(0, app.px(4)))
             menu = Dropdown(sel, app.font(8, False), width=10)
             menu.pack(side="left")
@@ -842,7 +851,7 @@ class ScarlettView(Page):
             for c in page.other:
                 add(box, c, short_name(c.name))
         if not controls:
-            label(self.content, t('scarlett.empty'), app.font(9), T["muted"]).pack(
+            label(self.content, t('scarlett.empty'), app.font(9), 'muted').pack(
                 fill="x", padx=self.pad, pady=app.px(12))
 
     def _switch(self, card: int):

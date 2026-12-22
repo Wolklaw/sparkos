@@ -19,6 +19,9 @@ import subprocess
 import sys
 import time
 
+sys.path.insert(0, '/usr/share/spark/common')
+import a11y  # noqa: E402  (the shared look: the palette and the live switches)
+
 HINT = os.path.join(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}',
                     'spark-snip', 'screen')
 HINT_MAX_AGE = 30
@@ -155,29 +158,38 @@ def windows(own_titles=()):
 
 # ---- GTK 4 ----------------------------------------------------------------------------------
 
-CSS = """
-* { font-family: "Cascadia Mono", monospace; }
-window.spark-pick { background: #04090b; color: #d4f1ec; }
-.pick-heading { font-size: 9pt; font-weight: bold; color: #3de8c8; letter-spacing: 1px; }
-.pick-sub { font-size: 9pt; color: #6f9f98; }
-.pick-section { font-size: 8pt; font-weight: bold; color: #3b6460; letter-spacing: 1px;
-  padding: 8px 4px 2px 4px; }
-.pick-name { font-size: 10pt; color: #d4f1ec; }
-.pick-meta { font-size: 9pt; color: #6f9f98; }
-scrolledwindow { background: transparent; border: 1px solid #143a3d; border-radius: 3px; }
-list { background: transparent; color: #d4f1ec; }
-row { background: transparent; border-radius: 3px; border: 1px solid transparent; }
-row.pick-item:hover { background: #12292c; }
-row.pick-item:selected, row.pick-item:focus { background: #12292c; border-color: #1f6a66;
-  box-shadow: 2px 0 0 #ff2e88, -2px 0 0 #22d8ff; }
-row.pick-head, row.pick-head:hover { background: transparent; box-shadow: none; }
-button { background: #0e1f22; color: #d4f1ec; border: 1px solid #143a3d; border-radius: 3px;
-  padding: 4px 14px; min-height: 0; box-shadow: none; font-size: 9pt; font-weight: bold; }
-button:hover, button:focus { background: #12292c; border-color: #1f6a66;
-  box-shadow: 2px 0 0 #ff2e88, -2px 0 0 #22d8ff; }
-button.pick-primary { background: #3de8c8; color: #02130f; border-color: #3de8c8; }
-button.pick-primary:hover { background: #8cf5e2; }
+def build(settings=None) -> str:
+    """The GTK 4 CSS for one set of look settings. The channel slip on a selected or focused row
+    and on a button hover is written only while glitch is on."""
+    settings = settings or a11y.Settings()
+    C = a11y.palette(settings)
+    on = C['CH_A'] != 'transparent'
+    slip = f"box-shadow: 2px 0 0 {C['CH_A']}, -2px 0 0 {C['CH_B']};" if on else ''
+    css = f"""
+* {{ font-family: "Cascadia Mono", monospace; }}
+window.spark-pick {{ background: {C['BG']}; color: {C['TEXT']}; }}
+.pick-heading {{ font-size: 9pt; font-weight: bold; color: {C['ACCENT']}; letter-spacing: 1px; }}
+.pick-sub {{ font-size: 9pt; color: {C['MUTED']}; }}
+.pick-section {{ font-size: 8pt; font-weight: bold; color: {C['DIM']}; letter-spacing: 1px;
+  padding: 8px 4px 2px 4px; }}
+.pick-name {{ font-size: 10pt; color: {C['TEXT']}; }}
+.pick-meta {{ font-size: 9pt; color: {C['MUTED']}; }}
+scrolledwindow {{ background: transparent; border: 1px solid {C['LINE']}; border-radius: 3px; }}
+list {{ background: transparent; color: {C['TEXT']}; }}
+row {{ background: transparent; border-radius: 3px; border: 1px solid transparent; }}
+row.pick-item:hover {{ background: {C['HOVER']}; }}
+row.pick-item:selected, row.pick-item:focus {{ background: {C['HOVER']}; border-color: {C['LINE2']};
+  {slip} }}
+row.pick-head, row.pick-head:hover {{ background: transparent; box-shadow: none; }}
+button {{ background: {C['PANEL2']}; color: {C['TEXT']}; border: 1px solid {C['LINE']}; border-radius: 3px;
+  padding: 4px 14px; min-height: 0; box-shadow: none; font-size: 9pt; font-weight: bold; }}
+button:hover, button:focus {{ background: {C['HOVER']}; border-color: {C['LINE2']};
+  {slip} }}
+button.pick-primary {{ background: {C['ACCENT']}; color: {C['ON_ACCENT']}; border-color: {C['ACCENT']}; }}
+button.pick-primary:hover {{ background: {C['ACCENT_HOV']}; }}
 """
+    return a11y.scale_css(css, settings.scale)
+
 
 
 def ask_gtk(outs, wins, strings):
@@ -193,9 +205,7 @@ def ask_gtk(outs, wins, strings):
     display = Gdk.Display.get_default()
     if display is None:
         raise RuntimeError('no display')
-    css = Gtk.CssProvider()
-    css.load_from_data(CSS.encode())
-    Gtk.StyleContext.add_provider_for_display(display, css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    live = a11y.Live(build)     # kept alive for the window: it watches the switches
     theme = Gtk.IconTheme.get_for_display(display)
 
     def icon_for(app_id):
@@ -324,21 +334,28 @@ def ask_gtk(outs, wins, strings):
 # ---- Tk (when GTK 4 is missing) -------------------------------------------------------------
 
 def ask_tk(outs, wins, strings):
+    """The Tk picker. Its colours are the shared palette's (shared_widgets.T), so it follows the
+    theme like the rest of the look; style() keeps each widget on its palette keys."""
     import tkinter as tk
+
+    import shared_widgets as sw
 
     root = tk.Tk()
     root.title(strings['title'])
-    root.configure(bg='#04090b', padx=16, pady=14)
+    root.configure(padx=16, pady=14)
+    sw.style(root, bg='bg')
     chosen = {'value': None}
     keys = []
-    tk.Label(root, text=strings['heading'], bg='#04090b', fg='#3de8c8',
-             font=('monospace', 9, 'bold')).pack(anchor='w')
-    tk.Label(root, text=strings['sub'], bg='#04090b', fg='#6f9f98',
-             font=('monospace', 9)).pack(anchor='w', pady=(2, 8))
-    lb = tk.Listbox(root, width=60, height=min(16, max(4, len(outs) + len(wins) + 2)),
-                    bg='#0a1517', fg='#d4f1ec', selectbackground='#3de8c8',
-                    selectforeground='#02130f', highlightthickness=1,
-                    highlightbackground='#1f6a66', bd=0, font=('monospace', 10), activestyle='none')
+    heading = sw.style(tk.Label(root, text=strings['heading'], font=('monospace', 9, 'bold')),
+                       bg='bg', fg='accent')
+    heading.pack(anchor='w')
+    sub = sw.style(tk.Label(root, text=strings['sub'], font=('monospace', 9)), bg='bg', fg='muted')
+    sub.pack(anchor='w', pady=(2, 8))
+    lb = sw.style(tk.Listbox(root, width=60, height=min(16, max(4, len(outs) + len(wins) + 2)),
+                             highlightthickness=1, bd=0, font=('monospace', 10),
+                             activestyle='none'),
+                  bg='panel', fg='text', selectbackground='accent', selectforeground='on_accent',
+                  highlightbackground='line2')
     for o in outs:
         lb.insert('end', f"[{strings['screens'][:1]}] {o['name']}   {o['size']}   {o['desc']}")
         keys.append(('Monitor', o['name']))
@@ -355,12 +372,12 @@ def ask_tk(outs, wins, strings):
         if sel:
             chosen['value'] = keys[sel[0]]
             root.destroy()
-    row = tk.Frame(root, bg='#04090b')
+    row = sw.style(tk.Frame(root), bg='bg')
     row.pack(anchor='e', pady=(10, 0))
-    tk.Button(row, text=strings['cancel'], command=root.destroy, bd=0, bg='#0e1f22',
-              fg='#d4f1ec').pack(side='left', padx=6)
-    tk.Button(row, text=strings['share'], command=share, bd=0, bg='#3de8c8',
-              fg='#02130f').pack(side='left')
+    sw.style(tk.Button(row, text=strings['cancel'], command=root.destroy, bd=0),
+             bg='panel2', fg='text').pack(side='left', padx=6)
+    sw.style(tk.Button(row, text=strings['share'], command=share, bd=0),
+             bg='accent', fg='on_accent').pack(side='left')
     lb.bind('<Double-Button-1>', share)
     root.bind('<Return>', share)
     root.bind('<Escape>', lambda _e: root.destroy())

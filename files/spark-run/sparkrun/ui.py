@@ -19,8 +19,8 @@ from . import wine as winemod
 from .core import cache_dir, ensure, log, reduced_motion, size
 from .errors import Problem
 from .text import t
-from .widgets import (MONO_FAMILIES, T, Glitch, GlitchPanel, GlitchText, Mark, Segmented,
-                      Strip, WolkButton)
+from .widgets import (MONO_FAMILIES, T, Glitch, GlitchPanel, GlitchText, Mark, Segmented, Strip,
+                      WolkButton, bg_key, follow, style)
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -212,6 +212,7 @@ class Window:
         self.root = tk.Tk(className=APP_CLASS)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
+        T.watch(self.root)                        # follow the theme and glitch switches live
         self.scale = detect_scale(self.root)
         try:
             self.root.tk.call('tk', 'scaling', self.scale * 96 / 72)
@@ -249,9 +250,10 @@ class Window:
         return self._fonts[key]
 
     def label(self, parent, text='', size_=10, bold=False, fg=None, bg=None, wrap=0, **kw):
-        return tk.Label(parent, text=text, font=self.font(size_, bold), fg=fg or T["text"],
-                        bg=bg or parent.cget('bg'), justify='left', anchor='w',
-                        wraplength=self.px(wrap) if wrap else 0, **kw)
+        """fg and bg are palette keys (bg: the parent's own, by default)."""
+        return style(tk.Label(parent, text=text, font=self.font(size_, bold), justify='left',
+                              anchor='w', wraplength=self.px(wrap) if wrap else 0, **kw),
+                     fg=fg or 'text', bg=bg or bg_key(parent))
 
     def button(self, parent, text, command, variant='ghost'):
         return WolkButton(parent, text, command, self.font(9), variant=variant,
@@ -259,13 +261,13 @@ class Window:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(t('status.crashed'), T["pink"])
+        self.set_status(t('status.crashed'), 'pink')
         self.glitch.now(self.title, strong=True)
 
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(560), px(380))
         for path in (os.path.join(HERE, 'icons', f'{APP_SLUG}-64.png'),
@@ -277,24 +279,25 @@ class Window:
                     break
                 except tk.TclError:
                     pass
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK RUN", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="", bg=bg, fg=T["accent"], font=self.font(7),
-                               anchor="w")
+        self.status = style(tk.Label(col, text="", font=self.font(7), anchor="w"), bg=bg,
+                            fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
         self.status_idle()
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7), padx=px(6), pady=px(2),
+                       highlightthickness=1),
+              bg='panel', fg='muted', highlightbackground='line').pack(
+            side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
-        self.body = tk.Frame(root, bg=bg)
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True, padx=px(14), pady=px(12))
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
         root.geometry(f"{min(px(760), int(sw * 0.8))}x{min(px(560), int(sh * 0.85))}")
@@ -303,14 +306,16 @@ class Window:
     def status_idle(self):
         found = winemod.installed()
         if found is None:
-            self.set_status(t('status.missing'), T["muted"])
+            self.set_status(t('status.missing'), 'muted')
         elif found.version == 'custom':
-            self.set_status(t('status.custom'), T["gold"])
+            self.set_status(t('status.custom'), 'gold')
         else:
-            self.set_status("● " + t('status.ready', version=found.version), T["accent"])
+            self.set_status("● " + t('status.ready', version=found.version), 'accent')
 
     def set_status(self, text: str, colour: str = None):
-        self.status.config(text=text.upper(), fg=colour or T["accent"])
+        """colour is a palette key ('gold', 'pink', 'muted'); the default is accent."""
+        self.status.config(text=text.upper())
+        style(self.status, fg=colour or 'accent')
 
     def clear(self) -> tk.Frame:
         if self.view is not None:
@@ -318,7 +323,7 @@ class Window:
         for seq in ("<Return>", "<Delete>"):
             self.root.unbind(seq)
         self.listing = False
-        self.view = tk.Frame(self.body, bg=T["bg"])
+        self.view = style(tk.Frame(self.body), bg='bg')
         self.view.pack(fill="both", expand=True)
         return self.view
 
@@ -348,9 +353,14 @@ class Window:
         return self.images[cache]
 
     def placeholder(self, parent, px_: int) -> tk.Canvas:
-        c = tk.Canvas(parent, width=px_, height=px_, bg=parent.cget('bg'), highlightthickness=0)
-        c.create_rectangle(1, 1, px_ - 2, px_ - 2, outline=T["line2"], fill=T["tile"])
-        c.create_text(px_ / 2, px_ / 2, text="EXE", fill=T["dim"], font=self.font(7))
+        c = style(tk.Canvas(parent, width=px_, height=px_, highlightthickness=0),
+                  bg=bg_key(parent))
+
+        def draw():
+            c.delete("all")
+            c.create_rectangle(1, 1, px_ - 2, px_ - 2, outline=T["line2"], fill=T["tile"])
+            c.create_text(px_ / 2, px_ / 2, text="EXE", fill=T["dim"], font=self.font(7))
+        follow(c, draw)
         return c
 
     # ── the chooser: Run once / Install as an app ──
@@ -365,14 +375,14 @@ class Window:
             return
         v = self.clear()
         px = self.px
-        panel = GlitchPanel(v, T["panel"])
+        panel = GlitchPanel(v, 'panel')
         panel.pack(fill="x")
-        inner = tk.Frame(panel.inner, bg=T["panel"])
+        inner = style(tk.Frame(panel.inner), bg='panel')
         inner.pack(fill="x", padx=px(14), pady=px(12))
         icon = self.icon_for(file, info.icon_ico(), px(48))
-        (tk.Label(inner, image=icon, bg=T["panel"]) if icon else
+        (style(tk.Label(inner, image=icon), bg='panel') if icon else
          self.placeholder(inner, px(48))).pack(side="left", anchor="n")
-        text = tk.Frame(inner, bg=T["panel"])
+        text = style(tk.Frame(inner), bg='panel')
         text.pack(side="left", fill="x", expand=True, padx=(px(12), 0))
         title = info.product or os.path.basename(file)
         self.label(text, title, 12, True, wrap=520).pack(anchor="w")
@@ -390,28 +400,28 @@ class Window:
             bits.append(t('file.by', publisher=info.publisher))
         if info.version:
             bits.append(t('file.version', version=info.version))
-        self.label(text, ' · '.join(bits), 9, fg=T["muted"], wrap=520).pack(anchor="w",
+        self.label(text, ' · '.join(bits), 9, fg='muted', wrap=520).pack(anchor="w",
                                                                             pady=(px(2), 0))
         self.label(text, f"{os.path.basename(file)} · {size(info.size, 1)}", 9,
-                   fg=T["dim"], wrap=520).pack(anchor="w", pady=(px(2), 0))
+                   fg='dim', wrap=520).pack(anchor="w", pady=(px(2), 0))
 
-        notes = tk.Frame(v, bg=T["bg"])
+        notes = style(tk.Frame(v), bg='bg')
         notes.pack(fill="x", pady=(px(12), 0))
         installs = info.looks_like_installer
         for key in ('file.install_hint' if installs else 'file.install_hint_program',
                     'file.run_once_hint'):
-            self.label(notes, t(key), 9, fg=T["text"], wrap=640).pack(anchor="w",
+            self.label(notes, t(key), 9, fg='text', wrap=640).pack(anchor="w",
                                                                     pady=(0, px(4)))
         need = winemod.needs_download()
         if need:
             self.label(notes, t('file.first_time', names=' + '.join(d.name for d in need),
-                                size=size(sum(d.size for d in need))), 9, fg=T["gold"],
+                                size=size(sum(d.size for d in need))), 9, fg='gold',
                        wrap=640).pack(anchor="w", pady=(px(4), px(4)))
-        self.label(notes, t('file.games'), 9, fg=T["muted"], wrap=640).pack(anchor="w")
+        self.label(notes, t('file.games'), 9, fg='muted', wrap=640).pack(anchor="w")
 
-        self.progress_box = tk.Frame(v, bg=T["bg"])
+        self.progress_box = style(tk.Frame(v), bg='bg')
         self.progress_box.pack(fill="x", pady=(px(14), 0))
-        bar = tk.Frame(v, bg=T["bg"])
+        bar = style(tk.Frame(v), bg='bg')
         bar.pack(side="bottom", fill="x")
         install = self.button(bar, t('btn.install'), lambda: self.do_install(file, info),
                               'primary')
@@ -432,12 +442,12 @@ class Window:
         box = self.progress_box
         for child in box.winfo_children():
             child.destroy()
-        self.step = self.label(box, '', 10, True, fg=T["accent"], wrap=640)
+        self.step = self.label(box, '', 10, True, fg='accent', wrap=640)
         self.step.pack(anchor="w")
         self.bar = Strip(box, height=self.px(4))
         self.bar.pack(fill="x", pady=(self.px(8), self.px(4)))
         self.bar.draw(fraction=0.0)
-        self.detail = self.label(box, '', 9, fg=T["muted"], wrap=640)
+        self.detail = self.label(box, '', 9, fg='muted', wrap=640)
         self.detail.pack(anchor="w")
         self.cancel_button = self.button(self.action_bar, t('btn.cancel'),
                                          lambda: self.worker.cancel.set())
@@ -466,7 +476,7 @@ class Window:
             return
         self._progress_view()
         name = info.product or os.path.basename(file)
-        self.set_status(t('status.installing'), T["gold"])
+        self.set_status(t('status.installing'), 'gold')
 
         def choose(found):
             return self.worker.ask(lambda answer: PickDialog(self, found, answer))
@@ -481,16 +491,16 @@ class Window:
         self.status_idle()
         v = self.clear()
         px = self.px
-        panel = GlitchPanel(v, T["panel"])
+        panel = GlitchPanel(v, 'panel')
         panel.pack(fill="x")
-        inner = tk.Frame(panel.inner, bg=T["panel"])
+        inner = style(tk.Frame(panel.inner), bg='panel')
         inner.pack(fill="x", padx=px(14), pady=px(14))
         icon = self.icon_for(app.slug, app.icon, px(48))
-        (tk.Label(inner, image=icon, bg=T["panel"]) if icon else
+        (style(tk.Label(inner, image=icon), bg='panel') if icon else
          self.placeholder(inner, px(48))).pack(side="left")
-        self.label(inner, t('done.installed', name=app.name), 11, True, bg=T["panel"],
+        self.label(inner, t('done.installed', name=app.name), 11, True, bg='panel',
                    wrap=520).pack(side="left", padx=(px(12), 0))
-        bar = tk.Frame(v, bg=T["bg"])
+        bar = style(tk.Frame(v), bg='bg')
         bar.pack(side="bottom", fill="x")
         opener = self.button(bar, t('btn.open_now'), lambda: self.open_app(app), 'primary')
         opener.pack(side="left")
@@ -551,7 +561,7 @@ class Window:
                 raise apps.RunError(problem)
             return launch
 
-        self.set_status(t('step.starting', name=app.name), T["gold"])
+        self.set_status(t('step.starting', name=app.name), 'gold')
 
         def started(_launch):
             self.status_idle()
@@ -568,21 +578,21 @@ class Window:
     def show_error(self, name: str, problem: Problem, log_path: str = '',
                    install: bool = False) -> None:
         self.status_idle()
-        self.set_status(t('status.error'), T["pink"])
+        self.set_status(t('status.error'), 'pink')
         v = self.clear()
         px = self.px
-        panel = GlitchPanel(v, T["panel"])
+        panel = GlitchPanel(v, 'panel')
         panel.pack(fill="x")
-        inner = tk.Frame(panel.inner, bg=T["panel"])
+        inner = style(tk.Frame(panel.inner), bg='panel')
         inner.pack(fill="x", padx=px(14), pady=px(12))
         heading = GlitchText(inner, t('error.heading_install' if install else 'error.heading',
-                                      name=name), self.tkfont(11), T["panel"], fg=T["pink"])
+                                      name=name), self.tkfont(11), 'panel', fg='pink')
         heading.pack(anchor="w")
-        self.label(inner, t(problem.key, **problem.values), 10, bg=T["panel"],
+        self.label(inner, t(problem.key, **problem.values), 10, bg='panel',
                    wrap=640).pack(anchor="w", pady=(px(8), 0))
-        self.label(v, t('error.footer'), 9, fg=T["muted"], wrap=640).pack(anchor="w",
+        self.label(v, t('error.footer'), 9, fg='muted', wrap=640).pack(anchor="w",
                                                                          pady=(px(12), 0))
-        bar = tk.Frame(v, bg=T["bg"])
+        bar = style(tk.Frame(v), bg='bg')
         bar.pack(side="bottom", fill="x")
         self.button(bar, t('btn.guide'), lambda: open_path(GUIDE_URL), 'primary').pack(
             side="left")
@@ -601,25 +611,25 @@ class Window:
         v = self.clear()
         self.listing = True
         px = self.px
-        top = tk.Frame(v, bg=T["bg"])
+        top = style(tk.Frame(v), bg='bg')
         top.pack(fill="x")
-        self.label(top, t('apps.heading').upper(), 8, True, fg=T["muted"]).pack(
+        self.label(top, t('apps.heading').upper(), 8, True, fg='muted').pack(
             side="left", anchor="s")
         self.button(top, t('btn.run_file'), self.run_file).pack(side="right")
 
-        panel = GlitchPanel(v, T["panel"])
+        panel = GlitchPanel(v, 'panel')
         panel.pack(fill="both", expand=True, pady=(px(8), 0))
         self.list_panel = panel
         self.apps = apps.all_apps()
         self.selected: Optional[str] = self.apps[0].slug if self.apps else None
         self.rows: Dict[str, tuple] = {}
         if not self.apps:
-            self.label(panel.inner, t('apps.empty'), 10, fg=T["muted"], bg=T["panel"],
+            self.label(panel.inner, t('apps.empty'), 10, fg='muted', bg='panel',
                        wrap=560).pack(anchor="w", padx=px(16), pady=px(16))
         else:
-            canvas = tk.Canvas(panel.inner, bg=T["panel"], highlightthickness=0, bd=0)
+            canvas = style(tk.Canvas(panel.inner, highlightthickness=0, bd=0), bg='panel')
             canvas.pack(side="left", fill="both", expand=True)
-            rows = tk.Frame(canvas, bg=T["panel"])
+            rows = style(tk.Frame(canvas), bg='panel')
             window = canvas.create_window(0, 0, window=rows, anchor="nw")
             rows.bind("<Configure>", lambda _e: canvas.configure(
                 scrollregion=canvas.bbox("all")))
@@ -638,7 +648,7 @@ class Window:
                 self._row(rows, app)
             self._measure_sizes()
 
-        bar = tk.Frame(v, bg=T["bg"])
+        bar = style(tk.Frame(v), bg='bg')
         bar.pack(fill="x", pady=(px(10), 0))
         self.b_open = self.button(bar, t('btn.open'), self._open_selected, 'primary')
         self.b_open.pack(side="left")
@@ -648,11 +658,11 @@ class Window:
         self.b_options.pack(side="left", padx=(px(8), 0))
         self.b_remove = self.button(bar, t('btn.uninstall'), self._remove_selected, 'danger')
         self.b_remove.pack(side="right")
-        foot = tk.Frame(v, bg=T["bg"])
+        foot = style(tk.Frame(v), bg='bg')
         foot.pack(fill="x", pady=(px(8), 0))
-        self.message = self.label(foot, message, 9, fg=T["accent"], wrap=640)
+        self.message = self.label(foot, message, 9, fg='accent', wrap=640)
         self.message.pack(anchor="w")
-        self.label(foot, t('apps.games'), 9, fg=T["dim"]).pack(anchor="w")
+        self.label(foot, t('apps.games'), 9, fg='dim').pack(anchor="w")
         self._paint_rows()
         self.root.bind("<Return>", lambda _e: self._open_selected())
         self.root.bind("<Delete>", lambda _e: self._remove_selected())
@@ -661,20 +671,20 @@ class Window:
 
     def _row(self, parent, app: apps.App):
         px = self.px
-        row = tk.Frame(parent, bg=T["panel"], cursor="hand2")
+        row = style(tk.Frame(parent, cursor="hand2"), bg='panel')
         row.pack(fill="x")
-        edge = tk.Frame(row, bg=T["panel"], width=px(3))
+        edge = style(tk.Frame(row, width=px(3)), bg='panel')
         edge.pack(side="left", fill="y")
         icon = self.icon_for(app.slug, app.icon, px(32))
-        pic = tk.Label(row, image=icon, bg=T["panel"]) if icon else self.placeholder(row, px(32))
+        pic = style(tk.Label(row, image=icon), bg='panel') if icon else self.placeholder(row, px(32))
         pic.pack(side="left", padx=(px(10), px(10)), pady=px(8))
-        col = tk.Frame(row, bg=T["panel"])
+        col = style(tk.Frame(row), bg='panel')
         col.pack(side="left", fill="x", expand=True)
-        name = self.label(col, app.name, 11, True, bg=T["panel"])
+        name = self.label(col, app.name, 11, True, bg='panel')
         name.pack(anchor="w")
-        meta = self.label(col, self._meta(app, None), 9, fg=T["muted"], bg=T["panel"])
+        meta = self.label(col, self._meta(app, None), 9, fg='muted', bg='panel')
         meta.pack(anchor="w")
-        tk.Frame(parent, bg=T["line"], height=1).pack(fill="x")
+        style(tk.Frame(parent, height=1), bg='line').pack(fill="x")
         widgets = (row, edge, pic, col, name, meta)
         for w in widgets:
             w.bind("<Button-1>", lambda _e, s=app.slug: self._select(s))
@@ -729,13 +739,13 @@ class Window:
     def _paint_rows(self):
         for slug, widgets in self.rows.items():
             on = slug == self.selected
-            bg = T["hover"] if on else T["panel"]
+            bg = 'hover' if on else 'panel'
             for w in widgets:
                 try:
-                    w.config(bg=bg)
+                    style(w, bg=bg)
                 except tk.TclError:
                     pass
-            widgets[1].config(bg=T["accent"] if on else bg)
+            style(widgets[1], bg='accent' if on else bg)
         have = self.selected is not None
         for b in (self.b_open, self.b_folder, self.b_options, self.b_remove):
             b.set_enabled(have)
@@ -772,7 +782,8 @@ class Window:
 
     def note(self, text: str, colour: str = None) -> None:
         try:
-            self.message.config(text=text, fg=colour or T["accent"])
+            self.message.config(text=text)
+            style(self.message, fg=colour or 'accent')
             self.glitch.now(self.title, self.list_panel)
         except (tk.TclError, AttributeError):
             pass
@@ -782,14 +793,15 @@ class Window:
 
 class Dialog(tk.Toplevel):
     def __init__(self, ui: Window, title: str):
-        super().__init__(ui.root, bg=T["bg"])
+        super().__init__(ui.root)
+        style(self, bg='bg')
         self.ui = ui
         self.title(title)
         self.transient(ui.root)
         self.resizable(False, False)
         self.protocol("WM_DELETE_WINDOW", self.cancel)
         self.bind("<Escape>", lambda _e: self.cancel())
-        self.body = tk.Frame(self, bg=T["bg"])
+        self.body = style(tk.Frame(self), bg='bg')
         self.body.pack(fill="both", expand=True, padx=ui.px(16), pady=ui.px(14))
 
     def present(self):
@@ -807,18 +819,23 @@ class Dialog(tk.Toplevel):
     def cancel(self):
         self.destroy()
 
+    def say(self, text: str, key: str) -> None:
+        """The status line of a dialog that has one: text in a palette key's colour."""
+        self.status.config(text=text)
+        style(self.status, fg=key)
+
 
 class ConfirmDialog(Dialog):
     def __init__(self, ui: Window, app: apps.App):
         super().__init__(ui, t('rm.heading', name=app.name))
         px = ui.px
         heading = GlitchText(self.body, t('rm.heading', name=app.name), ui.tkfont(11),
-                             T["bg"], fg=T["pink"])
+                             'bg', fg='pink')
         heading.pack(anchor="w")
         used = getattr(app, 'used', None)
         ui.label(self.body, t('rm.body', size=size(used) if used is not None else '?'), 10,
                  wrap=460).pack(anchor="w", pady=(px(8), px(14)))
-        bar = tk.Frame(self.body, bg=T["bg"])
+        bar = style(tk.Frame(self.body), bg='bg')
         bar.pack(fill="x")
         remove = ui.button(bar, t('btn.remove'), lambda: self.remove(app), 'danger')
         remove.pack(side="left")
@@ -846,7 +863,7 @@ class PickDialog(Dialog):
         self.answer, self.found = answer, found
         self.choice = 0
         px = ui.px
-        GlitchText(self.body, t('choose.heading'), ui.tkfont(11), T["bg"]).pack(anchor="w")
+        GlitchText(self.body, t('choose.heading'), ui.tkfont(11), 'bg').pack(anchor="w")
         ui.label(self.body, t('choose.body'), 10, wrap=480).pack(anchor="w",
                                                                 pady=(px(6), px(10)))
         self.rows = []
@@ -857,7 +874,7 @@ class PickDialog(Dialog):
             row.bind("<Button-1>", lambda _e, n=i: self.pick(n))
             row.bind("<Double-Button-1>", lambda _e, n=i: (self.pick(n), self.ok()))
             self.rows.append((row, c))
-        bar = tk.Frame(self.body, bg=T["bg"])
+        bar = style(tk.Frame(self.body), bg='bg')
         bar.pack(fill="x", pady=(px(12), 0))
         ui.button(bar, t('btn.choose'), self.ok, 'primary').pack(side="left")
         ui.button(bar, t('btn.cancel'), self.cancel).pack(side="right")
@@ -869,10 +886,9 @@ class PickDialog(Dialog):
         self.choice = n
         for i, (row, c) in enumerate(self.rows):
             on = i == n
-            row.config(text=("■ " if on else "□ ") + f"{c.name}\n   {c.path}",
-                       bg=T["hover"] if on else T["panel"],
-                       fg=T["accent"] if on else T["text"],
-                       highlightbackground=T["line2"] if on else T["line"])
+            row.config(text=("■ " if on else "□ ") + f"{c.name}\n   {c.path}")
+            style(row, bg='hover' if on else 'panel', fg='accent' if on else 'text',
+                  highlightbackground='line2' if on else 'line')
 
     def ok(self):
         chosen = self.found[self.choice]
@@ -889,17 +905,17 @@ class OptionsDialog(Dialog):
         super().__init__(ui, t('opt.heading', name=app.name))
         self.app = app
         px = ui.px
-        GlitchText(self.body, t('opt.heading', name=app.name), ui.tkfont(11), T["bg"]).pack(
+        GlitchText(self.body, t('opt.heading', name=app.name), ui.tkfont(11), 'bg').pack(
             anchor="w")
 
         def micro(text):
-            ui.label(self.body, text, 8, True, fg=T["muted"]).pack(anchor="w",
+            ui.label(self.body, text, 8, True, fg='muted').pack(anchor="w",
                                                                    pady=(px(12), px(4)))
         micro(t('opt.name'))
-        self.name = tk.Entry(self.body, font=ui.font(10, False), bg=T["panel2"], fg=T["text"],
-                             insertbackground=T["accent"], relief='flat', highlightthickness=1,
-                             highlightbackground=T["line"], highlightcolor=T["accent"],
-                             width=44)
+        self.name = style(tk.Entry(self.body, font=ui.font(10, False), relief='flat',
+                                   highlightthickness=1, width=44),
+                          bg='panel2', fg='text', insertbackground='accent',
+                          highlightbackground='line', highlightcolor='accent')
         self.name.insert(0, app.name)
         self.name.pack(anchor="w", ipady=px(3))
 
@@ -920,7 +936,7 @@ class OptionsDialog(Dialog):
         Segmented(self.body, [(t('win.' + w), w) for w in winemod.WINDOWS_VERSIONS],
                   app.windows, lambda w: setattr(self, 'windows', w), ui.font(9)).pack(
             anchor="w")
-        ui.label(self.body, t('opt.windows_hint'), 9, fg=T["muted"], wrap=460).pack(
+        ui.label(self.body, t('opt.windows_hint'), 9, fg='muted', wrap=460).pack(
             anchor="w", pady=(px(4), 0))
 
         micro(t('opt.dxvk'))
@@ -928,11 +944,11 @@ class OptionsDialog(Dialog):
         Segmented(self.body, [(t('opt.dxvk_off'), 'off'), (t('opt.dxvk_on'), 'on')], self.dxvk,
                   lambda d: setattr(self, 'dxvk', d), ui.font(9)).pack(anchor="w")
         ui.label(self.body, t('opt.dxvk_hint', size=size(sources.DXVK.size)), 9,
-                 fg=T["muted"], wrap=460).pack(anchor="w", pady=(px(4), 0))
+                 fg='muted', wrap=460).pack(anchor="w", pady=(px(4), 0))
 
-        self.status = ui.label(self.body, '', 9, fg=T["accent"], wrap=460)
+        self.status = ui.label(self.body, '', 9, fg='accent', wrap=460)
         self.status.pack(anchor="w", pady=(px(10), 0))
-        bar = tk.Frame(self.body, bg=T["bg"])
+        bar = style(tk.Frame(self.body), bg='bg')
         bar.pack(fill="x", pady=(px(10), 0))
         self.save_button = ui.button(bar, t('btn.save'), self.save, 'primary')
         self.save_button.pack(side="left")
@@ -944,8 +960,8 @@ class OptionsDialog(Dialog):
         self.program = path
         for row, c in self.prog_rows:
             on = c.get('path') == path
-            row.config(text=("■ " if on else "□ ") + str(c.get('name', '')),
-                       bg=T["hover"] if on else T["bg"], fg=T["accent"] if on else T["text"])
+            row.config(text=("■ " if on else "□ ") + str(c.get('name', '')))
+            style(row, bg='hover' if on else 'bg', fg='accent' if on else 'text')
 
     def save(self):
         ui, app = self.ui, self.app
@@ -954,7 +970,7 @@ class OptionsDialog(Dialog):
         name, program = self.name.get().strip(), self.program
         windows, dxvk = self.windows, self.dxvk == 'on'
         self.save_button.set_enabled(False)
-        self.status.config(text='…', fg=T["muted"])
+        self.say('…', 'muted')
 
         def work(report, cancel):
             if name and name != app.name:
@@ -972,7 +988,7 @@ class OptionsDialog(Dialog):
         def done(_app):
             try:
                 self.save_button.set_enabled(True)
-                self.status.config(text=t('opt.saved'), fg=T["accent"])
+                self.say(t('opt.saved'), 'accent')
             except tk.TclError:
                 pass
             ui.show_list(message=t('opt.saved'))
@@ -980,15 +996,14 @@ class OptionsDialog(Dialog):
         def failed(problem):
             try:
                 self.save_button.set_enabled(True)
-                self.status.config(text=t(problem.key, **problem.values), fg=T["pink"])
+                self.say(t(problem.key, **problem.values), 'pink')
             except tk.TclError:
                 pass
 
         def progress(stage, **kw):
             if stage.startswith('progress.'):
                 total = kw.get('total') or 1
-                self.status.config(text=t('step.dxvk') + f" {kw.get('done', 0) * 100 // total}%",
-                                   fg=T["gold"])
+                self.say(t('step.dxvk') + f" {kw.get('done', 0) * 100 // total}%", 'gold')
 
         ui.worker.run(work, done, failed, progress)
 
@@ -1012,11 +1027,10 @@ class OptionsDialog(Dialog):
                     raise apps.RunError(problem)
                 return launch
 
-            self.status.config(text=t('step.starting', name=os.path.basename(path)),
-                               fg=T["gold"])
-            ui.worker.run(work, lambda _l: self.status.config(
-                text=t('done.running', name=os.path.basename(path)), fg=T["accent"]),
-                lambda p: self.status.config(text=t(p.key, **p.values), fg=T["pink"]))
+            self.say(t('step.starting', name=os.path.basename(path)), 'gold')
+            ui.worker.run(work, lambda _l: self.say(
+                t('done.running', name=os.path.basename(path)), 'accent'),
+                lambda p: self.say(t(p.key, **p.values), 'pink'))
         pick_file(self, chosen)
 
 

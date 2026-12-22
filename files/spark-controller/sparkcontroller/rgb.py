@@ -18,7 +18,8 @@ from .log import config_dir, log
 
 EFFECTS = ("static", "breathing", "fade", "spectrum", "off")
 SPEEDS = ("slow", "normal", "fast")
-DEFAULT_SETTING = {"effect": "static", "color": "#3de8c8", "speed": "normal"}
+# content: the device colour, not the interface
+DEFAULT_SETTING = {"effect": "static", "color": "#3de8c8", "speed": "normal"}  # content
 
 LIQUIDCTL_MODES = {"static": "fixed", "breathing": "breathing", "fade": "fading",
                    "spectrum": "spectrum-wave", "off": "off"}

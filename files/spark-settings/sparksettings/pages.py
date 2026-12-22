@@ -9,7 +9,7 @@ from . import bluetooth, core, displays, network, sound
 from .app import Page
 from .i18n import _
 from .ui import Choice, Dialog, Slider, label
-from .widgets import T, Toggle, WolkButton
+from .widgets import T, Toggle, WolkButton, style
 
 
 def clear(frame: tk.Misc) -> None:
@@ -45,21 +45,22 @@ class DisplaysPage(Page):
             self.missing(f, 'wlr-randr', _("show your monitors"))
             self.canvas = None
             return
-        self.bar = tk.Frame(f, bg=T["gold"], padx=14, pady=8)
-        self.bar_text = tk.Label(self.bar, font=self.app.font(10), bg=T["gold"], fg=T["on_accent"])
+        self.bar = style(tk.Frame(f, padx=14, pady=8), bg='gold')
+        self.bar_text = style(tk.Label(self.bar, font=self.app.font(10)), bg='gold', fg='on_accent')
         self.bar_text.pack(side='left')
         WolkButton(self.bar, _("Revert"), self.revert, self.app.font(9), 'danger').pack(side='right', padx=4)
         WolkButton(self.bar, _("Keep"), self.keep, self.app.font(9), 'primary').pack(side='right', padx=4)
         box = self.section(f, _("Arrange"))
         label(box, _("Drag a monitor to move it. Click one to change it."), self.app.font(9, False),
-              fg=T["muted"]).pack(anchor='w', pady=(0, 6))
-        self.canvas = tk.Canvas(box, height=230, bg=T["out_bg"], highlightthickness=1,
-                                highlightbackground=T["line"])
+              fg='muted').pack(anchor='w', pady=(0, 6))
+        self.canvas = style(tk.Canvas(box, height=230, highlightthickness=1),
+                            bg='out_bg', highlightbackground='line')
         self.canvas.pack(fill='x')
         self.canvas.bind('<ButtonPress-1>', self.press)
         self.canvas.bind('<B1-Motion>', self.motion)
         self.canvas.bind('<ButtonRelease-1>', self.release)
         self.canvas.bind('<Configure>', lambda _e: self.draw())
+        T.on_change(self.draw)   # the map's colours are read at draw time
         self.detail = self.section(f, '')
 
     def refresh(self):
@@ -110,8 +111,9 @@ class DisplaysPage(Page):
                 x, y = self.drag['x'], self.drag['y']
             x0, y0, x1, y1 = x * s + ox, y * s + oy, (x + w) * s + ox, (y + h) * s + oy
             on = o.name == self.selected
-            c.create_rectangle(x0 + 3, y0, x1 + 3, y1, outline=T["ch_a"] if on else '', fill='')
-            c.create_rectangle(x0 - 3, y0, x1 - 3, y1, outline=T["ch_b"] if on else '', fill='')
+            if on and T.glitch:
+                c.create_rectangle(x0 + 3, y0, x1 + 3, y1, outline=T["ch_a"], fill='')
+                c.create_rectangle(x0 - 3, y0, x1 - 3, y1, outline=T["ch_b"], fill='')
             c.create_rectangle(x0, y0, x1, y1, fill=T["panel2"],
                                outline=T["accent"] if on else T["line2"], width=2)
             c.create_text((x0 + x1) / 2, (y0 + y1) / 2 - 8, text=o.name, fill=T["text"],
@@ -170,7 +172,7 @@ class DisplaysPage(Page):
         if o is None:
             return
         f9 = self.app.font(9)
-        label(d, o.label.upper(), self.app.font(8), fg=T["muted"]).pack(anchor='w', pady=(0, 6))
+        label(d, o.label.upper(), self.app.font(8), fg='muted').pack(anchor='w', pady=(0, 6))
         r = self.row(d, _("Enabled"))
         Toggle(r, _("On"), o.enabled, lambda v, o=o: self.enable(o, v), f9).pack(anchor='w')
         if not o.enabled:
@@ -324,7 +326,7 @@ class SoundPage(Page):
             self.missing(f, 'wpctl', _("show your sound devices"))
             self.holder = None
             return
-        self.holder = tk.Frame(f, bg=T["bg"])
+        self.holder = style(tk.Frame(f), bg='bg')
         self.holder.pack(fill='both', expand=True)
 
     def refresh(self):
@@ -349,9 +351,9 @@ class SoundPage(Page):
         self.device_box(h, _("Input"), st.sources, False)
         box = self.section(h, _("Volume per app"))
         if not st.streams:
-            label(box, _("No app is playing sound."), self.app.font(10), fg=T["muted"]).pack(anchor='w')
+            label(box, _("No app is playing sound."), self.app.font(10), fg='muted').pack(anchor='w')
         for s in st.streams:
-            r = tk.Frame(box, bg=T["panel"])
+            r = style(tk.Frame(box), bg='panel')
             r.pack(fill='x', pady=3)
             label(r, s.name, self.app.font(10), width=24).pack(side='left')
             sl = Slider(r, lambda v, s=s: self.vol(s, v), 0, 100, 240)
@@ -364,14 +366,14 @@ class SoundPage(Page):
         box = self.section(h, title)
         if not nodes:
             label(box, _("No output device found.") if is_out else _("No input device found."),
-                  self.app.font(10), fg=T["muted"]).pack(anchor='w')
+                  self.app.font(10), fg='muted').pack(anchor='w')
             return
         cur = next((n for n in nodes if n.default), nodes[0])
         r = self.row(box, _("Device"))
         Choice(r, [(n.name, str(n.id)) for n in nodes], str(cur.id),
                lambda v: self.pick(int(v)), self.app.font(10), 40).pack(anchor='w')
         r = self.row(box, _("Volume"))
-        line = tk.Frame(r, bg=T["panel"])
+        line = style(tk.Frame(r), bg='panel')
         line.pack(anchor='w')
         sl = Slider(line, lambda v, n=cur: self.vol(n, v), 0, 100, 300)
         sl.put(round((cur.volume or 0) * 100))
@@ -400,7 +402,7 @@ class SoundPage(Page):
                      "supports. A fixed rate also makes every other app play at that rate. "
                      "Follow the track lets PipeWire switch between 44.1 and 192 kHz, but Windows "
                      "apps then see whatever rate it is on."),
-              self.app.font(9), fg=T["muted"], wraplength=640).pack(anchor='w', pady=(6, 0))
+              self.app.font(9), fg='muted', wraplength=640).pack(anchor='w', pady=(6, 0))
 
     def pick_rate(self, rate):
         def work():
@@ -451,7 +453,7 @@ class NetworkPage(Page):
             self.missing(f, 'nmcli', _("show your connections"))
             self.holder = None
             return
-        self.holder = tk.Frame(f, bg=T["bg"])
+        self.holder = style(tk.Frame(f), bg='bg')
         self.holder.pack(fill='both', expand=True)
 
     def refresh(self, rescan=False):
@@ -473,39 +475,39 @@ class NetworkPage(Page):
         clear(h)
         f9 = self.app.font(9)
         box = self.section(h, _("Wi-Fi"))
-        top = tk.Frame(box, bg=T["panel"])
+        top = style(tk.Frame(box), bg='panel')
         top.pack(fill='x', pady=(0, 6))
         Toggle(top, _("Wi-Fi on"), wifi_on, self.wifi_power, f9).pack(side='left')
         WolkButton(top, _("Scan again"), lambda: self.refresh(True), f9, 'ghost').pack(side='left', padx=8)
         if wifi_on and not wifis:
-            label(box, _("No networks found."), self.app.font(10), fg=T["muted"]).pack(anchor='w')
+            label(box, _("No networks found."), self.app.font(10), fg='muted').pack(anchor='w')
         for w in wifis[:12]:
-            r = tk.Frame(box, bg=T["panel"])
+            r = style(tk.Frame(box), bg='panel')
             r.pack(fill='x', pady=2)
             bars = '▂▄▆█'[min(3, w.signal // 26)]
             label(r, f"{bars}  {w.ssid}" + ("  ·  " + _("connected") if w.active else '') +
                   ("  " + _("secured") if w.secured else ''), self.app.font(10),
-                  fg=T["accent"] if w.active else T["text"], width=40).pack(side='left')
+                  fg='accent' if w.active else 'text', width=40).pack(side='left')
             if not w.active:
                 WolkButton(r, _("Connect"), lambda w=w: self.connect(w), f9, 'ghost').pack(side='left')
         box = self.section(h, _("Wired"))
         wired = [d for d in devs if d.type == 'ethernet']
         if not wired:
-            label(box, _("No wired adapter."), self.app.font(10), fg=T["muted"]).pack(anchor='w')
+            label(box, _("No wired adapter."), self.app.font(10), fg='muted').pack(anchor='w')
         for d in wired:
             up = d.state.startswith('connected')
             label(box, f"{d.name}   {_('connected') if up else _('not connected')}"
                   + (f"   ({d.connection})" if up and d.connection not in ('', '--') else ''),
-                  self.app.font(10), fg=T["accent"] if up else T["muted"]).pack(anchor='w', pady=2)
+                  self.app.font(10), fg='accent' if up else 'muted').pack(anchor='w', pady=2)
         box = self.section(h, _("VPN"))
         if not vpns:
             label(box, _("No VPN connections. Import a WireGuard (.conf) or OpenVPN (.ovpn) file."),
-                  self.app.font(10), fg=T["muted"], wraplength=640).pack(anchor='w')
+                  self.app.font(10), fg='muted', wraplength=640).pack(anchor='w')
         for v in vpns:
-            r = tk.Frame(box, bg=T["panel"])
+            r = style(tk.Frame(box), bg='panel')
             r.pack(fill='x', pady=2)
             label(r, f"{v.name}  ({v.type})" + ("  ·  " + _("connected") if v.active else ''),
-                  self.app.font(10), fg=T["accent"] if v.active else T["text"],
+                  self.app.font(10), fg='accent' if v.active else 'text',
                   width=40).pack(side='left')
             WolkButton(r, _("Disconnect") if v.active else _("Connect"),
                        lambda v=v: self.vpn(v), f9, 'ghost').pack(side='left')
@@ -562,7 +564,7 @@ class BluetoothPage(Page):
             self.missing(f, 'bluetoothctl', _("show Bluetooth devices"))
             self.holder = None
             return
-        self.holder = tk.Frame(f, bg=T["bg"])
+        self.holder = style(tk.Frame(f), bg='bg')
         self.holder.pack(fill='both', expand=True)
 
     def refresh(self):
@@ -582,9 +584,9 @@ class BluetoothPage(Page):
         f9 = self.app.font(9)
         box = self.section(h, _("Bluetooth"))
         if on is None:
-            label(box, _("No Bluetooth adapter found."), self.app.font(10), fg=T["muted"]).pack(anchor='w')
+            label(box, _("No Bluetooth adapter found."), self.app.font(10), fg='muted').pack(anchor='w')
             return
-        top = tk.Frame(box, bg=T["panel"])
+        top = style(tk.Frame(box), bg='panel')
         top.pack(fill='x')
         Toggle(top, _("Bluetooth on"), on, self.power, f9).pack(side='left')
         if on:
@@ -594,14 +596,14 @@ class BluetoothPage(Page):
         box = self.section(h, _("Devices"))
         if not devs:
             label(box, _("No devices yet. Put one in pairing mode and look for devices."),
-                  self.app.font(10), fg=T["muted"], wraplength=640).pack(anchor='w')
+                  self.app.font(10), fg='muted', wraplength=640).pack(anchor='w')
         for d in devs:
-            r = tk.Frame(box, bg=T["panel"])
+            r = style(tk.Frame(box), bg='panel')
             r.pack(fill='x', pady=3)
             state = _("connected") if d.connected else (_("paired") if d.paired else _("new"))
             bat = f"   {d.battery}%" if d.battery is not None else ''
             label(r, f"{d.name}   [{state}]{bat}", self.app.font(10),
-                  fg=T["accent"] if d.connected else T["text"], width=46).pack(side='left')
+                  fg='accent' if d.connected else 'text', width=46).pack(side='left')
             if not d.paired:
                 WolkButton(r, _("Pair"), lambda d=d: self.act(bluetooth.pair, d), f9, 'primary').pack(side='left', padx=2)
             else:

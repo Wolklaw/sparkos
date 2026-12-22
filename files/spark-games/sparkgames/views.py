@@ -15,7 +15,7 @@ from . import SOURCES, STORES, anticheat, covers, launch, owngames
 from .core import (Game, cache_dir, config_dir, data_dir, flatpak_installed, home, is_windows_program,
                    matches, open_uri, pick_program, sort_recent, sort_title, which)
 from .strings import last_played, playtime, tr
-from .widgets import (T, GlitchPanel, GlitchText, IconButton, ScrollBar, Segmented, Toggle,
+from .widgets import (T, bg_key, follow, style, GlitchPanel, GlitchText, IconButton, ScrollBar, Segmented, Toggle,
                       WolkButton)
 
 MAX_PHOTOS = 600               # covers kept as Tk images; the rest are dropped, oldest first
@@ -38,18 +38,16 @@ def launcher_line(game: Game) -> str:
 def entry(parent: tk.Misc, app, width: int = 28) -> Tuple[tk.Frame, tk.Entry, tk.StringVar]:
     """A flat text box with a 1px line around it."""
     var = tk.StringVar()
-    box = tk.Frame(parent, bg=T["line2"], padx=1, pady=1)
-    field = tk.Entry(box, textvariable=var, bg=T["panel"], fg=T["text"], relief="flat",
-                     insertbackground=T["accent"], selectbackground=T["line2"],
-                     selectforeground=T["text"], font=app.font(9, False), width=width,
-                     highlightthickness=0, bd=app.px(5))
+    box = style(tk.Frame(parent, padx=1, pady=1), bg='line2')
+    field = style(tk.Entry(box, textvariable=var, relief="flat", font=app.font(9, False), width=width,
+                     highlightthickness=0, bd=app.px(5)), bg='panel', fg='text', insertbackground='accent', selectbackground='line2', selectforeground='text')
     field.pack(fill="both", expand=True)
     return box, field, var
 
 
 def section(parent: tk.Misc, app, text: str) -> tk.Label:
-    label = tk.Label(parent, text=text, bg=parent.cget("bg"), fg=T["muted"], font=app.font(7),
-                     anchor="w")
+    label = style(tk.Label(parent, text=text, font=app.font(7),
+                     anchor="w"), bg=bg_key(parent), fg='muted')
     label.pack(fill="x", pady=(app.px(14), app.px(4)))
     return label
 
@@ -61,7 +59,8 @@ class LibraryView(tk.Frame):
     scroll as fast as 5; covers are cut to size in a worker thread and cached on disk."""
 
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px, font = app.px, app.font
         self.mode = app.settings.get('view') if app.settings.get('view') in ('grid', 'list') \
@@ -86,16 +85,16 @@ class LibraryView(tk.Frame):
         self._titles: Dict[Tuple[str, int], str] = {}
         threading.Thread(target=self._worker, daemon=True).start()
 
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(16), pady=(px(12), px(8)))
         box, self.search, self.query = entry(bar, app, width=26)
         box.pack(side="left")
-        self.hint = tk.Label(self.search, text=tr('search_hint'), bg=T["panel"], fg=T["dim"],
-                             font=font(9, False), cursor="xterm")
+        self.hint = style(tk.Label(self.search, text=tr('search_hint'),
+                             font=font(9, False), cursor="xterm"), bg='panel', fg='dim')
         self.hint.place(x=px(5), rely=0.5, anchor="w")
         self.hint.bind("<Button-1>", lambda _e: self.search.focus_set())
         self.query.trace_add("write", lambda *_a: self._query_changed())
-        self.filters = tk.Frame(bar, bg=T["bg"])
+        self.filters = style(tk.Frame(bar), bg='bg')
         self.filters.pack(side="left", padx=(px(12), 0))
         self._filter_sources: Tuple[str, ...] = ()
 
@@ -112,10 +111,10 @@ class LibraryView(tk.Frame):
         self.sorter.pack(side="right", padx=(0, px(10)))
         self._paint_mode_buttons()
 
-        tk.Frame(self, bg=T["line"], height=1).pack(fill="x", padx=px(16))
-        self.holder = tk.Frame(self, bg=T["bg"])
+        style(tk.Frame(self, height=1), bg='line').pack(fill="x", padx=px(16))
+        self.holder = style(tk.Frame(self), bg='bg')
         self.holder.pack(fill="both", expand=True, padx=(px(16), px(4)), pady=(px(10), px(8)))
-        self.canvas = tk.Canvas(self.holder, bg=T["bg"], highlightthickness=0, bd=0, takefocus=1)
+        self.canvas = style(tk.Canvas(self.holder, highlightthickness=0, bd=0, takefocus=1), bg='bg')
         self.scroll = ScrollBar(self.holder, self.canvas, px(6))
         self.scroll.pack(side="right", fill="y", padx=(px(6), 0))
         self.canvas.pack(side="left", fill="both", expand=True)
@@ -127,6 +126,7 @@ class LibraryView(tk.Frame):
         for seq in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
             self.canvas.bind(seq, self._wheel)
         self.empty: Optional[tk.Frame] = None
+        follow(self.canvas, self.render)       # the drawing reads T, so a switch draws it again
 
     def destroy(self):
         for after_id in (self._render_id, self._poll_id):
@@ -355,8 +355,9 @@ class LibraryView(tk.Frame):
         c, px = self.canvas, self.app.px
         o, d, w = px(3), px(2) if strong else px(1), px(2)
         x0, y0, x1, y1 = x0 - o, y0 - o, x1 + o, y1 + o
-        c.create_rectangle(x0 - d, y0, x1 - d, y1, outline=T["ch_a"], width=w)
-        c.create_rectangle(x0 + d, y0, x1 + d, y1, outline=T["ch_b"], width=w)
+        if T.glitch:
+            c.create_rectangle(x0 - d, y0, x1 - d, y1, outline=T["ch_a"], width=w)
+            c.create_rectangle(x0 + d, y0, x1 + d, y1, outline=T["ch_b"], width=w)
         c.create_rectangle(x0, y0, x1, y1, outline=T["accent"] if strong else T["line2"], width=w)
 
     def _fit(self, text: str, width: int, size: int = 9, bold: bool = True) -> str:
@@ -423,9 +424,11 @@ class LibraryView(tk.Frame):
         sel, hov = i == self.selected, i == self.hover
         c.create_rectangle(x0, y0, x1, y1, fill=T["panel2"] if sel else T["hover"] if hov
                            else T["panel"], outline=T["line"])
-        if sel:
+        if sel and T.glitch:
             c.create_rectangle(x0, y0, x0 + px(2), y1, fill=T["ch_a"], outline="")
             c.create_rectangle(x0 + px(2), y0, x0 + px(4), y1, fill=T["ch_b"], outline="")
+        elif sel:
+            c.create_rectangle(x0, y0, x0 + px(3), y1, fill=T["accent"], outline="")
         tx, ty = x0 + px(10), y0 + (y1 - y0 - m['cover_h']) // 2
         photo = self._photo(game, m['tile_w'], m['cover_h'])
         if photo is not None:
@@ -587,17 +590,17 @@ class EmptyState(GlitchPanel):
     """No launcher, or no installed games: say so, and where to get one."""
 
     def __init__(self, parent: tk.Misc, app):
-        super().__init__(parent, bg=T["panel"])
+        super().__init__(parent, 'panel')
         px, font = app.px, app.font
-        inner = tk.Frame(self.inner, bg=T["panel"])
+        inner = style(tk.Frame(self.inner), bg='panel')
         inner.pack(fill="both", expand=True, padx=px(28), pady=px(28))
-        self.heading = GlitchText(inner, tr('empty_title'), app.tkfont(16), T["panel"])
+        self.heading = GlitchText(inner, tr('empty_title'), app.tkfont(16), 'panel')
         self.heading.pack(anchor="w")
         for key in ('empty_body', 'empty_store'):
-            tk.Label(inner, text=tr(key), bg=T["panel"], fg=T["muted"], font=font(9, False),
-                     justify="left", anchor="w", wraplength=px(620)).pack(anchor="w",
+            style(tk.Label(inner, text=tr(key), font=font(9, False),
+                     justify="left", anchor="w", wraplength=px(620)), bg='panel', fg='muted').pack(anchor="w",
                                                                           pady=(px(10), 0))
-        row = tk.Frame(inner, bg=T["panel"])
+        row = style(tk.Frame(inner), bg='panel')
         row.pack(anchor="w", pady=(px(18), 0))
         if which('spark-welcome'):
             WolkButton(row, tr('open_welcome'), app.open_welcome, font(8), variant="primary",
@@ -614,39 +617,45 @@ class EmptyState(GlitchPanel):
 
 class GamePage(tk.Frame):
     def __init__(self, app, game: Game):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app, self.game = app, game
         px, font = app.px, app.font
         options = app.game_options(game.key)
 
-        wrap = tk.Frame(self, bg=T["bg"])
+        wrap = style(tk.Frame(self), bg='bg')
         wrap.pack(fill="both", expand=True, padx=px(24), pady=px(20))
         cw, ch = px(240), px(360)
-        cover = tk.Canvas(wrap, width=cw, height=ch, bg=T["bg"], highlightthickness=0, bd=0)
+        cover = style(tk.Canvas(wrap, width=cw, height=ch, highlightthickness=0, bd=0), bg='bg')
         cover.pack(side="left", anchor="n")
         image = covers.thumbnail(game.cover, cw, ch) if game.cover else None
         if image is not None:
-            self._photo = ImageTk.PhotoImage(image, master=self)
-            cover.create_image(0, 0, image=self._photo, anchor="nw")
-            cover.create_rectangle(0, 0, cw - 1, ch - 1, outline=T["line2"])
-        else:
-            cover.create_rectangle(0, 0, cw - 1, ch - 1, fill=T["tile"], outline=T["line2"])
-            cover.create_text(cw / 2, ch / 2, text=game.title, width=cw - px(30), justify="center",
-                              fill=T["muted"], font=font(12))
+            self._photo = ImageTk.PhotoImage(image, master=self)     # content: the cover
 
-        col = tk.Frame(wrap, bg=T["bg"])
+        def draw_cover():            # reads T, so a switch draws the frame and placeholder again
+            cover.delete("all")
+            if image is not None:
+                cover.create_image(0, 0, image=self._photo, anchor="nw")
+                cover.create_rectangle(0, 0, cw - 1, ch - 1, outline=T["line2"])
+            else:
+                cover.create_rectangle(0, 0, cw - 1, ch - 1, fill=T["tile"], outline=T["line2"])
+                cover.create_text(cw / 2, ch / 2, text=game.title, width=cw - px(30),
+                                  justify="center", fill=T["muted"], font=font(12))
+        follow(cover, draw_cover)
+
+        col = style(tk.Frame(wrap), bg='bg')
         col.pack(side="left", fill="both", expand=True, padx=(px(24), 0))
         size = 18
         while size > 11 and app.tkfont(size).measure(game.title) > px(560):
             size -= 2
         title = game.title if app.tkfont(size).measure(game.title) <= px(620) else \
             game.title[:48].rstrip() + '…'
-        self.heading = GlitchText(col, title, app.tkfont(size), T["bg"])
+        self.heading = GlitchText(col, title, app.tkfont(size), 'bg')
         self.heading.pack(anchor="w")
-        tk.Label(col, text=launcher_line(game).upper(), bg=T["bg"], fg=T["accent"],
-                 font=font(8)).pack(anchor="w", padx=(px(6), 0))
+        style(tk.Label(col, text=launcher_line(game).upper(),
+                 font=font(8)), bg='bg', fg='accent').pack(anchor="w", padx=(px(6), 0))
 
-        actions = tk.Frame(col, bg=T["bg"])
+        actions = style(tk.Frame(col), bg='bg')
         actions.pack(anchor="w", pady=(px(16), px(4)))
         self.play_btn = WolkButton(actions, tr('play'), lambda: app.play(game), font(11),
                                    variant="primary", padx=px(26), pady=px(8))
@@ -660,18 +669,18 @@ class GamePage(tk.Frame):
                        padx=px(10), pady=px(4)).pack(side="left", padx=(px(10), 0))
 
         if game.anticheat:
-            panel = GlitchPanel(col, bg="#1a0a12")
+            panel = GlitchPanel(col, 'panel2')
             panel.pack(fill="x", pady=(px(12), 0))
-            tk.Label(panel.inner, text=tr(f'ac_{game.anticheat}'), bg="#1a0a12", fg=T["pink"],
+            style(tk.Label(panel.inner, text=tr(f'ac_{game.anticheat}'),
                      font=font(9, False), justify="left", anchor="w",
-                     wraplength=px(560)).pack(anchor="w", padx=px(12), pady=(px(10), px(2)))
-            tk.Label(panel.inner, text=tr('ac_source', site=anticheat.SITE,
+                     wraplength=px(560)), bg='panel2', fg='pink').pack(anchor="w", padx=px(12), pady=(px(10), px(2)))
+            style(tk.Label(panel.inner, text=tr('ac_source', site=anticheat.SITE,
                                           when=app.anticheat_checked()),
-                     bg="#1a0a12", fg=T["muted"], font=font(7, False), anchor="w").pack(
+                     font=font(7, False), anchor="w"), bg='panel2', fg='muted').pack(
                          anchor="w", padx=px(12), pady=(0, px(10)))
             app.glitch.now(panel, strong=True)
 
-        facts = tk.Frame(col, bg=T["bg"])
+        facts = style(tk.Frame(col), bg='bg')
         facts.pack(anchor="w", fill="x", pady=(px(14), 0))
         mine = app.session_totals.get(game.key, {}).get('minutes', 0)
         rows = [('fact_playtime', playtime(game.playtime)),
@@ -680,10 +689,10 @@ class GamePage(tk.Frame):
         if mine and game.launcher != 'own':
             rows.insert(1, ('fact_spark', playtime(mine)))
         for r, (key, value) in enumerate(rows):
-            tk.Label(facts, text=tr(key), bg=T["bg"], fg=T["dim"], font=font(7),
-                     anchor="w").grid(row=r, column=0, sticky="w", pady=px(3))
-            tk.Label(facts, text=value, bg=T["bg"], fg=T["text"], font=font(9, False),
-                     anchor="w", justify="left", wraplength=px(520)).grid(
+            style(tk.Label(facts, text=tr(key), font=font(7),
+                     anchor="w"), bg='bg', fg='dim').grid(row=r, column=0, sticky="w", pady=px(3))
+            style(tk.Label(facts, text=value, font=font(9, False),
+                     anchor="w", justify="left", wraplength=px(520)), bg='bg', fg='text').grid(
                          row=r, column=1, sticky="w", padx=(px(14), 0), pady=px(3))
 
         self.store_panel = None
@@ -693,9 +702,9 @@ class GamePage(tk.Frame):
             self.store_panel.pack(anchor="w", fill="x", pady=(px(14), 0))
 
         section(col, app, tr('perf_title'))
-        perf = tk.Frame(col, bg=T["bg"])
+        perf = style(tk.Frame(col), bg='bg')
         perf.pack(anchor="w", fill="x")
-        toggles = tk.Frame(perf, bg=T["bg"])
+        toggles = style(tk.Frame(perf), bg='bg')
         self.mangohud = Toggle(toggles, tr('perf_mangohud'), bool(options.get('mangohud')),
                                lambda v: self._option('mangohud', v), font(8))
         self.gamemode = Toggle(toggles, tr('perf_gamemode'), bool(options.get('gamemode')),
@@ -713,23 +722,23 @@ class GamePage(tk.Frame):
                                     options.get('cloud_saves', True) is not False,
                                     lambda v: self._option('cloud_saves', v), font(8))
                 self.saves.pack(side="left", padx=(px(8), 0))
-        tk.Label(perf, text=tr(f'perf_{game.launcher}'), bg=T["bg"], fg=T["muted"], font=font(8, False),
-                 justify="left", anchor="w", wraplength=px(560)).pack(anchor="w",
+        style(tk.Label(perf, text=tr(f'perf_{game.launcher}'), font=font(8, False),
+                 justify="left", anchor="w", wraplength=px(560)), bg='bg', fg='muted').pack(anchor="w",
                                                                       pady=(px(8), 0))
         if game.source == 'steam':
-            line = tk.Frame(perf, bg=T["bg"])
+            line = style(tk.Frame(perf), bg='bg')
             line.pack(anchor="w", pady=(px(6), 0))
             box, self.paste, self.paste_var = entry(line, app, width=40)
             box.pack(side="left")
-            self.paste.configure(state="readonly", readonlybackground=T["panel"],
-                                 fg=T["accent"])
+            self.paste.configure(state="readonly")
+            style(self.paste, readonlybackground='panel', fg='accent')
             WolkButton(line, tr('copy'), self._copy, font(8), padx=px(10),
                        pady=px(3)).pack(side="left", padx=(px(8), 0))
             self._refresh_paste()
         if (options.get('gamemode') or game.source == 'own') and not which('gamemoderun') \
                 and game.source == 'own':
-            tk.Label(perf, text=tr('no_gamemode'), bg=T["bg"], fg=T["dim"], font=font(7, False),
-                     anchor="w").pack(anchor="w", pady=(px(4), 0))
+            style(tk.Label(perf, text=tr('no_gamemode'), font=font(7, False),
+                     anchor="w"), bg='bg', fg='dim').pack(anchor="w", pady=(px(4), 0))
 
         if game.source == 'own':
             WolkButton(col, tr('remove'), self._remove, font(8), variant="danger", padx=px(10),
@@ -780,24 +789,25 @@ class GamePage(tk.Frame):
 
 class AddGameView(tk.Frame):
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px, font = app.px, app.font
         self.program: Optional[str] = None
-        col = tk.Frame(self, bg=T["bg"])
+        col = style(tk.Frame(self), bg='bg')
         col.pack(fill="both", expand=True, padx=px(28), pady=px(22))
-        self.heading = GlitchText(col, tr('add_title'), app.tkfont(16), T["bg"])
+        self.heading = GlitchText(col, tr('add_title'), app.tkfont(16), 'bg')
         self.heading.pack(anchor="w")
-        tk.Label(col, text=tr('add_body'), bg=T["bg"], fg=T["muted"], font=font(9, False),
-                 justify="left", wraplength=px(620)).pack(anchor="w", pady=(px(8), 0))
+        style(tk.Label(col, text=tr('add_body'), font=font(9, False),
+                 justify="left", wraplength=px(620)), bg='bg', fg='muted').pack(anchor="w", pady=(px(8), 0))
 
         section(col, app, tr('add_program'))
-        row = tk.Frame(col, bg=T["bg"])
+        row = style(tk.Frame(col), bg='bg')
         row.pack(anchor="w", fill="x")
         WolkButton(row, tr('add_choose'), self._choose, font(8), padx=px(10),
                    pady=px(3)).pack(side="left")
-        self.path_label = tk.Label(row, text=tr('add_none'), bg=T["bg"], fg=T["dim"],
-                                   font=font(8, False), anchor="w")
+        self.path_label = style(tk.Label(row, text=tr('add_none'),
+                                   font=font(8, False), anchor="w"), bg='bg', fg='dim')
         self.path_label.pack(side="left", padx=(px(10), 0))
 
         section(col, app, tr('add_name'))
@@ -805,10 +815,10 @@ class AddGameView(tk.Frame):
         box.pack(anchor="w")
         self.windows = Toggle(col, tr('add_windows'), False, lambda _v: self._update(), font(8))
         self.windows.pack(anchor="w", pady=(px(12), 0))
-        self.note = tk.Frame(col, bg=T["bg"])
+        self.note = style(tk.Frame(col), bg='bg')
         self.note.pack(anchor="w", fill="x")
 
-        actions = tk.Frame(col, bg=T["bg"])
+        actions = style(tk.Frame(col), bg='bg')
         actions.pack(anchor="w", pady=(px(20), 0))
         self.save = WolkButton(actions, tr('add_save'), self._save, font(9), variant="primary",
                                padx=px(16), pady=px(5))
@@ -822,7 +832,8 @@ class AddGameView(tk.Frame):
         if not path:
             return
         self.program = path
-        self.path_label.config(text=path, fg=T["text"])
+        self.path_label.config(text=path)
+        style(self.path_label, fg='text')
         if not self.name_var.get().strip():
             self.name_var.set(os.path.splitext(os.path.basename(path))[0])
         self.windows.set(is_windows_program(path))
@@ -833,8 +844,8 @@ class AddGameView(tk.Frame):
             child.destroy()
         px, font = self.app.px, self.app.font
         if self.windows.value and not which('umu-run'):
-            tk.Label(self.note, text=tr('no_umu'), bg=T["bg"], fg=T["gold"], font=font(8, False),
-                     justify="left", wraplength=px(600)).pack(anchor="w", pady=(px(8), 0))
+            style(tk.Label(self.note, text=tr('no_umu'), font=font(8, False),
+                     justify="left", wraplength=px(600)), bg='bg', fg='gold').pack(anchor="w", pady=(px(8), 0))
             if not flatpak_installed('com.usebottles.bottles'):
                 WolkButton(self.note, tr('get_bottles'), lambda: open_uri(BOTTLES_PAGE), font(8),
                            padx=px(10), pady=px(3)).pack(anchor="w", pady=(px(6), 0))
@@ -858,12 +869,13 @@ class AddGameView(tk.Frame):
 
 class SettingsView(tk.Frame):
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px, font = app.px, app.font
-        col = tk.Frame(self, bg=T["bg"])
+        col = style(tk.Frame(self), bg='bg')
         col.pack(fill="both", expand=True, padx=px(28), pady=px(22))
-        self.heading = GlitchText(col, tr('settings_title'), app.tkfont(16), T["bg"])
+        self.heading = GlitchText(col, tr('settings_title'), app.tkfont(16), 'bg')
         self.heading.pack(anchor="w")
 
         section(col, app, tr('set_after_launch'))
@@ -879,39 +891,37 @@ class SettingsView(tk.Frame):
         section(col, app, tr('set_online'))
         Toggle(col, tr('set_anticheat'), app.anticheat_on(), app.set_anticheat,
                font(8)).pack(anchor="w")
-        tk.Label(col, text=tr('set_anticheat_note', site=anticheat.SITE), bg=T["bg"],
-                 fg=T["muted"], font=font(8, False), justify="left",
-                 wraplength=px(620)).pack(anchor="w", pady=(px(6), 0))
+        style(tk.Label(col, text=tr('set_anticheat_note', site=anticheat.SITE), font=font(8, False), justify="left",
+                 wraplength=px(620)), bg='bg', fg='muted').pack(anchor="w", pady=(px(6), 0))
 
         section(col, app, tr('set_found'))
         found = app.launchers_found()
         if not found:
-            tk.Label(col, text=tr('set_none'), bg=T["bg"], fg=T["muted"],
-                     font=font(8, False)).pack(anchor="w")
+            style(tk.Label(col, text=tr('set_none'),
+                     font=font(8, False)), bg='bg', fg='muted').pack(anchor="w")
         for name, path in found:
-            row = tk.Frame(col, bg=T["bg"])
+            row = style(tk.Frame(col), bg='bg')
             row.pack(anchor="w", fill="x")
-            tk.Label(row, text=f"● {name}", bg=T["bg"], fg=T["accent"], font=font(8),
-                     width=18, anchor="w").pack(side="left")
-            tk.Label(row, text=path, bg=T["bg"], fg=T["muted"], font=font(8, False),
-                     anchor="w").pack(side="left")
+            style(tk.Label(row, text=f"● {name}", font=font(8),
+                     width=18, anchor="w"), bg='bg', fg='accent').pack(side="left")
+            style(tk.Label(row, text=path, font=font(8, False),
+                     anchor="w"), bg='bg', fg='muted').pack(side="left")
 
         section(col, app, tr('set_pads'))
         pads = app.pads.names()
         for name in pads:
-            tk.Label(col, text=f"● {name}", bg=T["bg"], fg=T["accent"], font=font(8),
-                     anchor="w").pack(anchor="w")
+            style(tk.Label(col, text=f"● {name}", font=font(8),
+                     anchor="w"), bg='bg', fg='accent').pack(anchor="w")
         if not pads:
-            tk.Label(col, text=tr('set_pads_none'), bg=T["bg"], fg=T["muted"],
-                     font=font(8, False)).pack(anchor="w")
-        tk.Label(col, text=tr('set_pads_note'), bg=T["bg"], fg=T["muted"], font=font(8, False),
-                 justify="left", wraplength=px(620)).pack(anchor="w", pady=(px(6), 0))
+            style(tk.Label(col, text=tr('set_pads_none'),
+                     font=font(8, False)), bg='bg', fg='muted').pack(anchor="w")
+        style(tk.Label(col, text=tr('set_pads_note'), font=font(8, False),
+                 justify="left", wraplength=px(620)), bg='bg', fg='muted').pack(anchor="w", pady=(px(6), 0))
         WolkButton(col, tr('set_big'), app.enter_big, font(8), padx=px(10),
                    pady=px(3)).pack(anchor="w", pady=(px(8), 0))
-        tk.Label(col, text=tr('set_files', config=config_dir(), data=data_dir(),
-                              cache=cache_dir()),
-                 bg=T["bg"], fg=T["dim"], font=font(7, False), justify="left",
-                 wraplength=px(700)).pack(anchor="w", pady=(px(18), 0))
+        style(tk.Label(col, text=tr('set_files', config=config_dir(), data=data_dir(),
+                              cache=cache_dir()), font=font(7, False), justify="left",
+                 wraplength=px(700)), bg='bg', fg='dim').pack(anchor="w", pady=(px(18), 0))
 
     def key(self, _event) -> bool:
         return False

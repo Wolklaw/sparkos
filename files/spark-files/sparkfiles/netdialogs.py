@@ -5,7 +5,7 @@ import tkinter as tk
 from . import network
 from .text import t
 from .ui import Check, Dialog, entry, set_entry_error
-from .widgets import T
+from .widgets import style
 
 
 class ConnectDialog(Dialog):
@@ -22,15 +22,15 @@ class ConnectDialog(Dialog):
         c = self.content
 
         def caption(text: str) -> None:
-            tk.Label(c, text=text.upper(), font=app.font(8, True), bg=T["panel"],
-                     fg=T["muted"], anchor='w').pack(fill='x', pady=(px(8), px(2)))
+            style(tk.Label(c, text=text.upper(), font=app.font(8, True), anchor='w'),
+                  bg='panel', fg='muted').pack(fill='x', pady=(px(8), px(2)))
 
         caption(t('net.address'))
         self.address = entry(c, f, width=46)
         self.address.pack(fill='x', ipady=px(4))
         self.address.insert(0, 'sftp://')
-        tk.Label(c, text=t('net.address_hint'), font=app.font(8, False), bg=T["panel"],
-                 fg=T["dim"], anchor='w').pack(fill='x', pady=(px(2), 0))
+        style(tk.Label(c, text=t('net.address_hint'), font=app.font(8, False), anchor='w'),
+              bg='panel', fg='dim').pack(fill='x', pady=(px(2), 0))
         caption(t('net.user'))
         self.user = entry(c, f, width=46)
         self.user.pack(fill='x', ipady=px(4))
@@ -46,9 +46,9 @@ class ConnectDialog(Dialog):
         self.keep.pack(anchor='w', pady=(px(6), px(2)))
         self.name = entry(c, f, width=46)
         self.name.pack(fill='x', ipady=px(4))
-        self.status = tk.Label(c, text='', font=app.font(9, False), bg=T["panel"],
-                               fg=T["pink"], anchor='w', justify='left',
-                               wraplength=px(440))
+        self.status = style(tk.Label(c, text='', font=app.font(9, False), anchor='w',
+                                     justify='left', wraplength=px(440)),
+                            bg='panel', fg='pink')
         self.status.pack(fill='x', pady=(px(8), 0))
         self.button(t('button.cancel'), self.cancel)
         self.go_button = self.button(t('net.connect_btn'), self.connect, 'primary')
@@ -68,7 +68,8 @@ class ConnectDialog(Dialog):
     def fail(self, text: str) -> None:
         """Back to the form with what went wrong (text is '' when the user said no)."""
         self.cancel_connect = None
-        self.status.configure(text=text, fg=T["pink"])
+        style(self.status, fg='pink')
+        self.status.configure(text=text)
         if text:
             self.app.glitch.now(self.head)
         try:
@@ -84,13 +85,15 @@ class ConnectDialog(Dialog):
                                                            self.user.get())
         except network.NetworkError as err:
             set_entry_error(self.address, True)
-            self.status.configure(text=self.app.network_error_text(err, ''), fg=T["pink"])
+            style(self.status, fg='pink')
+            self.status.configure(text=self.app.network_error_text(err, ''))
             self.app.glitch.now(self.head)
             return
         password = typed_password if typed_password is not None else \
             (self.password.get() or None)
         name = self.name.get().strip() or server.host
-        self.status.configure(text=t('net.connecting', name=name), fg=T["accent"])
+        style(self.status, fg='accent')
+        self.status.configure(text=t('net.connecting', name=name))
         # the dialog closes only when the connection works; until then Cancel gives up
         self.cancel_connect = self.app.network_go(
             self.window, server, password, name=name,

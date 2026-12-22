@@ -12,14 +12,15 @@ from .core import config_dir, log
 from .startup import AUTOSTART, StartupItem
 from .text import t
 from .ui import make_table
-from .widgets import T, WolkButton
+from .widgets import WolkButton, style
 
 COLUMNS = ('status', 'origin', 'kind', 'about')
 
 
 class StartupView(tk.Frame):
     def __init__(self, app, runner: startup.Runner = startup.run):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app, self.runner = app, runner
         px = app.px
         frame, self.tree = make_table(self, COLUMNS)
@@ -32,10 +33,10 @@ class StartupView(tk.Frame):
             tree.heading(col, text=t(key).upper(), anchor="w")
             tree.column(col, width=px(width), minwidth=px(50), anchor="w",
                         stretch=col == 'about')
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(14), pady=px(10))
-        self.note = tk.Label(bar, text="", bg=T["bg"], fg=T["muted"], font=app.font(8, False),
-                             anchor="w", justify="left")
+        self.note = style(tk.Label(bar, text="", font=app.font(8, False),
+                             anchor="w", justify="left"), bg='bg', fg='muted')
         self.note.pack(side="left", fill="x", expand=True)
         self.button = WolkButton(bar, t('startup.turn_off'), self.toggle, app.font(9))
         self.button.pack(side="right")
@@ -87,7 +88,8 @@ class StartupView(tk.Frame):
 
     def _note(self, text: str) -> None:
         if self.note.cget('text') != text:
-            self.note.config(text=text, fg=T["muted"])
+            self.note.config(text=text)
+            style(self.note, fg='muted')
 
     def toggle(self) -> None:
         item = self.selected()
@@ -136,7 +138,7 @@ class StartupView(tk.Frame):
         else:
             log.warning("startup: could not switch %s: %s", item.id, why)
             self.app.set_status(t('startup.failed', name=item.name, why=why or '?'),
-                                T["pink"], hold_ms=6000)
+                                'pink', hold_ms=6000)
             self.app.glitch.now(self.app.title, strong=True)
         self.reload()
 

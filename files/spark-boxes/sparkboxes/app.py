@@ -33,8 +33,14 @@ def make_application(manager: Optional[core.Manager] = None):
 
         def do_startup(self):
             Gtk.Application.do_startup(self)
-            style.install()
-            self.glitch = style.Glitch(True)
+            style.install(on_change=self._look_changed)
+            self.glitch = style.Glitch(bool(style.current().get('glitch', True)))
+
+        def _look_changed(self, look) -> None:
+            """The theme or glitch switch changed: the CSS is already reloaded; the slip plays
+            only while glitch is on."""
+            if self.glitch is not None:
+                self.glitch.enabled = bool(look.get('glitch', True))
 
         def do_command_line(self, cmdline):
             try:

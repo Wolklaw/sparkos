@@ -35,9 +35,17 @@ with open(syskb, "w") as f:
             '        Option "XkbLayout" "ca"\n        Option "XkbModel" "pc105"\n'
             '        Option "XkbVariant" "fr"\nEndSection\n')
 
+# the look: a system default of light (as /etc/spark/appearance.json set by an admin) and no
+# file of the user's own yet, not even its folder (XDG_CONFIG_HOME/spark is made in 7d)
+look_sys = os.path.join(work, "system-appearance.json")
+with open(look_sys, "w") as f:
+    f.write('{"theme": "light"}\n')
+xdg = os.path.join(work, "xdg"); os.makedirs(xdg)
+look_user = os.path.join(xdg, "spark", "appearance.json")
+
 env = dict(os.environ, XDG_RUNTIME_DIR=rt, SPARK_HEADLESS_OUTPUTS="3", WLR_RENDERER="pixman",
            SPARK_COMPOSITOR_CONFIG_DIR=cfg, HOME=work, WLR_LIBINPUT_NO_DEVICES="1",
-           SPARK_SYSTEM_KEYBOARD_CONF=syskb)
+           SPARK_SYSTEM_KEYBOARD_CONF=syskb, SPARK_APPEARANCE_SYSTEM=look_sys, XDG_CONFIG_HOME=xdg)
 for k in ("WAYLAND_DISPLAY", "DISPLAY", "XKB_DEFAULT_LAYOUT", "XKB_DEFAULT_VARIANT"):
     env.pop(k, None)
 
@@ -52,6 +60,13 @@ if shutil.which("dbus-daemon"):
             break
         time.sleep(0.1)
     env["DBUS_SESSION_BUS_ADDRESS"] = f"unix:path={bus_sock}"
+
+# the palettes the compositor's palette.h is generated from
+import importlib.util
+_spec = importlib.util.spec_from_file_location("palettes", os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "files", "spark-common", "palettes.py"))
+palettes = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(palettes)
+TB_H = 30   # titlebar height in spark-compositor.c
 
 procs = []
 failed = []
@@ -80,7 +95,10 @@ def start(cmd):
     procs.append(p)
     return p
 
-comp = subprocess.Popen([BIN, "-d"], env=env, stdout=subprocess.PIPE, stderr=open(logf, "w"), text=True)
+# the compositor finds no app icons (empty data folders, its own environment only), so the switcher
+# draws letter tiles: XTerm's icon has the slip's own cyan in it, which would hide a stray slip in 7d
+nodata = os.path.join(work, "no-data"); os.makedirs(nodata)
+comp = subprocess.Popen([BIN, "-d"], env=dict(env, XDG_DATA_DIRS=nodata, XDG_DATA_HOME=nodata), stdout=subprocess.PIPE, stderr=open(logf, "w"), text=True)
 try:
     disp = comp.stdout.readline().strip()
     check(disp.startswith("WAYLAND_DISPLAY="), f"compositor started ({disp})")
@@ -308,6 +326,101 @@ try:
           f"Alt+Tab twice goes back to the same window, most recent first ({got})")
     run(["wtype", "-M", "alt", "-k", "Tab", "-k", "Escape", "-m", "alt"]); time.sleep(0.5)
     check(len(picks()) == 3, "Escape closes the switcher without switching")
+
+    # 7d. the look: titlebars and the switcher follow appearance.json (theme, glitch, high
+    # contrast) live, from the system default and then the user's own file
+    def pixel(path, x, y):
+        return run(["convert", path, "-format", f"%[hex:p{{{x},{y}}}]", "info:"]).stdout.strip()[:6].upper()
+
+    def slip_pixels(path, box=None):
+        """Pixels with the magenta or cyan channel slip in them (blended over any surface of the
+        four palettes; the wallpaper's pure #ff00ff and the palettes' own colours are not).
+        box is (w, h, x, y): the part of the screenshot to scan, so the pure-Python scan stays
+        small."""
+        crop = ["-crop", "%dx%d+%d+%d" % box, "+repage"] if box else []
+        w = int(run(["convert", path] + crop + ["-format", "%w", "info:"]).stdout)
+        raw = subprocess.run(["convert", path] + crop + ["-depth", "8", "rgb:-"], capture_output=True, timeout=60).stdout
+        n = 0
+        for i, (r, g, b) in enumerate(zip(raw[0::3], raw[1::3], raw[2::3])):
+            if (b - g >= 12 and b - r >= 60) or (r - g >= 60 and r - b >= 30):
+                # grim scales the whole layout by 1.5 (output 2's scale): a window's edge next to
+                # the wallpaper blends with its #ff00ff. The slip is never next to the wallpaper.
+                y, x = divmod(i, w)
+                near = [(yy * w + xx) * 3 for yy in range(y - 2, y + 3) for xx in range(x - 2, x + 3)
+                        if 0 <= xx < w and 0 <= yy * w + xx < len(raw) // 3]
+                if not any(raw[k] == 255 and raw[k + 1] == 0 and raw[k + 2] == 255 for k in near):
+                    n += 1
+        return n
+
+    def switcher_slip(path):
+        """The slip in a screenshot of all outputs, scanned only in the middle of each output
+        (logical 1000x400 there) where the switcher is drawn, centred on the focused one."""
+        W, H = map(int, run(["identify", "-format", "%w %h", path]).stdout.split())
+        scale = W / 5560   # the layout is 5560 wide in logical pixels; grim scales it to the largest scale
+        total = 0
+        for cx, cy in ((1280, 720), (2560 + 640, 360), (4480 + 540, 960)):
+            bw, bh = int(1000 * scale), int(400 * scale)
+            total += slip_pixels(path, (bw, bh, int(cx * scale) - bw // 2, int(cy * scale) - bh // 2))
+        return total
+
+    def hexs(pal, *keys):
+        return {pal[k][1:].upper() for k in keys}
+
+    def write_look(text):
+        os.makedirs(os.path.dirname(look_user), exist_ok=True)
+        with open(look_user, "w") as f:   # a plain write, not atomic: a reader can see it half-way
+            f.write(text)
+        time.sleep(1)                       # the spec: a switch shows within 1 second
+
+    def titlebar(name):
+        path = os.path.join(OUT, f"look-{name}.png")
+        run(["grim", "-o", "HEADLESS-1", path])
+        return path, pixel(path, LX + 4, LY - TB_H // 2), slip_pixels(path, (200, TB_H - 1, LX, LY - TB_H))
+
+    n_sw_slip = switcher_slip(os.path.join(OUT, "switcher.png"))
+    check(n_sw_slip > 0, f"with glitch on, the switcher draws the slip ({n_sw_slip} slip pixels)")
+    if "DISPLAY" in cenv:
+        # an X11 window keeps the position it asks for, so its titlebar is at a known place
+        LX, LY = 120, 400
+        look_win = start(["xterm", "-T", "look-test", "-geometry", f"40x8+{LX}+{LY}", "-e", "sleep", "120"])
+        check(wait_log(r"mapped x11 window app_id=XTerm title=look-test", 40), "decorated window for the look checks mapped")
+        time.sleep(1)
+        path, px, slip = titlebar("light")
+        check(px in hexs(palettes.LIGHT, "PANEL", "PANEL2"),
+              f"titlebar is light from the system default (pixel {px}, light panel {palettes.LIGHT['PANEL']})")
+        check(slip > 0, f"with glitch on, the active titlebar's title has the slip ({slip} slip pixels)")
+
+        write_look("{")   # the user's folder and file appear, half-written
+        path, px, _ = titlebar("half-written")
+        check(px in hexs(palettes.LIGHT, "PANEL", "PANEL2"), f"a half-written user file keeps the last good look (pixel {px})")
+
+        write_look('{"theme": "dark", "glitch": false}\n')
+        path, px, slip = titlebar("dark-noglitch")
+        check(px in hexs(palettes.DARK, "PANEL", "PANEL2"),
+              f"titlebar follows the user's file live (pixel {px}, dark panel {palettes.DARK['PANEL']})")
+        check(slip == 0, f"with glitch off, no slip on the titlebar ({slip} slip pixels)")
+        check(wait_log(r"appearance: theme=dark high_contrast=off glitch=off", 2), "the compositor logs the new look")
+
+        write_look('{"theme": "li')
+        path, px, _ = titlebar("half-written-2")
+        check(px in hexs(palettes.DARK, "PANEL", "PANEL2"), f"a file cut off mid-write does not restyle (pixel {px})")
+
+        write_look('{"theme": "light", "high_contrast": true, "glitch": true}\n')
+        path, px, slip = titlebar("light-hc")
+        check(px in hexs(palettes.LIGHT_HC, "PANEL", "PANEL2"), f"light high contrast titlebar (pixel {px})")
+        check(slip == 0, f"high contrast never shows the slip, even with glitch on ({slip} slip pixels)")
+
+        write_look('{"theme": "dark", "glitch": false}\n')
+        p = start(["wtype", "-M", "alt", "-k", "Tab", "-s", "1500", "-m", "alt"])
+        time.sleep(0.8)
+        sw = os.path.join(OUT, "switcher-noglitch.png")
+        run(["grim", sw])
+        p.wait(timeout=10); time.sleep(0.5)
+        n = switcher_slip(sw)
+        check(n == 0, f"no slip in the switcher with glitch off ({n} slip pixels)")
+        look_win.terminate(); look_win.wait(10); time.sleep(0.5)
+        write_look('{"theme": "dark"}\n')
+        check(comp.poll() is None, "compositor survives the look switches")
 
     # 8. screenshots through screencopy
     time.sleep(1)

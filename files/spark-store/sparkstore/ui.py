@@ -8,19 +8,25 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import tkinter as tk
 from tkinter import ttk
 
-from .widgets import T, mix
+from . import palettes
+from .widgets import T, bg_key, follow, mix, style
 
 
-def style(root: tk.Misc) -> None:
+def ttk_style(root: tk.Misc) -> None:
+    """The scrollbar's ttk style, set now and again whenever the palette changes."""
     s = ttk.Style(root)
     try:
         s.theme_use('clam')
     except tk.TclError:
         pass
-    s.configure("Spark.Vertical.TScrollbar", background=T["panel2"], troughcolor=T["bg"],
-                bordercolor=T["bg"], arrowcolor=T["muted"], lightcolor=T["panel2"],
-                darkcolor=T["panel2"], gripcount=0)
-    s.map("Spark.Vertical.TScrollbar", background=[("active", T["line2"])])
+
+    def paint():
+        s.configure("Spark.Vertical.TScrollbar", background=T["panel2"], troughcolor=T["bg"],
+                    bordercolor=T["bg"], arrowcolor=T["muted"], lightcolor=T["panel2"],
+                    darkcolor=T["panel2"], gripcount=0)
+        s.map("Spark.Vertical.TScrollbar", background=[("active", T["line2"])])
+
+    follow(root, paint)
 
 
 def bind_tree(widget: tk.Misc, seq: str, fn) -> None:
@@ -35,17 +41,18 @@ class TabBar(tk.Frame):
 
     def __init__(self, parent: tk.Misc, tabs: Sequence[Tuple[str, str]],
                  command: Callable[[str], None], font, px: Callable[[float], int]):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.command, self.current = command, None
         self.texts = dict(tabs)
         self.labels: Dict[str, Tuple[tk.Label, tk.Frame]] = {}
         for i, (key, text) in enumerate(tabs):
-            cell = tk.Frame(self, bg=T["bg"])
+            cell = style(tk.Frame(self), bg='bg')
             cell.pack(side="left", padx=(0 if i == 0 else px(2), 0))
-            label = tk.Label(cell, text=text.upper(), font=font, bg=T["bg"], fg=T["muted"],
-                             padx=px(12), pady=px(6), cursor="hand2", takefocus=1)
+            label = style(tk.Label(cell, text=text.upper(), font=font, padx=px(12), pady=px(6),
+                                   cursor="hand2", takefocus=1), bg='bg', fg='muted')
             label.pack()
-            bar = tk.Frame(cell, height=max(2, px(2)), bg=T["bg"])
+            bar = style(tk.Frame(cell, height=max(2, px(2))), bg='bg')
             bar.pack(fill="x")
             label.bind("<ButtonRelease-1>", lambda _e, k=key: self.command(k))
             label.bind("<Return>", lambda _e, k=key: self.command(k))
@@ -55,15 +62,14 @@ class TabBar(tk.Frame):
 
     def _hover(self, key: str, on: bool):
         if key != self.current:
-            self.labels[key][0].config(bg=T["hover"] if on else T["bg"],
-                                       fg=T["text"] if on else T["muted"])
+            style(self.labels[key][0], bg='hover' if on else 'bg', fg='text' if on else 'muted')
 
     def select(self, key: Optional[str]):
         self.current = key
         for k, (label, bar) in self.labels.items():
             on = k == key
-            label.config(fg=T["accent"] if on else T["muted"], bg=T["bg"])
-            bar.config(bg=T["accent"] if on else T["bg"])
+            style(label, fg='accent' if on else 'muted', bg='bg')
+            style(bar, bg='accent' if on else 'bg')
 
     def set_count(self, key: str, count: int):
         text = self.texts[key].upper() + (f" {count}" if count else "")
@@ -77,33 +83,39 @@ class SearchBox(tk.Frame):
 
     def __init__(self, parent: tk.Misc, placeholder: str, font, px, width: int,
                  on_change: Callable[[str], None], on_enter: Callable[[], None]):
-        super().__init__(parent, bg=T["line2"], padx=1, pady=1)
+        super().__init__(parent, padx=1, pady=1)
+        style(self, bg='line2')
         self.placeholder, self.on_change, self.on_enter = placeholder, on_change, on_enter
         self.var = tk.StringVar(self)
-        inner = tk.Frame(self, bg=T["panel"])
+        inner = style(tk.Frame(self), bg='panel')
         inner.pack(fill="both", expand=True)
-        self.lens = tk.Canvas(inner, width=px(18), height=px(18), bg=T["panel"],
-                              highlightthickness=0)
+        self.lens = style(tk.Canvas(inner, width=px(18), height=px(18), highlightthickness=0),
+                          bg='panel')
         self.lens.pack(side="left", padx=(px(8), 0))
         k = px(18) / 18
-        self.lens.create_oval(3 * k, 3 * k, 12 * k, 12 * k, outline=T["muted"],
-                              width=max(1, k * 1.6))
-        self.lens.create_line(11 * k, 11 * k, 16 * k, 16 * k, fill=T["muted"],
-                              width=max(1, k * 1.8))
-        self.entry = tk.Entry(inner, textvariable=self.var, font=font, width=width,
-                              bg=T["panel"], fg=T["text"], insertbackground=T["accent"],
-                              relief="flat", highlightthickness=0, bd=0,
-                              selectbackground=T["line2"], selectforeground=T["text"])
+
+        def draw_lens():
+            self.lens.delete("all")
+            self.lens.create_oval(3 * k, 3 * k, 12 * k, 12 * k, outline=T["muted"],
+                                  width=max(1, k * 1.6))
+            self.lens.create_line(11 * k, 11 * k, 16 * k, 16 * k, fill=T["muted"],
+                                  width=max(1, k * 1.8))
+
+        follow(self.lens, draw_lens)
+        self.entry = style(tk.Entry(inner, textvariable=self.var, font=font, width=width,
+                                    relief="flat", highlightthickness=0, bd=0),
+                           bg='panel', fg='text', insertbackground='accent',
+                           selectbackground='line2', selectforeground='text')
         self.entry.pack(side="left", fill="x", expand=True, padx=(px(6), px(8)), pady=px(6))
-        self.hint = tk.Label(inner, text=placeholder, font=font, bg=T["panel"], fg=T["dim"],
-                             anchor="w", cursor="xterm")
+        self.hint = style(tk.Label(inner, text=placeholder, font=font, anchor="w",
+                                   cursor="xterm"), bg='panel', fg='dim')
         self.hint.place(in_=self.entry, x=0, rely=0.5, anchor="w")
         self.hint.bind("<Button-1>", lambda _e: self.entry.focus_set())
         self._job: Optional[str] = None
         self.var.trace_add("write", self._changed)
         self.entry.bind("<Return>", lambda _e: self.on_enter())
-        self.entry.bind("<FocusIn>", lambda _e: self.config(bg=T["accent"]))
-        self.entry.bind("<FocusOut>", lambda _e: self.config(bg=T["line2"]))
+        self.entry.bind("<FocusIn>", lambda _e: style(self, bg='accent'))
+        self.entry.bind("<FocusOut>", lambda _e: style(self, bg='line2'))
 
     def _changed(self, *_a):
         text = self.var.get()
@@ -131,25 +143,29 @@ class SearchBox(tk.Frame):
 
 def chip(parent: tk.Misc, text: str, font, colour: str = "", filled: bool = False,
          px: Callable[[float], int] = lambda v: int(v)) -> tk.Label:
-    colour = colour or T["muted"]
+    """A small uppercase tag. colour is a palette key (default muted)."""
+    colour = colour or 'muted'
     if filled:
-        return tk.Label(parent, text=text.upper(), font=font, bg=colour, fg=T["on_accent"],
-                        padx=px(5), pady=0)
-    return tk.Label(parent, text=text.upper(), font=font, bg=parent.cget("bg"), fg=colour,
-                    padx=px(5), pady=0, highlightthickness=1,
-                    highlightbackground=mix(colour, T["bg"], 0.45))
+        return style(tk.Label(parent, text=text.upper(), font=font, padx=px(5), pady=0),
+                     bg=colour, fg='on_accent')
+    label = style(tk.Label(parent, text=text.upper(), font=font, padx=px(5), pady=0,
+                           highlightthickness=1), bg=bg_key(parent), fg=colour)
+    # the edge is a mix of the chip's colour and the page, so it is recomputed on a switch
+    follow(label, lambda: label.configure(highlightbackground=mix(T[colour], T["bg"], 0.45)))
+    return label
 
 
 class Progress(tk.Canvas):
     """A thin bar: the done part in the accent; with no figure, a block that slides."""
 
     def __init__(self, parent: tk.Misc, height: int, width: int = 120):
-        super().__init__(parent, height=height, width=width, bg=T["out_bg"],
-                         highlightthickness=1, highlightbackground=T["line"], bd=0)
+        super().__init__(parent, height=height, width=width, highlightthickness=1, bd=0)
+        style(self, bg='out_bg', highlightbackground='line')
         self.value: Optional[float] = None
         self.phase = 0
         self._job: Optional[str] = None
         self.bind("<Configure>", lambda _e: self.draw())
+        follow(self, self.draw)        # drawn with the palette of the moment
 
     def set(self, value: Optional[float]):
         self.value = value
@@ -194,18 +210,20 @@ class Progress(tk.Canvas):
 class Card(tk.Frame):
     """A panel with a 1px edge that splits into the two channels on hover; click opens."""
 
-    def __init__(self, parent: tk.Misc, bg: str = T["panel"],
+    def __init__(self, parent: tk.Misc, bg: str = 'panel',
                  command: Optional[Callable[[], None]] = None):
-        self.pbg = parent.cget("bg")
-        super().__init__(parent, bg=self.pbg)
+        """bg is a palette key."""
+        self.pbg = bg_key(parent)            # the key of the colour behind the card
+        super().__init__(parent)
+        style(self, bg=self.pbg)
         self.command = command
-        self.lbar = tk.Frame(self, bg=self.pbg, width=2)
-        self.rbar = tk.Frame(self, bg=self.pbg, width=2)
+        self.lbar = style(tk.Frame(self, width=2), bg=self.pbg)
+        self.rbar = style(tk.Frame(self, width=2), bg=self.pbg)
         self.lbar.pack(side="left", fill="y")
         self.rbar.pack(side="right", fill="y")
-        self.edge = tk.Frame(self, bg=T["line"], padx=1, pady=1)
+        self.edge = style(tk.Frame(self, padx=1, pady=1), bg='line')
         self.edge.pack(side="left", fill="both", expand=True)
-        self.inner = tk.Frame(self.edge, bg=bg, cursor="hand2" if command else "")
+        self.inner = style(tk.Frame(self.edge, cursor="hand2" if command else ""), bg=bg)
         self.inner.pack(fill="both", expand=True)
         self.running = False
 
@@ -217,18 +235,18 @@ class Card(tk.Frame):
             bind_tree(self, "<ButtonRelease-1>", self._click)
 
     def _enter(self, _e=None):
-        self.lbar.config(bg=T["ch_a"])
-        self.rbar.config(bg=T["ch_b"])
-        self.edge.config(bg=T["accent"])
+        style(self.lbar, bg='ch_a' if T.glitch else self.pbg)
+        style(self.rbar, bg='ch_b' if T.glitch else self.pbg)
+        style(self.edge, bg='accent')
 
     def _leave(self, event=None):
         if event is not None:
             under = self.winfo_containing(event.x_root, event.y_root)
             if under is not None and str(under).startswith(str(self)):
                 return
-        self.lbar.config(bg=self.pbg)
-        self.rbar.config(bg=self.pbg)
-        self.edge.config(bg=T["line"])
+        style(self.lbar, bg=self.pbg)
+        style(self.rbar, bg=self.pbg)
+        style(self.edge, bg='line')
 
     def _click(self, event):
         under = self.winfo_containing(event.x_root, event.y_root)
@@ -241,6 +259,8 @@ class Card(tk.Frame):
 
     def burst(self, strong: bool = False):
         import random
+        if not T.glitch:
+            return
         if self.running or not self.winfo_exists():
             return
         self.running = True
@@ -249,10 +269,10 @@ class Card(tk.Frame):
         def step(i=0):
             if not self.winfo_exists():
                 return
-            if i < count:
-                self.lbar.config(bg=random.choice([T["ch_a"], self.pbg, T["ch_a"]]))
-                self.rbar.config(bg=random.choice([T["ch_b"], self.pbg, T["ch_b"]]))
-                self.edge.config(bg=random.choice([T["ch_a"], T["ch_b"], T["line2"]]))
+            if i < count and T.glitch:
+                style(self.lbar, bg=random.choice(['ch_a', self.pbg, 'ch_a']))
+                style(self.rbar, bg=random.choice(['ch_b', self.pbg, 'ch_b']))
+                style(self.edge, bg=random.choice(['ch_a', 'ch_b', 'line2']))
                 self.after(45, lambda: step(i + 1))
             else:
                 self._leave()
@@ -292,14 +312,16 @@ class Icons:
     def tile(self, key: str, size: int) -> tk.PhotoImage:
         token = (f"tile:{key}", size)
         if token not in self.images:
-            colours = (T["accent"], T["pink"], T["gold"], "#b9a6ff", T["ch_b"])
+            # content: app-icon stand-in, fixed art drawn from the dark palette in any theme
+            d = palettes.DARK
+            colours = (d['ACCENT'], d['PINK'], d['GOLD'], d['LILAC'], d['SKY'])
             colour = colours[zlib.crc32(key.encode()) % len(colours)]
             s = size
             img = tk.PhotoImage(master=self.root, width=s, height=s)
             pad = max(1, s // 8)
-            img.put(mix(colour, T["panel"], 0.75), to=(pad, pad, s - pad, s - pad))
+            img.put(mix(colour, d['PANEL'], 0.75), to=(pad, pad, s - pad, s - pad))
             inner = max(pad + 1, s // 3)
-            img.put(mix(colour, T["panel"], 0.25), to=(inner, inner, s - inner, s - inner))
+            img.put(mix(colour, d['PANEL'], 0.25), to=(inner, inner, s - inner, s - inner))
             self.images[token] = img
         return self.images[token]
 
@@ -353,12 +375,13 @@ class Icons:
 
 
 def scrollable(parent: tk.Misc, bg: str, px) -> Tuple[tk.Frame, tk.Frame, tk.Canvas]:
-    """A frame whose content scrolls vertically. Returns (outer, inner, canvas)."""
-    outer = tk.Frame(parent, bg=bg)
-    canvas = tk.Canvas(outer, bg=bg, highlightthickness=0, bd=0, yscrollincrement=px(24))
+    """A frame whose content scrolls vertically. Returns (outer, inner, canvas).
+    bg is a palette key."""
+    outer = style(tk.Frame(parent), bg=bg)
+    canvas = style(tk.Canvas(outer, highlightthickness=0, bd=0, yscrollincrement=px(24)), bg=bg)
     bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview,
                         style="Spark.Vertical.TScrollbar")
-    inner = tk.Frame(canvas, bg=bg)
+    inner = style(tk.Frame(canvas), bg=bg)
     window = canvas.create_window(0, 0, anchor="nw", window=inner)
     canvas.configure(yscrollcommand=bar.set)
 

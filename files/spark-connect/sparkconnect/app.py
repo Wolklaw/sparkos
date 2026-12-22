@@ -24,7 +24,7 @@ from .probe import OK, REBOOT_GRACE_S, Problem, Result, problems
 from .text import t, verdict_text
 from .transport import DONE, NEEDS_PASSWORD, ActionResult, RoutingTransport
 from .screen import DENIED
-from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, Mark, Strip
+from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, Mark, Strip, style
 
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLE = os.path.join(APP_DIR, 'machines.example.toml')
@@ -129,6 +129,7 @@ class App:
         self.machine_view = None
 
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
         self.scale = detect_scale(self.root)
@@ -166,13 +167,13 @@ class App:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(t('status.crashed'), T["pink"])
+        self.set_status(t('status.crashed'), 'pink')
         self.glitch.now(self.title, strong=True)
 
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(640), px(420))
         for path in (os.path.join(APP_DIR, 'icons', f'{APP_SLUG}-64.png'),
@@ -184,23 +185,22 @@ class App:
                     break
                 except tk.TclError:
                     pass
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK CONNECT", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="", bg=bg, fg=T["accent"], font=self.font(7),
-                               anchor="w")
+        self.status = style(tk.Label(col, text="", font=self.font(7),
+                               anchor="w"), bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7),
+                 padx=px(6), pady=px(2), highlightthickness=1), bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
-        self.body = tk.Frame(root, bg=bg)
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True)
         root.bind("<F5>", lambda _e: self.reload())
         root.bind("<Escape>", lambda _e: self.show_overview())
@@ -212,18 +212,22 @@ class App:
     def _status_idle(self):
         self._status_after = None
         if self.config_error:
-            self.status.config(text="● " + t('status.config_error'), fg=T["pink"])
+            self.status.config(text="● " + t('status.config_error'))
+            style(self.status, fg='pink')
         elif not self.config.machines:
-            self.status.config(text="● " + t('status.no_config'), fg=T["muted"])
+            self.status.config(text="● " + t('status.no_config'))
+            style(self.status, fg='muted')
         else:
             n = len(self.config.machines)
             text = t('status.watching_one') if n == 1 else t('status.watching', n=n)
             if not self.visible:
                 text = t('status.paused')
-            self.status.config(text="● " + text, fg=T["accent"])
+            self.status.config(text="● " + text)
+            style(self.status, fg='accent')
 
-    def set_status(self, text: str, colour: str = T["accent"], hold_ms: int = 6000):
-        self.status.config(text="● " + text.upper(), fg=colour)
+    def set_status(self, text: str, colour: str = 'accent', hold_ms: int = 6000):
+        self.status.config(text="● " + text.upper())
+        style(self.status, fg=colour)
         if getattr(self, '_status_after', None):
             self.root.after_cancel(self._status_after)
         self._status_after = self.root.after(hold_ms, self._status_idle)
@@ -412,7 +416,7 @@ class App:
                 took = max(0, int(result.at - sent))
                 log.info("%s: back after a reboot, %d s after it was sent", name, took)
                 self.set_status(t('status.reboot_back', machine=name, seconds=took),
-                                T["accent"], hold_ms=30000)
+                                'accent', hold_ms=30000)
                 self.notifier(f"{APP_NAME}: {name}", t('alert.reboot_back', seconds=took))
             else:
                 log.info("%s: no answer %d s after a reboot", name, int(result.at - sent))
@@ -454,7 +458,7 @@ class App:
             body = text if kind == alerts.BAD else t('alert.back', text=text)
             if not self.notifier(f"{APP_NAME}: {title}", body):
                 self.set_status(f"{title}: {body}",
-                                T["pink"] if kind == alerts.BAD else T["accent"])
+                                'pink' if kind == alerts.BAD else 'accent')
             if kind == alerts.BAD:
                 self.glitch.now(self.title, self.strip, strong=True)
 
@@ -471,7 +475,7 @@ class App:
         if not self.confirm(actions.confirm_restart(machine, scope, unit)):
             log.info("restart %s:%s on %s cancelled", scope, unit, machine.name)
             return
-        self.set_status(f"{t('action.restart')} {unit}…", T["gold"], hold_ms=60000)
+        self.set_status(f"{t('action.restart')} {unit}…", 'gold', hold_ms=60000)
 
         def finished(outcome):
             if not hasattr(outcome, 'outcome'):
@@ -527,7 +531,7 @@ class App:
             self._send_reboot(machine)
             return
         # pause the standbys' failover first, or one takes the sites over while this is down
-        self.set_status(t('status.pausing_failover', machine=machine.name), T["gold"],
+        self.set_status(t('status.pausing_failover', machine=machine.name), 'gold',
                         hold_ms=60000)
 
         def paused(outcomes):
@@ -550,7 +554,7 @@ class App:
                              for s in standbys], paused)
 
     def _send_reboot(self, machine: configmod.Machine):
-        self.set_status(t('status.rebooting', machine=machine.name), T["gold"], hold_ms=60000)
+        self.set_status(t('status.rebooting', machine=machine.name), 'gold', hold_ms=60000)
 
         def finished(outcome):
             if not hasattr(outcome, 'outcome'):
@@ -623,7 +627,7 @@ class App:
         self._start_share(machine, share, share.connect)
 
     def _start_share(self, machine: configmod.Machine, share, job):
-        self.set_status(t('status.sharing', machine=machine.name.upper()), T["gold"],
+        self.set_status(t('status.sharing', machine=machine.name.upper()), 'gold',
                         hold_ms=120000)
 
         def finished(outcome):
@@ -631,7 +635,7 @@ class App:
                 outcome = screen.ShareResult('failed', 'error', str(outcome))
             if outcome.outcome == DONE:
                 self.shares[machine.name] = share
-                self.set_status(t('status.sharing', machine=machine.name.upper()), T["pink"],
+                self.set_status(t('status.sharing', machine=machine.name.upper()), 'pink',
                                 hold_ms=10 * 60 * 1000)
                 self.glitch.now(self.title, strong=True)
                 self._share_tick()

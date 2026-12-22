@@ -19,12 +19,13 @@ except ImportError:
 
 from .widgets import T
 
+# palette keys: the icons are drawn with the palette of the moment (see Icons.get)
 COLOURS = {
-    'folder': T["accent"], 'file': T["muted"], 'image': T["gold"], 'video': T["pink"],
-    'audio': '#b9a6ff', 'archive': '#f0a671', 'document': '#8ec9ff', 'code': '#52e8a4',
-    'program': T["pink"], 'drive': T["accent"], 'usb': T["accent"], 'trash': T["muted"],
-    'home': T["accent"], 'desktop': T["accent"], 'download': T["accent"], 'game': T["accent"],
-    'pin': T["gold"], 'network': T["accent"], 'broken': T["dim"],
+    'folder': 'accent', 'file': 'muted', 'image': 'gold', 'video': 'pink',
+    'audio': 'lilac', 'archive': 'gold', 'document': 'sky', 'code': 'accent',
+    'program': 'pink', 'drive': 'accent', 'usb': 'accent', 'trash': 'muted',
+    'home': 'accent', 'desktop': 'accent', 'download': 'accent', 'game': 'accent',
+    'pin': 'gold', 'network': 'accent', 'broken': 'dim',
 }
 
 
@@ -42,7 +43,7 @@ def _draw(kind: str, size: int, link: bool = False):
     s = size * k
     img = Image.new('RGBA', (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    c = COLOURS.get(kind, T["muted"])
+    c = T[COLOURS.get(kind, 'muted')]
     w = max(k, round(s / 14))
     u = s / 24.0
 
@@ -112,7 +113,7 @@ def _draw(kind: str, size: int, link: bool = False):
             line(8, 11, 16, 18)
             line(16, 11, 8, 18)
     if link:
-        a = T["ch_b"]
+        a = T["sky"]
         d.rectangle(P(0, 15, 9, 24), fill=T["bg"])
         d.line(P(2, 22, 7, 17), fill=a, width=w)
         d.line(P(3.5, 17, 7, 17, 7, 20.5), fill=a, width=w)
@@ -126,10 +127,11 @@ def _fade(colour: str, alpha: float) -> Tuple[int, int, int, int]:
 class Icons:
     def __init__(self, master):
         self.master = master
-        self._cache: Dict[Tuple[str, int, bool], tk.PhotoImage] = {}
+        self._cache: Dict[Tuple[str, int, bool, str, bool], tk.PhotoImage] = {}
 
     def get(self, kind: str, size: int, link: bool = False):
-        key = (kind, size, link)
+        # the colours come from the palette of the moment: one image per theme
+        key = (kind, size, link, T.theme, T.high_contrast)
         image = self._cache.get(key)
         if image is None:
             if Image is None:

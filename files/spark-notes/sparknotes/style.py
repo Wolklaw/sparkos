@@ -7,11 +7,21 @@ import random
 
 from gi.repository import Gdk, GLib, Gtk
 
-from .core import CHROME as C
+from . import a11y, core
 
-SPLIT = f"2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']}"
 
-CSS = f"""
+def build(settings=None) -> str:
+    """The CSS for one set of look settings (theme, glitch, text size)."""
+    settings = settings or a11y.Settings()
+    C = core.chrome(settings)
+    on = C['ch_a'] != 'transparent'
+    SPLIT = f"2px 0 0 {C['ch_a']}, -2px 0 0 {C['ch_b']}" if on else 'none'
+
+    def slip(prop: str, decl: str) -> str:
+        """The channel-slip shadow, or nothing when glitch is off."""
+        return f"{prop}: {decl};" if on else ''
+
+    css = f"""
 window.spark-notes {{
   background: {C['bg']}; color: {C['text']};
   font-family: monospace;
@@ -29,7 +39,7 @@ window.spark-notes.popup {{ border: 1px solid {C['line2']}; border-radius: 3px; 
 }}
 .spark-notes label.heading {{
   font-size: 9pt; font-weight: 700; letter-spacing: 2px; color: {C['accent']};
-  text-shadow: 1px 0 0 {C['ch_a']}, -1px 0 0 {C['ch_b']};
+  {slip('text-shadow', f"1px 0 0 {C['ch_a']}, -1px 0 0 {C['ch_b']}")}
 }}
 .spark-notes label.status {{ font-size: 9pt; color: {C['muted']}; }}
 .spark-notes label.status.ok {{ color: {C['accent']}; }}
@@ -79,37 +89,56 @@ window.spark-notes.popup {{ border: 1px solid {C['line2']}; border-radius: 3px; 
 .spark-notes picture.thumb {{ border: 1px solid {C['line']}; border-radius: 3px; }}
 
 .burst {{
-  box-shadow: 4px 0 0 {C['ch_a']}, -4px 0 0 {C['ch_b']};
-  text-shadow: 3px 0 0 {C['ch_a']}, -3px 0 0 {C['ch_b']};
+  {slip('box-shadow', f"4px 0 0 {C['ch_a']}, -4px 0 0 {C['ch_b']}")}
+  {slip('text-shadow', f"3px 0 0 {C['ch_a']}, -3px 0 0 {C['ch_b']}")}
 }}
 .burst-2 {{
-  box-shadow: -3px 0 0 {C['ch_a']}, 3px 0 0 {C['ch_b']};
-  text-shadow: -2px 0 0 {C['ch_a']}, 2px 0 0 {C['ch_b']};
+  {slip('box-shadow', f"-3px 0 0 {C['ch_a']}, 3px 0 0 {C['ch_b']}")}
+  {slip('text-shadow', f"-2px 0 0 {C['ch_a']}, 2px 0 0 {C['ch_b']}")}
 }}
 """
+    return a11y.scale_css(css, settings.scale)
 
-_installed = False
+
+_live = None
+_on_change = None
 
 
-def install() -> None:
-    global _installed
-    if _installed:
-        return
+def current() -> a11y.Settings:
+    """The settings in use now (the live watcher's copy once installed)."""
+    return _live.settings if _live is not None else a11y.load()
+
+
+def _prefer_scheme(settings) -> None:
+    """Tells GTK the light or dark scheme, so its own widgets (file choosers, menus) match."""
     display = Gdk.Display.get_default()
-    if display is None:
+    gtk_settings = Gtk.Settings.get_for_display(display) if display else None
+    if gtk_settings is None:
         return
-    settings = Gtk.Settings.get_for_display(display)
-    if settings is not None:
-        if settings.find_property('gtk-interface-color-scheme') is not None:
-            settings.set_property('gtk-interface-color-scheme', Gtk.InterfaceColorScheme.DARK)
-        else:
-            settings.set_property('gtk-application-prefer-dark-theme', True)
-    provider = Gtk.CssProvider()
-    provider.load_from_string(CSS) if hasattr(provider, 'load_from_string') \
-        else provider.load_from_data(CSS.encode())
-    Gtk.StyleContext.add_provider_for_display(display, provider,
-                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-    _installed = True
+    if gtk_settings.find_property('gtk-interface-color-scheme') is not None:
+        scheme = Gtk.InterfaceColorScheme.LIGHT if settings.theme == 'light' \
+            else Gtk.InterfaceColorScheme.DARK
+        gtk_settings.set_property('gtk-interface-color-scheme', scheme)
+    else:
+        gtk_settings.set_property('gtk-application-prefer-dark-theme', settings.theme != 'light')
+
+
+def _changed(new, old) -> None:
+    _prefer_scheme(new)
+    if _on_change:
+        _on_change(new, old)
+
+
+def install(on_change=None) -> None:
+    """Installs the window CSS and keeps it live. on_change(new, old) runs after a switch."""
+    global _live, _on_change
+    if _live is not None:
+        return
+    if Gdk.Display.get_default() is None:
+        return
+    _on_change = on_change
+    _live = a11y.Live(build, on_change=_changed)
+    _prefer_scheme(_live.settings)
 
 
 def animations_on() -> bool:

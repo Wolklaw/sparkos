@@ -9,7 +9,7 @@ from . import search
 from .search import Query
 from .text import t
 from .ui import entry, set_entry_error
-from .widgets import T, IconButton, Toggle, WolkButton
+from .widgets import IconButton, Toggle, WolkButton, style
 
 if TYPE_CHECKING:
     from .app import App
@@ -20,7 +20,8 @@ LIVE_LIMIT = 4 * 1024 * 1024     # bigger buffers search on Enter, not on every 
 
 class FindBar(tk.Frame):
     def __init__(self, app: 'App'):
-        super().__init__(app.main, bg=T["panel"])
+        super().__init__(app.main)
+        style(self, bg='panel')
         self.app = app
         px, label_font, font = app.px, app.font(8, True), app.font(10, False)
         self.mode = 'find'
@@ -31,14 +32,15 @@ class FindBar(tk.Frame):
         self._live_id: Optional[str] = None
         self._forced = False
         self._counted: Optional[tuple] = None
-        tk.Frame(self, bg=T["line"], height=1).pack(fill='x', side='top')
+        style(tk.Frame(self, height=1), bg='line').pack(fill='x', side='top')
 
         # find row
-        self.find_row = tk.Frame(self, bg=T["panel"], padx=px(8), pady=px(5))
+        self.find_row = style(tk.Frame(self, padx=px(8), pady=px(5)), bg='panel')
         # both labels as wide as the longer one (mono font), so the two boxes line up
         chars = max(9, len(t('find.find')) + 1, len(t('find.replace')) + 1)
-        self.find_label = tk.Label(self.find_row, text=t('find.find').upper(), font=label_font,
-                                   bg=T["panel"], fg=T["muted"], width=chars, anchor='w')
+        self.find_label = style(tk.Label(self.find_row, text=t('find.find').upper(),
+                                         font=label_font, width=chars, anchor='w'),
+                                bg='panel', fg='muted')
         self.find_label.pack(side='left')
         self.find_entry = entry(self.find_row, font, 32)
         self.find_entry.pack(side='left', ipady=px(3), padx=(0, px(8)))
@@ -50,8 +52,8 @@ class FindBar(tk.Frame):
                             label_font)
         for w in (self.case, self.word, self.regex):
             w.pack(side='left', padx=(0, px(4)))
-        self.count = tk.Label(self.find_row, text='', font=label_font, bg=T["panel"],
-                              fg=T["muted"], padx=px(8))
+        self.count = style(tk.Label(self.find_row, text='', font=label_font, padx=px(8)),
+                           bg='panel', fg='muted')
         self.count.pack(side='left')
         size = px(24)
         IconButton(self.find_row, 'close', self.close, size, tip='Esc').pack(side='right')
@@ -59,9 +61,9 @@ class FindBar(tk.Frame):
         IconButton(self.find_row, 'up', lambda: self.step(-1), size).pack(side='right')
 
         # replace row
-        self.replace_row = tk.Frame(self, bg=T["panel"], padx=px(8), pady=px(0))
-        tk.Label(self.replace_row, text=t('find.replace').upper(), font=label_font,
-                 bg=T["panel"], fg=T["muted"], width=chars, anchor='w').pack(side='left')
+        self.replace_row = style(tk.Frame(self, padx=px(8), pady=px(0)), bg='panel')
+        style(tk.Label(self.replace_row, text=t('find.replace').upper(), font=label_font,
+                       width=chars, anchor='w'), bg='panel', fg='muted').pack(side='left')
         self.replace_entry = entry(self.replace_row, font, 32)
         self.replace_entry.pack(side='left', ipady=px(3), padx=(0, px(8)))
         WolkButton(self.replace_row, t('find.replace_one'), self.replace_one,
@@ -70,13 +72,13 @@ class FindBar(tk.Frame):
                    label_font, padx=px(10), pady=px(3)).pack(side='left')
 
         # go to line row
-        self.goto_row = tk.Frame(self, bg=T["panel"], padx=px(8), pady=px(5))
-        tk.Label(self.goto_row, text=t('find.goto').upper(), font=label_font, bg=T["panel"],
-                 fg=T["muted"], anchor='w').pack(side='left', padx=(0, px(8)))
+        self.goto_row = style(tk.Frame(self, padx=px(8), pady=px(5)), bg='panel')
+        style(tk.Label(self.goto_row, text=t('find.goto').upper(), font=label_font, anchor='w'),
+              bg='panel', fg='muted').pack(side='left', padx=(0, px(8)))
         self.goto_entry = entry(self.goto_row, font, 14)
         self.goto_entry.pack(side='left', ipady=px(3), padx=(0, px(8)))
-        self.goto_hint = tk.Label(self.goto_row, text='', font=label_font, bg=T["panel"],
-                                  fg=T["dim"])
+        self.goto_hint = style(tk.Label(self.goto_row, text='', font=label_font),
+                               bg='panel', fg='dim')
         self.goto_hint.pack(side='left')
         IconButton(self.goto_row, 'close', self.close, size, tip='Esc').pack(side='right')
 
@@ -169,7 +171,8 @@ class FindBar(tk.Frame):
         except (re.error, OverflowError) as exc:
             self.pattern = None
             set_entry_error(self.find_entry, True)
-            self.count.configure(text=t('find.bad', why=str(exc)).upper(), fg=T["pink"])
+            self.count.configure(text=t('find.bad', why=str(exc)).upper())
+            style(self.count, fg='pink')
             self.app.glitch.now(self.app.strip)
             self._paint()
             return
@@ -180,11 +183,13 @@ class FindBar(tk.Frame):
             self._paint()
             return
         if buf.loading:
-            self.count.configure(text=t('find.loading').upper(), fg=T["gold"])
+            self.count.configure(text=t('find.loading').upper())
+            style(self.count, fg='gold')
             return
         if buf.load_total > LIVE_LIMIT and not self._forced:
             self.current = None
-            self.count.configure(text=t('find.enter').upper(), fg=T["dim"])
+            self.count.configure(text=t('find.enter').upper())
+            style(self.count, fg='dim')
             self._paint()
             return
         text, lines = buf.content()
@@ -221,7 +226,8 @@ class FindBar(tk.Frame):
     def _select(self, span, buf: 'Buffer', text: str, lines: search.Lines) -> None:
         self.current = span
         if span is None:
-            self.count.configure(text=t('find.none').upper(), fg=T["pink"])
+            self.count.configure(text=t('find.none').upper())
+            style(self.count, fg='pink')
             self.app.glitch.now(self.app.strip)
             buf.paint_matches(self.pattern, *buf.visible_lines(), None)
             return
@@ -238,7 +244,8 @@ class FindBar(tk.Frame):
         n, more = self._counted[1]
         i = search.index_of(self.pattern, text, span)
         key = 'find.count_many' if more else 'find.count'
-        self.count.configure(text=t(key, i=i, n=n).upper(), fg=T["muted"])
+        self.count.configure(text=t(key, i=i, n=n).upper())
+        style(self.count, fg='muted')
         self._paint()
 
     def _paint(self) -> None:
@@ -297,7 +304,8 @@ class FindBar(tk.Frame):
         text, lines = buf.content()
         todo = search.replacements(self.query, self.pattern, text, self.replace_entry.get())
         if not todo:
-            self.count.configure(text=t('find.none').upper(), fg=T["pink"])
+            self.count.configure(text=t('find.none').upper())
+            style(self.count, fg='pink')
             return
         tx = buf.text
         tx.edit_separator()
@@ -312,7 +320,8 @@ class FindBar(tk.Frame):
             tx.edit_separator()
         buf._changed(lines.to_pos(todo[0][0])[0])
         self.current = None
-        self.count.configure(text=t('find.replaced', n=len(todo)).upper(), fg=T["accent"])
+        self.count.configure(text=t('find.replaced', n=len(todo)).upper())
+        style(self.count, fg='accent')
         self.app.glitch.now(self.app.strip)
         buf.refresh()
 

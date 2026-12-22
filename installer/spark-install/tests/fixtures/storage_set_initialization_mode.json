@@ -1,0 +1,16 @@
+{
+  "call": "storage_set_initialization_mode",
+  "status": "PASS",
+  "args": {
+    "property": "InitializationMode",
+    "value": 0
+  },
+  "reply": 0,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DiskInitialization",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DiskInitialization",
+    "property": "InitializationMode",
+    "variant_type": "i"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "call": "storage_remove_device",
+  "status": "PASS",
+  "args": [
+    "nvme0n1p4"
+  ],
+  "reply": null,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Resizable",
+    "method": "RemoveDevice",
+    "in_sig": "s",
+    "out_sig": "",
+    "reply_type": null
+  }
+}

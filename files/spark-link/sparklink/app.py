@@ -22,8 +22,8 @@ from .config import cache_dir, config_dir, load_json, log, save_json, snip_lates
 from .control import Control, NotRunning, start_service
 from .service import human_size
 from .text import t
-from .widgets import (MONO_FAMILIES, T, Glitch, GlitchPanel, GlitchText, Mark, Strip, Toggle,
-                      WolkButton, mix)
+from .widgets import (MONO_FAMILIES, T, bg_key, style, Glitch, GlitchPanel, GlitchText, Mark,
+                      Strip, Toggle, WolkButton, mix)
 
 TABS = ('devices', 'pair', 'features')
 POLL_MS = 1000
@@ -155,16 +155,17 @@ class TabBar(tk.Frame):
     """Uppercase mono tabs; the open one is lit with an accent bar under it (Spark Monitor's)."""
 
     def __init__(self, parent, tabs, command, font, px):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.command, self.current = command, None
         self.labels: Dict[str, Tuple[tk.Label, tk.Frame]] = {}
         for i, (key, text) in enumerate(tabs):
-            cell = tk.Frame(self, bg=T["bg"])
+            cell = style(tk.Frame(self), bg='bg')
             cell.pack(side="left", padx=(0 if i == 0 else px(2), 0))
-            label = tk.Label(cell, text=text.upper(), font=font, bg=T["bg"], fg=T["muted"],
-                             padx=px(12), pady=px(6), cursor="hand2", takefocus=1)
+            label = style(tk.Label(cell, text=text.upper(), font=font,
+                             padx=px(12), pady=px(6), cursor="hand2", takefocus=1), bg='bg', fg='muted')
             label.pack()
-            bar = tk.Frame(cell, height=max(2, px(2)), bg=T["bg"])
+            bar = style(tk.Frame(cell, height=max(2, px(2))), bg='bg')
             bar.pack(fill="x")
             for seq in ("<ButtonRelease-1>", "<Return>", "<space>"):
                 label.bind(seq, lambda _e, k=key: self.command(k))
@@ -174,15 +175,14 @@ class TabBar(tk.Frame):
 
     def _hover(self, key, on):
         if key != self.current:
-            self.labels[key][0].config(bg=T["hover"] if on else T["bg"],
-                                       fg=T["text"] if on else T["muted"])
+            style(self.labels[key][0], bg='hover' if on else 'bg', fg='text' if on else 'muted')
 
     def select(self, key):
         self.current = key
         for k, (label, bar) in self.labels.items():
             on = k == key
-            label.config(fg=T["accent"] if on else T["muted"], bg=T["bg"])
-            bar.config(bg=T["accent"] if on else T["bg"])
+            style(label, fg='accent' if on else 'muted', bg='bg')
+            style(bar, bg='accent' if on else 'bg')
 
 
 class QRView(tk.Canvas):
@@ -190,8 +190,11 @@ class QRView(tk.Canvas):
     the four-module quiet zone."""
 
     def __init__(self, parent, size: int):
-        super().__init__(parent, width=size, height=size, bg=T["text"], highlightthickness=1,
-                         highlightbackground=T["line2"], bd=0)
+        super().__init__(parent, width=size, height=size, highlightthickness=1, bd=0)
+        # a QR code is dark modules on a light tile whatever the theme (cameras want it)
+        self.tile, self.dark = '#ffffff', '#000000'    # content
+        self.configure(bg=self.tile)
+        style(self, highlightbackground='line2')
         self.size, self.text = size, None
 
     def show(self, text: Optional[str]):
@@ -213,7 +216,7 @@ class QRView(tk.Canvas):
                     while x < len(row) and row[x]:
                         x += 1
                     self.create_rectangle(off + start * cell, off + y * cell, off + x * cell,
-                                          off + (y + 1) * cell, fill=T["bg"], width=0)
+                                          off + (y + 1) * cell, fill=self.dark, width=0)
                 else:
                     x += 1
 
@@ -228,6 +231,7 @@ class App:
                 pass
         self.ctl = control or Control()
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
         self.scale = detect_scale(self.root)
@@ -272,9 +276,10 @@ class App:
         return self._fonts[key]
 
     def label(self, parent, text='', size=9, bold=False, fg=None, wrap=0, **kw):
-        return tk.Label(parent, text=text, bg=parent.cget('bg'), fg=fg or T["text"],
+        return style(tk.Label(parent, text=text,
                         font=self.font(size, bold), justify="left", anchor="w",
-                        wraplength=self.px(wrap) if wrap else 0, **kw)
+                        wraplength=self.px(wrap) if wrap else 0, **kw),
+                     bg=bg_key(parent), fg=fg or 'text')
 
     def button(self, parent, text, command, variant="ghost"):
         return WolkButton(parent, text, command, self.font(8), variant=variant,
@@ -286,9 +291,9 @@ class App:
 
     # — layout —
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(600), px(480))
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -300,39 +305,38 @@ class App:
             except tk.TclError:
                 pass
 
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK LINK", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="", bg=bg, fg=T["muted"], font=self.font(7),
-                               anchor="w")
+        self.status = style(tk.Label(col, text="", font=self.font(7), anchor="w"),
+                            bg=bg, fg='muted')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7),
+                 padx=px(6), pady=px(2), highlightthickness=1), bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
 
         # answers the service is waiting for (pairing, incoming files), on every tab
-        self.prompt = GlitchPanel(root, T["panel2"])
-        self.prompt_body = tk.Frame(self.prompt.inner, bg=T["panel2"])
+        self.prompt = GlitchPanel(root, 'panel2')
+        self.prompt_body = style(tk.Frame(self.prompt.inner), bg='panel2')
         self.prompt_body.pack(fill="x", padx=px(12), pady=px(10))
 
         self.tabs = TabBar(root, [(k, t(f'app.tab.{k}')) for k in TABS], self.show,
                            self.font(9), px)
         self.tabs.pack(fill="x", padx=px(10), pady=(px(6), 0))
-        tk.Frame(root, bg=T["line"], height=1).pack(fill="x")
-        self.body = tk.Frame(root, bg=bg)
+        style(tk.Frame(root, height=1), bg='line').pack(fill="x")
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True)
-        self.views = {k: tk.Frame(self.body, bg=bg) for k in TABS}
-        self.foot = tk.Label(root, text="", bg=T["panel"], fg=T["muted"], font=self.font(8, False),
-                             anchor="w", padx=px(12), pady=px(5))
+        self.views = {k: style(tk.Frame(self.body), bg=bg) for k in TABS}
+        self.foot = style(tk.Label(root, text="", font=self.font(8, False),
+                             anchor="w", padx=px(12), pady=px(5)), bg='panel', fg='muted')
         self.foot.pack(fill="x", side="bottom")
-        tk.Frame(root, bg=T["line"], height=1).pack(fill="x", side="bottom")
+        style(tk.Frame(root, height=1), bg='line').pack(fill="x", side="bottom")
 
         self._build_features()
         geometry = self.prefs.get('geometry')
@@ -357,7 +361,8 @@ class App:
 
     def say(self, text: str, error: bool = False):
         self.message = text
-        self.foot.config(text=text, fg=T["pink"] if error else T["muted"])
+        self.foot.config(text=text)
+        style(self.foot, fg='pink' if error else 'muted')
         if error:
             self.glitch.now(self.title, self.prompt, strong=True)
 
@@ -423,17 +428,21 @@ class App:
     def render(self):
         st = self.st
         if self.running is False:
-            self.status.config(text="● " + t('app.status.stopped'), fg=T["pink"])
+            self.status.config(text="● " + t('app.status.stopped'))
+            style(self.status, fg='pink')
         elif st:
             if st['error']:
-                self.status.config(text="● " + st['error'].upper()[:60], fg=T["pink"])
+                self.status.config(text="● " + st['error'].upper()[:60])
+                style(self.status, fg='pink')
             elif st['listening']:
-                self.status.config(text="● " + t('app.status.listening', port=st['port']),
-                                   fg=T["accent"])
+                self.status.config(text="● " + t('app.status.listening', port=st['port']))
+                style(self.status, fg='accent')
             else:
-                self.status.config(text="○ " + t('app.status.idle'), fg=T["muted"])
+                self.status.config(text="○ " + t('app.status.idle'))
+                style(self.status, fg='muted')
             if st['events'] and not self.message:
-                self.foot.config(text=st['events'][-1]['text'], fg=T["muted"])
+                self.foot.config(text=st['events'][-1]['text'])
+                style(self.foot, fg='muted')
         self.render_prompt()
         if self.tab == 'devices':
             self.render_devices()
@@ -466,11 +475,11 @@ class App:
             self.label(body, t('app.stopped'), 9, wrap=400).pack(side="left", fill="x",
                                                                   expand=True)
         elif what[0] == 'pair':
-            col = tk.Frame(body, bg=body.cget('bg'))
+            col = style(tk.Frame(body), bg=bg_key(body))
             col.pack(side="left", fill="x", expand=True)
             self.label(col, t('pair.request', name=req['name']), 11, True,
-                       fg=T["accent"]).pack(anchor="w")
-            self.label(col, t('pair.request_key', key=req['key']), 8, fg=T["muted"]).pack(
+                       fg='accent').pack(anchor="w")
+            self.label(col, t('pair.request_key', key=req['key']), 8, fg='muted').pack(
                 anchor="w", pady=(px(2), 0))
             self.button(body, t('pair.no'), lambda: self.call(
                 {'cmd': 'pair.answer', 'yes': False})).pack(side="right", padx=(px(6), 0))
@@ -515,22 +524,22 @@ class App:
         frame, px = self.views['devices'], self.px
         self.clear(frame)
         if not devices:
-            self.label(frame, t('dev.none'), 9, wrap=560, fg=T["muted"]).pack(anchor="w",
+            self.label(frame, t('dev.none'), 9, wrap=560, fg='muted').pack(anchor="w",
                                                                              pady=px(6))
             self.button(frame, t('app.tab.pair'), lambda: self.show('pair'),
                         "primary").pack(anchor="w", pady=px(6))
             return
         for dev in devices:
-            card = GlitchPanel(frame, T["panel"])
+            card = GlitchPanel(frame, 'panel')
             card.pack(fill="x", pady=(0, px(8)))
-            inner = tk.Frame(card.inner, bg=T["panel"])
+            inner = style(tk.Frame(card.inner), bg='panel')
             inner.pack(fill="x", padx=px(12), pady=px(10))
-            top = tk.Frame(inner, bg=T["panel"])
+            top = style(tk.Frame(inner), bg='panel')
             top.pack(fill="x")
             self.label(top, dev['name'], 11, True).pack(side="left")
             on = dev['connected']
             self.label(top, ("● " + t('dev.connected')) if on else ("○ " + t('dev.offline')),
-                       7, True, fg=T["accent"] if on else T["dim"]).pack(side="left",
+                       7, True, fg='accent' if on else 'dim').pack(side="left",
                                                                          padx=(px(10), 0))
             facts = []
             if dev['battery'] is not None:
@@ -540,13 +549,13 @@ class App:
                 facts.append(ago(dev['last_seen']))
             facts.append(t('dev.key', key=dev['key']))
             low = dev['battery'] is not None and dev['battery'] <= 15 and not dev['charging']
-            self.label(inner, '  ·  '.join(facts), 8, fg=T["gold"] if low else T["muted"]).pack(
+            self.label(inner, '  ·  '.join(facts), 8, fg='gold' if low else 'muted').pack(
                 anchor="w", pady=(px(3), px(8)))
             # sending on one row; ring, unpair and the accept switch on the next, so the
             # French labels still fit at the window's smallest width
-            row = tk.Frame(inner, bg=T["panel"])
+            row = style(tk.Frame(inner), bg='panel')
             row.pack(fill="x")
-            low_row = tk.Frame(inner, bg=T["panel"])
+            low_row = style(tk.Frame(inner), bg='panel')
             low_row.pack(fill="x", pady=(px(8), 0))
             feats = set(dev['features'])
             mine = (st.get('features') or {})
@@ -570,17 +579,17 @@ class App:
             ring.pack(side="right", padx=(0, px(6)))
             ring.set_enabled(allowed('ring'))
         if transfers:
-            self.label(frame, t('dev.transfers'), 7, True, fg=T["muted"]).pack(anchor="w",
+            self.label(frame, t('dev.transfers'), 7, True, fg='muted').pack(anchor="w",
                                                                         pady=(px(6), px(4)))
             for x in reversed(transfers):
-                row = tk.Frame(frame, bg=T["bg"])
+                row = style(tk.Frame(frame), bg='bg')
                 row.pack(fill="x", pady=(0, px(2)))
                 pct = f" {int(100 * x['done'] / x['size'])} %" if x['size'] and \
                     x['state'] in ('sending', 'receiving') else ''
                 way = t('xfer.in' if x['direction'] == 'in' else 'xfer.out',
                         name=self.device_name(x['device']))
-                colour = T["pink"] if x['state'] in ('failed',) else \
-                    T["accent"] if x['state'] == 'done' else T["text"]
+                colour = 'pink' if x['state'] in ('failed',) else \
+                    'accent' if x['state'] == 'done' else 'text'
                 self.label(row, f"{x['name']}  {way}  ·  "
                                 f"{t('xfer.state.' + x['state'])}{pct}"
                                 f"{'  ·  ' + x['reason'] if x['reason'] and x['state'] == 'failed' else ''}",
@@ -626,15 +635,13 @@ class App:
         self.call({'cmd': 'send.files', 'device': dev['id'], 'paths': [path]}, sent)
 
     def send_link(self, dev):
-        top = tk.Toplevel(self.root, bg=T["bg"])
+        top = style(tk.Toplevel(self.root), bg='bg')
         top.title(t('dev.link_title', name=dev['name']))
         top.transient(self.root)
         px = self.px
         self.label(top, t('dev.link_prompt'), 9).pack(anchor="w", padx=px(14),
                                                       pady=(px(12), px(6)))
-        entry = tk.Entry(top, font=self.font(10, False), bg=T["out_bg"], fg=T["text"],
-                         insertbackground=T["accent"], relief="flat", highlightthickness=1,
-                         highlightbackground=T["line2"], highlightcolor=T["accent"], width=48)
+        entry = style(tk.Entry(top, font=self.font(10, False), relief="flat", highlightthickness=1, width=48), bg='out_bg', fg='text', insertbackground='accent', highlightbackground='line2', highlightcolor='accent')
         entry.pack(fill="x", padx=px(14), ipady=px(4))
         try:
             clip = self.root.clipboard_get()
@@ -654,7 +661,7 @@ class App:
                       lambda r: self.say(t('dev.link_sent', name=dev['name']))
                       if r.get('ok') else None)
 
-        row = tk.Frame(top, bg=T["bg"])
+        row = style(tk.Frame(top), bg='bg')
         row.pack(fill="x", padx=px(14), pady=px(12))
         self.button(row, t('dev.link_send'), send, "primary").pack(side="right")
         entry.bind("<Return>", send)
@@ -670,15 +677,15 @@ class App:
             self.call({'cmd': 'unpair', 'device': dev['id']})
 
     def confirm(self, title: str, text: str, ok: str) -> bool:
-        top = tk.Toplevel(self.root, bg=T["bg"])
+        top = style(tk.Toplevel(self.root), bg='bg')
         top.title(title)
         top.transient(self.root)
         px = self.px
         answer = {'yes': False}
-        self.label(top, title, 11, True, fg=T["pink"]).pack(anchor="w", padx=px(14),
+        self.label(top, title, 11, True, fg='pink').pack(anchor="w", padx=px(14),
                                                             pady=(px(12), px(4)))
         self.label(top, text, 9, wrap=380).pack(anchor="w", padx=px(14))
-        row = tk.Frame(top, bg=T["bg"])
+        row = style(tk.Frame(top), bg='bg')
         row.pack(fill="x", padx=px(14), pady=px(12))
 
         def yes():
@@ -712,49 +719,48 @@ class App:
         if not p.get('active'):
             self.label(frame, t('pair.intro'), 9, wrap=560).pack(anchor="w", pady=(px(4), px(10)))
             if p.get('note'):
-                self.label(frame, p['note'], 9, wrap=560, fg=T["gold"]).pack(anchor="w",
+                self.label(frame, p['note'], 9, wrap=560, fg='gold').pack(anchor="w",
                                                                            pady=(0, px(10)))
             if st.get('error'):
                 self.label(frame, t('pair.not_listening', why=st['error']), 9, wrap=560,
-                           fg=T["pink"]).pack(anchor="w", pady=(0, px(10)))
+                           fg='pink').pack(anchor="w", pady=(0, px(10)))
             self.button(frame, t('pair.start'), self.start_pairing, "primary").pack(anchor="w")
-            self.label(frame, t('feat.local_only'), 8, wrap=560, fg=T["muted"]).pack(
+            self.label(frame, t('feat.local_only'), 8, wrap=560, fg='muted').pack(
                 anchor="w", pady=(px(16), 0))
             return
-        row = tk.Frame(frame, bg=T["bg"])
+        row = style(tk.Frame(frame), bg='bg')
         row.pack(fill="x")
         code = QRView(row, px(250))
         code.pack(side="left", anchor="n")
         code.show(p['link'])
-        col = tk.Frame(row, bg=T["bg"])
+        col = style(tk.Frame(row), bg='bg')
         col.pack(side="left", fill="both", expand=True, padx=(px(16), 0))
         self.label(col, t('pair.intro'), 9, wrap=330).pack(anchor="w")
-        self.label(col, f"{p['code'][:3]} {p['code'][3:]}", 22, True, fg=T["accent"]).pack(
+        self.label(col, f"{p['code'][:3]} {p['code'][3:]}", 22, True, fg='accent').pack(
             anchor="w", pady=(px(10), 0))
         self._pair_left = self.label(col, t('pair.waiting', left=f"{p['left'] // 60}:"
                                                                  f"{p['left'] % 60:02d}"),
-                                     7, True, fg=T["muted"])
+                                     7, True, fg='muted')
         self._pair_left.pack(anchor="w", pady=(px(2), px(10)))
         addresses = st['pc']['addresses']
         if addresses:
             self.label(col, t('pair.typed', address=f"{addresses[0]}:{st['port']}",
                               code=p['code'], key=st['pc']['key']), 8, wrap=330,
-                       fg=T["muted"]).pack(anchor="w")
+                       fg='muted').pack(anchor="w")
         else:
-            self.label(col, t('pair.no_address'), 8, wrap=330, fg=T["gold"]).pack(anchor="w")
+            self.label(col, t('pair.no_address'), 8, wrap=330, fg='gold').pack(anchor="w")
         tail = st['pc'].get('tailscale') or []
         if tail:
             self.label(col, t('pair.tailscale', address=', '.join(tail)), 8, wrap=330,
-                       fg=T["muted"]).pack(anchor="w", pady=(px(6), 0))
+                       fg='muted').pack(anchor="w", pady=(px(6), 0))
         self.button(col, t('pair.stop'), lambda: self.call({'cmd': 'pair.cancel'})).pack(
             anchor="w", pady=(px(12), 0))
-        self.label(frame, t('pair.no_camera'), 8, fg=T["muted"]).pack(anchor="w",
+        self.label(frame, t('pair.no_camera'), 8, fg='muted').pack(anchor="w",
                                                                       pady=(px(12), px(4)))
-        linkrow = tk.Frame(frame, bg=T["bg"])
+        linkrow = style(tk.Frame(frame), bg='bg')
         linkrow.pack(fill="x")
-        link = tk.Entry(linkrow, font=self.font(8, False), bg=T["out_bg"], fg=T["text"],
-                        relief="flat", highlightthickness=1, highlightbackground=T["line"],
-                        readonlybackground=T["out_bg"])
+        link = style(tk.Entry(linkrow, font=self.font(8, False),
+                        relief="flat", highlightthickness=1), bg='out_bg', fg='text', highlightbackground='line', readonlybackground='out_bg')
         link.insert(0, p['link'])
         link.config(state="readonly")
         link.pack(side="left", fill="x", expand=True, ipady=px(3))
@@ -792,16 +798,16 @@ class App:
         frame, px = self.views['features'], self.px
         self.toggles: Dict[str, Toggle] = {}
         for name in FEATURES:
-            row = tk.Frame(frame, bg=T["bg"])
+            row = style(tk.Frame(frame), bg='bg')
             row.pack(fill="x", pady=(0, px(10)))
             tog = Toggle(row, t(f'feat.{name}'), False,
                          lambda v, n=name: self.call({'cmd': 'feature', 'name': n, 'on': v}),
                          self.font(8))
             tog.pack(anchor="w")
             self.toggles[name] = tog
-            self.label(row, t(f'feat.{name}_about'), 8, wrap=560, fg=T["muted"]).pack(
+            self.label(row, t(f'feat.{name}_about'), 8, wrap=560, fg='muted').pack(
                 anchor="w", padx=(px(2), 0), pady=(px(3), 0))
-        self.label(frame, t('feat.local_only'), 8, wrap=560, fg=T["muted"]).pack(
+        self.label(frame, t('feat.local_only'), 8, wrap=560, fg='muted').pack(
             anchor="w", pady=(px(8), 0))
 
     def render_features(self):

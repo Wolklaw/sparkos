@@ -11,16 +11,16 @@ from .app import human, pick_folder
 from .text import t
 from .ui import make_table
 from .viewkit import View
-from .widgets import T
+from .widgets import style
 
 
 class BrowseView(View):
     def __init__(self, app):
         super().__init__(app)
         px = app.px
-        body = tk.Frame(self, bg=T["bg"])
+        body = style(tk.Frame(self), bg='bg')
         body.pack(fill="both", expand=True, padx=px(14), pady=px(12))
-        left = tk.Frame(body, bg=T["bg"], width=px(230))
+        left = style(tk.Frame(body, width=px(230)), bg='bg')
         left.pack(side="left", fill="y", padx=(0, px(12)))
         left.pack_propagate(False)
         self.heading(left, t("browse.snapshots")).pack(anchor="w", pady=(0, px(4)))
@@ -30,13 +30,13 @@ class BrowseView(View):
         self.snaps_tree.column("when", width=px(200), anchor="w")
         self.snaps_tree.bind("<<TreeviewSelect>>", self._pick_snapshot)
 
-        right = tk.Frame(body, bg=T["bg"])
+        right = style(tk.Frame(body), bg='bg')
         right.pack(side="left", fill="both", expand=True)
-        bar = tk.Frame(right, bg=T["bg"])
+        bar = style(tk.Frame(right), bg='bg')
         bar.pack(fill="x", pady=(0, px(6)))
         self.up_button = self.button(bar, t("btn.up"), self.up)
         self.up_button.pack(side="left")
-        self.path = self.text(bar, "", 9, True, T["accent"])
+        self.path = self.text(bar, "", 9, True, 'accent')
         self.path.pack(side="left", padx=(px(10), 0))
         frame, self.tree = make_table(right, ("name", "size", "modified"), show="headings")
         frame.pack(fill="both", expand=True)
@@ -47,7 +47,7 @@ class BrowseView(View):
             self.tree.column(column, width=px(width), anchor=anchor, stretch=column == "name")
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._buttons())
         self.tree.bind("<Double-1>", self._enter)
-        actions = tk.Frame(right, bg=T["bg"])
+        actions = style(tk.Frame(right), bg='bg')
         actions.pack(fill="x", pady=(px(8), 0))
         self.here_button = self.button(actions, t("btn.restore_here"), self.restore_here, "primary")
         self.here_button.pack(side="left")
@@ -112,12 +112,12 @@ class BrowseView(View):
             self.say(t("browse.help"))
             return
         if root is None:
-            self.say(t("browse.not_here"), T["gold"])
+            self.say(t("browse.not_here"), 'gold')
             return
         try:
             self.items = engine.entries(root, self.rel)
         except engine.BrowseError as exc:
-            self.say(t("browse.cannot_read", error=str(exc)), T["pink"])
+            self.say(t("browse.cannot_read", error=str(exc)), 'pink')
             return
         for i, item in enumerate(self.items):
             mark = "▸ " if item.is_dir else ("↪ " if item.is_link else "  ")
@@ -153,7 +153,8 @@ class BrowseView(View):
 
     # — getting it back —
     def say(self, text: str, colour: str = "") -> None:
-        self.message.config(text=text, fg=colour or T["muted"])
+        self.message.config(text=text)
+        style(self.message, fg=colour or 'muted')
 
     def restore_here(self) -> None:
         rel = self.selected_rel()
@@ -178,7 +179,7 @@ class BrowseView(View):
         when = self.snap.when
         self.busy = True
         self._buttons()
-        self.say(t("browse.copying"), T["gold"])
+        self.say(t("browse.copying"), 'gold')
 
         def work():
             return engine.restore(root, rel, dest, when, beside)
@@ -186,12 +187,12 @@ class BrowseView(View):
         def done(value, error) -> None:
             self.busy = False
             if error is not None:
-                self.say(t("browse.restore_failed", error=str(error)), T["pink"])
+                self.say(t("browse.restore_failed", error=str(error)), 'pink')
             elif value.errors:
                 self.say(t("browse.restored_some", path=value.path, n=len(value.errors)),
-                         T["gold"])
+                         'gold')
             else:
-                self.say(t("browse.restored", path=value.path), T["accent"])
+                self.say(t("browse.restored", path=value.path), 'accent')
             self._buttons()
 
         self.app.worker.run(work, done)

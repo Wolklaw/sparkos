@@ -1,0 +1,15 @@
+{
+  "call": "users_check_admin_user_exists",
+  "status": "PASS",
+  "args": null,
+  "reply": true,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Users",
+    "path": "/org/fedoraproject/Anaconda/Modules/Users",
+    "interface": "org.fedoraproject.Anaconda.Modules.Users",
+    "method": "CheckAdminUserExists",
+    "in_sig": "",
+    "out_sig": "b",
+    "reply_type": "(b)"
+  }
+}

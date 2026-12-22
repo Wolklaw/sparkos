@@ -48,14 +48,24 @@ jobs:
 
       - name: Tests (Xvfb)
         run: |
-          dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth
+          dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth python3-pillow-tk
           cd files/spark-monitor
-          xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
+          SPARK_SHOT_DIR="$RUNNER_TEMP/shots-en" xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
 
       - name: Tests in French (SPARK_LANG=fr, with the text width checks)
         run: |
           cd files/spark-monitor
-          SPARK_LANG=fr xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
+          SPARK_LANG=fr SPARK_SHOT_DIR="$RUNNER_TEMP/shots-fr" xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
+
+      - name: Look screenshots (theme and glitch, both languages)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: look-shots-spark-monitor
+          path: |
+            ${{ runner.temp }}/shots-en
+            ${{ runner.temp }}/shots-fr
+          if-no-files-found: ignore
 
       - name: Speed (first paint, CPU with 400 processes)
         run: |

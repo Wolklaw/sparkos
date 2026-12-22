@@ -1,0 +1,17 @@
+{
+  "call": "storage_apply_partitioning",
+  "status": "PASS",
+  "args": [
+    "/org/fedoraproject/Anaconda/Modules/Storage/Partitioning/1"
+  ],
+  "reply": null,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage",
+    "method": "ApplyPartitioning",
+    "in_sig": "o",
+    "out_sig": "",
+    "reply_type": null
+  }
+}

@@ -1,0 +1,85 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- GDBus 2.90.2 -->
+<node>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="Get">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <method name="GetAll">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="a{sv}" name="properties" direction="out"/>
+    </method>
+    <method name="Set">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="in"/>
+    </method>
+    <signal name="PropertiesChanged">
+      <arg type="s" name="interface_name"/>
+      <arg type="a{sv}" name="changed_properties"/>
+      <arg type="as" name="invalidated_properties"/>
+    </signal>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg type="s" name="xml_data" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg type="s" name="machine_uuid" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.fedoraproject.Anaconda.TaskCategory">
+    <method name="RespondToError">
+      <arg type="b" name="should_continue" direction="in">
+      </arg>
+    </method>
+    <signal name="ErrorRaised">
+      <arg type="s" name="message">
+      </arg>
+      <arg type="s" name="detail_type">
+      </arg>
+    </signal>
+    <property type="s" name="CurrentCategory" access="read">
+    </property>
+  </interface>
+  <interface name="org.fedoraproject.Anaconda.Task">
+    <method name="Cancel">
+    </method>
+    <method name="Finish">
+    </method>
+    <method name="GetResult">
+      <arg type="v" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="Start">
+    </method>
+    <signal name="Failed">
+    </signal>
+    <signal name="ProgressChanged">
+      <arg type="i" name="step">
+      </arg>
+      <arg type="s" name="message">
+      </arg>
+    </signal>
+    <signal name="Started">
+    </signal>
+    <signal name="Stopped">
+    </signal>
+    <signal name="Succeeded">
+    </signal>
+    <property type="b" name="IsRunning" access="read">
+    </property>
+    <property type="s" name="Name" access="read">
+    </property>
+    <property type="(is)" name="Progress" access="read">
+    </property>
+    <property type="i" name="Steps" access="read">
+    </property>
+  </interface>
+</node>

@@ -9,7 +9,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from .core import free_space, human_size
 from .text import t
-from .widgets import T, GlitchText, WolkButton, make_table
+from .widgets import T, bg_key, style, GlitchText, WolkButton, make_table
 
 ON, OFF, SOME = "[x]", "[ ]", "[-]"
 SEARCH_MS = 250
@@ -26,7 +26,8 @@ class FilePicker(tk.Frame):
     def __init__(self, parent: tk.Misc, app, files: Sequence[Tuple[str, int]],
                  wanted: Sequence[bool], folder: str, done: Optional[Sequence[int]] = None,
                  on_change: Optional[Callable[[], None]] = None, rows: int = 12):
-        super().__init__(parent, bg=parent.cget("bg"))
+        super().__init__(parent)
+        style(self, bg=bg_key(parent))
         self.app, self.files, self.folder = app, list(files), folder
         self.on = [bool(w) for w in wanted]
         self.done = list(done) if done else [0] * len(self.files)
@@ -35,15 +36,13 @@ class FilePicker(tk.Frame):
         self._search_job: Optional[str] = None
         px = app.px
 
-        bar = tk.Frame(self, bg=self.cget("bg"))
+        bar = style(tk.Frame(self), bg=bg_key(self))
         bar.pack(fill="x", pady=(0, px(6)))
-        tk.Label(bar, text=t('files.search'), bg=self.cget("bg"), fg=T["muted"],
-                 font=app.f_label).pack(side="left")
+        style(tk.Label(bar, text=t('files.search'),
+                 font=app.f_label), bg=bg_key(self), fg='muted').pack(side="left")
         self.query = tk.StringVar()
-        self.entry = tk.Entry(bar, textvariable=self.query, bg=T["panel2"], fg=T["text"],
-                              insertbackground=T["accent"], relief="flat", font=app.f_body,
-                              highlightthickness=1, highlightbackground=T["line2"],
-                              highlightcolor=T["accent"], width=28)
+        self.entry = style(tk.Entry(bar, textvariable=self.query, relief="flat", font=app.f_body,
+                              highlightthickness=1, width=28), bg='panel2', fg='text', insertbackground='accent', highlightbackground='line2', highlightcolor='accent')
         self.entry.pack(side="left", padx=(px(8), px(10)), ipady=px(2))
         self.query.trace_add("write", lambda *_a: self._search_soon())
         WolkButton(bar, t('files.none'), lambda: self.set_shown(False), app.f_label,
@@ -61,8 +60,8 @@ class FilePicker(tk.Frame):
         self.tree.bind("<ButtonRelease-1>", self._click)
         self.tree.bind("<space>", lambda _e: self._toggle_focused() or "break")
 
-        self.summary = tk.Label(self, text="", bg=self.cget("bg"), fg=T["muted"],
-                                font=app.f_small, anchor="w", justify="left")
+        self.summary = style(tk.Label(self, text="",
+                                font=app.f_small, anchor="w", justify="left"), bg=bg_key(self), fg='muted')
         self.summary.pack(fill="x", pady=(px(6), 0))
 
         # every folder: the files under it (at any depth), for its box and its size
@@ -190,14 +189,15 @@ class FilePicker(tk.Frame):
         text = t('files.summary', n=len(chosen), total=len(self.files), size=human_size(size))
         if self.free is not None:
             text += "  ·  " + t('files.free', free=human_size(self.free))
-        colour = T["muted"]
+        colour = 'muted'
         if not chosen:
-            text, colour = t('files.nothing'), T["gold"]
+            text, colour = t('files.nothing'), 'gold'
         elif not self.fits():
             text = t('files.too_big', size=human_size(self.needed()),
                      free=human_size(self.free or 0))
-            colour = T["pink"]
-        self.summary.config(text=text, fg=colour)
+            colour = 'pink'
+        self.summary.config(text=text)
+        style(self.summary, fg=colour)
         if self.on_change:
             self.on_change()
 
@@ -209,24 +209,23 @@ class FilesBox:
     def __init__(self, app, name: str, files, folder: str, first: bool):
         self.app, self.result = app, None
         px = app.px
-        top = self.top = tk.Toplevel(app.root, bg=T["line"])
+        top = self.top = style(tk.Toplevel(app.root), bg='line')
         top.withdraw()
         top.title(t('files.title'))
         top.transient(app.root)
         top.minsize(px(560), px(360))
-        inner = tk.Frame(top, bg=T["panel"])
+        inner = style(tk.Frame(top), bg='panel')
         inner.pack(fill="both", expand=True, padx=1, pady=1)
-        tk.Frame(inner, bg=T["accent"], height=px(2)).pack(fill="x")
-        body = tk.Frame(inner, bg=T["panel"])
+        style(tk.Frame(inner, height=px(2)), bg='accent').pack(fill="x")
+        body = style(tk.Frame(inner), bg='panel')
         body.pack(fill="both", expand=True, padx=px(18), pady=(px(14), px(8)))
-        self.heading = GlitchText(body, t('files.heading'), app.f_title, T["panel"])
+        self.heading = GlitchText(body, t('files.heading'), app.f_title, 'panel')
         self.heading.pack(anchor="w")
-        tk.Label(body, text=name, bg=T["panel"], fg=T["text"], font=app.f_body, anchor="w",
-                 justify="left", wraplength=px(560)).pack(fill="x", pady=(px(6), 0))
-        tk.Label(body, text=t('files.body_first' if first else 'files.body'), bg=T["panel"],
-                 fg=T["dim"], font=app.f_small, anchor="w", justify="left",
-                 wraplength=px(560)).pack(fill="x", pady=(px(2), px(10)))
-        row = tk.Frame(inner, bg=T["panel"])
+        style(tk.Label(body, text=name, font=app.f_body, anchor="w",
+                 justify="left", wraplength=px(560)), bg='panel', fg='text').pack(fill="x", pady=(px(6), 0))
+        style(tk.Label(body, text=t('files.body_first' if first else 'files.body'), font=app.f_small, anchor="w", justify="left",
+                 wraplength=px(560)), bg='panel', fg='dim').pack(fill="x", pady=(px(2), px(10)))
+        row = style(tk.Frame(inner), bg='panel')
         row.pack(side="bottom", fill="x", padx=px(18), pady=(px(4), px(14)))
         self.b_ok = WolkButton(row, t('add.ok' if first else 'files.save'), self.ok,
                                app.f_label, variant="primary", padx=px(12), pady=px(4))

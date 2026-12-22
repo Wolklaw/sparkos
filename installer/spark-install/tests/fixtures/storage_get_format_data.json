@@ -1,0 +1,67 @@
+{
+  "call": "storage_get_format_data",
+  "status": "PASS",
+  "args": {
+    "devices": [
+      "nvme0n1",
+      "nvme0n1p1",
+      "nvme0n1p2",
+      "nvme0n1p3",
+      "nvme0n1p4"
+    ]
+  },
+  "reply": {
+    "nvme0n1": {
+      "attrs": {
+        "uuid": "b0ba62d9-e51c-4169-b967-66f431315fff"
+      },
+      "description": "table des partitions (GPT)",
+      "formattable": true,
+      "mountable": false,
+      "type": "disklabel"
+    },
+    "nvme0n1p1": {
+      "attrs": {
+        "uuid": "4C66-7EE2",
+        "label": "SYSTEM"
+      },
+      "description": "EFI System Partition",
+      "formattable": true,
+      "mountable": true,
+      "type": "efi"
+    },
+    "nvme0n1p2": {
+      "attrs": {},
+      "description": "Unknown",
+      "formattable": false,
+      "mountable": false,
+      "type": ""
+    },
+    "nvme0n1p3": {
+      "attrs": {
+        "uuid": "6894A7600D83CB41",
+        "label": "Data"
+      },
+      "description": "ntfs",
+      "formattable": true,
+      "mountable": true,
+      "type": "ntfs"
+    },
+    "nvme0n1p4": {
+      "attrs": {
+        "uuid": "44a29e31-8422-4d07-9cf6-675cb4a1cbfa",
+        "label": "SPIKESCRATCH"
+      },
+      "description": "ext4",
+      "formattable": true,
+      "mountable": true,
+      "type": "ext4"
+    }
+  },
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Viewer",
+    "method": "GetFormatData"
+  }
+}

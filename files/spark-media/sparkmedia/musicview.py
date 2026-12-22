@@ -15,7 +15,7 @@ from .core import clock, move_to_trash, pick_files
 from .listviews import RowList, TileGrid
 from .musiclib import display_title, matches, search_words
 from .text import plural, tr
-from .widgets import T, IconButton, Segmented, WolkButton
+from .widgets import T, bg_key, follow, style, IconButton, Segmented, WolkButton
 
 TABS = ('artists', 'albums', 'songs', 'playlists')
 REFRESH_DURING_SCAN_MS = 1500
@@ -32,22 +32,23 @@ class NowPlayingBar(tk.Frame):
     """What's playing, at the bottom of the library: click it for the full player."""
 
     def __init__(self, parent: tk.Misc, app):
-        super().__init__(parent, bg=T["panel"])
+        super().__init__(parent)
+        style(self, bg='panel')
         self.app = app
         px = app.px
-        tk.Frame(self, bg=T["line"], height=1).pack(fill="x")
-        row = tk.Frame(self, bg=T["panel"])
+        style(tk.Frame(self, height=1), bg='line').pack(fill="x")
+        row = style(tk.Frame(self), bg='panel')
         row.pack(fill="x", padx=px(10), pady=px(6))
-        self.cover = tk.Canvas(row, width=px(36), height=px(36), bg=T["tile"],
-                               highlightthickness=0, bd=0, cursor="hand2")
+        self.cover = style(tk.Canvas(row, width=px(36), height=px(36),
+                               highlightthickness=0, bd=0, cursor="hand2"), bg='tile')
         self.cover.pack(side="left")
-        text = tk.Frame(row, bg=T["panel"], cursor="hand2")
+        text = style(tk.Frame(row, cursor="hand2"), bg='panel')
         text.pack(side="left", fill="x", expand=True, padx=(px(10), 0))
-        self.title = tk.Label(text, text="", bg=T["panel"], fg=T["text"], font=app.font(9),
-                              anchor="w", cursor="hand2")
+        self.title = style(tk.Label(text, text="", font=app.font(9),
+                              anchor="w", cursor="hand2"), bg='panel', fg='text')
         self.title.pack(fill="x")
-        self.sub = tk.Label(text, text="", bg=T["panel"], fg=T["muted"],
-                            font=app.font(8, False), anchor="w", cursor="hand2")
+        self.sub = style(tk.Label(text, text="",
+                            font=app.font(8, False), anchor="w", cursor="hand2"), bg='panel', fg='muted')
         self.sub.pack(fill="x")
         for widget in (self.cover, text, self.title, self.sub):
             widget.bind("<ButtonRelease-1>", lambda _e: app.show_now_playing())
@@ -61,8 +62,20 @@ class NowPlayingBar(tk.Frame):
         self.prev_btn.pack(side="right")
         self._photo: Optional[ImageTk.PhotoImage] = None
         self._shown_for: Optional[str] = None
+        self._shown_has_cover = False
         self.session = None
         self.attach()
+        follow(self.cover, self._draw_cover)
+
+    def _draw_cover(self):
+        """The cover (content) or the note mark (reads T): draw it again after a switch."""
+        self.cover.delete("all")
+        side = int(self.cover.cget("width"))
+        if self._photo is not None and self._shown_has_cover:
+            self.cover.create_image(side / 2, side / 2, image=self._photo)
+        elif self._shown_for is not None:
+            from .playview import draw_note
+            draw_note(self.cover, side / 2, side / 2, side / 40)
 
     def attach(self):
         """Start following the music session, once there is one."""
@@ -90,17 +103,14 @@ class NowPlayingBar(tk.Frame):
         self.play_btn.set_icon("pause" if session.playing else "play")
         if self._shown_for != session.current:
             self._shown_for = session.current
-            self.cover.delete("all")
             image = self.app.album_cover(session.current)
             side = int(self.cover.cget("width"))
+            self._shown_has_cover = image is not None
             if image is not None:
                 image = image.copy()
                 image.thumbnail((side, side))
                 self._photo = ImageTk.PhotoImage(image)
-                self.cover.create_image(side / 2, side / 2, image=self._photo)
-            else:
-                from .playview import draw_note
-                draw_note(self.cover, side / 2, side / 2, side / 40)
+            self._draw_cover()
 
     def _toggle(self):
         if self.session:
@@ -124,12 +134,13 @@ class MusicView(tk.Frame):
     kind = 'music'
 
     def __init__(self, app, page: Optional[Tuple[str, Any]] = None):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         self.library = app.library()
         px, font = app.px, app.font
 
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(fill="x", padx=px(16), pady=(px(12), px(8)))
         self.switch = Segmented(bar, [(tr('kind.photo'), 'photo'), (tr('kind.video'), 'video'),
                                       (tr('kind.music'), 'music')], 'music',
@@ -142,31 +153,30 @@ class MusicView(tk.Frame):
         WolkButton(bar, tr('btn.open_files'), self._open_files, font(8), padx=px(10),
                    pady=px(3)).pack(side="right", padx=(0, px(6)))
 
-        nav = tk.Frame(self, bg=T["bg"])
+        nav = style(tk.Frame(self), bg='bg')
         nav.pack(fill="x", padx=px(16), pady=(0, px(8)))
         self.tabs = Segmented(nav, [(tr(f'tab.{t}'), t) for t in TABS], 'albums', self._tab,
                               font(8))
         self.tabs.pack(side="left")
-        tk.Label(nav, text=tr('music.filter'), bg=T["bg"], fg=T["dim"],
-                 font=font(7)).pack(side="left", padx=(px(14), px(6)))
+        style(tk.Label(nav, text=tr('music.filter'),
+                 font=font(7)), bg='bg', fg='dim').pack(side="left", padx=(px(14), px(6)))
         self.filter_var = tk.StringVar()
-        edge = tk.Frame(nav, bg=T["line2"], padx=1, pady=1)
+        edge = style(tk.Frame(nav, padx=1, pady=1), bg='line2')
         edge.pack(side="left")
-        self.filter = tk.Entry(edge, textvariable=self.filter_var, bg=T["panel"], fg=T["text"],
-                               insertbackground=T["accent"], relief="flat", bd=0,
-                               font=font(9, False), width=24, highlightthickness=0)
+        self.filter = style(tk.Entry(edge, textvariable=self.filter_var, relief="flat", bd=0,
+                               font=font(9, False), width=24, highlightthickness=0), bg='panel', fg='text', insertbackground='accent')
         self.filter.pack(ipady=px(3), padx=px(4))
         self.filter_var.trace_add('write', lambda *_a: self._filter_soon())
         self.filter.bind("<Escape>", self._clear_filter)
         self.filter.bind("<Down>", lambda _e: self._focus_list())
-        self.status = tk.Label(nav, text="", bg=T["bg"], fg=T["dim"], font=font(7), anchor="e")
+        self.status = style(tk.Label(nav, text="", font=font(7), anchor="e"), bg='bg', fg='dim')
         self.status.pack(side="right")
 
-        tk.Frame(self, bg=T["line"], height=1).pack(fill="x", padx=px(16))
+        style(tk.Frame(self, height=1), bg='line').pack(fill="x", padx=px(16))
         self.now_bar = NowPlayingBar(self, app)
-        self.header = tk.Frame(self, bg=T["bg"])
+        self.header = style(tk.Frame(self), bg='bg')
         self.header.pack(fill="x", padx=px(16), pady=(px(10), 0))
-        self.body = tk.Frame(self, bg=T["bg"])
+        self.body = style(tk.Frame(self), bg='bg')
         self.body.pack(fill="both", expand=True, padx=(px(16), px(4)), pady=(px(10), px(8)))
         self.list: Optional[Any] = None
         self.items: List[Any] = []            # what each row or tile stands for
@@ -263,15 +273,15 @@ class MusicView(tk.Frame):
             image = cover.copy()
             image.thumbnail((side, side))
             self._header_cover = ImageTk.PhotoImage(image)
-            tk.Label(self.header, image=self._header_cover, bg=T["bg"], bd=0).pack(
+            style(tk.Label(self.header, image=self._header_cover, bd=0), bg='bg').pack(
                 side="left", padx=(0, px(12)))
-        col = tk.Frame(self.header, bg=T["bg"])
+        col = style(tk.Frame(self.header), bg='bg')
         col.pack(side="left", fill="x", expand=True)
-        tk.Label(col, text=title, bg=T["bg"], fg=T["text"], font=self.app.font(12),
-                 anchor="w").pack(fill="x")
+        style(tk.Label(col, text=title, font=self.app.font(12),
+                 anchor="w"), bg='bg', fg='text').pack(fill="x")
         if sub:
-            tk.Label(col, text=sub, bg=T["bg"], fg=T["muted"], font=self.app.font(8, False),
-                     anchor="w").pack(fill="x", pady=(px(2), 0))
+            style(tk.Label(col, text=sub, font=self.app.font(8, False),
+                     anchor="w"), bg='bg', fg='muted').pack(fill="x", pady=(px(2), 0))
         for text, command, variant in reversed(buttons):
             WolkButton(self.header, text, command, self.app.font(8), variant=variant,
                        padx=px(10), pady=px(3)).pack(side="right", anchor="n", padx=(px(6), 0))
@@ -440,7 +450,7 @@ class MusicView(tk.Frame):
             self.app.queue_songs(list(paths), next_)
             self._after_play()
             self.app.set_status(plural(len(paths), 'status.queued_one', 'status.queued_many'),
-                                T["accent"])
+                                'accent')
 
     def _after_play(self):
         session = self.app.music_if_started()
@@ -555,7 +565,7 @@ class MusicView(tk.Frame):
             messagebox.showerror(tr('tab.playlists'), str(exc), parent=self)
             return
         self.app.set_status(tr('status.added_to', name=os.path.splitext(
-            os.path.basename(playlist_path))[0]), T["accent"])
+            os.path.basename(playlist_path))[0]), 'accent')
 
     def _rewrite_playlist(self, change: Callable[[List[str]], List[str]]):
         path = self.page[1]
@@ -590,7 +600,7 @@ class MusicView(tk.Frame):
             return
         if path in self.library.playlists:
             self.library.playlists.remove(path)
-        self.app.set_status(tr('status.trashed'), T["accent"])
+        self.app.set_status(tr('status.trashed'), 'accent')
         if self.page[0] == 'playlist':
             self.back()
         else:
@@ -656,9 +666,11 @@ class MusicView(tk.Frame):
             done = self.app.scan_progress
             text = tr('music.scan_progress', done=done[0], total=done[1]) if done[1] else \
                 tr('music.scan_looking')
-            self.status.config(text=text, fg=T["accent"])
+            self.status.config(text=text)
+            style(self.status, fg='accent')
         else:
-            self.status.config(text=plural(n, 'count.song', 'count.songs').upper(), fg=T["dim"])
+            self.status.config(text=plural(n, 'count.song', 'count.songs').upper())
+            style(self.status, fg='dim')
 
     # ── keys ──
     def key(self, event) -> bool:

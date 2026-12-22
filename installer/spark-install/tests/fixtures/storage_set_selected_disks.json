@@ -1,0 +1,20 @@
+{
+  "call": "storage_set_selected_disks",
+  "status": "PASS",
+  "args": {
+    "property": "SelectedDisks",
+    "value": [
+      "nvme0n1"
+    ]
+  },
+  "reply": [
+    "nvme0n1"
+  ],
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DiskSelection",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DiskSelection",
+    "property": "SelectedDisks",
+    "variant_type": "as"
+  }
+}

@@ -7,7 +7,7 @@ from typing import Callable, List, Optional, Sequence, Tuple
 import tkinter as tk
 
 from .curve import MAX_POINTS, normalise
-from .widgets import T
+from .widgets import T, style
 
 T_MIN, T_MAX = 20.0, 100.0
 GRAB = 10        # pixels
@@ -16,8 +16,8 @@ GRAB = 10        # pixels
 class CurveEditor(tk.Canvas):
     def __init__(self, parent: tk.Misc, height: int, font, on_change: Callable[[List[List[float]]], None],
                  on_edit: Optional[Callable[[], bool]] = None):
-        super().__init__(parent, height=height, bg=T["panel"], highlightthickness=1,
-                         highlightbackground=T["line"], bd=0)
+        super().__init__(parent, height=height, highlightthickness=1, bd=0)
+        style(self, bg="panel", highlightbackground="line")
         self.font = font
         self.on_change = on_change
         self.on_edit = on_edit          # called before the first edit of a preset; False cancels
@@ -28,6 +28,10 @@ class CurveEditor(tk.Canvas):
         self.margin = (34, 10, 10, 20)      # left, top, right, bottom
         self.bind("<Configure>", lambda _e: self.draw())
         self.bind("<ButtonPress-1>", self._press)
+        # the drawing reads T at draw time; a switch repaints the curve
+        T.on_change(self.draw)
+        self.bind("<Destroy>", lambda e: T.off_change(self.draw) if e.widget is self else None,
+                  add="+")
         self.bind("<B1-Motion>", self._move)
         self.bind("<ButtonRelease-1>", self._release)
         self.bind("<Double-Button-1>", self._double)
@@ -75,9 +79,10 @@ class CurveEditor(tk.Canvas):
             line = [(T_MIN, self.points[0][1])] + [tuple(p) for p in self.points] + \
                    [(T_MAX, self.points[-1][1])]
             pixels = [c for temp, duty in line for c in self.to_px(temp, duty)]
-            for dx, colour in ((-2, T["ch_a"]), (2, T["ch_b"])):      # the channel slip
-                shifted = [v + (dx if i % 2 == 0 else 0) for i, v in enumerate(pixels)]
-                self.create_line(*shifted, fill=colour, width=1)
+            if T.glitch:                                              # the channel slip
+                for dx, colour in ((-2, T["ch_a"]), (2, T["ch_b"])):
+                    shifted = [v + (dx if i % 2 == 0 else 0) for i, v in enumerate(pixels)]
+                    self.create_line(*shifted, fill=colour, width=1)
             self.create_line(*pixels, fill=T["accent"], width=2)
             for temp, duty in self.points:
                 x, y = self.to_px(temp, duty)

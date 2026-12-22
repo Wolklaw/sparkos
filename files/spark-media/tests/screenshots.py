@@ -16,8 +16,8 @@ sys.path.insert(0, HERE)
 
 from PIL import Image, ImageDraw, ImageGrab  # noqa: E402
 
-COLOURS = ['#ff4d8d', '#22d8ff', '#3de8c8', '#f4c95d', '#8a6cff', '#ff8a3d', '#5ad16a',
-           '#d04dff', '#4d7cff', '#ff5a5a', '#c8e83d', '#3dc8e8']
+COLOURS = ['#ff4d8d', '#22d8ff', '#3de8c8', '#f4c95d', '#8a6cff', '#ff8a3d', '#5ad16a',  # test data
+           '#d04dff', '#4d7cff', '#ff5a5a', '#c8e83d', '#3dc8e8']  # test data
 ARTISTS = [('Les Ondes Courtes', ['Signal faible', 'Bruit blanc']), ('Night Bus', ['Last Stop']),
            ('Marie Delorme', ['Hiver', 'Printemps', 'Nord']), ('Quartz', ['Glass']),
            ('The Static', ['Interference', 'Carrier Wave']), ('Vélo Club', ['Tour'])]
@@ -71,7 +71,7 @@ def fake_library(home):
         image = Image.new('RGB', (320, 320), COLOURS[i % len(COLOURS)])
         draw = ImageDraw.Draw(image)
         for k in range(0, 320, 24):
-            draw.line((0, k + i * 5 % 24, 320, k), fill='#04090b', width=3)
+            draw.line((0, k + i * 5 % 24, 320, k), fill='#04090b', width=3)  # test data
         musiclib.store_cover(album.cover_id, image)
     lib.save()
     return songs
@@ -124,9 +124,9 @@ def main():
     photo = os.path.join(pics, 'lake.jpg')
     image = Image.linear_gradient('L').resize((1600, 1067)).convert('RGB')
     draw = ImageDraw.Draw(image)
-    draw.rectangle((200, 600, 1400, 1067), fill='#1f6a66')
-    draw.ellipse((1100, 150, 1350, 400), fill='#f4c95d')
-    image = Image.blend(image, Image.new('RGB', image.size, '#556070'), 0.45)
+    draw.rectangle((200, 600, 1400, 1067), fill='#1f6a66')  # test data
+    draw.ellipse((1100, 150, 1350, 400), fill='#f4c95d')  # test data
+    image = Image.blend(image, Image.new('RGB', image.size, '#556070'), 0.45)  # test data
     image.save(photo, quality=92)
     dng = fixtures.make_dng(os.path.join(pics, 'IMG_2041.dng'), orientation=1,
                             raw_size=(600, 400), preview_size=(300, 200))

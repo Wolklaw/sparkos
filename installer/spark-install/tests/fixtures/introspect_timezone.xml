@@ -1,0 +1,130 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+                      "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!-- GDBus 2.90.2 -->
+<node>
+  <interface name="org.freedesktop.DBus.Properties">
+    <method name="Get">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="out"/>
+    </method>
+    <method name="GetAll">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="a{sv}" name="properties" direction="out"/>
+    </method>
+    <method name="Set">
+      <arg type="s" name="interface_name" direction="in"/>
+      <arg type="s" name="property_name" direction="in"/>
+      <arg type="v" name="value" direction="in"/>
+    </method>
+    <signal name="PropertiesChanged">
+      <arg type="s" name="interface_name"/>
+      <arg type="a{sv}" name="changed_properties"/>
+      <arg type="as" name="invalidated_properties"/>
+    </signal>
+  </interface>
+  <interface name="org.freedesktop.DBus.Introspectable">
+    <method name="Introspect">
+      <arg type="s" name="xml_data" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.freedesktop.DBus.Peer">
+    <method name="Ping"/>
+    <method name="GetMachineId">
+      <arg type="s" name="machine_uuid" direction="out"/>
+    </method>
+  </interface>
+  <interface name="org.fedoraproject.Anaconda.Modules.Timezone">
+    <method name="CheckNTPServer">
+      <arg type="s" name="server_hostname" direction="in">
+      </arg>
+      <arg type="b" name="nts_enabled" direction="in">
+      </arg>
+      <arg type="b" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetAllValidTimezones">
+      <arg type="a{sas}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GetSystemDateTime">
+      <arg type="s" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="SetSystemDateTime">
+      <arg type="s" name="date_time_spec" direction="in">
+      </arg>
+    </method>
+    <method name="SetTimezoneWithPriority">
+      <arg type="s" name="timezone" direction="in">
+      </arg>
+      <arg type="q" name="priority" direction="in">
+      </arg>
+    </method>
+    <method name="StartGeolocationWithTask">
+      <arg type="o" name="return" direction="out">
+      </arg>
+    </method>
+    <property type="a{sv}" name="GeolocationResult" access="read">
+    </property>
+    <property type="b" name="IsUTC" access="readwrite">
+    </property>
+    <property type="b" name="NTPEnabled" access="readwrite">
+    </property>
+    <property type="aa{sv}" name="TimeServersFromConfig" access="read">
+    </property>
+    <property type="aa{sv}" name="TimeSources" access="readwrite">
+    </property>
+    <property type="s" name="Timezone" access="readwrite">
+    </property>
+  </interface>
+  <interface name="org.fedoraproject.Anaconda.Modules">
+    <method name="CollectRequirements">
+      <arg type="aa{sv}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="ConfigureBootloaderWithTasks">
+      <arg type="as" name="kernel_versions" direction="in">
+      </arg>
+      <arg type="ao" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="ConfigureWithTasks">
+      <arg type="ao" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="GenerateKickstart">
+      <arg type="s" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="InstallWithTasks">
+      <arg type="ao" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="Quit">
+    </method>
+    <method name="ReadKickstart">
+      <arg type="s" name="kickstart" direction="in">
+      </arg>
+      <arg type="a{sv}" name="return" direction="out">
+      </arg>
+    </method>
+    <method name="SetLocale">
+      <arg type="s" name="locale" direction="in">
+      </arg>
+    </method>
+    <method name="TeardownWithTasks">
+      <arg type="ao" name="return" direction="out">
+      </arg>
+    </method>
+    <property type="as" name="KickstartAddons" access="read">
+    </property>
+    <property type="as" name="KickstartCommands" access="read">
+    </property>
+    <property type="as" name="KickstartSections" access="read">
+    </property>
+    <property type="b" name="Kickstarted" access="readwrite">
+    </property>
+  </interface>
+  <node name="Task"/>
+</node>

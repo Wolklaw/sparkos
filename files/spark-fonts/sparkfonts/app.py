@@ -17,7 +17,7 @@ from .core import count, home, home_short, log, reduced_motion
 from .panes import CharsPane, DetailsPane, Pick, PreviewPane, entry
 from .text import EN, t
 from .widgets import (T, Glitch, GlitchPanel, GlitchText, Mark, Segmented, Strip, WolkButton,
-                      make_table, pick_mono, style_tables)
+                      bg_key, follow, make_table, pick_mono, style, style_tables)
 
 FAMILY_LIMIT = 6000
 
@@ -43,9 +43,14 @@ class Lock(tk.Canvas):
     """A drawn padlock (fonts can't be trusted to have the glyph)."""
 
     def __init__(self, parent: tk.Misc, size: int):
-        super().__init__(parent, width=size, height=size, bg=parent.cget("bg"),
-                         highlightthickness=0, bd=0)
-        s = size
+        super().__init__(parent, width=size, height=size, highlightthickness=0, bd=0)
+        style(self, bg=bg_key(parent))
+        self.size = size
+        follow(self, self.draw)
+
+    def draw(self):
+        self.delete("all")
+        s = self.size
         self.create_arc(s * .28, s * .06, s * .72, s * .62, start=0, extent=180,
                         style="arc", outline=T["gold"], width=max(2, s // 9))
         self.create_rectangle(s * .18, s * .44, s * .82, s * .92, outline=T["gold"],
@@ -70,9 +75,10 @@ class App:
         self.pick = pick or self._pick_files
         self.windows_finder = windows_finder or winfonts.find_all
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.title(APP_NAME)
-        self.root.configure(bg=T["bg"])
+        style(self.root, bg='bg')
         try:
             self.scale = max(1.0, self.root.winfo_fpixels('1i') / 96)
         except tk.TclError:
@@ -143,20 +149,21 @@ class App:
     # ── header and toolbar ──
 
     def _header(self):
-        bar = tk.Frame(self.root, bg=T["bg"])
+        bar = style(tk.Frame(self.root), bg='bg')
         bar.pack(fill="x", padx=self.px(14), pady=(self.px(10), self.px(6)))
-        self.mark = Mark(bar, self.px(26), T["bg"])
+        self.mark = Mark(bar, self.px(26), 'bg')
         self.mark.pack(side="left")
-        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, T["bg"])
+        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, 'bg')
         self.title.pack(side="left", padx=(self.px(8), 0))
-        self.status = tk.Label(bar, text="", bg=T["bg"], fg=T["accent"], font=self.f_label)
+        self.status = style(tk.Label(bar, text="", font=self.f_label), bg='bg', fg='accent')
         self.status.pack(side="right")
         self.strip = Strip(self.root, height=2)
         self.strip.pack(fill="x")
-        self.set_status('status.loading', T["gold"])
+        self.set_status('status.loading', 'gold')
 
     def set_status(self, key: str, colour: Optional[str] = None, **kw):
-        self.status.config(text="● " + t(key, **kw), fg=colour or T["accent"])
+        self.status.config(text="● " + t(key, **kw))
+        style(self.status, fg=colour or 'accent')
         self.status_key = key
 
     def event(self, *targets, strong: bool = False):
@@ -164,16 +171,16 @@ class App:
 
     def _toolbar(self):
         px = self.px
-        box = tk.Frame(self.root, bg=T["bg"])
+        box = style(tk.Frame(self.root), bg='bg')
         box.pack(fill="x", padx=px(14), pady=(px(8), 0))
-        row1 = tk.Frame(box, bg=T["bg"])
+        row1 = style(tk.Frame(box), bg='bg')
         row1.pack(fill="x")
         self.search_var = tk.StringVar()
         self.search_entry = entry(row1, self.search_var, self.f_body, width=30)
         self.search_entry.pack(side="left", ipady=px(4), fill="x", expand=True)
         self.search_var.trace_add('write', lambda *_a: self._search_changed())
-        self.placeholder = tk.Label(self.search_entry, text=t('search.placeholder'),
-                                    bg=T["panel"], fg=T["dim"], font=self.f_body)
+        self.placeholder = style(tk.Label(self.search_entry, text=t('search.placeholder'),
+                                    font=self.f_body), bg='panel', fg='dim')
         self.placeholder.place(x=px(6), rely=0.5, anchor="w")
         self.placeholder.bind("<Button-1>", lambda _e: self.search_entry.focus_set())
         self.b_install = WolkButton(row1, t('btn.install'), self.install_dialog, self.f_label,
@@ -181,9 +188,9 @@ class App:
         self.b_install.pack(side="right", padx=(px(6), 0))
         self.b_windows = WolkButton(row1, t('btn.windows'), self.windows_dialog, self.f_label)
         self.b_windows.pack(side="right", padx=(px(6), 0))
-        self.row2 = tk.Frame(box, bg=T["bg"])
+        self.row2 = style(tk.Frame(box), bg='bg')
         self.row2.pack(fill="x", pady=(px(8), 0))
-        self.scope_holder = tk.Frame(self.row2, bg=T["bg"])
+        self.scope_holder = style(tk.Frame(self.row2), bg='bg')
         self.scope_holder.pack(side="left")
         self._scope_options = ()
         self._build_scopes()
@@ -195,8 +202,8 @@ class App:
         self.lang_pick = Pick(self.row2, t('filter.supports'), langs, '', self._lang_changed,
                               self.f_label)
         self.lang_pick.pack(side="left", padx=(px(6), 0))
-        self.count_label = tk.Label(self.row2, text='', bg=T["bg"], fg=T["muted"],
-                                    font=self.f_small)
+        self.count_label = style(tk.Label(self.row2, text='', font=self.f_small),
+                                 bg='bg', fg='muted')
         self.count_label.pack(side="right")
 
     def _build_scopes(self):
@@ -250,9 +257,9 @@ class App:
 
     def _body(self):
         px = self.px
-        body = tk.Frame(self.root, bg=T["bg"])
+        body = style(tk.Frame(self.root), bg='bg')
         body.pack(fill="both", expand=True, padx=px(14), pady=px(10))
-        left = tk.Frame(body, bg=T["bg"], width=px(330))
+        left = style(tk.Frame(body, width=px(330)), bg='bg')
         left.pack(side="left", fill="y")
         left.pack_propagate(False)
         frame, self.tree = make_table(left, ("n", "tag"), show="tree headings")
@@ -263,35 +270,34 @@ class App:
         self.tree.column("n", width=px(62), stretch=False, anchor="e")
         self.tree.column("tag", width=px(70), stretch=False)
         frame.pack(fill="both", expand=True)
-        self.tree.tag_configure("mine", foreground=T["accent"])
-        self.tree.tag_configure("opened", foreground=T["gold"])
+        follow(self.tree, self._tree_tags)
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._selected_soon())
-        self.empty = tk.Label(frame, text='', bg=T["panel"], fg=T["muted"], font=self.f_body,
-                              wraplength=px(260), justify="left")
+        self.empty = style(tk.Label(frame, text='', font=self.f_body,
+                              wraplength=px(260), justify="left"), bg='panel', fg='muted')
 
-        self.panel = GlitchPanel(body, T["bg"])
+        self.panel = GlitchPanel(body, 'bg')
         self.panel.pack(side="left", fill="both", expand=True, padx=(px(10), 0))
-        right = tk.Frame(self.panel.inner, bg=T["bg"])
+        right = style(tk.Frame(self.panel.inner), bg='bg')
         right.pack(fill="both", expand=True, padx=px(10), pady=px(8))
-        head = tk.Frame(right, bg=T["bg"])
+        head = style(tk.Frame(right), bg='bg')
         head.pack(fill="x")
-        self.name = GlitchText(head, '', self.f_title, T["bg"])
+        self.name = GlitchText(head, '', self.f_title, 'bg')
         self.name.pack(side="left")
         self.glitch.add(self.name)
-        self.chip = tk.Label(head, text='', bg=T["bg"], fg=T["muted"], font=self.f_label,
-                             highlightthickness=1, highlightbackground=T["line2"],
-                             padx=px(5), pady=px(1))
+        self.chip = style(tk.Label(head, text='', font=self.f_label, highlightthickness=1,
+                                   padx=px(5), pady=px(1)),
+                          bg='bg', fg='muted', highlightbackground='line2')
         self.chip.pack(side="left", padx=(px(8), 0))
         self.style_pick = Pick(head, t('tab.style'), [('', '')], '', self._style_changed,
                                self.f_label)
         self.style_pick.pack(side="right")
-        tabs = tk.Frame(right, bg=T["bg"])
+        tabs = style(tk.Frame(right), bg='bg')
         tabs.pack(fill="x", pady=(px(8), px(8)))
         self.tabs = Segmented(tabs, [(t('tab.preview'), 'preview'),
                                      (t('tab.chars'), 'chars'), (t('tab.details'), 'details')],
                               'preview', self.set_tab, self.f_label)
         self.tabs.pack(side="left")
-        stage = tk.Frame(right, bg=T["bg"])
+        stage = style(tk.Frame(right), bg='bg')
         stage.pack(fill="both", expand=True)
         self.pane_preview = PreviewPane(stage, self)
         self.pane_chars = CharsPane(stage, self)
@@ -300,11 +306,11 @@ class App:
                       'details': self.pane_details}
         self.pane_preview.pack(fill="both", expand=True)
 
-        actions = tk.Frame(right, bg=T["bg"])
+        actions = style(tk.Frame(right), bg='bg')
         actions.pack(fill="x", pady=(px(8), 0))
         self.lock = Lock(actions, px(18))
-        self.note = tk.Label(actions, text='', bg=T["bg"], fg=T["gold"], font=self.f_small,
-                             anchor="w", justify="left", wraplength=px(430))
+        self.note = style(tk.Label(actions, text='', font=self.f_small,
+                             anchor="w", justify="left", wraplength=px(430)), bg='bg', fg='gold')
         self.b_remove = WolkButton(actions, t('btn.remove'), self.remove_selected,
                                    self.f_label, variant="danger")
         self.b_remove.pack(side="right", padx=(px(6), 0))
@@ -510,45 +516,54 @@ class App:
             return
         if fam is None:
             self.name.set_text(os.path.basename(self.broken_path))
-            self.chip.config(text=t('tag.broken'), fg=T["pink"])
+            self.chip.config(text=t('tag.broken'))
+            style(self.chip, fg='pink')
             self.chip.pack(side="left", padx=(px(8), 0))
             self.style_pick.pack_forget()
-            self.note.config(text=t('note.broken'), fg=T["gold"])
+            self.note.config(text=t('note.broken'))
+            style(self.note, fg='gold')
             self.b_remove.set_enabled(True)
             self.b_reveal.set_enabled(True)
             self.note.pack(side="left", fill="x", expand=True)
             return
         self.name.set_text(fam.name)
         if self.scope == 'opened':
-            chip, colour = t('tag.opened'), T["gold"]
+            chip, colour = t('tag.opened'), 'gold'
         elif fam.mine and fam.system:
-            chip, colour = t('tag.mixed'), T["accent"]
+            chip, colour = t('tag.mixed'), 'accent'
         elif fam.mine:
-            chip, colour = t('tag.mine'), T["accent"]
+            chip, colour = t('tag.mine'), 'accent'
         else:
-            chip, colour = t('tag.system'), T["muted"]
-        self.chip.config(text=chip, fg=colour)
+            chip, colour = t('tag.system'), 'muted'
+        self.chip.config(text=chip)
+        style(self.chip, fg=colour)
         self.chip.pack(side="left", padx=(px(8), 0))
         opts = [(self._style_label(f), self._face_id(f)) for f in fam.faces]
         self.style_pick.set_options(opts, self._face_id(self.face))
         self.style_pick.pack(side="right")
         mine = [f for f in fam.faces if fcdata.is_user_font(f.path)]
         if self.scope == 'opened':
-            self.note.config(text=self._opened_note(), fg=T["gold"])
+            self.note.config(text=self._opened_note())
+            style(self.note, fg='gold')
             self.b_add.pack(side="right", padx=(px(6), 0))
             self.b_add.set_enabled(any(c.installable for c in self.pending))
             self.b_remove.set_enabled(False)
         elif mine:
-            self.note.config(text=t('note.mine', n=len(set(f.path for f in mine))),
-                             fg=T["muted"])
+            self.note.config(text=t('note.mine', n=len(set(f.path for f in mine))))
+            style(self.note, fg='muted')
             self.b_remove.set_enabled(True)
         else:
             reason = fcdata.removal_refusal(fam.faces[0].path)
             self.lock.pack(side="left", padx=(0, px(8)))
-            self.note.config(text=t('why_locked.' + (reason or 'other')), fg=T["gold"])
+            self.note.config(text=t('why_locked.' + (reason or 'other')))
+            style(self.note, fg='gold')
             self.b_remove.set_enabled(False)
         self.b_reveal.set_enabled(True)
         self.note.pack(side="left", fill="x", expand=True)
+
+    def _tree_tags(self):  # the list's row colours, re-read on every palette switch
+        self.tree.tag_configure("mine", foreground=T["accent"])
+        self.tree.tag_configure("opened", foreground=T["gold"])
 
     def _opened_note(self) -> str:
         refused = [c for c in self.pending if not c.installable]
@@ -635,7 +650,7 @@ class App:
 
     def _begin(self, key: str):
         self.busy += 1
-        self.set_status(key, T["gold"])
+        self.set_status(key, 'gold')
         self.event(strong=False)
 
     def _end(self):
@@ -643,7 +658,7 @@ class App:
 
     def _failed(self, why: str):
         self._end()
-        self.set_status('status.error', T["pink"])
+        self.set_status('status.error', 'pink')
         self.event(self.panel, strong=True)
         self.error(t('error.title'), t('error.install', error=why), parent=self.root)
 
@@ -672,14 +687,14 @@ class App:
                 notes += [f"{c.name}: {t('why.kept_old', family=c.family)}" for c in dupes]
         if not todo:
             self._end()
-            self.set_status('status.nothing', T["gold"])
+            self.set_status('status.nothing', 'gold')
             self.event(self.panel, strong=True)
             if notes:
                 self.warn(t('report.title_none'), "\n".join(notes[:12]) +
                           (f"\n{t('report.more', n=len(notes) - 12)}" if len(notes) > 12
                            else ''), parent=self.root)
             return
-        self.set_status('status.installing', T["gold"])
+        self.set_status('status.installing', 'gold')
 
         def job():
             try:
@@ -709,7 +724,7 @@ class App:
                 self._rebuild_pending()
             self.reload(select=families[0] if families else None)
         else:
-            self.set_status('status.error', T["pink"])
+            self.set_status('status.error', 'pink')
             self.event(self.panel, strong=True)
         if notes:
             (self.warn if not n else self.tell)(
@@ -747,7 +762,7 @@ class App:
             self.set_scope('opened')
             self.set_status('status.opened', n=len(self.pending_families))
         else:
-            self.set_status('status.nothing', T["gold"])
+            self.set_status('status.nothing', 'gold')
             self.event(strong=True)
         if notes:
             self.warn(t('report.title_none'), "\n".join(notes[:12]), parent=self.root)
@@ -784,7 +799,7 @@ class App:
         if not self.ask(title, body, parent=self.root):
             return
         self.busy += 1
-        self.set_status('status.removing', T["gold"])
+        self.set_status('status.removing', 'gold')
 
         def job():
             done, failed = store.remove(paths)
@@ -794,7 +809,7 @@ class App:
     def _removed(self, done: List[str], failed: List[Tuple[str, str]]):
         self._end()
         if failed:
-            self.set_status('status.error', T["pink"])
+            self.set_status('status.error', 'pink')
             self.event(self.panel, strong=True)
             self.error(t('error.title'), "\n".join(
                 f"{os.path.basename(p)}: {self.why_locked(p, why)}" for p, why in failed[:8]),
@@ -824,7 +839,7 @@ class App:
     # ── dropping files on the window ──
 
     def _xdnd_over(self, x: int, y: int, action: str) -> bool:
-        self.set_status('status.drop', T["gold"])
+        self.set_status('status.drop', 'gold')
         return True
 
     def _xdnd_leave(self) -> None:

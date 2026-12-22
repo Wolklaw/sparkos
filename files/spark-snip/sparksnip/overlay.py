@@ -14,7 +14,7 @@ from PIL import Image, ImageTk
 from . import APP_NAME, MODES
 from .core import Box, Monitor, bounding_box, language_short, log, screen_to_image
 from .text import t
-from .widgets import T
+from .widgets import T, follow, style
 
 if TYPE_CHECKING:
     from .app import App
@@ -68,10 +68,10 @@ class SnipOverlay:
     # building
     @staticmethod
     def _cross_line(win: tk.Toplevel, w: int, h: int) -> tk.Canvas:
-        line = tk.Canvas(win, width=w, height=h, bg=T["bg"], highlightthickness=0, bd=0,
-                         cursor="crosshair")
-        line.create_line(0, 0, w if w > 1 else 0, h if h > 1 else 0, fill=T["line2"],
-                         dash=(4, 4))
+        line = style(tk.Canvas(win, width=w, height=h, highlightthickness=0, bd=0,
+                               cursor="crosshair"), bg='bg')
+        stroke = line.create_line(0, 0, w if w > 1 else 0, h if h > 1 else 0, dash=(4, 4))
+        follow(line, lambda: line.itemconfigure(stroke, fill=T["line2"]))
         return line
 
     def _make_screen(self, monitor: Monitor) -> _Screen:
@@ -79,15 +79,16 @@ class SnipOverlay:
         win = tk.Toplevel(self.app.root)
         win.withdraw()
         win.title(f"{APP_NAME} capture")
-        win.configure(bg=T["bg"])
+        style(win, bg='bg')
         win.geometry(f"{w}x{h}+{x}+{y}")
         box = screen_to_image(monitor.box, self.desktop, self.shot.size)
         bright = self.shot.crop(box)
         if bright.size != (w, h):
             bright = bright.resize((w, h), Image.Resampling.BILINEAR)
+        # content: the frozen screen, pulled towards the background colour it opened with
         dim = Image.blend(bright, Image.new('RGB', bright.size, T["bg"]), DIM)
-        canvas = tk.Canvas(win, width=w, height=h, bg=T["bg"], highlightthickness=0, bd=0,
-                           cursor="crosshair")
+        canvas = style(tk.Canvas(win, width=w, height=h, highlightthickness=0, bd=0,
+                                 cursor="crosshair"), bg='bg')
         canvas.pack(fill="both", expand=True)
         dim_photo = ImageTk.PhotoImage(dim, master=win)
         canvas.create_image(0, 0, anchor="nw", image=dim_photo)
@@ -114,6 +115,7 @@ class SnipOverlay:
         screen = _Screen(win, canvas, monitor, bright, [dim_photo], items)
         if monitor == self.hint_on:
             self._draw_hint(screen)
+        follow(win, lambda: self._restyle(screen))
 
         def at(e):          # the pointer sits on a crosshair line most of the time
             if e.widget is canvas:
@@ -143,6 +145,24 @@ class SnipOverlay:
         win.update_idletasks()
         return screen
 
+    def _restyle(self, screen: _Screen):
+        """Repaint the selection chrome and the hint chip after a theme or glitch switch (the
+        frozen screen itself is content and stays)."""
+        c, items = screen.canvas, screen.items
+        slip = T.glitch
+        c.itemconfigure(items["ghost_a"], outline=T["ch_a"] if slip else T["accent"])
+        c.itemconfigure(items["ghost_b"], outline=T["ch_b"] if slip else T["accent"])
+        c.itemconfigure(items["frame"], outline=T["accent"])
+        for item in items["corners"]:
+            c.itemconfigure(item, fill=T["accent"])
+        c.itemconfigure(items["size_bg"], fill=T["panel"], outline=T["line2"])
+        c.itemconfigure(items["size"], fill=T["text"])
+        if not slip:
+            for item in (items["ghost_a"], items["ghost_b"]):
+                c.itemconfigure(item, state="hidden")
+        if items["hint_box"]:
+            self._draw_hint(screen)
+
     def _instructions(self) -> str:
         if self.mode == "text":
             return t('overlay.text', lang=language_short(self.app.ocr.lang))
@@ -169,7 +189,7 @@ class SnipOverlay:
         x = x0 + pad_x
         ghosts = [c.create_text(x + dx, cy, text=title, anchor="w", font=font, fill=colour,
                                 tags=("hint",))
-                  for dx, colour in ((-2, T["ch_a"]), (2, T["ch_b"]))]
+                  for dx, colour in ((-2, T["ch_a"]), (2, T["ch_b"]))] if T.glitch else []
         main = c.create_text(x, cy, text=title, anchor="w", font=font, fill=T["text"],
                              tags=("hint",))
         screen.items["hint"] = (ghosts, main, x, cy)
@@ -216,6 +236,8 @@ class SnipOverlay:
         if self.finished or "hint" not in screen.items:
             return
         ghosts, main, x, y = screen.items["hint"]
+        if len(ghosts) < 2:                 # glitch is off: the chip does not tear
+            return
         c = screen.canvas
         try:
             if i < 6:
@@ -350,7 +372,9 @@ class SnipOverlay:
                                           ((wx0, wy0, 1, 1), (wx1, wy0, -1, 1),
                                            (wx0, wy1, 1, -1), (wx1, wy1, -1, -1))):
             c.coords(item, cx, cy + dy * arm, cx, cy, cx + dx * arm, cy)
-        for item in (items["ghost_a"], items["ghost_b"], items["frame"], *items["corners"]):
+        for item in (items["ghost_a"], items["ghost_b"]):
+            c.itemconfigure(item, state="normal" if T.glitch else "hidden")
+        for item in (items["frame"], *items["corners"]):
             c.itemconfigure(item, state="normal")
         if label_sel is None:
             c.itemconfigure(items["size"], state="hidden")

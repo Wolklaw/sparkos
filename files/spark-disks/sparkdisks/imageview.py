@@ -15,7 +15,7 @@ from .model import Node, removable_drive
 from .text import t
 from .ui import make_table
 from .viewkit import View, error_text, size_text
-from .widgets import T, Toggle
+from .widgets import T, Toggle, follow, style
 
 
 class ImageView(View):
@@ -27,20 +27,20 @@ class ImageView(View):
         self.progress: Tuple[str, int, int] = ('', 0, 0)
         self.writing = False
         self.verify = True
-        pad = tk.Frame(self, bg=T["bg"])
+        pad = style(tk.Frame(self), bg='bg')
         pad.pack(fill="both", expand=True, padx=px(14), pady=px(12))
         self.heading(pad, t("image.heading")).pack(anchor="w")
         self.note(pad, t("image.note"), px(900)).pack(anchor="w", pady=(0, px(8)))
 
         self.heading(pad, t("image.file")).pack(anchor="w")
-        row = tk.Frame(pad, bg=T["bg"])
+        row = style(tk.Frame(pad), bg='bg')
         row.pack(fill="x", pady=(px(3), px(8)))
         self.path_var = tk.StringVar()
         self.path_var.trace_add("write", lambda *_: self._buttons())
-        self.entry = tk.Entry(row, textvariable=self.path_var, bg=T["out_bg"], fg=T["text"],
-                              insertbackground=T["accent"], relief="flat", highlightthickness=1,
-                              highlightbackground=T["line2"], highlightcolor=T["accent"],
-                              font=app.font(9, False))
+        self.entry = style(tk.Entry(row, textvariable=self.path_var, relief="flat",
+                                    highlightthickness=1, font=app.font(9, False)),
+                           bg='out_bg', fg='text', insertbackground='accent',
+                           highlightbackground='line2', highlightcolor='accent')
         self.entry.pack(side="left", fill="x", expand=True, ipady=px(3))
         self.browse_button = self.button(row, t("btn.browse"), self.browse)
         self.browse_button.pack(side="left", padx=(px(8), 0))
@@ -58,18 +58,19 @@ class ImageView(View):
         self.tree.bind("<<TreeviewSelect>>", lambda _e: self._buttons())
         self.none = self.note(pad, t("image.no_stick"), px(900))
 
-        opts = tk.Frame(pad, bg=T["bg"])
+        opts = style(tk.Frame(pad), bg='bg')
         opts.pack(fill="x", pady=(px(10), 0))
         self.verify_toggle = Toggle(opts, t("image.verify"), True, self._set_verify, app.font(8))
         self.verify_toggle.pack(side="left")
 
-        self.bar = tk.Canvas(pad, height=px(10), bg=T["panel"], highlightthickness=1,
-                             highlightbackground=T["line"], bd=0)
+        self.bar = style(tk.Canvas(pad, height=px(10), highlightthickness=1, bd=0),
+                         bg='panel', highlightbackground='line')
         self.bar.pack(fill="x", pady=(px(14), px(4)))
         self.bar.bind("<Configure>", lambda _e: self._draw())
+        follow(self.bar, self._draw)
         self.state = self.note(pad, "", px(900))
         self.state.pack(anchor="w")
-        buttons = tk.Frame(pad, bg=T["bg"])
+        buttons = style(tk.Frame(pad), bg='bg')
         buttons.pack(fill="x", pady=(px(8), 0))
         self.write_button = self.button(buttons, t("btn.write"), self.write, "danger")
         self.write_button.pack(side="left")
@@ -129,19 +130,19 @@ class ImageView(View):
             return
         verdict = safety.check('write_image', target, app.disks)
         if not verdict.allowed:
-            app.set_status(t(verdict.key, **verdict.args), T["pink"], hold_ms=10000)
+            app.set_status(t(verdict.key, **verdict.args), 'pink', hold_ms=10000)
             app.glitch.now(app.title, strong=True)
             return
         try:
             imagewrite.check_image(image)
         except Exception as exc:
-            app.set_status(error_text(exc), T["pink"], hold_ms=10000)
+            app.set_status(error_text(exc), 'pink', hold_ms=10000)
             app.glitch.now(app.title, strong=True)
             return
         size = imagewrite.image_size(image)
         if size and size > target.size:
             app.set_status(t("bad.image_big", image=size_text(size), drive=size_text(target.size)),
-                           T["pink"], hold_ms=10000)
+                           'pink', hold_ms=10000)
             app.glitch.now(app.title, strong=True)
             return
         facts = [(t("fact.image"), os.path.basename(image)),
@@ -171,7 +172,8 @@ class ImageView(View):
             return imagewrite.write_image(app.ops, app.backend, image, path, report, cancel, verify)
 
         def after(_value) -> None:
-            self.state.config(text=t("image.done"), fg=T["accent"])
+            self.state.config(text=t("image.done"))
+            style(self.state, fg='accent')
 
         self._poll()
         app.run_change(t("status.writing"), job, t("done.written"), after)
@@ -196,7 +198,8 @@ class ImageView(View):
     def stop(self) -> None:
         if self.writing:
             self.cancel.set()
-            self.state.config(text=t("image.stopping"), fg=T["gold"])
+            self.state.config(text=t("image.stopping"))
+            style(self.state, fg='gold')
 
     def _draw(self) -> None:
         phase, done, total = self.progress
@@ -205,10 +208,7 @@ class ImageView(View):
         if not phase:
             return
         fraction = (done / total) if total else 0.0
-        if phase == 'verify':
-            colour = T["ch_b"]
-        else:
-            colour = T["accent"]
+        colour = T['sky'] if phase == 'verify' else T['accent']
         if total:
             self.bar.create_rectangle(0, 0, int(width * min(1.0, fraction)), height, fill=colour,
                                       width=0)
@@ -220,4 +220,5 @@ class ImageView(View):
             self.bar.create_rectangle(int(width * step / 20), 0, int(width * (step + 2) / 20),
                                       height, fill=colour, width=0)
             text = t(f"image.{phase}_unknown", done=size_text(done))
-        self.state.config(text=text, fg=T["text"])
+        self.state.config(text=text)
+        style(self.state, fg='text')

@@ -1,0 +1,200 @@
+{
+  "call": "task_signals_progress_changed",
+  "status": "PASS",
+  "args": {
+    "tasks": [
+      "/org/fedoraproject/Anaconda/Boss/Task/2"
+    ]
+  },
+  "reply": [
+    {
+      "task": "/org/fedoraproject/Anaconda/Boss/Task/2",
+      "progress": [
+        [
+          0,
+          "Configuration de l'environnement d'installation"
+        ],
+        [
+          1,
+          ""
+        ],
+        [
+          1,
+          "Configuration du stockage"
+        ],
+        [
+          1,
+          "Redimensionnement du système de fichiers de /dev/nvme0n1p3"
+        ],
+        [
+          1,
+          "Création de ext4 sur /dev/nvme0n1p4"
+        ],
+        [
+          1,
+          "Création de btrfs sur /dev/nvme0n1p5"
+        ],
+        [
+          1,
+          "Création de btrfs sur /dev/nvme0n1p5"
+        ],
+        [
+          1,
+          "Création de btrfs sur /dev/nvme0n1p5"
+        ],
+        [
+          1,
+          "Création de btrfs sur /dev/nvme0n1p5"
+        ],
+        [
+          2,
+          ""
+        ],
+        [
+          2,
+          "Exécution des scripts de pré-installation"
+        ],
+        [
+          3,
+          ""
+        ],
+        [
+          3,
+          "Exécution des tâches de pré-installation"
+        ],
+        [
+          4,
+          ""
+        ],
+        [
+          4,
+          "Installation des logiciels"
+        ],
+        [
+          4,
+          "Début du déploiement : ghcr.io/wolklaw/sparkos:stable"
+        ],
+        [
+          4,
+          "Déploiement achevé : ghcr.io/wolklaw/sparkos:stable"
+        ],
+        [
+          5,
+          ""
+        ],
+        [
+          5,
+          "Configuration du stockage"
+        ],
+        [
+          6,
+          ""
+        ],
+        [
+          6,
+          "Installation du bootloader"
+        ],
+        [
+          7,
+          ""
+        ],
+        [
+          7,
+          "Exécution des tâches de configuration postinstallation"
+        ],
+        [
+          8,
+          ""
+        ],
+        [
+          8,
+          "Importation des certificats"
+        ],
+        [
+          9,
+          ""
+        ],
+        [
+          9,
+          "Configuration du système installé"
+        ],
+        [
+          10,
+          ""
+        ],
+        [
+          10,
+          "Écriture de la configuration réseau"
+        ],
+        [
+          11,
+          ""
+        ],
+        [
+          11,
+          "Création des utilisateurs"
+        ],
+        [
+          12,
+          ""
+        ],
+        [
+          12,
+          "Configuration des modules complémentaires"
+        ],
+        [
+          13,
+          ""
+        ],
+        [
+          13,
+          "Génération de l'initramfs"
+        ],
+        [
+          14,
+          ""
+        ],
+        [
+          15,
+          ""
+        ],
+        [
+          16,
+          ""
+        ],
+        [
+          17,
+          ""
+        ],
+        [
+          17,
+          "Enregistrement des fichiers de configuration et kickstart"
+        ],
+        [
+          18,
+          ""
+        ],
+        [
+          18,
+          "Exécution des scripts postinstallation"
+        ],
+        [
+          19,
+          ""
+        ],
+        [
+          19,
+          "Finalisation de l'installation"
+        ],
+        [
+          20,
+          ""
+        ],
+        [
+          48,
+          "Terminé !"
+        ]
+      ]
+    }
+  ]
+}

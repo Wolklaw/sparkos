@@ -1,0 +1,9 @@
+{
+  "call": "boss_pending_error_message",
+  "status": "PASS",
+  "args": {
+    "path": "/org/fedoraproject/Anaconda/Boss",
+    "interface": "org.fedoraproject.Anaconda.Boss"
+  },
+  "reply": ""
+}

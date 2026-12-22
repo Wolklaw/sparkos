@@ -1,0 +1,17 @@
+{
+  "call": "storage_set_passphrase",
+  "status": "PASS",
+  "args": [
+    "<redacted>"
+  ],
+  "reply": null,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/Partitioning/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.Partitioning.Automatic",
+    "method": "SetPassphrase",
+    "in_sig": "s",
+    "out_sig": "",
+    "reply_type": null
+  }
+}

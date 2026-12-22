@@ -17,7 +17,7 @@ from .fw import Firewall, Network, Snapshot, Zone
 from .log import cache_dir, config_dir, log
 from .text import t
 from .ui import TabBar, style_tables
-from .widgets import T, Glitch, GlitchText, Mark, Strip, WolkButton, pick_mono
+from .widgets import T, style, Glitch, GlitchText, Mark, Strip, WolkButton, pick_mono
 
 TABS = ("overview", "rules", "ports")
 HELPER = "/usr/libexec/spark-firewall-helper"
@@ -113,6 +113,7 @@ class App:
     def __init__(self, firewall: Optional[Firewall] = None, tab: Optional[str] = None,
                  sender: Optional[Sender] = None):
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
         self.scale = self._detect_scale()
@@ -204,42 +205,39 @@ class App:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb) -> None:
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(t("status.crashed"), T["pink"])
+        self.set_status(t("status.crashed"), 'pink')
         self.glitch.now(self.title, strong=True)
 
     def _build(self) -> None:
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(760), px(520))
         icon = self._load_icon()
         if icon is not None:
             root.iconphoto(True, icon)
             self._icon = icon
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK FIREWALL", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="", bg=bg, fg=T["accent"], font=self.font(7), anchor="w")
+        self.status = style(tk.Label(col, text="", font=self.font(7), anchor="w"), bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7),
+                 padx=px(6), pady=px(2), highlightthickness=1), bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
         self.tabs = TabBar(root, [(k, t(f"tab.{k}")) for k in TABS], self.show, self.font(9), px)
         self.tabs.pack(fill="x", padx=px(10), pady=(px(6), 0))
-        tk.Frame(root, bg=T["line"], height=1).pack(fill="x")
+        style(tk.Frame(root, height=1), bg='line').pack(fill="x")
         # The Apply bar sits under the pages and only shows while changes are waiting
-        self.bar = tk.Frame(root, bg=T["panel"], highlightthickness=1,
-                            highlightbackground=T["line2"])
-        self.bar_text = tk.Label(self.bar, text="", font=self.font(8), fg=T["gold"],
-                                 bg=T["panel"], anchor="w")
+        self.bar = style(tk.Frame(root, highlightthickness=1), bg='panel', highlightbackground='line2')
+        self.bar_text = style(tk.Label(self.bar, text="", font=self.font(8), anchor="w"), fg='gold', bg='panel')
         self.bar_text.pack(side="left", padx=px(12), pady=px(8))
         self.apply_button = WolkButton(self.bar, t("apply.apply"), self.apply, self.font(8),
                                        "primary", padx=px(12), pady=px(5))
@@ -247,9 +245,9 @@ class App:
         self.revert_button = WolkButton(self.bar, t("apply.revert"), self.revert, self.font(8),
                                         "ghost", padx=px(12), pady=px(5))
         self.revert_button.pack(side="right", pady=px(6))
-        self.body = tk.Frame(root, bg=bg)
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True)
-        self.set_status(t("status.watching"), T["accent"])
+        self.set_status(t("status.watching"), 'accent')
         geometry = self.settings.get("geometry")
         if isinstance(geometry, str) and re.fullmatch(r"\d+x\d+(\+-?\d+\+-?\d+)?", geometry):
             root.geometry(geometry)
@@ -269,13 +267,14 @@ class App:
         return None
 
     def set_status(self, text: str, colour: str = "", hold_ms: int = 0) -> None:
-        self.status.config(text="● " + text.upper(), fg=colour or T["accent"])
+        self.status.config(text="● " + text.upper())
+        style(self.status, fg=colour or 'accent')
         if self._status_id:
             self.root.after_cancel(self._status_id)
             self._status_id = None
         if hold_ms:
             self._status_id = self.root.after(
-                hold_ms, lambda: self.set_status(t("status.watching"), T["accent"]))
+                hold_ms, lambda: self.set_status(t("status.watching"), 'accent'))
 
     # — background work: one thread at a time, results handled on the UI thread —
     def work(self, fn: Callable[[], Any], done: Callable[[Any, Optional[BaseException]], None]):
@@ -416,21 +415,21 @@ class App:
             return
         self.busy = True
         self.apply_button.set_enabled(False)
-        self.set_status(status, T["gold"])
+        self.set_status(status, 'gold')
 
         def done(_value, error) -> None:
             self.busy = False
             self.fail = None
             if error is None:
                 on_ok()
-                self.set_status(t("status.done"), T["accent"], hold_ms=4000)
+                self.set_status(t("status.done"), 'accent', hold_ms=4000)
                 self.glitch.now(self.title)
             elif isinstance(error, PermissionError):
-                self.set_status(t("status.cancelled"), T["gold"], hold_ms=5000)
+                self.set_status(t("status.cancelled"), 'gold', hold_ms=5000)
             else:
                 log.error("the firewall change failed: %s", error)
                 self.fail = str(error)
-                self.set_status(t("status.failed"), T["pink"], hold_ms=8000)
+                self.set_status(t("status.failed"), 'pink', hold_ms=8000)
                 self.glitch.now(self.title, self.mark, strong=True)
             self.read()
             self.changed()

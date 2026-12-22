@@ -18,7 +18,7 @@ from . import raw
 from .core import (Photo, PhotoError, clamp_center, fit_scale, flatten, human_size, log,
                    move_to_trash, visible_region)
 from .text import tr
-from .widgets import T, IconButton, Segmented, Toggle, WolkButton
+from .widgets import T, bg_key, follow, style, IconButton, Segmented, Toggle, WolkButton
 
 ZOOM_STEPS = (0.05, 0.1, 0.15, 0.2, 0.25, 0.33, 0.5, 0.67, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0,
               6.0, 8.0, 12.0, 16.0, 24.0, 32.0)
@@ -33,28 +33,29 @@ class PhotoView(tk.Frame):
     kind = 'photo'
 
     def __init__(self, app, path: str, playlist: List[str], slideshow: bool = False):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         self.files = playlist
         self.index = playlist.index(path) if path in playlist else 0
         px = app.px
-        self.canvas = tk.Canvas(self, bg=T["out_bg"], highlightthickness=0, bd=0)
+        self.canvas = style(tk.Canvas(self, highlightthickness=0, bd=0), bg='out_bg')
         self.canvas.pack(fill="both", expand=True)
-        self.bar = tk.Frame(self, bg=T["panel"])
+        self.bar = style(tk.Frame(self), bg='panel')
         self.bar.pack(fill="x")
-        tk.Frame(self.bar, bg=T["line"], height=1).pack(fill="x", side="top")
-        inner = tk.Frame(self.bar, bg=T["panel"])
+        style(tk.Frame(self.bar, height=1), bg='line').pack(fill="x", side="top")
+        inner = style(tk.Frame(self.bar), bg='panel')
         inner.pack(fill="x", padx=px(10), pady=px(6))
         size = px(30)
         self.buttons: Dict[str, IconButton] = {}
         for name, cmd in (("prev", self.prev), ("next", self.next)):
             self.buttons[name] = IconButton(inner, name, cmd, size, tip=tr(f'tip.{name}'))
             self.buttons[name].pack(side="left")
-        self.info = tk.Label(inner, text="", bg=T["panel"], fg=T["text"], font=app.font(8),
-                             anchor="w")
+        self.info = style(tk.Label(inner, text="", font=app.font(8),
+                             anchor="w"), bg='panel', fg='text')
         self.info.pack(side="left", padx=(px(10), 0))
-        self.facts = tk.Label(inner, text="", bg=T["panel"], fg=T["muted"],
-                              font=app.font(7, False), anchor="w")
+        self.facts = style(tk.Label(inner, text="",
+                              font=app.font(7, False), anchor="w"), bg='panel', fg='muted')
         self.facts.pack(side="left", padx=(px(10), 0), fill="x", expand=True)
         for name, cmd in (("fullscreen", app.toggle_fullscreen), ("trash", self.trash),
                           ("slideshow", self.toggle_slideshow), ("edit", self.start_edit),
@@ -62,8 +63,8 @@ class PhotoView(tk.Frame):
                           ("fit", self.fit), ("zoom_out", lambda: self.zoom_step(-1))):
             self.buttons[name] = IconButton(inner, name, cmd, size, tip=tr(f'tip.{name}'))
             self.buttons[name].pack(side="right")
-        self.zoom_label = tk.Label(inner, text="", bg=T["panel"], fg=T["accent"],
-                                   font=app.font(8), width=6, anchor="e")
+        self.zoom_label = style(tk.Label(inner, text="",
+                                   font=app.font(8), width=6, anchor="e"), bg='panel', fg='accent')
         self.zoom_label.pack(side="right", padx=(0, px(6)))
         self._build_edit_bar()
 
@@ -98,6 +99,7 @@ class PhotoView(tk.Frame):
 
         c = self.canvas
         c.bind("<Configure>", lambda _e: self.render())
+        follow(c, self._look)
         c.bind("<ButtonPress-1>", self._press)
         c.bind("<B1-Motion>", self._move)
         c.bind("<ButtonRelease-1>", lambda _e: self._end_drag())
@@ -237,7 +239,8 @@ class PhotoView(tk.Frame):
         count = f"  {self.index + 1} / {len(self.files)}" if len(self.files) > 1 else ""
         self.info.config(text=os.path.basename(path) + count)
         if self.photo is None:
-            self.facts.config(text=tr('photo.unreadable'), fg=T["pink"])
+            self.facts.config(text=tr('photo.unreadable'))
+            style(self.facts, fg='pink')
             return
         w, h = self._image().size if not self.editing else \
             ed.rotated_size(self.photo.size, self.edits.rotation)
@@ -254,7 +257,8 @@ class PhotoView(tk.Frame):
             parts.append(tr('photo.frames', n=len(self.photo.frames)))
         if self.rotation and not self.editing:
             parts.append(tr('photo.rotated_view'))
-        self.facts.config(text="  ·  ".join(p for p in parts if p), fg=T["muted"])
+        self.facts.config(text="  ·  ".join(p for p in parts if p))
+        style(self.facts, fg='muted')
 
     def _image(self) -> Image.Image:
         if self.editing:
@@ -269,6 +273,11 @@ class PhotoView(tk.Frame):
         return self._rotated[self.rotation]
 
     # ── drawing ──
+    def _look(self):
+        """The picture sits on the canvas colour and the edit overlay reads T: draw again."""
+        self._edit_view = None
+        self.render()
+
     def _view(self) -> Tuple[int, int]:
         return max(1, self.canvas.winfo_width()), max(1, self.canvas.winfo_height())
 
@@ -450,11 +459,11 @@ class PhotoView(tk.Frame):
             self.after_cancel(self._slide_id)
             self._slide_id = None
             self.buttons["slideshow"].set_icon("slideshow")
-            self.app.set_status(tr('status.slideshow_off'), T["muted"])
+            self.app.set_status(tr('status.slideshow_off'), 'muted')
         elif len(self.files) > 1 and not self.editing:
             self._slide_id = self.after(SLIDE_MS, self._slide)
             self.buttons["slideshow"].set_icon("pause")
-            self.app.set_status(tr('status.slideshow'), T["accent"])
+            self.app.set_status(tr('status.slideshow'), 'accent')
 
     def _slide(self):
         self.next()
@@ -469,14 +478,14 @@ class PhotoView(tk.Frame):
             return
         problem = move_to_trash(path)
         if problem:
-            self.app.set_status(tr('status.trash_failed'), T["pink"])
+            self.app.set_status(tr('status.trash_failed'), 'pink')
             self.app.glitch.now(self.app.title, strong=True)
             messagebox.showerror(tr('trash.title'), problem, parent=self)
             return
         log.info("moved to trash: %s", path)
         self.cache.pop(path, None)
         del self.files[self.index]
-        self.app.set_status(tr('status.trashed'), T["accent"])
+        self.app.set_status(tr('status.trashed'), 'accent')
         if not self.files:
             self.app.show_home('photo')
         else:
@@ -485,16 +494,16 @@ class PhotoView(tk.Frame):
     # ── editing ──
     def _build_edit_bar(self):
         app, px = self.app, self.app.px
-        self.edit_bar = tk.Frame(self, bg=T["panel"])
-        tk.Frame(self.edit_bar, bg=T["line"], height=1).pack(fill="x", side="top")
-        row1 = tk.Frame(self.edit_bar, bg=T["panel"])
+        self.edit_bar = style(tk.Frame(self), bg='panel')
+        style(tk.Frame(self.edit_bar, height=1), bg='line').pack(fill="x", side="top")
+        row1 = style(tk.Frame(self.edit_bar), bg='panel')
         row1.pack(fill="x", padx=px(10), pady=(px(6), 0))
         IconButton(row1, "rotate_ccw", lambda: self.edit_rotate(False), px(30),
                    tip=tr('tip.rotate_left')).pack(side="left")
         IconButton(row1, "rotate", lambda: self.edit_rotate(True), px(30),
                    tip=tr('tip.rotate_right')).pack(side="left", padx=(0, px(12)))
-        tk.Label(row1, text=tr('edit.crop'), bg=T["panel"], fg=T["dim"],
-                 font=app.font(7)).pack(side="left", padx=(0, px(6)))
+        style(tk.Label(row1, text=tr('edit.crop'),
+                 font=app.font(7)), bg='panel', fg='dim').pack(side="left", padx=(0, px(6)))
         self.ratio_switch = Segmented(row1, [(tr(f'crop.{k}') if k in ('free', 'original') else k, k)
                                              for k, _w, _h in ed.RATIOS], 'free',
                                       self.set_ratio, app.font(8))
@@ -502,10 +511,10 @@ class PhotoView(tk.Frame):
         self.enhance_toggle = Toggle(row1, tr('edit.enhance'), False, self.set_enhance,
                                      app.font(8))
         self.enhance_toggle.pack(side="left", padx=(px(12), 0))
-        row2 = tk.Frame(self.edit_bar, bg=T["panel"])
+        row2 = style(tk.Frame(self.edit_bar), bg='panel')
         row2.pack(fill="x", padx=px(10), pady=px(6))
-        self.edit_hint = tk.Label(row2, text=tr('edit.hint'), bg=T["panel"], fg=T["muted"],
-                                  font=app.font(7, False), anchor="w")
+        self.edit_hint = style(tk.Label(row2, text=tr('edit.hint'),
+                                  font=app.font(7, False), anchor="w"), bg='panel', fg='muted')
         self.edit_hint.pack(side="left", fill="x", expand=True)
         self.save_button = WolkButton(row2, tr('edit.save_copy'), lambda: self.save_edit(False),
                                       app.font(8), variant="primary", padx=px(10), pady=px(3))
@@ -540,7 +549,7 @@ class PhotoView(tk.Frame):
         self._paint_edit_state()
         self._update_info()
         self.render()
-        self.app.set_status(tr('status.editing'), T["accent"])
+        self.app.set_status(tr('status.editing'), 'accent')
 
     def _leave_edit(self):
         self.editing = False
@@ -557,7 +566,7 @@ class PhotoView(tk.Frame):
         self._leave_edit()
         self._update_info()
         self.render()
-        self.app.set_status(tr('status.edit_cancelled'), T["muted"])
+        self.app.set_status(tr('status.edit_cancelled'), 'muted')
         return True
 
     def reset_edit(self):
@@ -661,8 +670,9 @@ class PhotoView(tk.Frame):
                 gy = by0 + (by1 - by0) * i / 3
                 c.create_line(gx, by0, gx, by1, fill=T["line2"], tags="crop")
                 c.create_line(bx0, gy, bx1, gy, fill=T["line2"], tags="crop")
-        c.create_rectangle(bx0 - 1, by0, bx1 - 1, by1, outline=T["ch_a"], tags="crop")
-        c.create_rectangle(bx0 + 1, by0, bx1 + 1, by1, outline=T["ch_b"], tags="crop")
+        if T.glitch:
+            c.create_rectangle(bx0 - 1, by0, bx1 - 1, by1, outline=T["ch_a"], tags="crop")
+            c.create_rectangle(bx0 + 1, by0, bx1 + 1, by1, outline=T["ch_b"], tags="crop")
         c.create_rectangle(bx0, by0, bx1, by1, outline=T["accent"], width=2, tags="crop")
         h = self.app.px(4)
         for hx, hy in ((bx0, by0), (bx1, by0), (bx0, by1), (bx1, by1)):
@@ -728,7 +738,7 @@ class PhotoView(tk.Frame):
                 parent=self):
             return
         photo = self.photo
-        self.app.set_status(tr('status.saving'), T["accent"])
+        self.app.set_status(tr('status.saving'), 'accent')
         self.update_idletasks()
         if photo.raw and photo.needs_decode:
             full = raw.decode(path)                 # save from the developed photo, not the preview
@@ -740,7 +750,7 @@ class PhotoView(tk.Frame):
             saved = ed.save(result, path, photo.format, photo.exif, photo.icc, replace=replace)
         except (OSError, ValueError) as exc:
             log.exception("could not save the edit of %s", path)
-            self.app.set_status(tr('status.save_failed'), T["pink"])
+            self.app.set_status(tr('status.save_failed'), 'pink')
             self.app.glitch.now(self.app.title, strong=True)
             messagebox.showerror(tr('edit.save_copy'), tr('edit.save_failed', error=exc),
                                  parent=self)
@@ -750,7 +760,7 @@ class PhotoView(tk.Frame):
         self._ready.pop(saved, None)            # a preload from before the save is out of date
         if saved not in self.files:
             self.files.insert(self.index + 1, saved)
-        self.app.set_status(tr('status.saved_as', name=os.path.basename(saved)), T["accent"])
+        self.app.set_status(tr('status.saved_as', name=os.path.basename(saved)), 'accent')
         self.app.glitch.now(self.app.title)
         self.show(self.files.index(saved))
 

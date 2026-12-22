@@ -1,0 +1,16 @@
+{
+  "call": "timezone_set_is_utc",
+  "status": "PASS",
+  "args": {
+    "property": "IsUTC",
+    "value": false
+  },
+  "reply": false,
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Timezone",
+    "path": "/org/fedoraproject/Anaconda/Modules/Timezone",
+    "interface": "org.fedoraproject.Anaconda.Modules.Timezone",
+    "property": "IsUTC",
+    "variant_type": "b"
+  }
+}

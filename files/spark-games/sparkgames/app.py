@@ -19,6 +19,7 @@ from . import (anticheat, bottles, clients, gamepad, heroic, itch, jobs, launch,
 from .core import (Game, home, load_settings, log, mtime, open_uri, reduced_motion,
                    save_settings, setup_logging, spawn, which)
 from .strings import tr
+from .widgets import T, style
 
 STORE_DESKTOP = 'dev.wolklaw.SparkStore.desktop'
 FOCUS_CHECK = 2.0          # seconds between looks at the launchers' files on window focus
@@ -88,6 +89,7 @@ class App:
                 pass
         self.scan_home = scan_home
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
         self.scale = detect_scale(self.root)
@@ -161,37 +163,35 @@ class App:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         from . import dialogs as messagebox
-        from .widgets import T
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(tr('went_wrong'), T["pink"])
+        self.set_status(tr('went_wrong'), 'pink')
         self.glitch.now(self.title, strong=True)
         messagebox.showerror(APP_NAME, tr('err_unexpected', detail=exc_value), parent=self.root)
 
     # window
     def _build(self):
-        from .widgets import T, GlitchText, IconButton, Mark, Strip
+        from .widgets import GlitchText, IconButton, Mark, Strip
         tk = self.tk
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self._on_close)
         root.minsize(px(640), px(460))
 
-        self.head = tk.Frame(root, bg=bg)
+        self.head = style(tk.Frame(root), bg=bg)
         self.head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.back = IconButton(self.head, "back", self.go_back, px(30), tip=tr('back'))
         self.mark = Mark(self.head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(self.head, bg=bg)
+        col = style(tk.Frame(self.head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, tr('title'), self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text=f"● {tr('ready')}", bg=bg, fg=T["accent"],
-                               font=self.font(7))
+        self.status = style(tk.Label(col, text=f"● {tr('ready')}",
+                               font=self.font(7)), bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(self.head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(self.head, text=f"V{VERSION}", font=self.font(7),
+                 padx=px(6), pady=px(2), highlightthickness=1), bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
         IconButton(self.head, "settings", self.show_settings, px(28),
                    tip=tr('tip_settings')).pack(side="right", padx=(0, px(10)))
         IconButton(self.head, "rescan", self.rescan, px(28),
@@ -200,7 +200,7 @@ class App:
                    tip=tr('tip_big')).pack(side="right", padx=(0, px(4)))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
-        self.body = tk.Frame(root, bg=bg)
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True)
 
         root.bind("<KeyPress>", self._key)
@@ -213,8 +213,8 @@ class App:
             root.geometry(f"{w}x{h}")
 
     def set_status(self, text: str, colour: Optional[str] = None, hold_ms: int = 2500):
-        from .widgets import T
-        self.status.config(text=f"● {text}", fg=colour or T["accent"])
+        self.status.config(text=f"● {text}")
+        style(self.status, fg=colour or 'accent')
         if self.big is not None and text != tr('scanning'):
             self.big.toast(text, colour, hold_ms)
         if self._status_id:
@@ -222,14 +222,14 @@ class App:
         self._status_id = self.root.after(hold_ms, self._status_idle)
 
     def _status_idle(self):
-        from .widgets import T
         self._status_id = None
         if self.scanning:
             text = tr('scanning')
         else:
             n = len(self.games)
             text = tr('game_1') if n == 1 else tr('games_n', n=n)
-        self.status.config(text=f"● {text}", fg=T["accent"])
+        self.status.config(text=f"● {text}")
+        style(self.status, fg='accent')
 
     # screens
     def _show(self, view):
@@ -323,10 +323,9 @@ class App:
         self.background(work, self._scanned)
 
     def _scanned(self, outcome):
-        from .widgets import T
         self.scanning = False
         if isinstance(outcome, Exception):
-            self.set_status(tr('err_unexpected', detail=outcome).upper(), T["pink"])
+            self.set_status(tr('err_unexpected', detail=outcome).upper(), 'pink')
             self.glitch.now(self.title, strong=True)
             self.library.set_games(self.games, scanning=False)
             return
@@ -336,7 +335,7 @@ class App:
         self._apply(result, scanning=False)
         if result.problems:
             names = ', '.join(p.upper() for p in result.problems)
-            self.set_status(tr('scan_problem', names=names), T["gold"], hold_ms=6000)
+            self.set_status(tr('scan_problem', names=names), 'gold', hold_ms=6000)
             self.glitch.now(self.title, strong=True)
         else:
             self._status_idle()
@@ -554,10 +553,9 @@ class App:
 
     def _play_failed(self, game: Game, exc: 'launch.LaunchError'):
         from . import dialogs as messagebox
-        from .widgets import T
         log.warning("can't start %s: %s", game.key, exc.code)      # the detail can hold a token
         text = tr('err_' + exc.code, detail=stores.scrub(exc.detail))
-        self.set_status(text.upper()[:60], T["pink"])
+        self.set_status(text.upper()[:60], 'pink')
         self.glitch.now(self.title, strong=True)
         messagebox.showerror(APP_NAME, text, parent=self.root)
 
@@ -595,13 +593,12 @@ class App:
             return problems
 
         def done(problems):
-            from .widgets import T
             if isinstance(problems, Exception):
                 return
             self.rescan()
             if problems:
                 names = ', '.join(tr('src_' + s) for s, _k in problems)
-                self.set_status(tr('owned_problem', names=names), T["gold"], hold_ms=6000)
+                self.set_status(tr('owned_problem', names=names), 'gold', hold_ms=6000)
 
         self.background(work, done)
 

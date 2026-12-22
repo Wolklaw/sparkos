@@ -1,0 +1,25 @@
+{
+  "call": "boss_get_modules",
+  "status": "PASS",
+  "args": null,
+  "reply": [
+    "org.fedoraproject.Anaconda.Modules.Services",
+    "org.fedoraproject.Anaconda.Modules.Network",
+    "org.fedoraproject.Anaconda.Modules.Storage",
+    "org.fedoraproject.Anaconda.Modules.Users",
+    "org.fedoraproject.Anaconda.Modules.Security",
+    "org.fedoraproject.Anaconda.Modules.Runtime",
+    "org.fedoraproject.Anaconda.Modules.Timezone",
+    "org.fedoraproject.Anaconda.Modules.Payloads",
+    "org.fedoraproject.Anaconda.Modules.Localization"
+  ],
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Boss",
+    "path": "/org/fedoraproject/Anaconda/Boss",
+    "interface": "org.fedoraproject.Anaconda.Boss",
+    "method": "GetModules",
+    "in_sig": "",
+    "out_sig": "as",
+    "reply_type": "(as)"
+  }
+}

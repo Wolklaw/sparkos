@@ -2,19 +2,22 @@
 # Test-only (installer-install-test.yml): makes the Windows-style test disks before the
 # install, and checks afterwards that nothing that was there changed.
 #
-#   disks.sh prepare <layout> <workdir>
-#   disks.sh verify  <layout> <workdir>     (appends PASS/FAIL/WARN lines to results.tsv)
+#   disks.sh prepare <layout> <workdir> [spike]
+#   disks.sh verify  <layout> <workdir> [shrunk] (appends PASS/FAIL/WARN lines to results.tsv)
 #
 # Layouts:
 #   shared-esp  one 80 GiB disk (SPARKDATA): EFI system partition (100 MiB, with Windows
 #               boot files), MSR, NTFS "Data" filling half the disk, the rest free.
 #               SparkOS goes into the free space and shares the EFI partition.
+#               With "spike" (the Spark Install D-Bus spike), a 512 MiB ext4 partition labelled
+#               SPIKESCRATCH follows the NTFS one, for the spike's DeviceTree RemoveDevice; the
+#               spike shrinks the NTFS partition, and verify ... shrunk checks both.
 #   two-disks   the owner's layout. SPARKWIN (32 GiB): EFI, MSR, NTFS "Windows".
 #               SPARKDATA (80 GiB): NTFS "Data" on the first half, the rest free.
 #               SparkOS goes into SPARKDATA's free space only.
 set -euo pipefail
 export LC_ALL=C
-cmd=$1 layout=$2 W=$3
+cmd=$1 layout=$2 W=$3 mode=${4:-}
 mkdir -p "$W/disk-before" "$W/disk-after"
 RES="$W/results.tsv"
 touch "$RES"
@@ -112,9 +115,16 @@ prepare() {
         sgdisk -o -n 1:1M:+100M -t 1:EF00 -c 1:"EFI system partition" \
             -n 2:0:+16M -t 2:0C01 -c 2:"Microsoft reserved partition" \
             -n 3:0:+40G -t 3:0700 -c 3:"Basic data partition" "$W/data.img" >/dev/null
+        if [ "$mode" = spike ]; then
+            sgdisk -n 4:0:+512M -t 4:8300 -c 4:"Spike scratch" "$W/data.img" >/dev/null
+        fi
         L=$(attach "$W/data.img")
         fill_esp "${L}p1"
         fill_ntfs "${L}p3" Data
+        if [ "$mode" = spike ]; then
+            for _ in $(seq 1 20); do [ -e "${L}p4" ] && break; sleep 0.5; done
+            sudo mkfs.ext4 -q -F -L SPIKESCRATCH "${L}p4"
+        fi
         detach "$L"
         ;;
     two-disks)
@@ -177,12 +187,80 @@ cmp_part() { # kind label
     fi
 }
 
+cmp_part_shrunk() { # kind label (NTFS partition expected to be shrunk in place)
+    local kind=$1 what=$2 b=$W/disk-before a=$W/disk-after
+    local b_meta a_meta b_sz a_sz
+    b_meta=$(jq -c 'del(.size, .name)' "$b/$kind-entry.json")
+    a_meta=$(jq -c 'del(.size, .name)' "$a/$kind-entry.json")
+    b_sz=$(jq -r '.size' "$b/$kind-entry.json")
+    a_sz=$(jq -r '.size' "$a/$kind-entry.json")
+    if [ "$b_meta" = "$a_meta" ] && [ "$a_sz" -lt "$b_sz" ]; then
+        result PASS "$what: shrunk in place" "start unchanged; size $b_sz -> $a_sz sectors"
+    else
+        result FAIL "$what: did not shrink cleanly in place" "before $(cat "$b/$kind-entry.json") after $(cat "$a/$kind-entry.json")"
+    fi
+    if cmp -s "$b/$kind-files.sha256" "$a/$kind-files.sha256"; then
+        result PASS "$what: files unchanged after shrink" "$(wc -l <"$a/$kind-files.sha256") files, same SHA-256"
+    else
+        local gone changed added
+        gone=$(join -1 2 -2 2 -v1 <(sort -k2 "$b/$kind-files.sha256") <(sort -k2 "$a/$kind-files.sha256") | wc -l)
+        changed=$(join -1 2 -2 2 <(sort -k2 "$b/$kind-files.sha256") <(sort -k2 "$a/$kind-files.sha256") | awk '$2!=$3{print $1}' | tr '\n' ' ')
+        added=$(join -1 2 -2 2 -v2 <(sort -k2 "$b/$kind-files.sha256") <(sort -k2 "$a/$kind-files.sha256") | awk '{print $1}' | tr '\n' ' ')
+        result FAIL "$what: files changed after shrink" "removed: $gone, changed: ${changed:-none}, added: ${added:-none}"
+    fi
+}
+
+# Reads what the window's Look page and Account page left on the installed disk (the btrfs
+# partition labelled sparkos): the user, and the system and user appearance.json.
+look() { # theme
+    local want=${1:-$mode} L p m found sys usr
+    L=$(attach "$W/data.img")
+    p=$(for d in "$L"p*; do [ "$(sudo blkid -o value -s LABEL "$d" 2>/dev/null)" = sparkos ] && echo "$d"; done | head -1)
+    if [ -z "$p" ]; then
+        result FAIL "Installed disk: SparkOS partition found" "no partition labelled sparkos"
+        detach "$L"; return
+    fi
+    m=$(mktemp -d)
+    sudo mount -o ro,subvolid=5 "$p" "$m" 2>/dev/null || sudo mount -o ro "$p" "$m"
+    sys=$(sudo find "$m" -path '*/etc/spark/appearance.json' 2>/dev/null | head -1)
+    usr=$(sudo find "$m" -path '*/home/sparktest/.config/spark/appearance.json' 2>/dev/null | head -1)
+    found=$(sudo find "$m" -path '*/etc/passwd' -exec grep -l '^sparktest:' {} + 2>/dev/null | head -1)
+    result "$([ -n "$found" ] && echo PASS || echo FAIL)" "User sparktest exists on the installed system" "${found:+in /etc/passwd}"
+    for f in "$sys:System default /etc/spark/appearance.json has the picked look" \
+             "$usr:User ~/.config/spark/appearance.json has the picked look"; do
+        local path=${f%%:*} label=${f#*:} raw
+        raw=$([ -n "$path" ] && sudo cat "$path" | tr -d '\n\r' || true)
+        if [ -n "$raw" ] && jq -e --arg t "$want" '.theme == $t and .glitch == false' <<<"$raw" >/dev/null 2>&1; then
+            result PASS "$label" "$raw"
+        else
+            result FAIL "$label" "${raw:-missing}"
+        fi
+    done
+    sudo umount "$m"; rmdir "$m"
+    detach "$L"
+}
+
 verify() {
     record_all "$W/disk-after"
     case $layout in
     shared-esp)
         cmp_part esp-data "EFI partition (shared with Windows)"
-        cmp_part ntfs-data "NTFS data partition"
+        if [ "$mode" = shrunk ] || [ "$mode" = shrunk-gui ]; then
+            cmp_part_shrunk ntfs-data "NTFS data partition"
+        fi
+        if [ "$mode" = shrunk-gui ]; then
+            : # the window's shrink has no scratch partition on the disk
+        elif [ "$mode" = shrunk ]; then
+            if ! grep -q SPIKESCRATCH "$W/disk-before/data-parts.txt"; then
+                result FAIL "Scratch partition removed" "SPIKESCRATCH was not on the disk before the install"
+            elif grep -q SPIKESCRATCH "$W/disk-after/data-parts.txt"; then
+                result FAIL "Scratch partition removed" "SPIKESCRATCH still present in data-parts.txt"
+            else
+                result PASS "Scratch partition removed" "SPIKESCRATCH no longer present"
+            fi
+        else
+            cmp_part ntfs-data "NTFS data partition"
+        fi
         ;;
     two-disks)
         if cmp -s "$W/disk-before/win-whole.sha256" "$W/disk-after/win-whole.sha256"; then

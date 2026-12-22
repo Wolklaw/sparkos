@@ -1,0 +1,42 @@
+{
+  "call": "storage_get_default_partitioning_scheme",
+  "status": "ABSENT: Storage has no GetDefaultPartitioningScheme in this Anaconda; see storage_default_partitioning_scheme",
+  "args": [],
+  "reply": null,
+  "meta": {
+    "available": {
+      "org.fedoraproject.Anaconda.Modules.Storage": {
+        "methods": [
+          "ApplyPartitioning",
+          "CreatePartitioning",
+          "ResetPartitioning",
+          "ScanDevicesWithTask",
+          "WriteConfigurationWithTask"
+        ],
+        "properties": [
+          "AppliedPartitioning",
+          "CreatedPartitioning"
+        ]
+      },
+      "org.fedoraproject.Anaconda.Modules": {
+        "methods": [
+          "CollectRequirements",
+          "ConfigureBootloaderWithTasks",
+          "ConfigureWithTasks",
+          "GenerateKickstart",
+          "InstallWithTasks",
+          "Quit",
+          "ReadKickstart",
+          "SetLocale",
+          "TeardownWithTasks"
+        ],
+        "properties": [
+          "KickstartAddons",
+          "KickstartCommands",
+          "KickstartSections",
+          "Kickstarted"
+        ]
+      }
+    }
+  }
+}

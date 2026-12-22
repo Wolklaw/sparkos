@@ -12,7 +12,7 @@ from .browse import label, snapshots
 from .text import t
 from .ui import make_table
 from .viewkit import View
-from .widgets import T, GlitchPanel
+from .widgets import T, style, GlitchPanel
 
 CONFIRM_MS = 4000
 
@@ -20,40 +20,39 @@ CONFIRM_MS = 4000
 def last_text(last) -> Tuple[str, str]:
     """(text, colour) for the 'last backup' tile."""
     if not last:
-        return t("tile.never"), T["muted"]
+        return t("tile.never"), 'muted'
     try:
         when = dt.datetime.strptime(last["time"], "%Y-%m-%d %H:%M:%S")
         text = when.strftime("%Y-%m-%d %H:%M")
     except (KeyError, ValueError, TypeError):
         text = "--"
-    return text, T["accent"] if last.get("ok") else T["pink"]
+    return text, 'accent' if last.get("ok") else 'pink'
 
 
 class BackupsView(View):
     def __init__(self, app):
         super().__init__(app)
         px = app.px
-        body = tk.Frame(self, bg=T["bg"])
+        body = style(tk.Frame(self), bg='bg')
         body.pack(fill="both", expand=True, padx=px(14), pady=px(12))
-        self.banner = tk.Label(body, text="", font=app.font(8), fg=T["gold"], bg=T["panel"],
-                               anchor="w", justify="left", wraplength=px(900), padx=px(10),
-                               pady=px(6), highlightthickness=1, highlightbackground=T["line"])
-        row = self.row = tk.Frame(body, bg=T["bg"])
+        self.banner = style(tk.Label(body, text="", font=app.font(8), anchor="w", justify="left", wraplength=px(900), padx=px(10),
+                               pady=px(6), highlightthickness=1), fg='gold', bg='panel', highlightbackground='line')
+        row = self.row = style(tk.Frame(body), bg='bg')
         row.pack(fill="x", pady=(0, px(10)))
         self.tiles: Dict[str, tk.Label] = {}
         self.panels: List[GlitchPanel] = []
         for key in ("last", "next", "drive", "count"):
-            panel = GlitchPanel(row, T["panel"])
+            panel = GlitchPanel(row, 'panel')
             panel.pack(side="left", fill="x", expand=True, padx=(0, px(8)))
             self.panels.append(panel)
-            self.text(panel.inner, t(f"tile.{key}").upper(), 7, True, T["muted"]).pack(
+            self.text(panel.inner, t(f"tile.{key}").upper(), 7, True, 'muted').pack(
                 anchor="w", padx=px(10), pady=(px(8), 0))
-            value = self.text(panel.inner, "--", 12, True, T["accent"])
+            value = self.text(panel.inner, "--", 12, True, 'accent')
             value.pack(anchor="w", padx=px(10), pady=(0, px(8)))
             self.tiles[key] = value
         app.glitch.add(*self.panels)
 
-        bar = tk.Frame(body, bg=T["bg"])
+        bar = style(tk.Frame(body), bg='bg')
         bar.pack(fill="x", pady=(0, px(8)))
         self.now_button = self.button(bar, t("btn.backup_now"), self.backup_now, "primary")
         self.now_button.pack(side="left")
@@ -61,7 +60,7 @@ class BackupsView(View):
         self.remove_button.pack(side="left", padx=(px(8), 0))
         self.browse_button = self.button(bar, t("btn.browse"), self.browse)
         self.browse_button.pack(side="left", padx=(px(8), 0))
-        self.message = self.text(bar, "", 8, False, T["muted"])
+        self.message = self.text(bar, "", 8, False, 'muted')
         self.message.pack(side="left", padx=(px(14), 0))
 
         frame, self.tree = make_table(body, ("date", "here", "drive"), show="headings")
@@ -87,33 +86,38 @@ class BackupsView(View):
     def refresh(self) -> None:
         m, app = self.app.model, self.app
         text, colour = last_text(m.last)
-        self.tiles["last"].config(text=text, fg=colour)
-        self.tiles["next"].config(text=next_text(m.cfg),
-                                  fg=T["accent"] if m.cfg.get("enabled") else T["muted"])
+        self.tiles["last"].config(text=text)
+        style(self.tiles["last"], fg=colour)
+        self.tiles["next"].config(text=next_text(m.cfg))
+        style(self.tiles["next"], fg='accent' if m.cfg.get("enabled") else 'muted')
         if m.cfg.get("target") is None:
-            self.tiles["drive"].config(text=t("tile.no_drive"), fg=T["muted"])
+            self.tiles["drive"].config(text=t("tile.no_drive"))
+            style(self.tiles["drive"], fg='muted')
         elif m.drive is None:
-            self.tiles["drive"].config(text=t("tile.unplugged"), fg=T["gold"])
+            self.tiles["drive"].config(text=t("tile.unplugged"))
+            style(self.tiles["drive"], fg='gold')
         else:
-            self.tiles["drive"].config(text=m.drive.name, fg=T["accent"] if m.drive.usable
-                                       else T["pink"])
-        self.tiles["count"].config(text=str(len(m.local)), fg=T["accent"] if m.local
-                                   else T["muted"])
+            self.tiles["drive"].config(text=m.drive.name)
+            style(self.tiles["drive"], fg='accent' if m.drive.usable
+                                       else 'pink')
+        self.tiles["count"].config(text=str(len(m.local)))
+        style(self.tiles["count"], fg='accent' if m.local
+                                   else 'muted')
 
         messages: List[Tuple[str, str]] = []
         if m.cfg_error:
-            messages.append((t("banner.config", error=m.cfg_error), T["pink"]))
+            messages.append((t("banner.config", error=m.cfg_error), 'pink'))
         if not m.layout:
-            messages.append((t("banner.layout"), T["pink"]))
+            messages.append((t("banner.layout"), 'pink'))
         if m.last and not m.last.get("ok") and m.last.get("error"):
-            messages.append((t("banner.failed", error=m.last["error"]), T["pink"]))
+            messages.append((t("banner.failed", error=m.last["error"]), 'pink'))
         elif m.last and m.last.get("copy") == "unplugged":
-            messages.append((t("banner.unplugged_last"), T["gold"]))
+            messages.append((t("banner.unplugged_last"), 'gold'))
         if m.cfg.get("target") is not None and m.drive is not None and not m.drive.usable:
             messages.append((t("banner.refused", drive=m.drive.name, why=t(m.drive.reason)
-                               if m.drive.reason else ""), T["pink"]))
+                               if m.drive.reason else ""), 'pink'))
         if not m.cfg.get("enabled") and not m.cfg_error:
-            messages.append((t("banner.off"), T["gold"]))
+            messages.append((t("banner.off"), 'gold'))
         if messages:
             self.banner.config(text="\n".join(x for x, _c in messages), fg=messages[0][1])
             self.banner.pack(fill="x", pady=(0, app.px(10)), before=self.row)
@@ -160,23 +164,25 @@ class BackupsView(View):
         self.browse_button.set_enabled(snap is not None)
         if busy:
             detail = m.progress.get("detail") or ""
-            self.message.config(text=t("backups.running", detail=detail).strip(), fg=T["gold"])
+            self.message.config(text=t("backups.running", detail=detail).strip())
+            style(self.message, fg='gold')
         elif self.message.cget("fg") == T["gold"]:
             self.message.config(text="")
 
     # — actions —
     def say(self, text: str, colour: str = "") -> None:
-        self.message.config(text=text, fg=colour or T["muted"])
+        self.message.config(text=text)
+        style(self.message, fg=colour or 'muted')
 
     def backup_now(self) -> None:
         if not os.path.exists(config.config_path()):
-            self.say(t("msg.need_settings"), T["gold"])
+            self.say(t("msg.need_settings"), 'gold')
             return
-        self.say(t("msg.starting"), T["gold"])
+        self.say(t("msg.starting"), 'gold')
 
         def done(code: int, message: str) -> None:
             self.say(t("msg.started") if code == 0 else t("msg.start_failed", error=message),
-                     T["accent"] if code == 0 else T["pink"])
+                     'accent' if code == 0 else 'pink')
             self.refresh()
 
         self.app.helper(["start"], done)
@@ -197,7 +203,7 @@ class BackupsView(View):
         def done(code: int, message: str) -> None:
             self.say(t("msg.removed", name=label(snap.when)) if code == 0
                      else t("msg.remove_failed", error=message),
-                     T["accent"] if code == 0 else T["pink"])
+                     'accent' if code == 0 else 'pink')
             self.refresh()
 
         self.app.helper(["remove-snapshot", snap.name], done)

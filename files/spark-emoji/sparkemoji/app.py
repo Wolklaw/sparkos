@@ -42,7 +42,14 @@ def make_application():
 
         def do_startup(self):
             Gtk.Application.do_startup(self)
-            style.install()
+            style.install(on_change=self._look_changed)
+
+        def _look_changed(self, new, _old) -> None:
+            """The theme or glitch switch changed: the picker takes it at once, and the slip
+            plays only while glitch is on."""
+            for window in self.get_windows():
+                if hasattr(window, 'apply_look'):
+                    window.apply_look(new, self.settings.get('glitch', True))
 
         def do_activate(self):
             if self.window is not None and self.window.get_visible():

@@ -15,7 +15,7 @@ from .core import home
 from .portal import AppChooserAnswer, Ask, Choice, Filter, app_results, file_results
 from .text import t
 from .ui import Check, Dialog, ask as ask_question, entry, menu, separator
-from .widgets import T, WolkButton
+from .widgets import WolkButton, style
 from .window import Window
 
 
@@ -50,18 +50,18 @@ class ChooserWindow(Window):
         for b in (self.b_term, self.b_split):
             b.pack_forget()
         body = self.main.master
-        bar = tk.Frame(self, bg=T["bg"])
+        bar = style(tk.Frame(self), bg='bg')
         bar.pack(side='bottom', fill='x', padx=px(10), pady=(px(6), px(10)), before=body)
         separator(self).pack(side='bottom', fill='x', before=bar)
 
         font = app.font(10, False)
         small = app.font(9, False)
-        top = tk.Frame(bar, bg=T["bg"])
+        top = style(tk.Frame(bar), bg='bg')
         top.pack(fill='x')
         if a.method == 'SaveFile':
-            tk.Label(top, text=t('chooser.name'), font=small, bg=T["bg"], fg=T["muted"]
-                     ).pack(side='left', padx=(0, px(8)))
-            self.name_entry = entry(top, font, width=40, bg=T["panel"])
+            style(tk.Label(top, text=t('chooser.name'), font=small
+                     ), bg='bg', fg='muted').pack(side='left', padx=(0, px(8)))
+            self.name_entry = entry(top, font, width=40, bg='panel')
             self.name_entry.pack(side='left', fill='x', expand=True, ipady=px(4))
             self.name_entry.insert(0, a.current_name)
             stem = a.current_name.rfind('.')
@@ -70,18 +70,18 @@ class ChooserWindow(Window):
             self.name_entry.bind('<Escape>', lambda _e: (self.close(), 'break')[1])
         self.filter_button: Optional[WolkButton] = None
         if a.filters and not a.directory:
-            tk.Label(top, text=t('chooser.type'), font=small, bg=T["bg"], fg=T["muted"]
-                     ).pack(side='left', padx=(px(12), px(8)))
+            style(tk.Label(top, text=t('chooser.type'), font=small
+                     ), bg='bg', fg='muted').pack(side='left', padx=(px(12), px(8)))
             self.filter_button = WolkButton(top, self._filter_name(), self._filter_menu,
                                             small, padx=px(10), pady=px(3))
             self.filter_button.pack(side='left')
 
-        low = tk.Frame(bar, bg=T["bg"])
+        low = style(tk.Frame(bar), bg='bg')
         low.pack(fill='x', pady=(px(8), 0))
         self.choice_widgets = []
         for c in a.choices:
             self._add_choice(low, c, small)
-        buttons = tk.Frame(low, bg=T["bg"])
+        buttons = style(tk.Frame(low), bg='bg')
         buttons.pack(side='right')
         bfont = app.font(9, True)
         WolkButton(buttons, t('button.cancel'), self.close, bfont, padx=px(12), pady=px(5)
@@ -121,13 +121,13 @@ class ChooserWindow(Window):
     def _add_choice(self, parent, c: Choice, font) -> None:
         px = self.app.px
         if c.is_check:
-            w = Check(parent, c.label, c.value == 'true', font, bg=T["bg"],
+            w = Check(parent, c.label, c.value == 'true', font, bg='bg',
                       command=lambda on, c=c: setattr(c, 'value', 'true' if on else 'false'))
             w.pack(side='left', padx=(0, px(14)))
             self.choice_widgets.append(w)
             return
-        tk.Label(parent, text=c.label, font=font, bg=T["bg"], fg=T["muted"]
-                 ).pack(side='left', padx=(0, px(6)))
+        style(tk.Label(parent, text=c.label, font=font
+                 ), bg='bg', fg='muted').pack(side='left', padx=(0, px(6)))
         labels = dict(c.options)
         button = WolkButton(parent, labels.get(c.value, c.value), lambda: None, font,
                             padx=px(10), pady=px(3))
@@ -268,18 +268,19 @@ class AppPicker(Dialog):
         kind = gloop.type_description(mime) if mime else ''
         text = t('openwith.text.1', name=name, kind=kind) if kind else \
             t('chooser.app_text', name=name)
-        tk.Label(self.content, text=text, font=app.font(10, False), bg=T["panel"],
-                 fg=T["text"], anchor='w', justify='left', wraplength=px(440)
-                 ).pack(anchor='w', pady=(0, px(8)))
+        style(tk.Label(self.content, text=text, font=app.font(10, False), anchor='w',
+                       justify='left', wraplength=px(440)),
+              bg='panel', fg='text').pack(anchor='w', pady=(0, px(8)))
         self.search = entry(self.content, app.font(10, False), width=40)
         self.search.pack(fill='x', ipady=px(3))
         self.search.bind('<KeyRelease>', lambda _e: self.fill())
         self.search.bind('<Down>', lambda _e: self.listbox.focus_set())
-        self.listbox = tk.Listbox(self.content, height=12, font=app.font(10, False),
-                                  bg=T["out_bg"], fg=T["text"], selectbackground=T["line2"],
-                                  selectforeground=T["text"], activestyle='none',
-                                  highlightthickness=1, highlightbackground=T["line"],
-                                  highlightcolor=T["accent"], relief='flat', bd=0)
+        self.listbox = style(tk.Listbox(self.content, height=12, font=app.font(10, False),
+                                        activestyle='none', highlightthickness=1, relief='flat',
+                                        bd=0),
+                             bg='out_bg', fg='text', selectbackground='line2',
+                             selectforeground='text', highlightbackground='line',
+                             highlightcolor='accent')
         self.listbox.pack(fill='both', expand=True, pady=(px(6), 0))
         self.listbox.bind('<Double-Button-1>', lambda _e: self.open())
         self.listbox.bind('<Return>', lambda _e: self.open())

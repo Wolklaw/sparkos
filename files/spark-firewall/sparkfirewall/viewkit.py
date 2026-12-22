@@ -4,24 +4,25 @@ from typing import Callable
 
 import tkinter as tk
 
-from .widgets import T, WolkButton
+from .widgets import WolkButton, style, bg_key
 
 
 class View(tk.Frame):
     def __init__(self, app):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
 
     def text(self, parent: tk.Misc, value: str = "", size: int = 9, bold: bool = False,
              fg: str = "", bg: str = "", **kw) -> tk.Label:
-        return tk.Label(parent, text=value, font=self.app.font(size, bold),
-                        fg=fg or T["text"], bg=bg or parent.cget("bg"), anchor="w", **kw)
+        return style(tk.Label(parent, text=value, font=self.app.font(size, bold), anchor="w",
+                              **kw), bg=bg or bg_key(parent), fg=fg or 'text')
 
     def heading(self, parent: tk.Misc, value: str) -> tk.Label:
-        return self.text(parent, value.upper(), 8, True, T["muted"])
+        return self.text(parent, value.upper(), 8, True, 'muted')
 
     def note(self, parent: tk.Misc, value: str, wrap: int = 0, fg: str = "") -> tk.Label:
-        return self.text(parent, value, 8, False, fg or T["muted"], justify="left",
+        return self.text(parent, value, 8, False, fg or 'muted', justify="left",
                          wraplength=wrap or self.app.px(640))
 
     def button(self, parent: tk.Misc, value: str, command: Callable[[], None],

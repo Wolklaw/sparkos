@@ -12,7 +12,7 @@ from .core import log, reduced_motion
 from .tabs import AlarmsTab, StopwatchTab, TimersTab, WorldTab
 from .text import t
 from .widgets import (Glitch, GlitchPanel, GlitchText, Mark, Segmented, Strip, T, WolkButton,
-                      pick_mono, style_tables)
+                      pick_mono, style, style_tables)
 from . import dialogs
 
 TABS = ('alarms', 'timers', 'stopwatch', 'world')
@@ -29,9 +29,10 @@ class App:
         self.error = error or dialogs.showerror
         self.clock = clock
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.title(APP_NAME)
-        self.root.configure(bg=T["bg"])
+        style(self.root, bg='bg')
         try:
             self.scale = max(1.0, self.root.winfo_fpixels('1i') / 96)
         except tk.TclError:
@@ -61,18 +62,17 @@ class App:
         self.flash_until = 0.0
 
         self._header()
-        self.banner_area = tk.Frame(self.root, bg=T["bg"])
+        self.banner_area = style(tk.Frame(self.root), bg='bg')
         self.banner_area.pack(fill="x")
-        bar = tk.Frame(self.root, bg=T["bg"])
+        bar = style(tk.Frame(self.root), bg='bg')
         bar.pack(fill="x", padx=self.px(16), pady=(self.px(8), self.px(2)))
         self.tabs_bar = Segmented(bar, [(t('tab.' + name), name) for name in TABS], tab,
                                   self.show, self.f_label)
         self.tabs_bar.pack(side="left")
-        self.body = tk.Frame(self.root, bg=T["bg"])
+        self.body = style(tk.Frame(self.root), bg='bg')
         self.body.pack(fill="both", expand=True)
-        note = tk.Label(self.root, text=t('service.note'), bg=T["bg"], fg=T["dim"],
-                        font=self.f_small, anchor="w", justify="left",
-                        wraplength=self.px(820))
+        note = style(tk.Label(self.root, text=t('service.note'), font=self.f_small, anchor="w", justify="left",
+                        wraplength=self.px(820)), bg='bg', fg='dim')
         note.pack(fill="x", padx=self.px(18), pady=(0, self.px(8)))
         self.note = note
         self.root.bind("<Configure>", self._resized)
@@ -99,13 +99,13 @@ class App:
     # ── header ──
 
     def _header(self):
-        bar = tk.Frame(self.root, bg=T["bg"])
+        bar = style(tk.Frame(self.root), bg='bg')
         bar.pack(fill="x", padx=self.px(14), pady=(self.px(10), self.px(6)))
-        self.mark = Mark(bar, self.px(26), T["bg"])
+        self.mark = Mark(bar, self.px(26), 'bg')
         self.mark.pack(side="left")
-        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, T["bg"])
+        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, 'bg')
         self.title.pack(side="left", padx=(self.px(8), 0))
-        self.status = tk.Label(bar, text="", bg=T["bg"], fg=T["accent"], font=self.f_label)
+        self.status = style(tk.Label(bar, text="", font=self.f_label), bg='bg', fg='accent')
         self.status.pack(side="right")
         self.turn_on = WolkButton(bar, t('service.turn_on'), self.start_service, self.f_label,
                                   variant="primary", padx=8, pady=2)
@@ -118,15 +118,18 @@ class App:
         if time.monotonic() < self.flash_until:
             return
         if alive:
-            self.status.config(text="● " + t('service.on'), fg=T["accent"])
+            self.status.config(text="● " + t('service.on'))
+            style(self.status, fg='accent')
             self.turn_on.pack_forget()
         else:
-            self.status.config(text="● " + t('service.off'), fg=T["gold"])
+            self.status.config(text="● " + t('service.off'))
+            style(self.status, fg='gold')
             self.turn_on.pack(side="right", padx=(0, self.px(10)))
 
     def flash(self, text: str, colour: Optional[str] = None):
         """A short word in the header's status spot, for a few seconds."""
-        self.status.config(text="● " + text, fg=colour or T["accent"])
+        self.status.config(text="● " + text)
+        style(self.status, fg=colour or 'accent')
         self.flash_until = time.monotonic() + 3.5
         self.root.after(3600, lambda: None if self.closed else self.set_service_status(self.alive))
 
@@ -169,7 +172,7 @@ class App:
             return
         log.warning("service didn't start: %s", why)
         self.event(strong=True)
-        self.flash(t('service.cant_start'), T["pink"])
+        self.flash(t('service.cant_start'), 'pink')
         if not quiet:
             self.error(t('service.cant_start'), t('service.cant_start_body', error=why),
                        parent=self.root)
@@ -242,18 +245,18 @@ class App:
             self.event(*[b['panel'] for b in self.banners.values()], strong=True)
 
     def _banner(self, ring: Dict[str, Any]):
-        panel = GlitchPanel(self.banner_area, T["panel"])
+        panel = GlitchPanel(self.banner_area, 'panel')
         panel.pack(fill="x", padx=self.px(16), pady=(self.px(8), 0))
-        inner = tk.Frame(panel.inner, bg=T["panel"])
+        inner = style(tk.Frame(panel.inner), bg='panel')
         inner.pack(fill="x", padx=self.px(14), pady=self.px(10))
-        heading = GlitchText(inner, ring.get('title', '').upper(), self.f_title, T["panel"],
-                             fg=T["pink"])
+        heading = GlitchText(inner, ring.get('title', '').upper(), self.f_title, 'panel',
+                             fg='pink')
         heading.pack(side="left")
         if ring.get('body'):
-            tk.Label(inner, text=ring['body'], bg=T["panel"], fg=T["text"], font=self.f_body
-                     ).pack(side="left", padx=(self.px(12), 0))
+            style(tk.Label(inner, text=ring['body'], font=self.f_body
+                     ), bg='panel', fg='text').pack(side="left", padx=(self.px(12), 0))
         key, kind = ring.get('key', ''), ring.get('kind')
-        buttons = tk.Frame(inner, bg=T["panel"])
+        buttons = style(tk.Frame(inner), bg='panel')
         buttons.pack(side="right")
         stop = WolkButton(buttons, t('banner.stop'), lambda: self.answer(key, 'stop'),
                           self.f_label, variant="primary", padx=10, pady=3)

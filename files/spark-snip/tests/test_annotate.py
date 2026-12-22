@@ -17,7 +17,7 @@ from PIL import Image  # noqa: E402
 from sparksnip.annotate import (Document, Item, default_width, hex_to_rgb, render,  # noqa: E402
                                 step_radius)
 
-RED, BLUE = "#ff0000", "#0000ff"
+RED, BLUE = "#ff0000", "#0000ff"  # test data
 WHITE = (255, 255, 255)
 
 
@@ -64,11 +64,12 @@ class RenderTests(unittest.TestCase):
 
     def test_highlighter_lets_the_picture_show_through(self):
         base = canvas(colour=(0, 0, 0))
-        out = render(base, [Item("highlight", ((20, 60), (180, 60)), "#f4c95d", 14)])
+        out = render(base, [Item("highlight", ((20, 60), (180, 60)), "#f4c95d", 14)])  # test data
         px = out.getpixel((100, 60))
         self.assertNotEqual(px, (0, 0, 0))
         self.assertLess(px[0], 0xf4)                                   # translucent, not solid
-        loop = render(base, [Item("highlight", ((20, 60), (180, 60), (20, 60)), "#f4c95d", 14)])
+        loop = render(base, [Item("highlight", ((20, 60), (180, 60), (20, 60)), "#f4c95d",  # test data
+                                  14)])  # test data
         self.assertEqual(loop.getpixel((100, 60)), px)                 # one stroke never stacks
 
     def test_text_draws_pixels_where_it_is_placed(self):

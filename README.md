@@ -160,7 +160,7 @@ About 44,000 of the SparkOS lines are tests. Most of the code is Python (190,000
 
 **The desktop**
 
-- It has its own look: dark indigo with a mint accent, its own icons, wallpaper, boot splash and startup sound.
+- **Appearance:** Dark (the default, with a mint accent) or Light, and Glitch on (the magenta and cyan channel slip) or off. The Spark apps and the shell follow both switches live, without a restart. Set them in Spark Settings > Appearance, on Spark Welcome's first page, or with `spark access theme dark|light` and `spark access glitch on|off`. The sign-in screen uses a default that an administrator sets in Spark Settings > Appearance > Sign-in screen, until each user picks their own look. The boot splash stays dark, and apps that ignore the desktop's colour setting keep their own look. It also has its own icons, wallpaper and startup sound.
 - Its own compositor and shell (above). KDE's desktop and tools are replaced by Spark apps: the file manager, terminal, app menu, task manager, screenshot tool, clipboard, emoji picker, firewall tool, polkit agent, notifications and tray.
 - No preinstalled apps from other companies. Fedora's apps are removed, and each one can come back from the Store.
 - The Spark apps follow the system language, English or Quebec French.
@@ -195,7 +195,7 @@ Games with kernel-level anti-cheat don't run on Linux. These include Valorant, F
 | CPU | Any 64-bit AMD or Intel CPU | AMD Ryzen also gets two extra modules: zenergy (power readings) and ryzen_smu. |
 | AMD graphics | Radeon HD 7000 (GCN) and newer, up to RX 9000 | Full Vulkan, so Steam and Proton games run. Older Radeon cards (HD 6000 and before) show the desktop but can't run Vulkan games. |
 | Intel graphics | 5th gen Core (Broadwell) and newer, Arc A and B series | Older Intel graphics show the desktop, with weaker or no Vulkan. |
-| Nvidia graphics | GTX 16, RTX 20, 30, 40 and 50 series, with the `sparkos-nvidia` image | Not yet tried on a real Nvidia PC. GTX 10 and older only get the open nouveau driver: the desktop works, games mostly don't. |
+| Nvidia graphics | GTX 16, RTX 20, 30, 40 and 50 series, with the `sparkos-nvidia` image | The installer sees the card and installs this image by itself; other PCs get the main image, so no PC carries a driver it doesn't use. Not yet tried on a real Nvidia PC. GTX 10 and older only get the open nouveau driver: the desktop works, games mostly don't. |
 | Firmware | 64-bit UEFI | No legacy BIOS boot. |
 | Secure Boot | On or off | SparkOS starts with Secure Boot on: the kernel is Fedora's, signed by Fedora. SparkOS's extra kernel modules (Xbox wireless adapters, racing wheels, CPU power sensors, virtual webcam, virtual disc drive and, in the Nvidia image, the Nvidia driver) are signed with SparkOS's own key, and with Secure Boot on they load only after you enroll that key once with `spark secureboot enroll` ([how](docs/install.md)). On the Nvidia image, until the key is enrolled the desktop may not start (nouveau is turned off there), so enroll right after installing or turn Secure Boot off. Tried on one PC so far (ASUS, AMD): with the key enrolled and Secure Boot on, every SparkOS module whose hardware is present loads. With Secure Boot off, none of this is needed. |
 | Disk | 100 GB, 200 GB or more for games | A drive of its own, or free space next to Windows. |
@@ -211,7 +211,7 @@ Tested on real hardware so far: one PC, with a Ryzen 7 7800X3D and a Radeon RX 6
 
 SparkOS can take a whole drive (that drive is erased), or go into free space next to Windows while you move over, with a choice at power-on.
 
-CI builds the installer every Monday, boots it in a VM and installs it next to a Windows disk there ([installer-install-test](.github/workflows/installer-install-test.yml)). The whole-drive install uses the installer's standard Erase option, which CI doesn't test yet. So far it has been installed on one real PC. There are two images: `sparkos` for AMD and Intel graphics, and `sparkos-nvidia` for Nvidia GTX 16, RTX 20 and newer. The Nvidia one hasn't been tried on a real Nvidia PC yet.
+CI builds the installer every Monday, boots it in a VM and installs it next to a Windows disk there ([installer-install-test](.github/workflows/installer-install-test.yml)). The installer's window, [Spark Install](installer/spark-install/README.md), is walked from Welcome to Done in that VM too; its whole-disk and free-space choices and encrypted installs are not tested yet. So far it has been installed on one real PC. There are two images: `sparkos` for AMD and Intel graphics, and `sparkos-nvidia` for Nvidia GTX 16, RTX 20 and newer. The Nvidia one hasn't been tried on a real Nvidia PC yet.
 
 ## Switching from another Fedora atomic desktop
 

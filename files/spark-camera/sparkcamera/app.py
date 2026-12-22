@@ -17,7 +17,8 @@ from .core import (duration_text, home_short, human_size, load_settings, log,
                    videos_dir)
 from .text import t
 from .widgets import (T, Choice, Glitch, GlitchPanel, GlitchText, IconButton, Mark, Segmented,
-                      Strip, Toggle, WolkButton, make_table, mix, pick_mono, style_tables)
+                      Strip, Toggle, WolkButton, follow, make_table, mix, pick_mono, style,
+                      style_tables)
 
 PHOTO_EXT = ('.jpg', '.jpeg', '.png')
 VIDEO_EXT = ('.webm', '.mp4', '.mkv')
@@ -106,7 +107,8 @@ class App:
         self.root = tk.Tk(className=APP_CLASS)
         self.root.withdraw()
         self.root.title(APP_NAME)
-        self.root.configure(bg=T["bg"])
+        T.watch(self.root)                        # follow the theme and glitch switches live
+        style(self.root, bg='bg')
         try:
             self.scale = max(1.0, self.root.winfo_fpixels('1i') / 96)
         except tk.TclError:
@@ -122,7 +124,7 @@ class App:
         self.f_brand = tkfont.Font(root=self.root, family=family, size=10, weight="bold")
         self.f_big = tkfont.Font(root=self.root, family=family, size=34, weight="bold")
         self.f_count = tkfont.Font(root=self.root, family=family, size=72, weight="bold")
-        style_tables(self.root, self.f_body, self.f_label, self.px(24))
+        follow(self.root, lambda: style_tables(self.root, self.f_body, self.f_label, self.px(24)))
         self.glitch = Glitch(self.root, not reduced_motion())
         self.closed = False
         self.cameras: List[media.Source] = []
@@ -132,7 +134,7 @@ class App:
         self.scan_devices()
 
         self._header(tab)
-        self.body = tk.Frame(self.root, bg=T["bg"])
+        self.body = style(tk.Frame(self.root), bg='bg')
         self.body.pack(fill="both", expand=True)
         self.cam = CameraScreen(self)
         self.voice = VoiceScreen(self)
@@ -155,23 +157,24 @@ class App:
     # ── header ──
 
     def _header(self, tab: str):
-        bar = tk.Frame(self.root, bg=T["bg"])
+        bar = style(tk.Frame(self.root), bg='bg')
         bar.pack(fill="x", padx=self.px(14), pady=(self.px(10), self.px(6)))
-        self.mark = Mark(bar, self.px(26), T["bg"])
+        self.mark = Mark(bar, self.px(26), 'bg')
         self.mark.pack(side="left")
-        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, T["bg"])
+        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, 'bg')
         self.title.pack(side="left", padx=(self.px(8), 0))
         self.tabs = Segmented(bar, [(t('tab.camera'), 'camera'), (t('tab.voice'), 'voice')],
                               tab, self.pick_tab, self.f_label)
         self.tabs.pack(side="left", padx=(self.px(24), 0))
-        self.status = tk.Label(bar, text="", bg=T["bg"], fg=T["accent"], font=self.f_label)
+        self.status = style(tk.Label(bar, text="", font=self.f_label), bg='bg', fg='accent')
         self.status.pack(side="right")
         self.strip = Strip(self.root, height=2)
         self.strip.pack(fill="x")
         self.set_status('status.ready')
 
     def set_status(self, key: str, colour: Optional[str] = None, **kw):
-        self.status.config(text="● " + t(key, **kw), fg=colour or T["accent"])
+        self.status.config(text="● " + t(key, **kw))
+        style(self.status, fg=colour or 'accent')
 
     def event(self, *targets, strong: bool = False):
         """Something happened: the house fault on the header and whatever else is named."""
@@ -211,7 +214,7 @@ class App:
             return
         if self.cam.busy() or self.voice.busy():
             self.tabs.set(self.tab)
-            self.set_status('status.finish_first', T["gold"])
+            self.set_status('status.finish_first', 'gold')
             return
         if self.screen is not None:
             self.screen.pack_forget()
@@ -248,7 +251,7 @@ class App:
 
     def fail(self, title_key: str, message: str, *targets) -> None:
         """An error: the status turns pink, the window tears, and a box says what happened."""
-        self.set_status('status.error', T["pink"])
+        self.set_status('status.error', 'pink')
         self.event(*targets, strong=True)
         self.error(t(title_key), message, parent=self.root)
 
@@ -296,13 +299,14 @@ class App:
 
 # ─── Small helpers shared by both tabs ────────────────────────────────
 
-def micro_label(parent: tk.Misc, app: App, text: str, bg: str = T["panel"]) -> tk.Label:
-    return tk.Label(parent, text=text.upper(), bg=bg, fg=T["muted"], font=app.f_label, anchor="w")
+def micro_label(parent: tk.Misc, app: App, text: str, bg: str = 'panel') -> tk.Label:
+    return style(tk.Label(parent, text=text.upper(), font=app.f_label, anchor="w"),
+                 bg=bg, fg='muted')
 
 
 def side_row(parent: tk.Misc, app: App, label: str) -> tk.Frame:
     micro_label(parent, app, label).pack(fill="x", pady=(app.px(10), app.px(3)))
-    frame = tk.Frame(parent, bg=T["panel"])
+    frame = style(tk.Frame(parent), bg='panel')
     frame.pack(fill="x")
     return frame
 
@@ -323,7 +327,8 @@ def finish_wait(session, poll: Callable[[], list], seconds: float = 6.0) -> list
 
 class CameraScreen(tk.Frame):
     def __init__(self, app: App):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
         self.session: Optional[media.CameraSession] = None
@@ -343,19 +348,19 @@ class CameraScreen(tk.Frame):
         self.last_size = (0, 0)
         self.mode_kind = 'photo'
 
-        main = tk.Frame(self, bg=T["bg"])
+        main = style(tk.Frame(self), bg='bg')
         main.pack(fill="both", expand=True, padx=px(14), pady=(px(10), px(4)))
 
         # the picture
-        left = tk.Frame(main, bg=T["bg"])
+        left = style(tk.Frame(main), bg='bg')
         left.pack(side="left", fill="both", expand=True)
-        self.panel = GlitchPanel(left, T["out_bg"])
+        self.panel = GlitchPanel(left, 'out_bg')
         self.panel.pack(fill="both", expand=True)
-        self.canvas = tk.Canvas(self.panel.inner, bg=T["out_bg"], highlightthickness=0, bd=0)
+        self.canvas = style(tk.Canvas(self.panel.inner, highlightthickness=0, bd=0), bg='out_bg')
         self.canvas.pack(fill="both", expand=True)
         self.canvas.bind("<Configure>", lambda _e: self.redraw_message())
 
-        shutter = tk.Frame(left, bg=T["bg"])
+        shutter = style(tk.Frame(left), bg='bg')
         shutter.pack(fill="x", pady=(px(8), 0))
         self.kind = Segmented(shutter, [(t('mode.photo'), 'photo'), (t('mode.video'), 'video')],
                               'photo', self.set_kind, app.f_label)
@@ -365,15 +370,15 @@ class CameraScreen(tk.Frame):
         self.go.pack(side="left", padx=(px(12), 0))
         self.stop = WolkButton(shutter, t('shutter.stop'), self.shutter, app.f_title,
                                variant="danger", padx=px(22), pady=px(7))
-        self.timer = tk.Label(shutter, text="", bg=T["bg"], fg=T["pink"], font=app.f_title)
+        self.timer = style(tk.Label(shutter, text="", font=app.f_title), bg='bg', fg='pink')
         self.timer.pack(side="left", padx=(px(14), 0))
-        self.hint = tk.Label(shutter, text="", bg=T["bg"], fg=T["muted"], font=app.f_small)
+        self.hint = style(tk.Label(shutter, text="", font=app.f_small), bg='bg', fg='muted')
         self.hint.pack(side="right")
 
         # the settings
-        side = GlitchPanel(main, T["panel"])
+        side = GlitchPanel(main, 'panel')
         side.pack(side="left", fill="y", padx=(px(12), 0))
-        inner = tk.Frame(side.inner, bg=T["panel"], width=px(270))
+        inner = style(tk.Frame(side.inner, width=px(270)), bg='panel')
         inner.pack(fill="both", expand=True, padx=px(14), pady=px(10))
         row = side_row(inner, app, t('side.camera'))
         self.camera_pick = Choice(row, app.f_small, self.pick_camera, width=24)
@@ -401,31 +406,38 @@ class CameraScreen(tk.Frame):
             row, [(t('countdown.off'), '0'), ("3", '3'), ("5", '5'), ("10", '10')],
             str(app.settings['countdown']), self.set_countdown, app.f_label)
         self.countdown.pack(side="left")
-        tk.Frame(inner, bg=T["line"], height=1).pack(fill="x", pady=(px(14), px(8)))
+        style(tk.Frame(inner, height=1), bg='line').pack(fill="x", pady=(px(14), px(8)))
         micro_label(inner, app, t('side.saved_to')).pack(fill="x")
-        self.where = tk.Label(inner, text="", bg=T["panel"], fg=T["muted"], font=app.f_small,
-                              anchor="w", justify="left", wraplength=px(250))
+        self.where = style(tk.Label(inner, text="", font=app.f_small,
+                              anchor="w", justify="left", wraplength=px(250)), bg='panel', fg='muted')
         self.where.pack(fill="x", pady=(px(3), 0))
 
         # the gallery
-        gal = tk.Frame(self, bg=T["bg"])
+        gal = style(tk.Frame(self), bg='bg')
         gal.pack(fill="x", padx=px(14), pady=(px(4), px(10)))
-        head = tk.Frame(gal, bg=T["bg"])
+        head = style(tk.Frame(gal), bg='bg')
         head.pack(fill="x")
-        micro_label(head, app, t('gallery.title'), T["bg"]).pack(side="left")
+        micro_label(head, app, t('gallery.title'), 'bg').pack(side="left")
         WolkButton(head, t('gallery.videos_folder'),
                    lambda: app.open_folder(videos_dir()), app.f_label,
                    padx=px(8), pady=px(2)).pack(side="right")
         WolkButton(head, t('gallery.photos_folder'),
                    lambda: app.open_folder(photos_dir()), app.f_label,
                    padx=px(8), pady=px(2)).pack(side="right", padx=(0, px(6)))
-        self.strip_frame = tk.Frame(gal, bg=T["bg"], height=px(92))
+        self.strip_frame = style(tk.Frame(gal, height=px(92)), bg='bg')
         self.strip_frame.pack(fill="x", pady=(px(4), 0))
         self.strip_frame.pack_propagate(False)
         self.strip_frame.bind("<Configure>", lambda _e: self.fill_gallery())
 
         self.devices_changed()
         app.glitch.add(self.panel)
+        follow(self, self._restyle)
+
+    def _restyle(self) -> None:
+        """A palette change: the thumbnails hold palette colours, so they are made again."""
+        self.thumbs.clear()
+        self.redraw_message()
+        self.fill_gallery(force=True)
 
     # ── state ──
 
@@ -479,9 +491,11 @@ class CameraScreen(tk.Frame):
             self.stop.pack(side="left", padx=(self.app.px(12), 0), before=self.timer)
         self.go.set_text(t('shutter.photo') if self.mode_kind == 'photo' else t('shutter.record'))
         if self.mode_kind == 'video' and not self.app.video_formats:
-            self.hint.config(text=t('hint.no_encoder'), fg=T["gold"])
+            self.hint.config(text=t('hint.no_encoder'))
+            style(self.hint, fg='gold')
         elif self.mode_kind == 'video' and self.sound.value:
-            self.hint.config(text=t('hint.with_sound'), fg=T["muted"])
+            self.hint.config(text=t('hint.with_sound'))
+            style(self.hint, fg='muted')
         else:
             self.hint.config(text="")
 
@@ -563,7 +577,7 @@ class CameraScreen(tk.Frame):
         except Exception as exc:                   # noqa: BLE001 - GStreamer's own words
             log.warning("couldn't open %s: %s", cam.name, exc)
             self.show_message(t('cam.failed'), str(exc))
-            self.app.set_status('status.error', T["pink"])
+            self.app.set_status('status.error', 'pink')
             self.app.event(self.panel, strong=True)
             self.tear()
             self.update_buttons()
@@ -587,7 +601,8 @@ class CameraScreen(tk.Frame):
         c.delete("all")
         w, h = max(1, c.winfo_width()), max(1, c.winfo_height())
         cx, cy = w // 2, h // 2 - self.app.px(10)
-        for colour, dx in ((T["ch_a"], -2), (T["ch_b"], 2), (T["text"], 0)):
+        slip = ((T["ch_a"], -2), (T["ch_b"], 2)) if T.glitch else ()
+        for colour, dx in slip + ((T["text"], 0),):
             c.create_text(cx + dx, cy, text=self.message.upper(), fill=colour,
                           font=self.app.f_head)
         if self.sub:
@@ -596,7 +611,7 @@ class CameraScreen(tk.Frame):
                           justify="center")
 
     def tear(self) -> None:
-        if self.app.glitch.enabled:
+        if self.app.glitch.enabled and T.glitch:
             self.tear_until = time.monotonic() + 0.22
 
     def draw_frame(self, frame: Tuple[int, int, bytes]) -> None:
@@ -612,14 +627,14 @@ class CameraScreen(tk.Frame):
         c = self.canvas
         c.delete("all")
         shift = 0
-        if time.monotonic() < self.tear_until:
+        if T.glitch and time.monotonic() < self.tear_until:
             shift = random.choice([-8, -4, 4, 8])
             for colour, dx in ((T["ch_a"], -3), (T["ch_b"], 3)):
                 c.create_rectangle((cw - size[0]) // 2 + dx, (ch - size[1]) // 2,
                                    (cw + size[0]) // 2 + dx, (ch + size[1]) // 2,
                                    outline=colour, width=2)
         c.create_image(cw // 2 + shift, ch // 2, image=self.photo_ref, tags="img")
-        if time.monotonic() < self.tear_until:
+        if T.glitch and time.monotonic() < self.tear_until:
             for _ in range(random.randint(2, 4)):
                 y = random.randint(0, max(1, ch - 6))
                 c.create_rectangle(0, y, cw, y + random.randint(2, 5),
@@ -638,7 +653,8 @@ class CameraScreen(tk.Frame):
                           text="REC  " + duration_text(self.session.record_seconds()))
         if self.state == 'counting' and self.count_left > 0:
             cx, cy = c.winfo_width() // 2, c.winfo_height() // 2
-            for colour, dx in ((T["ch_a"], -4), (T["ch_b"], 4), (T["text"], 0)):
+            slip = ((T["ch_a"], -4), (T["ch_b"], 4)) if T.glitch else ()
+            for colour, dx in slip + ((T["text"], 0),):
                 c.create_text(cx + dx, cy, text=str(self.count_left), fill=colour,
                               font=self.app.f_count, tags="ov")
 
@@ -668,7 +684,7 @@ class CameraScreen(tk.Frame):
         elif time.monotonic() - self.opened_at > NO_PICTURE_AFTER and \
                 self.message != t('cam.no_picture'):
             self.show_message(t('cam.no_picture'), t('cam.no_picture_hint'))
-            self.app.set_status('status.error', T["pink"])
+            self.app.set_status('status.error', 'pink')
         if self.state == 'recording':
             self.timer.config(text="● " + duration_text(session.record_seconds()))
 
@@ -676,14 +692,14 @@ class CameraScreen(tk.Frame):
         log.warning("camera error: %s", text)
         if self.state == 'recording':
             # the session closed the recording itself and reports 'recorded' next
-            self.app.set_status('status.error', T["pink"])
+            self.app.set_status('status.error', 'pink')
             self.app.event(self.panel, strong=True)
             self.tear()
             return
         self.cancel_count()
         self.release()
         self.show_message(t('cam.stopped'), text)
-        self.app.set_status('status.error', T["pink"])
+        self.app.set_status('status.error', 'pink')
         self.app.event(self.panel, strong=True)
         self.update_buttons()
 
@@ -779,7 +795,7 @@ class CameraScreen(tk.Frame):
         self.rec_path = path
         self.state = 'recording'
         self.tear()
-        self.app.set_status('status.recording', T["pink"])
+        self.app.set_status('status.recording', 'pink')
         self.app.event(self.panel, strong=True)
         self.update_buttons()
 
@@ -787,7 +803,7 @@ class CameraScreen(tk.Frame):
         if self.session is not None:
             self.session.stop_recording()
             self.stop.set_enabled(False)
-            self.app.set_status('status.saving', T["gold"])
+            self.app.set_status('status.saving', 'gold')
 
     def on_recorded(self, path: str, seconds: float) -> None:
         self.state = 'idle'
@@ -851,24 +867,24 @@ class CameraScreen(tk.Frame):
         for child in self.strip_frame.winfo_children():
             child.destroy()
         if not items:
-            tk.Label(self.strip_frame, text=t('gallery.empty'), bg=T["bg"], fg=T["muted"],
-                     font=self.app.f_small, anchor="w").pack(anchor="w", pady=px(8))
+            style(tk.Label(self.strip_frame, text=t('gallery.empty'),
+                     font=self.app.f_small, anchor="w"), bg='bg', fg='muted').pack(anchor="w", pady=px(8))
             return
         for path, kind, mtime in items:
-            tile = tk.Frame(self.strip_frame, bg=T["line"], padx=1, pady=1, cursor="hand2")
+            tile = style(tk.Frame(self.strip_frame, padx=1, pady=1, cursor="hand2"), bg='line')
             tile.pack(side="left", padx=(0, px(8)))
-            label = tk.Label(tile, image=self.thumb(path, kind, mtime), bg=T["panel"],
-                             bd=0)
+            label = style(tk.Label(tile, image=self.thumb(path, kind, mtime),
+                             bd=0), bg='panel')
             label.pack()
             caption = time.strftime('%H:%M:%S', time.localtime(mtime))
             if kind == 'video':
                 caption = "▶ " + caption
-            tk.Label(tile, text=caption, bg=T["panel"], fg=T["muted"], font=self.app.f_label,
-                     anchor="w", padx=px(4)).pack(fill="x")
+            style(tk.Label(tile, text=caption, font=self.app.f_label,
+                     anchor="w", padx=px(4)), bg='panel', fg='muted').pack(fill="x")
             for w in (tile, label) + tuple(tile.winfo_children()):
                 w.bind("<ButtonRelease-1>", lambda _e, p=path: self.app.open_path(p))
-                w.bind("<Enter>", lambda _e, f=tile: f.config(bg=T["accent"]))
-                w.bind("<Leave>", lambda _e, f=tile: f.config(bg=T["line"]))
+                w.bind("<Enter>", lambda _e, f=tile: style(f, bg='accent'))
+                w.bind("<Leave>", lambda _e, f=tile: style(f, bg='line'))
 
     # ── closing ──
 
@@ -886,7 +902,8 @@ class CameraScreen(tk.Frame):
 
 class VoiceScreen(tk.Frame):
     def __init__(self, app: App):
-        super().__init__(app.body, bg=T["bg"])
+        super().__init__(app.body)
+        style(self, bg='bg')
         self.app = app
         px = app.px
         self.monitor: Optional[media.VoiceSession] = None
@@ -900,16 +917,16 @@ class VoiceScreen(tk.Frame):
         self.message = ''
         self.rec_key = ''
 
-        main = tk.Frame(self, bg=T["bg"])
+        main = style(tk.Frame(self), bg='bg')
         main.pack(fill="both", expand=True, padx=px(14), pady=(px(10), px(12)))
-        self.panel = GlitchPanel(main, T["panel"])
+        self.panel = GlitchPanel(main, 'panel')
         self.panel.pack(fill="x")
-        top = tk.Frame(self.panel.inner, bg=T["panel"])
+        top = style(tk.Frame(self.panel.inner), bg='panel')
         top.pack(fill="x", padx=px(16), pady=px(12))
-        left = tk.Frame(top, bg=T["panel"])
+        left = style(tk.Frame(top), bg='panel')
         left.pack(side="left", fill="both", expand=True)
-        GlitchText(left, t('voice.heading'), app.f_head, T["panel"]).pack(anchor="w")
-        row = tk.Frame(left, bg=T["panel"])
+        GlitchText(left, t('voice.heading'), app.f_head, 'panel').pack(anchor="w")
+        row = style(tk.Frame(left), bg='panel')
         row.pack(fill="x", pady=(px(10), 0))
         micro_label(row, app, t('side.mic')).pack(side="left")
         self.mic_pick = Choice(row, app.f_small, self.pick_mic, width=34)
@@ -920,17 +937,17 @@ class VoiceScreen(tk.Frame):
         self.format = Segmented(row, [("OPUS", 'opus'), ("FLAC", 'flac')],
                                 app.settings['voice_format'], self.pick_format, app.f_label)
         self.format.pack(side="left")
-        self.meter = tk.Canvas(left, height=px(54), bg=T["panel"], highlightthickness=0, bd=0)
+        self.meter = style(tk.Canvas(left, height=px(54), highlightthickness=0, bd=0), bg='panel')
         self.meter.pack(fill="x", pady=(px(14), 0))
-        self.note = tk.Label(left, text="", bg=T["panel"], fg=T["muted"], font=app.f_small,
-                             anchor="w")
+        self.note = style(tk.Label(left, text="", font=app.f_small,
+                             anchor="w"), bg='panel', fg='muted')
         self.note.pack(fill="x", pady=(px(4), 0))
 
-        right = tk.Frame(top, bg=T["panel"])
+        right = style(tk.Frame(top), bg='panel')
         right.pack(side="right", padx=(px(24), 0))
-        self.clock = tk.Label(right, text="0:00", bg=T["panel"], fg=T["text"], font=app.f_big)
+        self.clock = style(tk.Label(right, text="0:00", font=app.f_big), bg='panel', fg='text')
         self.clock.pack(anchor="e")
-        buttons = tk.Frame(right, bg=T["panel"])
+        buttons = style(tk.Frame(right), bg='panel')
         buttons.pack(anchor="e", pady=(px(8), 0))
         self.b_record = WolkButton(buttons, t('voice.record'), self.record, app.f_title,
                                    variant="primary", padx=px(16), pady=px(6))
@@ -943,12 +960,12 @@ class VoiceScreen(tk.Frame):
         self.b_stop.pack(side="left", padx=(px(6), 0))
 
         # the recordings
-        bar = tk.Frame(main, bg=T["bg"])
+        bar = style(tk.Frame(main), bg='bg')
         bar.pack(fill="x", pady=(px(12), px(4)))
-        micro_label(bar, app, t('voice.recordings'), T["bg"]).pack(side="left")
-        tk.Label(bar, text="", bg=T["bg"]).pack(side="left")
-        self.where = tk.Label(bar, text=home_short(recordings_dir()), bg=T["bg"], fg=T["dim"],
-                              font=app.f_small)
+        micro_label(bar, app, t('voice.recordings'), 'bg').pack(side="left")
+        style(tk.Label(bar, text=""), bg='bg').pack(side="left")
+        self.where = style(tk.Label(bar, text=home_short(recordings_dir()),
+                              font=app.f_small), bg='bg', fg='dim')
         self.where.pack(side="left", padx=(px(10), 0))
         self.b_folder = IconButton(bar, "folder", lambda: app.open_folder(recordings_dir()),
                                    px(28), tip=t('voice.open_folder'))
@@ -959,7 +976,7 @@ class VoiceScreen(tk.Frame):
         self.b_rename.pack(side="right", padx=(0, px(4)))
         self.b_play = IconButton(bar, "play", self.toggle_play, px(28), accent=True)
         self.b_play.pack(side="right", padx=(0, px(8)))
-        self.position = tk.Label(bar, text="", bg=T["bg"], fg=T["accent"], font=app.f_small)
+        self.position = style(tk.Label(bar, text="", font=app.f_small), bg='bg', fg='accent')
         self.position.pack(side="right", padx=(0, px(10)))
         frame, self.tree = make_table(main, ("name", "length", "size", "date"))
         frame.pack(fill="both", expand=True)
@@ -972,9 +989,10 @@ class VoiceScreen(tk.Frame):
         self.tree.bind("<Double-1>", lambda _e: self.toggle_play(restart=True))
         self.tree.bind("<Delete>", lambda _e: self.delete())
         self.tree.bind("<F2>", lambda _e: self.rename())
-        self.empty = tk.Label(frame, text=t('voice.empty'), bg=T["panel"], fg=T["muted"],
-                              font=app.f_small)
+        self.empty = style(tk.Label(frame, text=t('voice.empty'),
+                              font=app.f_small), bg='panel', fg='muted')
         self.meter.bind("<Configure>", lambda _e: self.draw_meter())
+        follow(self.meter, self.draw_meter)
         self.devices_changed()
         self.fill_list()
         app.glitch.add(self.panel)
@@ -1013,15 +1031,18 @@ class VoiceScreen(tk.Frame):
         self.b_delete.set_enabled(selected and not recording)
         self.b_play.set_icon("pause" if self.play.playing else "play")
         if self.mic() is None:
-            self.note.config(text=t('voice.no_mic'), fg=T["gold"])
+            self.note.config(text=t('voice.no_mic'))
+            style(self.note, fg='gold')
         elif self.voice_format() is None:
-            self.note.config(text=t('voice.no_encoder'), fg=T["gold"])
+            self.note.config(text=t('voice.no_encoder'))
+            style(self.note, fg='gold')
         elif recording:
             self.note.config(text=t('voice.paused') if self.rec.paused else
-                             t('voice.recording'), fg=T["pink"] if not self.rec.paused
-                             else T["gold"])
+                             t('voice.recording'))
+            style(self.note, fg='gold' if self.rec.paused else 'pink')
         else:
-            self.note.config(text=t('voice.ready'), fg=T["muted"])
+            self.note.config(text=t('voice.ready'))
+            style(self.note, fg='muted')
 
     def pick_mic(self, mic_id: str) -> None:
         self.app.save(voice_mic=mic_id)
@@ -1057,8 +1078,9 @@ class VoiceScreen(tk.Frame):
             session.start()
         except Exception as exc:                   # noqa: BLE001
             log.warning("couldn't open the microphone %s: %s", mic.name, exc)
-            self.note.config(text=t('voice.mic_failed', error=str(exc)), fg=T["pink"])
-            self.app.set_status('status.error', T["pink"])
+            self.note.config(text=t('voice.mic_failed', error=str(exc)))
+            style(self.note, fg='pink')
+            self.app.set_status('status.error', 'pink')
             return
         self.monitor = session
         self.update_buttons()
@@ -1085,7 +1107,7 @@ class VoiceScreen(tk.Frame):
             return
         self.rec, self.rec_path, self.rec_key = session, path, fmt.key
         self.format.set(fmt.key)
-        self.app.set_status('status.recording', T["pink"])
+        self.app.set_status('status.recording', 'pink')
         self.app.event(self.panel, strong=True)
         self.update_buttons()
 
@@ -1094,10 +1116,10 @@ class VoiceScreen(tk.Frame):
             return
         if self.rec.paused:
             self.rec.resume()
-            self.app.set_status('status.recording', T["pink"])
+            self.app.set_status('status.recording', 'pink')
         else:
             self.rec.pause()
-            self.app.set_status('status.paused', T["gold"])
+            self.app.set_status('status.paused', 'gold')
         self.app.event(self.panel)
         self.update_buttons()
 
@@ -1107,7 +1129,7 @@ class VoiceScreen(tk.Frame):
         self.rec.finish()
         self.b_pause.set_enabled(False)
         self.b_stop.set_enabled(False)
-        self.app.set_status('status.saving', T["gold"])
+        self.app.set_status('status.saving', 'gold')
 
     def on_finished(self, path: str, seconds: float) -> None:
         self.rec = None
@@ -1162,16 +1184,18 @@ class VoiceScreen(tk.Frame):
             path = self.rec_path
             seconds = self.rec.seconds()
             self.rec.stop_now()
-            self.app.set_status('status.error', T["pink"])
+            self.app.set_status('status.error', 'pink')
             self.app.event(self.panel, strong=True)
             self.on_finished(path, seconds)
-            self.note.config(text=t('voice.stopped', error=text), fg=T["pink"])
+            self.note.config(text=t('voice.stopped', error=text))
+            style(self.note, fg='pink')
         else:
             if self.monitor is not None:
                 self.monitor.stop_now()
                 self.monitor = None
-            self.note.config(text=t('voice.mic_failed', error=text), fg=T["pink"])
-            self.app.set_status('status.error', T["pink"])
+            self.note.config(text=t('voice.mic_failed', error=text))
+            style(self.note, fg='pink')
+            self.app.set_status('status.error', 'pink')
             self.app.event(self.panel, strong=True)
 
     # ── the meter ──

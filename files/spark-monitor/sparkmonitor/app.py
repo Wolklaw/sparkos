@@ -22,7 +22,7 @@ from .source import Source, listdir
 from .system import SystemSampler
 from .text import t
 from .ui import Icons, TabBar, style_tables
-from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, Mark, Strip
+from .widgets import MONO_FAMILIES, T, Glitch, GlitchText, Mark, Strip, style
 
 TABS = ('apps', 'performance', 'startup', 'details', 'logs', 'system')
 
@@ -123,6 +123,7 @@ class App:
                 pass
         self.src = src or Source()
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
         self.scale = detect_scale(self.root)
@@ -183,13 +184,13 @@ class App:
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(t('status.crashed'), T["pink"])
+        self.set_status(t('status.crashed'), 'pink')
         self.glitch.now(self.title, strong=True)
 
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(720), px(480))
         icon = load_icon(root)
@@ -197,28 +198,28 @@ class App:
             root.iconphoto(True, icon)
             self._icon = icon
 
-        head = tk.Frame(root, bg=bg)
+        head = style(tk.Frame(root), bg=bg)
         head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.mark = Mark(head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(head, bg=bg)
+        col = style(tk.Frame(head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK MONITOR", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="", bg=bg, fg=T["accent"], font=self.font(7),
-                               anchor="w")
+        self.status = style(tk.Label(col, text="", font=self.font(7), anchor="w"),
+                            bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
         self._status_idle()
-        tk.Label(head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(head, text=f"V{VERSION}", font=self.font(7), padx=px(6), pady=px(2),
+                       highlightthickness=1), bg='panel', fg='muted',
+              highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
         self.tabs = TabBar(root, [(k, t(f'tab.{k}')) for k in TABS], self.show, self.font(9),
                            px)
         self.tabs.pack(fill="x", padx=px(10), pady=(px(6), 0))
-        tk.Frame(root, bg=T["line"], height=1).pack(fill="x")
-        self.body = tk.Frame(root, bg=bg)
+        style(tk.Frame(root, height=1), bg='line').pack(fill="x")
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True)
 
         root.bind("<KeyPress>", self._key)
@@ -389,13 +390,15 @@ class App:
     def _status_idle(self):
         self._status_id = None
         if self.src.fake:
-            text, colour = t('status.test_data'), T["gold"]
+            text, colour = t('status.test_data'), 'gold'
         else:
-            text, colour = t('status.watching'), T["accent"]
-        self.status.config(text=f"● {text}", fg=colour)
+            text, colour = t('status.watching'), 'accent'
+        self.status.config(text=f"● {text}")
+        style(self.status, fg=colour)
 
-    def set_status(self, text: str, colour: str = T["accent"], hold_ms: int = 4000):
-        self.status.config(text=f"● {text}", fg=colour)
+    def set_status(self, text: str, colour: str = 'accent', hold_ms: int = 4000):
+        self.status.config(text=f"● {text}")
+        style(self.status, fg=colour)  # a palette key
         if self._status_id:
             self.root.after_cancel(self._status_id)
         self._status_id = self.root.after(hold_ms, self._status_idle)
@@ -406,13 +409,13 @@ class App:
         if self.ending is not None:
             return
         if not self.src.can_signal():
-            self.set_status(t('end.test_data'), T["gold"], hold_ms=5000)
+            self.set_status(t('end.test_data'), 'gold', hold_ms=5000)
             self.glitch.now(self.title, strong=True)
             return
         log.info("end task: %s, pids %s", name, pids[:50])
         self.ending = Ender(self.src, pids, grace=END_GRACE_S, more=more)
         self.ending.start()
-        self.set_status(t('end.ending', name=name.upper()), T["gold"], hold_ms=60000)
+        self.set_status(t('end.ending', name=name.upper()), 'gold', hold_ms=60000)
         self.glitch.now(self.title)
         self._poll_end(name)
 
@@ -431,7 +434,7 @@ class App:
                    PARTLY: t('end.partly', name=name)}[result]
         log.info("end task: %s -> %s", name, result)
         bad = result in (FAILED, PARTLY)
-        self.set_status(message.upper().rstrip('.'), T["pink"] if bad else T["accent"],
+        self.set_status(message.upper().rstrip('.'), 'pink' if bad else 'accent',
                         hold_ms=6000)
         self.glitch.now(self.title, strong=bad)
         if self.visible:

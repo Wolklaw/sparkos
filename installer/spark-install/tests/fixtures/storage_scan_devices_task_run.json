@@ -1,0 +1,14 @@
+{
+  "call": "storage_scan_devices_task_run",
+  "status": "PASS",
+  "args": {
+    "task": "/org/fedoraproject/Anaconda/Modules/Storage/Task/2"
+  },
+  "reply": {
+    "progress": [],
+    "succeeded": true,
+    "failed": false,
+    "stopped": true,
+    "timed_out": false
+  }
+}

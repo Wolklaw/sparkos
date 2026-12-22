@@ -31,7 +31,8 @@ from .playview import MusicPlayerView, PlayerView
 from .session import MusicSession
 from .text import tr
 from .viewer import PhotoView
-from .widgets import T, Glitch, GlitchText, IconButton, Mark, Strip, WolkButton, pick_mono
+from .widgets import (T, Glitch, GlitchText, IconButton, Mark, Strip, WolkButton, bg_key, follow,
+                      pick_mono, style)
 
 
 def detect_scale(root: tk.Tk) -> float:
@@ -79,6 +80,7 @@ class App:
             except (AttributeError, OSError):
                 pass
         self.root = tk.Tk(className=APP_CLASS)
+        T.watch(self.root)
         self.root.withdraw()
         self.root.report_callback_exception = self._on_tk_error
         self.scale = detect_scale(self.root)
@@ -155,43 +157,40 @@ class App:
 
     def menu(self, parent: Optional[tk.Misc] = None) -> tk.Menu:
         """A right-click menu in the app's colours."""
-        return tk.Menu(parent or self.root, tearoff=0, bg=T["panel2"], fg=T["text"],
-                       activebackground=T["hover"], activeforeground=T["accent"],
-                       disabledforeground=T["dim"], relief="flat", bd=1,
-                       font=self.font(9, False))
+        return style(tk.Menu(parent or self.root, tearoff=0, relief="flat", bd=1,
+                       font=self.font(9, False)), bg='panel2', fg='text', activebackground='hover', activeforeground='accent', disabledforeground='dim')
 
     def _on_tk_error(self, exc_type, exc_value, exc_tb):
         log.error("unhandled callback error", exc_info=(exc_type, exc_value, exc_tb))
-        self.set_status(tr('status.went_wrong'), T["pink"])
+        self.set_status(tr('status.went_wrong'), 'pink')
         self.glitch.now(self.title, strong=True)
         messagebox.showerror(APP_NAME, tr('app.unexpected', error=exc_value), parent=self.root)
 
     # window
     def _build(self):
-        root, px, bg = self.root, self.px, T["bg"]
+        root, px, bg = self.root, self.px, 'bg'
         root.title(APP_NAME)
-        root.configure(bg=bg)
+        style(root, bg=bg)
         root.protocol("WM_DELETE_WINDOW", self._on_close)
         root.minsize(px(560), px(420))
 
-        self.head = tk.Frame(root, bg=bg)
+        self.head = style(tk.Frame(root), bg=bg)
         self.head.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.back = IconButton(self.head, "back", self.go_back, px(30), tip=tr('tip.back'))
         self.mark = Mark(self.head, px(34), bg)
         self.mark.pack(side="left")
-        col = tk.Frame(self.head, bg=bg)
+        col = style(tk.Frame(self.head), bg=bg)
         col.pack(side="left", padx=(px(10), 0))
         self.title = GlitchText(col, "SPARK MEDIA", self.tkfont(14), bg)
         self.title.pack(anchor="w")
-        self.status = tk.Label(col, text="● " + tr('status.ready'), bg=bg, fg=T["accent"],
-                               font=self.font(7))
+        self.status = style(tk.Label(col, text="● " + tr('status.ready'),
+                               font=self.font(7)), bg=bg, fg='accent')
         self.status.pack(anchor="w", padx=(px(6), 0))
-        tk.Label(self.head, text=f"V{VERSION}", bg=T["panel"], fg=T["muted"], font=self.font(7),
-                 padx=px(6), pady=px(2), highlightthickness=1,
-                 highlightbackground=T["line"]).pack(side="right", anchor="n", pady=(px(4), 0))
+        style(tk.Label(self.head, text=f"V{VERSION}", font=self.font(7),
+                 padx=px(6), pady=px(2), highlightthickness=1), bg='panel', fg='muted', highlightbackground='line').pack(side="right", anchor="n", pady=(px(4), 0))
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
-        self.body = tk.Frame(root, bg=bg)
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True)
 
         root.bind("<KeyPress>", self._key)
@@ -206,15 +205,18 @@ class App:
     def set_window_title(self, name: Optional[str]):
         self.root.title(f"{name} — {APP_NAME}" if name else APP_NAME)
 
-    def set_status(self, text: str, colour: str = T["accent"], hold_ms: int = 2500):
-        self.status.config(text=f"● {text}", fg=colour)
+    def set_status(self, text: str, colour: str = 'accent', hold_ms: int = 2500):
+        """colour is a palette key."""
+        self.status.config(text=f"● {text}")
+        style(self.status, fg=colour)
         if self._status_id:
             self.root.after_cancel(self._status_id)
         self._status_id = self.root.after(hold_ms, self._status_idle)
 
     def _status_idle(self):
         self._status_id = None
-        self.status.config(text="● " + tr('status.ready'), fg=T["accent"])
+        self.status.config(text="● " + tr('status.ready'))
+        style(self.status, fg='accent')
 
     def _swap(self, view: tk.Frame):
         if self.view is not None:
@@ -382,7 +384,7 @@ class App:
                     return
                 self.show_now_playing()
             self.set_status(tr('status.playing_now', name=self.music.info()['title']).upper(),
-                            T["accent"])
+                            'accent')
             return
         files = [os.path.abspath(p) for p in paths if os.path.isfile(p)
                  and kind_of(p) in ('photo', 'video')]
@@ -526,7 +528,7 @@ class App:
     def play_songs(self, paths: List[str], start: int = 0, shuffle: bool = False):
         self.music.play(paths, start, shuffle)
         if self.music.problem:
-            self.set_status(tr('status.play_error'), T["pink"])
+            self.set_status(tr('status.play_error'), 'pink')
 
     def queue_songs(self, paths: List[str], next_: bool = False):
         if next_:
@@ -590,7 +592,7 @@ class App:
                 self._scan_ended = time.monotonic()
                 self._covers.clear()
             elif what == 'error':
-                self.set_status(tr('status.scan_failed'), T["pink"])
+                self.set_status(tr('status.scan_failed'), 'pink')
             for fn in list(self._library_listeners):
                 fn(what, data)
         if self.scanner.running:
@@ -625,7 +627,7 @@ class App:
     def show_in_folder(self, path: str):
         problem = open_externally(path)
         if problem:
-            self.set_status(problem.upper(), T["pink"])
+            self.set_status(problem.upper(), 'pink')
 
     # ── playlists ──
     def write_playlist(self, path: str, items: List[str]):
@@ -665,7 +667,7 @@ class App:
             messagebox.showerror(tr('playlist.new_title'), str(exc), parent=self.root)
             return None
         self.set_status(tr('status.playlist_saved', name=os.path.splitext(
-            os.path.basename(path))[0]), T["accent"])
+            os.path.basename(path))[0]), 'accent')
         return path
 
     def _on_close(self):
@@ -701,17 +703,16 @@ class App:
 def ask_text(app: App, title: str, prompt: str, initial: str = '') -> Optional[str]:
     """A small dialog with one line of text. None if cancelled."""
     px = app.px
-    top = tk.Toplevel(app.root, bg=T["panel"])
+    top = style(tk.Toplevel(app.root), bg='panel')
     top.title(title)
     top.transient(app.root)
     top.resizable(False, False)
-    tk.Label(top, text=prompt, bg=T["panel"], fg=T["text"], font=app.font(9),
-             anchor="w").pack(fill="x", padx=px(16), pady=(px(14), px(6)))
-    edge = tk.Frame(top, bg=T["line2"], padx=1, pady=1)
+    style(tk.Label(top, text=prompt, font=app.font(9),
+             anchor="w"), bg='panel', fg='text').pack(fill="x", padx=px(16), pady=(px(14), px(6)))
+    edge = style(tk.Frame(top, padx=1, pady=1), bg='line2')
     edge.pack(fill="x", padx=px(16))
     value = tk.StringVar(value=initial)
-    entry = tk.Entry(edge, textvariable=value, bg=T["bg"], fg=T["text"], relief="flat", bd=0,
-                     insertbackground=T["accent"], font=app.font(10, False), width=36)
+    entry = style(tk.Entry(edge, textvariable=value, relief="flat", bd=0, font=app.font(10, False), width=36), bg='bg', fg='text', insertbackground='accent')
     entry.pack(fill="x", ipady=px(4), padx=px(4))
     result: List[Optional[str]] = [None]
 
@@ -719,7 +720,7 @@ def ask_text(app: App, title: str, prompt: str, initial: str = '') -> Optional[s
         result[0] = value.get().strip()
         top.destroy()
 
-    row = tk.Frame(top, bg=T["panel"])
+    row = style(tk.Frame(top), bg='panel')
     row.pack(fill="x", padx=px(16), pady=px(14))
     WolkButton(row, tr('btn.ok'), ok, app.font(8), variant="primary", padx=px(10),
                pady=px(3)).pack(side="right")
@@ -746,20 +747,19 @@ class FoldersDialog:
     def __init__(self, app: App):
         self.app = app
         px = app.px
-        self.top = top = tk.Toplevel(app.root, bg=T["panel"])
+        self.top = top = style(tk.Toplevel(app.root), bg='panel')
         top.title(tr('folders.title'))
         top.transient(app.root)
-        tk.Label(top, text=tr('folders.intro'), bg=T["panel"], fg=T["muted"],
+        style(tk.Label(top, text=tr('folders.intro'),
                  font=app.font(8, False), anchor="w", justify="left",
-                 wraplength=px(440)).pack(fill="x", padx=px(16), pady=(px(14), px(8)))
-        edge = tk.Frame(top, bg=T["line"], padx=1, pady=1)
+                 wraplength=px(440)), bg='panel', fg='muted').pack(fill="x", padx=px(16), pady=(px(14), px(8)))
+        edge = style(tk.Frame(top, padx=1, pady=1), bg='line')
         edge.pack(fill="both", expand=True, padx=px(16))
-        self.listbox = tk.Listbox(edge, bg=T["bg"], fg=T["text"], font=app.font(9, False),
+        self.listbox = style(tk.Listbox(edge, font=app.font(9, False),
                                   bd=0, highlightthickness=0, activestyle="none", width=56,
-                                  height=7, selectbackground=T["hover"],
-                                  selectforeground=T["accent"], exportselection=False)
+                                  height=7, exportselection=False), bg='bg', fg='text', selectbackground='hover', selectforeground='accent')
         self.listbox.pack(fill="both", expand=True)
-        row = tk.Frame(top, bg=T["panel"])
+        row = style(tk.Frame(top), bg='panel')
         row.pack(fill="x", padx=px(16), pady=px(14))
         WolkButton(row, tr('btn.done'), self.close, app.font(8), variant="primary", padx=px(10),
                    pady=px(3)).pack(side="right")
@@ -822,7 +822,7 @@ def self_test(require: List[str]) -> int:
     print("photos:   " + "  ".join(f"{k}:{'yes' if v else 'no'}" for k, v in formats.items()))
     scratch = tempfile.mkdtemp(prefix='spark-media-test-')
     os.environ.setdefault('XDG_CACHE_HOME', scratch)
-    sample = Image.new('RGB', (640, 400), '#3de8c8')
+    sample = Image.new('RGB', (640, 400), '#3de8c8')   # content: a test picture
     for ext, fmt in (('jpg', 'JPEG'), ('png', 'PNG'), ('webp', 'WEBP'), ('gif', 'GIF'),
                      ('bmp', 'BMP'), ('tiff', 'TIFF')):
         path = os.path.join(scratch, f'sample.{ext}')

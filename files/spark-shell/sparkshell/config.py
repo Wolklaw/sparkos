@@ -19,7 +19,16 @@ import json
 import os
 import tempfile
 
-DEFAULT_WALLPAPER = '/usr/share/wallpapers/SparkOS/contents/images/3840x2160.png'
+WALLPAPER_ROOT = os.environ.get('SPARK_SHELL_WALLPAPER_ROOT') or '/usr/share/wallpapers'
+_WALLPAPER_DIRS = {
+    ('dark', True): 'SparkOS',
+    ('dark', False): 'SparkOS-Calm',
+    ('light', True): 'SparkOS-Light',
+    ('light', False): 'SparkOS-Light-Calm',
+}
+DEFAULTS = {k: f'/usr/share/wallpapers/{v}/contents/images/3840x2160.png'
+            for k, v in _WALLPAPER_DIRS.items()}
+DEFAULT_WALLPAPER = DEFAULTS[('dark', True)]
 MODES = ('fill', 'fit', 'stretch', 'center')
 POSITIONS = ('bottom', 'top')
 DEFAULT_PINNED = (
@@ -85,9 +94,36 @@ def load(path=None) -> dict:
         return clean({})
 
 
-def wallpaper_file(cfg: dict) -> str:
-    """The image to draw: the chosen one if it exists, else SparkOS's own, else ''."""
-    for candidate in (os.path.expanduser(cfg.get('wallpaper') or ''), DEFAULT_WALLPAPER):
+def _wallpaper_root() -> str:
+    return os.environ.get('SPARK_SHELL_WALLPAPER_ROOT') or WALLPAPER_ROOT
+
+
+def default_wallpaper(theme: str = 'dark', glitch: bool = True) -> str:
+    """Path to SparkOS's own wallpaper for `(theme, glitch)`."""
+    key = ('light' if theme == 'light' else 'dark', bool(glitch))
+    folder = _WALLPAPER_DIRS.get(key, 'SparkOS')
+    return os.path.join(_wallpaper_root(), folder, 'contents', 'images', '3840x2160.png')
+
+
+def is_default(path: str) -> bool:
+    """True when `path` is one of SparkOS's four built-in wallpapers."""
+    if not path:
+        return False
+    norm = os.path.normpath(os.path.expanduser(path))
+    known = {os.path.normpath(p) for p in DEFAULTS.values()}
+    known |= {os.path.normpath(default_wallpaper(t, g)) for t, g in _WALLPAPER_DIRS}
+    return norm in known
+
+
+def wallpaper_file(cfg: dict, settings=None) -> str:
+    """The image to draw: the user's own chosen image if it exists, else SparkOS's default for
+    `settings` (theme + glitch), else ''."""
+    chosen = os.path.expanduser(cfg.get('wallpaper') or '')
+    if chosen and not is_default(chosen) and os.path.isfile(chosen):
+        return chosen
+    theme = getattr(settings, 'theme', 'dark') if settings is not None else 'dark'
+    glitch = getattr(settings, 'glitch', True) if settings is not None else True
+    for candidate in (default_wallpaper(theme, glitch), default_wallpaper('dark', True)):
         if candidate and os.path.isfile(candidate):
             return candidate
     return ''

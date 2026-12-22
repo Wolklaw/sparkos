@@ -20,7 +20,7 @@ from .core import (BITRATES, FRAME_RATES, LENGTHS, SIZES, buffer_dir, clean_name
 from .shortwin import ShortWindow
 from .text import t
 from .widgets import (T, Choice, Glitch, GlitchPanel, GlitchText, Mark, Segmented, Strip, Toggle,
-                      WolkButton, pick_mono)
+                      WolkButton, follow, pick_mono, style)
 
 TICK_MS = 100
 STATUS_EVERY = 1.0
@@ -73,7 +73,8 @@ class App:
         self.root = tk.Tk(className=APP_CLASS)
         self.root.withdraw()
         self.root.title(APP_NAME)
-        self.root.configure(bg=T["bg"])
+        T.watch(self.root)                        # follow the theme and glitch switches live
+        style(self.root, bg='bg')
         try:
             self.scale = max(1.0, self.root.winfo_fpixels('1i') / 96)
         except tk.TclError:
@@ -114,7 +115,7 @@ class App:
         self.exporting = False
 
         self._header()
-        body = tk.Frame(self.root, bg=T["bg"])
+        body = style(tk.Frame(self.root), bg='bg')
         body.pack(fill="both", expand=True, padx=self.px(14), pady=self.px(10))
         body.columnconfigure(0, weight=1)
         body.rowconfigure(0, weight=1)
@@ -136,44 +137,45 @@ class App:
     # ── layout ──
 
     def _header(self):
-        bar = tk.Frame(self.root, bg=T["bg"])
+        bar = style(tk.Frame(self.root), bg='bg')
         bar.pack(fill="x", padx=self.px(14), pady=(self.px(10), self.px(6)))
-        self.mark = Mark(bar, self.px(26), T["bg"])
+        self.mark = Mark(bar, self.px(26), 'bg')
         self.mark.pack(side="left")
-        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, T["bg"])
+        self.title = GlitchText(bar, APP_NAME.upper(), self.f_brand, 'bg')
         self.title.pack(side="left", padx=(self.px(8), 0))
-        self.status = tk.Label(bar, text="", bg=T["bg"], fg=T["accent"], font=self.f_label)
+        self.status = style(tk.Label(bar, text="", font=self.f_label), bg='bg', fg='accent')
         self.status.pack(side="right")
         self.strip = Strip(self.root, height=2)
         self.strip.pack(fill="x")
 
     def set_status(self, key: str, colour: Optional[str] = None, **kw):
-        self.status.config(text="● " + t(key, **kw), fg=colour or T["accent"])
+        self.status.config(text="● " + t(key, **kw))
+        style(self.status, fg=colour or 'accent')
 
     def event(self, *targets, strong: bool = False):
         self.glitch.now(self.title, self.strip, *targets, strong=strong)
 
     def _main(self, body: tk.Frame):
         px = self.px
-        main = tk.Frame(body, bg=T["bg"])
+        main = style(tk.Frame(body), bg='bg')
         main.grid(row=0, column=0, sticky="nsew", padx=(0, px(12)))
         main.columnconfigure(0, weight=1)
         main.rowconfigure(2, weight=1)
 
-        self.live = GlitchPanel(main, T["panel"])
+        self.live = GlitchPanel(main, 'panel')
         self.live.grid(row=0, column=0, sticky="ew")
         inner = self.live.inner
         inner.columnconfigure(0, weight=1)
-        self.state_label = tk.Label(inner, text="", bg=T["panel"], fg=T["text"], font=self.f_big,
-                                    anchor="w", justify="left")
+        self.state_label = style(tk.Label(inner, text="", font=self.f_big,
+                                    anchor="w", justify="left"), bg='panel', fg='text')
         self.state_label.grid(row=0, column=0, sticky="ew", padx=px(14), pady=(px(12), px(2)))
-        self.detail_label = tk.Label(inner, text="", bg=T["panel"], fg=T["muted"], font=self.f_body,
-                                     anchor="w", justify="left")
+        self.detail_label = style(tk.Label(inner, text="", font=self.f_body,
+                                     anchor="w", justify="left"), bg='panel', fg='muted')
         self.detail_label.grid(row=1, column=0, sticky="ew", padx=px(14))
-        self.problem_label = tk.Label(inner, text="", bg=T["panel"], fg=T["gold"], font=self.f_body,
-                                      anchor="w", justify="left")
+        self.problem_label = style(tk.Label(inner, text="", font=self.f_body,
+                                      anchor="w", justify="left"), bg='panel', fg='gold')
         self.problem_label.grid(row=2, column=0, sticky="ew", padx=px(14), pady=(px(4), 0))
-        row = tk.Frame(inner, bg=T["panel"])
+        row = style(tk.Frame(inner), bg='panel')
         row.grid(row=3, column=0, sticky="w", padx=px(14), pady=px(12))
         self.save_button = WolkButton(row, t('button.save'), self.save_clip, self.f_label,
                                       variant="primary", padx=px(16), pady=px(8))
@@ -183,15 +185,13 @@ class App:
         self.keep_toggle.pack(side="left", padx=(px(14), 0))
         self.setup_button = WolkButton(row, t('button.setup'), self.setup_screen, self.f_label)
         self.service_button = WolkButton(row, t('button.service'), self.start_service, self.f_label)
-        self.shortcut_label = tk.Label(inner, text="", bg=T["panel"], fg=T["muted"],
-                                       font=self.f_small, anchor="w", justify="left")
+        self.shortcut_label = style(tk.Label(inner, text="", font=self.f_small, anchor="w", justify="left"), bg='panel', fg='muted')
         self.shortcut_label.grid(row=4, column=0, sticky="ew", padx=px(14), pady=(0, px(10)))
         self.live.bind("<Configure>", self._wrap_live)
 
-        head = tk.Frame(main, bg=T["bg"])
+        head = style(tk.Frame(main), bg='bg')
         head.grid(row=1, column=0, sticky="ew", pady=(px(14), px(6)))
-        tk.Label(head, text=t('clips.title').upper(), bg=T["bg"], fg=T["muted"],
-                 font=self.f_label).pack(side="left")
+        style(tk.Label(head, text=t('clips.title').upper(), font=self.f_label), bg='bg', fg='muted').pack(side="left")
         self.tools: Dict[str, WolkButton] = {}
         for key, command in (('folder', self.open_folder), ('copy', self.copy_file),
                              ('delete', self.delete), ('rename', self.rename),
@@ -203,19 +203,17 @@ class App:
             button.pack(side="right", padx=(px(4), 0))
             self.tools[key] = button
 
-        shelf = tk.Frame(main, bg=T["panel"], highlightthickness=1, highlightbackground=T["line"])
+        shelf = style(tk.Frame(main, highlightthickness=1), bg='panel', highlightbackground='line')
         shelf.grid(row=2, column=0, sticky="nsew")
-        self.canvas = tk.Canvas(shelf, bg=T["panel"], highlightthickness=0, bd=0)
-        bar = tk.Scrollbar(shelf, orient="vertical", command=self.canvas.yview, bg=T["panel2"],
-                           troughcolor=T["panel"], activebackground=T["hover"], bd=0,
-                           highlightthickness=0)
+        self.canvas = style(tk.Canvas(shelf, highlightthickness=0, bd=0), bg='panel')
+        bar = style(tk.Scrollbar(shelf, orient="vertical", command=self.canvas.yview, bd=0,
+                           highlightthickness=0), bg='panel2', troughcolor='panel', activebackground='hover')
         self.canvas.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         self.canvas.pack(side="left", fill="both", expand=True)
-        self.grid_frame = tk.Frame(self.canvas, bg=T["panel"])
+        self.grid_frame = style(tk.Frame(self.canvas), bg='panel')
         self.window_id = self.canvas.create_window((0, 0), window=self.grid_frame, anchor="nw")
-        self.empty = tk.Label(self.canvas, text=t('clips.empty'), bg=T["panel"], fg=T["muted"],
-                              font=self.f_body, justify="left", anchor="nw")
+        self.empty = style(tk.Label(self.canvas, text=t('clips.empty'), font=self.f_body, justify="left", anchor="nw"), bg='panel', fg='muted')
         self.canvas.bind("<Configure>", self._shelf_resized)
         self.grid_frame.bind("<Configure>",
                              lambda _e: self.canvas.configure(scrollregion=self.canvas.bbox("all")))
@@ -231,19 +229,19 @@ class App:
 
     def _side(self, body: tk.Frame):
         px = self.px
-        side = GlitchPanel(body, T["panel"])
+        side = GlitchPanel(body, 'panel')
         side.grid(row=0, column=1, sticky="ns")
         self.side = side
         inner = side.inner
-        pad = tk.Frame(inner, bg=T["panel"])
+        pad = style(tk.Frame(inner), bg='panel')
         pad.pack(fill="both", expand=True, padx=px(12), pady=px(10))
         pad.configure(width=px(290))
         self.side_pad = pad
 
         def row(label: str) -> tk.Frame:
-            tk.Label(pad, text=label.upper(), bg=T["panel"], fg=T["muted"], font=self.f_label,
-                     anchor="w").pack(fill="x", pady=(px(10), px(3)))
-            frame = tk.Frame(pad, bg=T["panel"])
+            style(tk.Label(pad, text=label.upper(), font=self.f_label,
+                     anchor="w"), bg='panel', fg='muted').pack(fill="x", pady=(px(10), px(3)))
+            frame = style(tk.Frame(pad), bg='panel')
             frame.pack(fill="x")
             return frame
 
@@ -280,11 +278,11 @@ class App:
                            width=22)
         self.size.set_items([(t('size.' + v), v) for v in SIZES], s['size'])
         self.size.pack(fill="x")
-        self.memory = tk.Label(pad, text="", bg=T["panel"], fg=T["muted"], font=self.f_small,
-                               anchor="w", justify="left", wraplength=px(270))
+        self.memory = style(tk.Label(pad, text="", font=self.f_small,
+                               anchor="w", justify="left", wraplength=px(270)), bg='panel', fg='muted')
         self.memory.pack(fill="x", pady=(px(14), 0))
-        self.encoder = tk.Label(pad, text="", bg=T["panel"], fg=T["muted"], font=self.f_small,
-                                anchor="w", justify="left", wraplength=px(270))
+        self.encoder = style(tk.Label(pad, text="", font=self.f_small,
+                                anchor="w", justify="left", wraplength=px(270)), bg='panel', fg='muted')
         self.encoder.pack(fill="x", pady=(px(6), 0))
         self.show_memory()
 
@@ -314,10 +312,12 @@ class App:
         big = buffer.too_big(estimate, free)
         if big:
             text += ' ' + t('memory.too_big')
-        self.memory.config(text=text, fg=T["gold"] if big else T["muted"])
+        self.memory.config(text=text)
+        style(self.memory, fg='gold' if big else 'muted')
 
     def show_shortcut(self) -> None:
-        self.shortcut_label.config(text=t('shortcut.line', keys=shortcut.KEYS), fg=T["muted"])
+        self.shortcut_label.config(text=t('shortcut.line', keys=shortcut.KEYS))
+        style(self.shortcut_label, fg='muted')
 
     # ── the service ──
 
@@ -336,29 +336,30 @@ class App:
         for button in (self.setup_button, self.service_button):
             button.pack_forget()
         if st is None:
-            state_text, colour = t('state.service_off'), T["muted"]
+            state_text, colour = t('state.service_off'), 'muted'
             detail = t('detail.service_off')
             problem = ''
             self.service_button.pack(side="left", padx=(self.px(14), 0))
             self.save_button.set_enabled(False)
             head = t('status.service_off')
-            head_colour = T["muted"]
+            head_colour = 'muted'
         else:
             state = st.get('state', 'off')
             state_text = t('state.' + state)
-            colour = {'recording': T["accent"], 'error': T["pink"],
-                      'needs_setup': T["gold"]}.get(state, T["text"])
+            colour = {'recording': 'accent', 'error': 'pink',
+                      'needs_setup': 'gold'}.get(state, 'text')
             problem = problem_text(st)
             detail = self.detail_text(st)
             self.save_button.set_enabled(state == 'recording')
             head = {'recording': 'status.recording', 'error': 'status.error',
                     'needs_setup': 'status.needs_setup', 'starting': 'status.starting',
                     'off': 'status.off'}.get(state, 'status.waiting')
-            head_colour = {'recording': T["accent"], 'error': T["pink"],
-                           'needs_setup': T["gold"]}.get(state, T["muted"])
+            head_colour = {'recording': 'accent', 'error': 'pink',
+                           'needs_setup': 'gold'}.get(state, 'muted')
             if state == 'needs_setup' or st.get('problem') == 'portal':
                 self.setup_button.pack(side="left", padx=(self.px(14), 0))
-        self.state_label.config(text=state_text.upper(), fg=colour)
+        self.state_label.config(text=state_text.upper())
+        style(self.state_label, fg=colour)
         self.detail_label.config(text=detail)
         self.problem_label.config(text=problem)
         if self.keep_toggle.value != (st['keep'] if st else self.settings['keep']):
@@ -485,17 +486,16 @@ class App:
 
     def make_card(self, clip: library.Clip) -> tk.Frame:
         px = self.px
-        card = tk.Frame(self.grid_frame, bg=T["panel2"], highlightthickness=1,
-                        highlightbackground=T["line"], width=px(CARD_W))
-        picture = tk.Label(card, bg=T["tile"], width=px(THUMB_W), height=px(94), bd=0,
-                           image=self._blank(), compound="center")
+        card = style(tk.Frame(self.grid_frame, highlightthickness=1,
+                        width=px(CARD_W)), bg='panel2', highlightbackground='line')
+        picture = style(tk.Label(card, width=px(THUMB_W), height=px(94), bd=0,
+                           image=self._blank(), compound="center"), bg='tile')
         picture.pack(padx=px(8), pady=(px(8), px(4)))
-        title = tk.Label(card, text=clip.name, bg=T["panel2"], fg=T["text"], font=self.f_small,
-                         anchor="w", justify="left", wraplength=px(THUMB_W))
+        title = style(tk.Label(card, text=clip.name, font=self.f_small,
+                         anchor="w", justify="left", wraplength=px(THUMB_W)), bg='panel2', fg='text')
         title.pack(fill="x", padx=px(8))
         info = self.infos.get(clip.path)
-        meta = tk.Label(card, text=self.meta_text(clip, info), bg=T["panel2"], fg=T["muted"],
-                        font=self.f_label, anchor="w", justify="left", wraplength=px(THUMB_W))
+        meta = style(tk.Label(card, text=self.meta_text(clip, info), font=self.f_label, anchor="w", justify="left", wraplength=px(THUMB_W)), bg='panel2', fg='muted')
         meta.pack(fill="x", padx=px(8), pady=(px(2), px(8)))
         card.picture, card.meta = picture, meta
         thumb = self.images.get(clip.path)
@@ -556,8 +556,8 @@ class App:
         self.picked = [p for p in self.picked if p in self.cards]
         for path, card in self.cards.items():
             on = path == self.selected or path in self.picked
-            card.config(highlightbackground=T["accent"] if on else T["line"],
-                        highlightthickness=2 if on else 1)
+            style(card, highlightbackground='accent' if on else 'line')
+            card.config(highlightthickness=2 if on else 1)
 
     def set_tools(self) -> None:
         for key in ('play', 'trim', 'vertical', 'short', 'rename', 'delete', 'copy'):
@@ -705,33 +705,32 @@ class App:
         win = tk.Toplevel(self.root)
         self.trim_window = win
         win.title(t('trim.title'))
-        win.configure(bg=T["bg"])
+        style(win, bg='bg')
         win.transient(self.root)
-        tk.Label(win, text=clip.name, bg=T["bg"], fg=T["text"], font=self.f_title, anchor="w",
-                 wraplength=px(480), justify="left").pack(fill="x", padx=px(16), pady=(px(14), px(8)))
+        style(tk.Label(win, text=clip.name, font=self.f_title, anchor="w",
+                 wraplength=px(480), justify="left"), bg='bg', fg='text').pack(fill="x", padx=px(16), pady=(px(14), px(8)))
         start = tk.DoubleVar(value=0.0)
         end = tk.DoubleVar(value=round(length, 1))
-        summary = tk.Label(win, text="", bg=T["bg"], fg=T["accent"], font=self.f_body, anchor="w")
+        summary = style(tk.Label(win, text="", font=self.f_body, anchor="w"), bg='bg', fg='accent')
 
         def refresh(_v=None):
             s, e = start.get(), end.get()
             summary.config(text=t('trim.summary', start=time_text(s), end=time_text(e),
-                                  length=duration_text(max(0.0, e - s))),
-                           fg=T["accent"] if e - s >= MIN_TRIM else T["pink"])
+                                  length=duration_text(max(0.0, e - s))))
+            style(summary, fg='accent' if e - s >= MIN_TRIM else 'pink')
 
         for label, var in ((t('trim.start'), start), (t('trim.end'), end)):
-            tk.Label(win, text=label.upper(), bg=T["bg"], fg=T["muted"], font=self.f_label,
-                     anchor="w").pack(fill="x", padx=px(16), pady=(px(6), 0))
-            tk.Scale(win, variable=var, from_=0.0, to=round(length, 1), resolution=0.1,
+            style(tk.Label(win, text=label.upper(), font=self.f_label,
+                     anchor="w"), bg='bg', fg='muted').pack(fill="x", padx=px(16), pady=(px(6), 0))
+            style(tk.Scale(win, variable=var, from_=0.0, to=round(length, 1), resolution=0.1,
                      orient="horizontal", length=px(480), showvalue=False, command=refresh,
-                     bg=T["bg"], fg=T["text"], troughcolor=T["panel2"],
-                     activebackground=T["accent"], highlightthickness=0, bd=0,
-                     sliderrelief="flat").pack(padx=px(16))
+                     highlightthickness=0, bd=0,
+                     sliderrelief="flat"), bg='bg', fg='text', troughcolor='panel2', activebackground='accent').pack(padx=px(16))
         summary.pack(fill="x", padx=px(16), pady=(px(8), 0))
-        tk.Label(win, text=t('trim.note'), bg=T["bg"], fg=T["muted"], font=self.f_small,
-                 anchor="w", justify="left", wraplength=px(480)).pack(fill="x", padx=px(16),
+        style(tk.Label(win, text=t('trim.note'), font=self.f_small,
+                 anchor="w", justify="left", wraplength=px(480)), bg='bg', fg='muted').pack(fill="x", padx=px(16),
                                                                        pady=(px(4), px(10)))
-        row = tk.Frame(win, bg=T["bg"])
+        row = style(tk.Frame(win), bg='bg')
         row.pack(fill="x", padx=px(16), pady=(0, px(14)))
 
         def go():
@@ -791,35 +790,34 @@ class App:
         win = tk.Toplevel(self.root)
         self.vertical_window = win
         win.title(t('vertical.title'))
-        win.configure(bg=T["bg"])
+        style(win, bg='bg')
         win.transient(self.root)
-        body = tk.Frame(win, bg=T["bg"])
+        body = style(tk.Frame(win), bg='bg')
         body.pack(fill="both", expand=True, padx=px(16), pady=px(14))
-        phone = tk.Label(body, bg=T["tile"], width=px(180), height=px(320), bd=0,
-                         highlightthickness=1, highlightbackground=T["line2"])
+        phone = style(tk.Label(body, width=px(180), height=px(320), bd=0,
+                         highlightthickness=1), bg='tile', highlightbackground='line2')
         phone.grid(row=0, column=0, sticky="n", padx=(0, px(16)))
-        side = tk.Frame(body, bg=T["bg"])
+        side = style(tk.Frame(body), bg='bg')
         side.grid(row=0, column=1, sticky="nsew")
-        tk.Label(side, text=clip.name, bg=T["bg"], fg=T["text"], font=self.f_title, anchor="w",
-                 wraplength=px(360), justify="left").pack(fill="x", pady=(0, px(8)))
+        style(tk.Label(side, text=clip.name, font=self.f_title, anchor="w",
+                 wraplength=px(360), justify="left"), bg='bg', fg='text').pack(fill="x", pady=(0, px(8)))
 
         state = {'mode': 'crop', 'mic': False, 'frame': None, 'photo': None}
         position = tk.DoubleVar(value=0.5)
         start = tk.DoubleVar(value=0.0)
         end = tk.DoubleVar(value=round(length, 1))
-        summary = tk.Label(side, text="", bg=T["bg"], fg=T["accent"], font=self.f_body,
-                           anchor="w")
+        summary = style(tk.Label(side, text="", font=self.f_body,
+                           anchor="w"), bg='bg', fg='accent')
 
         def label(parent: tk.Misc, text: str) -> None:
-            tk.Label(parent, text=text.upper(), bg=T["bg"], fg=T["muted"], font=self.f_label,
-                     anchor="w").pack(fill="x", pady=(px(8), px(2)))
+            style(tk.Label(parent, text=text.upper(), font=self.f_label,
+                     anchor="w"), bg='bg', fg='muted').pack(fill="x", pady=(px(8), px(2)))
 
         def scale(parent: tk.Misc, var, top, step, command):
-            bar = tk.Scale(parent, variable=var, from_=0.0, to=top, resolution=step,
+            bar = style(tk.Scale(parent, variable=var, from_=0.0, to=top, resolution=step,
                            orient="horizontal", length=px(360), showvalue=False,
-                           command=command, bg=T["bg"], fg=T["text"], troughcolor=T["panel2"],
-                           activebackground=T["accent"], highlightthickness=0, bd=0,
-                           sliderrelief="flat")
+                           command=command, highlightthickness=0, bd=0,
+                           sliderrelief="flat"), bg='bg', fg='text', troughcolor='panel2', activebackground='accent')
             bar.pack(anchor="w")
             return bar
 
@@ -838,8 +836,8 @@ class App:
         def refresh(_v=None):
             s, e = start.get(), end.get()
             summary.config(text=t('trim.summary', start=time_text(s), end=time_text(e),
-                                  length=duration_text(max(0.0, e - s))),
-                           fg=T["accent"] if e - s >= MIN_TRIM else T["pink"])
+                                  length=duration_text(max(0.0, e - s))))
+            style(summary, fg='accent' if e - s >= MIN_TRIM else 'pink')
 
         def set_mode(value: str) -> None:
             state['mode'] = value
@@ -852,14 +850,13 @@ class App:
         label(side, t('vertical.framing'))
         Segmented(side, [(t('vertical.crop'), 'crop'), (t('vertical.fit'), 'fit')], 'crop',
                   set_mode, self.f_label).pack(anchor="w")
-        tk.Label(side, text=t('vertical.framing_note'), bg=T["bg"], fg=T["muted"],
-                 font=self.f_small, anchor="w", justify="left",
-                 wraplength=px(360)).pack(fill="x", pady=(px(4), 0))
-        where = tk.Frame(side, bg=T["bg"])
+        style(tk.Label(side, text=t('vertical.framing_note'), font=self.f_small, anchor="w", justify="left",
+                 wraplength=px(360)), bg='bg', fg='muted').pack(fill="x", pady=(px(4), 0))
+        where = style(tk.Frame(side), bg='bg')
         where.pack(fill="x")
         label(where, t('vertical.position'))
         scale(where, position, 1.0, 0.01, paint)
-        bottom = tk.Frame(side, bg=T["bg"])
+        bottom = style(tk.Frame(side), bg='bg')
         bottom.pack(fill="x")
         label(bottom, t('trim.start'))
         scale(bottom, start, round(length, 1), 0.1, refresh)
@@ -869,10 +866,10 @@ class App:
         if int(info.get('audio') or 0) >= 2:
             Toggle(bottom, t('vertical.mic'), False, lambda v: state.update(mic=v),
                    self.f_label).pack(anchor="w", pady=(px(8), 0))
-        tk.Label(bottom, text=t('vertical.note'), bg=T["bg"], fg=T["muted"], font=self.f_small,
-                 anchor="w", justify="left", wraplength=px(360)).pack(fill="x",
+        style(tk.Label(bottom, text=t('vertical.note'), font=self.f_small,
+                 anchor="w", justify="left", wraplength=px(360)), bg='bg', fg='muted').pack(fill="x",
                                                                      pady=(px(8), px(10)))
-        row = tk.Frame(bottom, bg=T["bg"])
+        row = style(tk.Frame(bottom), bg='bg')
         row.pack(fill="x")
 
         def go():
@@ -1024,7 +1021,7 @@ class App:
     # ── errors, timer, closing ──
 
     def fail(self, title_key: str, message: str, *targets) -> None:
-        self.set_status('status.error', T["pink"])
+        self.set_status('status.error', 'pink')
         self.event(*targets, strong=True)
         self.error(t(title_key), message, parent=self.root)
 

@@ -108,28 +108,28 @@ class OpenRgb(unittest.TestCase):
 
     def test_static_colour(self):
         modes = ['Direct', 'Static']
-        args = rgb.openrgb_args(1, {"effect": "static", "color": "#FF2E88", "speed": "normal"},
+        args = rgb.openrgb_args(1, {"effect": "static", "color": "#FF2E88", "speed": "normal"},  # test data
                                 modes)
         self.assertEqual(args, ['--device', '1', '--mode', 'Static', '--color', 'FF2E88'])
 
     def test_spectrum_has_no_colour_but_a_speed(self):
-        args = rgb.openrgb_args(0, {"effect": "spectrum", "color": "#000000", "speed": "fast"},
+        args = rgb.openrgb_args(0, {"effect": "spectrum", "color": "#000000", "speed": "fast"},  # test data
                                 ['Spectrum Cycle'])
         self.assertEqual(args, ['--device', '0', '--mode', 'Spectrum Cycle', '--speed', '90'])
 
     def test_off_without_an_off_mode_is_black_static(self):
-        args = rgb.openrgb_args(1, {"effect": "off", "color": "#ffffff", "speed": "slow"},
+        args = rgb.openrgb_args(1, {"effect": "off", "color": "#ffffff", "speed": "slow"},  # test data
                                 ['Direct', 'Static'])
         self.assertEqual(args[-2:], ['--color', '000000'])
 
     def test_a_missing_effect_is_the_colour_steady(self):
-        args = rgb.openrgb_args(0, {"effect": "breathing", "color": "#ffffff", "speed": "slow"},
+        args = rgb.openrgb_args(0, {"effect": "breathing", "color": "#ffffff", "speed": "slow"},  # test data
                                 ['Direct'])
         self.assertEqual(args, ['--device', '0', '--mode', 'Direct', '--color', 'ffffff'])
 
     def test_no_colour_mode_at_all_is_an_error(self):
         with self.assertRaises(ValueError):
-            rgb.openrgb_args(0, {"effect": "breathing", "color": "#ffffff", "speed": "slow"},
+            rgb.openrgb_args(0, {"effect": "breathing", "color": "#ffffff", "speed": "slow"},  # test data
                              ['Rainbow'])
 
     def test_identical_devices_get_their_own_keys(self):
@@ -149,21 +149,21 @@ class Settings(unittest.TestCase):
     def test_clean_setting(self):
         self.assertEqual(rgb.clean_setting({"effect": "nope", "color": "red", "speed": 3}),
                          rgb.DEFAULT_SETTING)
-        got = rgb.clean_setting({"effect": "fade", "color": "#ABCDEF", "speed": "fast"})
-        self.assertEqual(got, {"effect": "fade", "color": "#abcdef", "speed": "fast"})
+        got = rgb.clean_setting({"effect": "fade", "color": "#ABCDEF", "speed": "fast"})  # test data
+        self.assertEqual(got, {"effect": "fade", "color": "#abcdef", "speed": "fast"})  # test data
         self.assertEqual(rgb.clean_setting(None), rgb.DEFAULT_SETTING)
 
     def test_save_and_load_per_device(self):
         folder = tempfile.mkdtemp(prefix='spark-controller-rgb-')
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         path = os.path.join(folder, 'rgb.json')
-        rgb.save_saved({"openrgb:ASUS": {"effect": "static", "color": "#112233",
+        rgb.save_saved({"openrgb:ASUS": {"effect": "static", "color": "#112233",  # test data
                                          "speed": "slow"}}, path)
-        self.assertEqual(rgb.load_saved(path)["openrgb:ASUS"]["color"], "#112233")
+        self.assertEqual(rgb.load_saved(path)["openrgb:ASUS"]["color"], "#112233")  # test data
         self.assertEqual(rgb.load_saved(os.path.join(folder, 'none.json')), {})
 
     def test_hex_to_rgb(self):
-        self.assertEqual(rgb.hex_to_rgb('#ff2e88'), (255, 46, 136))
+        self.assertEqual(rgb.hex_to_rgb('#ff2e88'), (255, 46, 136))  # test data
 
 
 if __name__ == '__main__':

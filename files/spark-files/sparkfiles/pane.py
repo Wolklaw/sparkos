@@ -21,7 +21,7 @@ from .search import Search
 from .text import t
 from .ui import Timers, entry as make_entry
 from .view import FileView
-from .widgets import T, IconButton
+from .widgets import IconButton, T, style
 
 
 class PathBar(Timers, tk.Frame):
@@ -29,12 +29,12 @@ class PathBar(Timers, tk.Frame):
     too narrow. Clicking the empty end (or Ctrl+L) turns it into a text field."""
 
     def __init__(self, parent: tk.Misc, pane: 'Pane'):
-        super().__init__(parent, bg=T["out_bg"], highlightthickness=1,
-                         highlightbackground=T["line"], highlightcolor=T["accent"])
+        super().__init__(parent, highlightthickness=1)
+        style(self, bg='out_bg', highlightbackground='line', highlightcolor='accent')
         self.pane = pane
         self.app = pane.app
         self.font = self.app.font(10, False)
-        self.crumbs = tk.Frame(self, bg=T["out_bg"], cursor='xterm')
+        self.crumbs = style(tk.Frame(self, cursor='xterm'), bg='out_bg')
         self.crumbs.pack(fill='both', expand=True)
         self.crumbs.bind('<ButtonRelease-1>', lambda _e: self.edit())
         self.field = make_entry(self, self.font, width=20)
@@ -101,18 +101,16 @@ class PathBar(Timers, tk.Frame):
             name, path = segs[i]
             self._crumb(name, path, i == len(segs) - 1)
             if i < len(segs) - 1:
-                tk.Label(self.crumbs, text='›', font=self.font, bg=T["out_bg"],
-                         fg=T["dim"]).pack(side='left')
+                style(tk.Label(self.crumbs, text='›', font=self.font),
+                      bg='out_bg', fg='dim').pack(side='left')
 
     def _crumb(self, name: str, path: str, last: bool) -> None:
         px = self.app.px
-        lab = tk.Label(self.crumbs, text=name, font=self.font, bg=T["out_bg"],
-                       fg=T["text"] if last else T["muted"], padx=px(6), pady=px(3),
-                       cursor='hand2')
+        lab = style(tk.Label(self.crumbs, text=name, font=self.font, padx=px(6), pady=px(3),
+                       cursor='hand2'), bg='out_bg', fg='text' if last else 'muted')
         lab.pack(side='left')
-        lab.bind('<Enter>', lambda _e: lab.configure(bg=T["hover"], fg=T["accent"]))
-        lab.bind('<Leave>', lambda _e: lab.configure(bg=T["out_bg"],
-                                                     fg=T["text"] if last else T["muted"]))
+        lab.bind('<Enter>', lambda _e: style(lab, bg='hover', fg='accent'))
+        lab.bind('<Leave>', lambda _e: style(lab, bg='out_bg', fg='text' if last else 'muted'))
         if path:
             lab.bind('<ButtonRelease-1>', lambda _e: self.pane.go(path))
             lab.bind('<ButtonRelease-2>', lambda _e: self.pane.window.new_tab(path, select=False))
@@ -199,7 +197,8 @@ class PathBar(Timers, tk.Frame):
 
 class Pane(Timers, tk.Frame):
     def __init__(self, parent: tk.Misc, window, path: str):
-        super().__init__(parent, bg=T["bg"])
+        super().__init__(parent)
+        style(self, bg='bg')
         self.window = window
         self.app = window.app
         px = self.app.px
@@ -223,7 +222,7 @@ class Pane(Timers, tk.Frame):
         self._message_id: Optional[str] = None
         self.active = False
 
-        nav = tk.Frame(self, bg=T["bg"])
+        nav = style(tk.Frame(self), bg='bg')
         nav.pack(fill='x', padx=px(6), pady=(px(6), px(4)))
         size = px(28)
         self.b_back = IconButton(nav, 'back', self.back, size)
@@ -236,8 +235,9 @@ class Pane(Timers, tk.Frame):
             self.app.tooltip.attach(b, t(tip))
         self.filter = make_entry(nav, self.app.font(10, False), width=18)
         self.filter.pack(side='right', ipady=px(4), padx=(px(6), 0))
-        self.filter_hint = tk.Label(nav, text=t('filter.hint'), font=self.app.font(9, False),
-                                    bg=T["out_bg"], fg=T["dim"], cursor='xterm')
+        self.filter_hint = style(tk.Label(nav, text=t('filter.hint'), font=self.app.font(9, False),
+                                          cursor='xterm'),
+                                 bg='out_bg', fg='dim')
         self.filter_hint.bind('<ButtonRelease-1>', lambda _e: self.filter.focus_set())
         self.filter.bind('<KeyRelease>', self._filter_changed)
         self.filter.bind('<Escape>', lambda _e: (self.escape(), 'break')[1])
@@ -253,14 +253,15 @@ class Pane(Timers, tk.Frame):
         self.view.set_mode(self.app.settings['view'])
         self.view.pack(fill='both', expand=True)
 
-        self.status = tk.Frame(self, bg=T["panel"])
+        self.status = style(tk.Frame(self), bg='panel')
         self.status.pack(fill='x')
-        self.status_left = tk.Label(self.status, text='', font=self.app.font(9, False),
-                                    bg=T["panel"], fg=T["muted"], anchor='w', padx=px(8),
-                                    pady=px(3))
+        self.status_left = style(tk.Label(self.status, text='', font=self.app.font(9, False),
+                                          anchor='w', padx=px(8), pady=px(3)),
+                                 bg='panel', fg='muted')
         self.status_left.pack(side='left', fill='x', expand=True)
-        self.status_right = tk.Label(self.status, text='', font=self.app.font(9, False),
-                                     bg=T["panel"], fg=T["dim"], anchor='e', padx=px(8))
+        self.status_right = style(tk.Label(self.status, text='', font=self.app.font(9, False),
+                                           anchor='e', padx=px(8)),
+                                  bg='panel', fg='dim')
         self.status_right.pack(side='right')
         self.trash_bar: Optional[tk.Frame] = None
         self.after_idle(self._paint_hint)
@@ -626,10 +627,10 @@ class Pane(Timers, tk.Frame):
     def _trash_bar(self) -> None:
         if self.mode == 'trash' and self.trash_bar is None:
             px = self.app.px
-            bar = tk.Frame(self, bg=T["panel"])
+            bar = style(tk.Frame(self), bg='panel')
             from .widgets import WolkButton
-            tk.Label(bar, text=t('trash.bar'), font=self.app.font(9, False), bg=T["panel"],
-                     fg=T["muted"], padx=px(8)).pack(side='left', pady=px(4))
+            style(tk.Label(bar, text=t('trash.bar'), font=self.app.font(9, False), padx=px(8)),
+                  bg='panel', fg='muted').pack(side='left', pady=px(4))
             WolkButton(bar, t('trash.empty'), self.app.empty_trash, self.app.font(9, True),
                        variant='danger', padx=px(10), pady=px(3)).pack(side='right',
                                                                         padx=px(6),
@@ -710,13 +711,15 @@ class Pane(Timers, tk.Frame):
                 original = self.trash_info.get(chosen[0].path, ('', ''))[0]
                 if original:
                     text += ' · ' + t('trash.from', path=home_short(original))
-        self.status_left.configure(text=text, fg=T["muted"])
+        style(self.status_left, fg='muted')
+        self.status_left.configure(text=text)
         self.status_right.configure(text=self.free)
 
     def flash(self, text: str, error: bool = False, ms: int = 5000) -> None:
         """A message in the status line for a few seconds; errors in pink, and they tear."""
         self.message = text
-        self.status_left.configure(text=text, fg=T["pink"] if error else T["accent"])
+        style(self.status_left, fg='pink' if error else 'accent')
+        self.status_left.configure(text=text)
         if error:
             self.app.glitch.now(self.window.title_text, self.window.strip, strong=True)
         if self._message_id:
@@ -730,4 +733,4 @@ class Pane(Timers, tk.Frame):
 
     def set_active(self, on: bool) -> None:
         self.active = on
-        self.pathbar.configure(highlightbackground=T["line2"] if on else T["line"])
+        style(self.pathbar, highlightbackground='line2' if on else 'line')

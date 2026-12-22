@@ -47,14 +47,24 @@ jobs:
       - name: Tests (Xvfb)
         run: |
           dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth \
-            dejavu-sans-mono-fonts bash
+            python3-pillow-tk dejavu-sans-mono-fonts bash
           cd files/spark-camera
-          xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
+          SPARK_SHOT_DIR="$RUNNER_TEMP/shots-en" xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
 
       - name: Tests in French (SPARK_LANG=fr, with the text width checks)
         run: |
           cd files/spark-camera
-          SPARK_LANG=fr xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
+          SPARK_LANG=fr SPARK_SHOT_DIR="$RUNNER_TEMP/shots-fr" xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v
+
+      - name: Look screenshots (theme and glitch, both languages)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: look-shots-spark-camera
+          path: |
+            ${{ runner.temp }}/shots-en
+            ${{ runner.temp }}/shots-fr
+          if-no-files-found: ignore
 
   sparkos:
     runs-on: ubuntu-24.04

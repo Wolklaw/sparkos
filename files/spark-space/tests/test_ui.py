@@ -126,6 +126,16 @@ class Window(unittest.TestCase):
         self.pump(0.1)
         self.assertEqual(r.hover_tag, tag)
 
+    def test_a_pending_map_draw_is_cancelled_when_results_close(self):
+        r = self.scan()
+        r.schedule_map(5000)
+        job = r.map_job
+        self.assertIsNotNone(job)
+        tk = self.app.root.tk
+        self.assertIn(job, tk.splitlist(tk.call('after', 'info')))
+        r.destroy()
+        self.assertNotIn(job, tk.splitlist(tk.call('after', 'info')))
+
     def test_largest_and_types(self):
         r = self.scan()
         r.set_tab('largest')

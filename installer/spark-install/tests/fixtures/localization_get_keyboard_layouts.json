@@ -1,0 +1,5576 @@
+{
+  "call": "localization_get_keyboard_layouts",
+  "status": "PASS",
+  "args": null,
+  "reply": [
+    {
+      "description": "Albanais",
+      "is-common": false,
+      "langs": [
+        "Albanian"
+      ],
+      "layout-id": "al",
+      "supports-ascii": true
+    },
+    {
+      "description": "Albanais (Plisi)",
+      "is-common": false,
+      "langs": [
+        "Albanian"
+      ],
+      "layout-id": "al (plisi)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Albanais (Veqilharxhi)",
+      "is-common": false,
+      "langs": [
+        "Albanian"
+      ],
+      "layout-id": "al (veqilharxhi)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Amharique",
+      "is-common": false,
+      "langs": [
+        "Amharic"
+      ],
+      "layout-id": "et",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arménien",
+      "is-common": false,
+      "langs": [
+        "Armenian"
+      ],
+      "layout-id": "am",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arménien (phonétique)",
+      "is-common": false,
+      "langs": [
+        "Armenian"
+      ],
+      "layout-id": "am (phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arménien (variante phonétique)",
+      "is-common": false,
+      "langs": [
+        "Armenian"
+      ],
+      "layout-id": "am (phonetic-alt)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arménien (orientale)",
+      "is-common": false,
+      "langs": [
+        "Armenian"
+      ],
+      "layout-id": "am (eastern)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arménien (variante orientale)",
+      "is-common": false,
+      "langs": [
+        "Armenian"
+      ],
+      "layout-id": "am (eastern-alt)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arménien (occidentale)",
+      "is-common": false,
+      "langs": [
+        "Armenian"
+      ],
+      "layout-id": "am (western)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arabe",
+      "is-common": true,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "ara",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arabe (chiffres arabes orientaux)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "ara (digits)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arabe (AZERTY)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "ara (azerty)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arabe (AZERTY, chiffres arabes orientaux)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "ara (azerty_digits)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arabe (Buckwalter)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "ara (buckwalter)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Arabe (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "ara (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Arabe (Macintosh, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "ara (mac-phonetic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Arabe (OLPC)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "ara (olpc)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Arabe (Égypte)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "eg",
+      "supports-ascii": true
+    },
+    {
+      "description": "Arabe (Irak)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "iq",
+      "supports-ascii": false
+    },
+    {
+      "description": "Kurde (Irak, Q latin)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "iq (ku)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Irak, Alt-Q latin)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "iq (ku_alt)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Irak, F)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "iq (ku_f)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Irak, arabe-latin)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "iq (ku_ara)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Arabe (Maroc)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "ma",
+      "supports-ascii": false
+    },
+    {
+      "description": "Berbères, langues (Berbère (Maroc, Tifinagh))",
+      "is-common": false,
+      "langs": [
+        "Berber languages"
+      ],
+      "layout-id": "ma (tifinagh)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Berbères, langues (Berbère (Maroc, variante Tifinagh))",
+      "is-common": false,
+      "langs": [
+        "Berber languages"
+      ],
+      "layout-id": "ma (tifinagh-alt)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Berbères, langues (Berbère (Maroc, Tifinagh phonétique, variante))",
+      "is-common": false,
+      "langs": [
+        "Berber languages"
+      ],
+      "layout-id": "ma (tifinagh-alt-phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Berbères, langues (Berbère (Maroc, Tifinagh étendu))",
+      "is-common": false,
+      "langs": [
+        "Berber languages"
+      ],
+      "layout-id": "ma (tifinagh-extended)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Berbères, langues (Berbère (Maroc, Tifinagh phonétique))",
+      "is-common": false,
+      "langs": [
+        "Berber languages"
+      ],
+      "layout-id": "ma (tifinagh-phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Berbères, langues (Berbère (Maroc, Tifinagh étendu phonétique))",
+      "is-common": false,
+      "langs": [
+        "Berber languages"
+      ],
+      "layout-id": "ma (tifinagh-extended-phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Français (Maroc)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "ma (french)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Rifain",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "ma (rif)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Syriaque (Arabe (Syrie))",
+      "is-common": false,
+      "langs": [
+        "Syriac"
+      ],
+      "layout-id": "sy",
+      "supports-ascii": false
+    },
+    {
+      "description": "Syriaque",
+      "is-common": false,
+      "langs": [
+        "Syriac"
+      ],
+      "layout-id": "sy (syc)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Syriaque (phonétique)",
+      "is-common": false,
+      "langs": [
+        "Syriac"
+      ],
+      "layout-id": "sy (syc_phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Kurde (Syrie, Q latin)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "sy (ku)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Syrie, Alt-Q latin)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "sy (ku_alt)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Syrie, F)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "sy (ku_f)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Azéri",
+      "is-common": false,
+      "langs": [
+        "Azerbaijani"
+      ],
+      "layout-id": "az",
+      "supports-ascii": true
+    },
+    {
+      "description": "Azéri (cyrillique)",
+      "is-common": false,
+      "langs": [
+        "Azerbaijani"
+      ],
+      "layout-id": "az (cyrillic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bambara",
+      "is-common": false,
+      "langs": [
+        "Bambara"
+      ],
+      "layout-id": "ml",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Mali, variante)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "ml (fr-oss)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Mali, US, Macintosh)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "ml (us-mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Mali, US, internat.)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "ml (us-intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bengali",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Bengali; Bangla"
+      ],
+      "layout-id": "bd",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bengali (Probhat)",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Bengali; Bangla"
+      ],
+      "layout-id": "bd (probhat)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Biélorusse",
+      "is-common": false,
+      "langs": [
+        "Belarusian"
+      ],
+      "layout-id": "by",
+      "supports-ascii": false
+    },
+    {
+      "description": "Biélorusse (obsolète)",
+      "is-common": false,
+      "langs": [
+        "Belarusian"
+      ],
+      "layout-id": "by (legacy)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Biélorusse (latin)",
+      "is-common": false,
+      "langs": [
+        "Belarusian"
+      ],
+      "layout-id": "by (latin)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Biélorusse (international)",
+      "is-common": false,
+      "langs": [
+        "Belarusian"
+      ],
+      "layout-id": "by (intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Biélorusse (phonétique)",
+      "is-common": false,
+      "langs": [
+        "Belarusian"
+      ],
+      "layout-id": "by (phonetic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (Biélorusse)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "by (ru)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Belge",
+      "is-common": false,
+      "langs": [
+        "Dutch; Flemish",
+        "French",
+        "German"
+      ],
+      "layout-id": "be",
+      "supports-ascii": true
+    },
+    {
+      "description": "Belge (variante)",
+      "is-common": true,
+      "langs": [
+        "Dutch; Flemish",
+        "French",
+        "German"
+      ],
+      "layout-id": "be (oss)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Belge (variante, Latin-9 uniquement)",
+      "is-common": false,
+      "langs": [
+        "Dutch; Flemish",
+        "French",
+        "German"
+      ],
+      "layout-id": "be (oss_latin9)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Belge (ISO, variante)",
+      "is-common": false,
+      "langs": [
+        "Dutch; Flemish",
+        "French",
+        "German"
+      ],
+      "layout-id": "be (iso-alternate)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Belge (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Dutch; Flemish",
+        "French",
+        "German"
+      ],
+      "layout-id": "be (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Belge (Wang 724 AZERTY)",
+      "is-common": false,
+      "langs": [
+        "Dutch; Flemish",
+        "French",
+        "German"
+      ],
+      "layout-id": "be (wang)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Berbère (Algérie, latin)",
+      "is-common": false,
+      "langs": [
+        "French",
+        "Kabyle"
+      ],
+      "layout-id": "dz",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kabyle (Berbère (Algérie, Tifinagh))",
+      "is-common": false,
+      "langs": [
+        "Kabyle"
+      ],
+      "layout-id": "dz (ber)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Kabyle (AZERTY, avec touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Kabyle"
+      ],
+      "layout-id": "dz (azerty-deadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kabyle (QWERTY, Royaume-Uni, avec touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Kabyle"
+      ],
+      "layout-id": "dz (qwerty-gb-deadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kabyle (QWERTY, US, avec touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Kabyle"
+      ],
+      "layout-id": "dz (qwerty-us-deadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Arabe (Algérie)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "dz (ar)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bosniaque",
+      "is-common": false,
+      "langs": [
+        "Bosnian"
+      ],
+      "layout-id": "ba",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bosniaque (avec guillemets)",
+      "is-common": false,
+      "langs": [
+        "Bosnian"
+      ],
+      "layout-id": "ba (alternatequotes)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bosniaque (avec digraphes bosniaques)",
+      "is-common": false,
+      "langs": [
+        "Bosnian"
+      ],
+      "layout-id": "ba (unicode)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bosniaque (US, avec digraphes bosniaques)",
+      "is-common": false,
+      "langs": [
+        "Bosnian"
+      ],
+      "layout-id": "ba (unicodeus)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bosniaque (US)",
+      "is-common": false,
+      "langs": [
+        "Bosnian"
+      ],
+      "layout-id": "ba (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Braille",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "brai",
+      "supports-ascii": false
+    },
+    {
+      "description": "Braille (à une main, gauche)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "brai (left_hand)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Braille (à une main, gauche, pouce inversé)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "brai (left_hand_invert)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Braille (à une main, droite)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "brai (right_hand)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Braille (à une main, droite, pouce inversé)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "brai (right_hand_invert)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bulgare",
+      "is-common": false,
+      "langs": [
+        "Bulgarian"
+      ],
+      "layout-id": "bg",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bulgare (phonétique traditionnelle)",
+      "is-common": false,
+      "langs": [
+        "Bulgarian"
+      ],
+      "layout-id": "bg (phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bulgare (nouvelle phonétique)",
+      "is-common": false,
+      "langs": [
+        "Bulgarian"
+      ],
+      "layout-id": "bg (bas_phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bulgare (amélioré)",
+      "is-common": false,
+      "langs": [
+        "Bulgarian"
+      ],
+      "layout-id": "bg (bekl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Birman",
+      "is-common": false,
+      "langs": [
+        "Burmese"
+      ],
+      "layout-id": "mm",
+      "supports-ascii": false
+    },
+    {
+      "description": "Birman (Zawgyi)",
+      "is-common": false,
+      "langs": [
+        "Burmese"
+      ],
+      "layout-id": "mm (zawgyi)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Mara",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "mm (mara)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Môn)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "mm (mnw)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Môn (A1)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "mm (mnw-a1)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Shan",
+      "is-common": false,
+      "langs": [
+        "Shan",
+        "English"
+      ],
+      "layout-id": "mm (shn)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Shan (Zawgyi)",
+      "is-common": false,
+      "langs": [
+        "Shan"
+      ],
+      "layout-id": "mm (zgt)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Chinois",
+      "is-common": false,
+      "langs": [
+        "Chinese"
+      ],
+      "layout-id": "cn",
+      "supports-ascii": true
+    },
+    {
+      "description": "Chinois (Lettres Hanyu Pinyin (touches mortes via AltGr))",
+      "is-common": false,
+      "langs": [
+        "Chinese"
+      ],
+      "layout-id": "cn (altgr-pinyin)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Mongol (bichig)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "cn (mon_trad)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Mongol (todo)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "cn (mon_trad_todo)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Mongol (xibe)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "cn (mon_trad_xibe)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Mongol (mandchou)",
+      "is-common": false,
+      "langs": [
+        "Manchu"
+      ],
+      "layout-id": "cn (mon_trad_manchu)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Mongol (galik)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "cn (mon_trad_galik)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Mongol (galik todo)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "cn (mon_todo_galik)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Mongol (galik mandchou)",
+      "is-common": false,
+      "langs": [
+        "Manchu"
+      ],
+      "layout-id": "cn (mon_manchu_galik)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tibetan; Tibetan Standard; Central (Tibétain)",
+      "is-common": false,
+      "langs": [
+        "Tibetan; Tibetan Standard; Central"
+      ],
+      "layout-id": "cn (tib)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Tibetan; Tibetan Standard; Central (Tibétain (avec chiffres ASCII))",
+      "is-common": false,
+      "langs": [
+        "Tibetan; Tibetan Standard; Central"
+      ],
+      "layout-id": "cn (tib_asciinum)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ouïgour (Ouïghour)",
+      "is-common": false,
+      "langs": [
+        "Uighur; Uyghur"
+      ],
+      "layout-id": "cn (ug)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Croate",
+      "is-common": false,
+      "langs": [
+        "Croatian"
+      ],
+      "layout-id": "hr",
+      "supports-ascii": true
+    },
+    {
+      "description": "Croate (avec guillemets)",
+      "is-common": false,
+      "langs": [
+        "Croatian"
+      ],
+      "layout-id": "hr (alternatequotes)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Croate (avec les digraphes croates)",
+      "is-common": false,
+      "langs": [
+        "Croatian"
+      ],
+      "layout-id": "hr (unicode)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Croate (US, avec les digraphes croates)",
+      "is-common": false,
+      "langs": [
+        "Croatian"
+      ],
+      "layout-id": "hr (unicodeus)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Croate (US)",
+      "is-common": false,
+      "langs": [
+        "Croatian"
+      ],
+      "layout-id": "hr (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tchèque",
+      "is-common": false,
+      "langs": [
+        "Czech"
+      ],
+      "layout-id": "cz",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tchèque (barre oblique inverse supplémentaire)",
+      "is-common": false,
+      "langs": [
+        "Czech"
+      ],
+      "layout-id": "cz (bksl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tchèque (QWERTY)",
+      "is-common": false,
+      "langs": [
+        "Czech"
+      ],
+      "layout-id": "cz (qwerty)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tchèque (QWERTY, barre oblique inverse supplémentaire)",
+      "is-common": false,
+      "langs": [
+        "Czech"
+      ],
+      "layout-id": "cz (qwerty_bksl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tchèque (QWERTZ, Windows)",
+      "is-common": false,
+      "langs": [
+        "Czech"
+      ],
+      "layout-id": "cz (winkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tchèque (QWERTY, Windows)",
+      "is-common": false,
+      "langs": [
+        "Czech"
+      ],
+      "layout-id": "cz (winkeys-qwerty)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tchèque (QWERTY, Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Czech"
+      ],
+      "layout-id": "cz (qwerty-mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tchèque (UCW, lettres accentuées uniquement)",
+      "is-common": false,
+      "langs": [
+        "Czech"
+      ],
+      "layout-id": "cz (ucw)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Tchèque (Dvorak US, support UCW)",
+      "is-common": false,
+      "langs": [
+        "Czech"
+      ],
+      "layout-id": "cz (dvorak-ucw)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (Tchéquie, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "cz (rus)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Danois",
+      "is-common": false,
+      "langs": [
+        "Danish"
+      ],
+      "layout-id": "dk",
+      "supports-ascii": true
+    },
+    {
+      "description": "Danois (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Danish"
+      ],
+      "layout-id": "dk (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Danois (Windows)",
+      "is-common": false,
+      "langs": [
+        "Danish"
+      ],
+      "layout-id": "dk (winkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Danois (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Danish"
+      ],
+      "layout-id": "dk (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Danois (Macintosh, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Danish"
+      ],
+      "layout-id": "dk (mac_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Danois (Dvorak)",
+      "is-common": false,
+      "langs": [
+        "Danish"
+      ],
+      "layout-id": "dk (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Dari",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "af",
+      "supports-ascii": false
+    },
+    {
+      "description": "Pachto",
+      "is-common": false,
+      "langs": [
+        "Pushto; Pashto"
+      ],
+      "layout-id": "af (ps)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ouszbek (Ouzbek (Afghanistan))",
+      "is-common": false,
+      "langs": [
+        "Uzbek"
+      ],
+      "layout-id": "af (uz)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Dari (Afghanistan, OLPC)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "af (fa-olpc)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Pachto (Afghanistan, OLPC)",
+      "is-common": false,
+      "langs": [
+        "Pushto; Pashto"
+      ],
+      "layout-id": "af (ps-olpc)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ouszbek (Ouzbek (Afghanistan, OLPC))",
+      "is-common": false,
+      "langs": [
+        "Uzbek"
+      ],
+      "layout-id": "af (uz-olpc)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Maldivien (Divehi)",
+      "is-common": false,
+      "langs": [
+        "Divehi; Dhivehi; Maldivian"
+      ],
+      "layout-id": "mv",
+      "supports-ascii": false
+    },
+    {
+      "description": "Néerlandais",
+      "is-common": false,
+      "langs": [
+        "Dutch; Flemish"
+      ],
+      "layout-id": "nl",
+      "supports-ascii": true
+    },
+    {
+      "description": "Néerlandais (US)",
+      "is-common": false,
+      "langs": [
+        "Dutch; Flemish"
+      ],
+      "layout-id": "nl (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Néerlandais (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Dutch; Flemish"
+      ],
+      "layout-id": "nl (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Néerlandais (standard)",
+      "is-common": false,
+      "langs": [
+        "Dutch; Flemish"
+      ],
+      "layout-id": "nl (std)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Dzongkha",
+      "is-common": false,
+      "langs": [
+        "Dzongkha"
+      ],
+      "layout-id": "bt",
+      "supports-ascii": false
+    },
+    {
+      "description": "Anglais (Australie)",
+      "is-common": true,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "au",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Cameroun)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "cm",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Cameroun)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "cm (french)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Cameroun multilingue (QWERTY, international)",
+      "is-common": false,
+      "langs": [
+        "Ewondo",
+        "Duala",
+        "Basa",
+        "English"
+      ],
+      "layout-id": "cm (qwerty)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Cameroun (AZERTY, international)",
+      "is-common": false,
+      "langs": [
+        "French",
+        "Ewondo",
+        "Duala",
+        "Basa"
+      ],
+      "layout-id": "cm (azerty)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Dvorak, international)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "cm (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (M'mock)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "cm (mmuock)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Ghana)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gh",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Ghana, multilingue)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gh (generic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Ghana, GILLBT)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gh (gillbt)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Akan",
+      "is-common": false,
+      "langs": [
+        "Akan"
+      ],
+      "layout-id": "gh (akan)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Avatime",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "gh (avn)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Éwé",
+      "is-common": false,
+      "langs": [
+        "Ewe"
+      ],
+      "layout-id": "gh (ewe)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Fulah; Fula; Pulaar; Pular (Peul)",
+      "is-common": false,
+      "langs": [
+        "Fulah; Fula; Pulaar; Pular"
+      ],
+      "layout-id": "gh (fula)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Ga",
+      "is-common": false,
+      "langs": [
+        "Ga"
+      ],
+      "layout-id": "gh (ga)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Haoussa (Ghana)",
+      "is-common": false,
+      "langs": [
+        "Hausa"
+      ],
+      "layout-id": "gh (hausa)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Nouvelle-Zélande)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "nz",
+      "supports-ascii": true
+    },
+    {
+      "description": "Maori",
+      "is-common": false,
+      "langs": [
+        "Maori; Māori"
+      ],
+      "layout-id": "nz (mao)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Nigeria)",
+      "is-common": true,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "ng",
+      "supports-ascii": true
+    },
+    {
+      "description": "Haoussa (Nigeria)",
+      "is-common": false,
+      "langs": [
+        "Hausa"
+      ],
+      "layout-id": "ng (hausa)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Igbo",
+      "is-common": false,
+      "langs": [
+        "Igbo"
+      ],
+      "layout-id": "ng (igbo)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Yoruba",
+      "is-common": false,
+      "langs": [
+        "Yoruba"
+      ],
+      "layout-id": "ng (yoruba)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Anglais (Afrique du Sud)",
+      "is-common": true,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "za",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Royaume-Uni)",
+      "is-common": true,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gb",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Royaume-Uni, étendu, Windows)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gb (extd)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Royaume-Uni, internat., avec touches mortes)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gb (intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Royaume-Uni, Dvorak)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gb (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Royaume-Uni, Dvorak, ponctuation britannique)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gb (dvorakukp)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Royaume-Uni, Macintosh)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gb (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Royaume-Uni, Macintosh, international)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gb (mac_intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Royaume-Uni, Colemak)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gb (colemak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Royaume-Uni, Colemak-DH)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "gb (colemak_dh)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Gaélique écossais",
+      "is-common": false,
+      "langs": [
+        "English",
+        "Gaelic; Scottish Gaelic"
+      ],
+      "layout-id": "gb (gla)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Polonais (clavier anglais)",
+      "is-common": false,
+      "langs": [
+        "Polish"
+      ],
+      "layout-id": "gb (pl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (US)",
+      "is-common": true,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (US, Euro sur le 5)",
+      "is-common": true,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (euro)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (US, internat., avec touches mortes)",
+      "is-common": true,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (US, variante internat.)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (alt-intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (internat., touches mortes via AltGr)",
+      "is-common": true,
+      "langs": [
+        "English",
+        "French",
+        "German"
+      ],
+      "layout-id": "us (altgr-intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Macintosh, ABC, ANSI)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Macintosh, ABC, ISO)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (mac-iso)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Colemak)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (colemak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Colemak-DH)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (colemak_dh)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Colemak-DH large)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (colemak_dh_wide)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Colemak-DH ortholinéaire)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (colemak_dh_ortho)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Colemak-DH ISO)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (colemak_dh_iso)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Colemak-DH large ISO)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (colemak_dh_wide_iso)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Dvorak)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Dvorak, internat. avec touches mortes)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (dvorak-intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Dvorak, variante internat.)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (dvorak-alt-intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Dvorak, à une main, gauche)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (dvorak-l)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Dvorak, à une main, droite)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (dvorak-r)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Dvorak classique)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (dvorak-classic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Dvorak pour programmeur)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (dvp)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Dvorak, Macintosh, ANSI)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (dvorak-mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Dvorak, Macintosh, ISO)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (dvorak-mac-iso)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Norman)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (norman)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (US, symbolique)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (symbolic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Workman)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (workman)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Workman, internat., avec touches mortes)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (workman-intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (diviser/multiplier bascule la disposition)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "us (olpc2)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tchérokî (Cherokee)",
+      "is-common": false,
+      "langs": [
+        "Cherokee"
+      ],
+      "layout-id": "us (chr)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Hawaïen",
+      "is-common": false,
+      "langs": [
+        "Hawaiian"
+      ],
+      "layout-id": "us (haw)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (US, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "us (rus)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Serbo-Croate (US)",
+      "is-common": false,
+      "langs": [
+        "English",
+        "Croatian",
+        "Serbian",
+        "Bosnian"
+      ],
+      "layout-id": "us (hbs)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Espéranto",
+      "is-common": false,
+      "langs": [
+        "Esperanto"
+      ],
+      "layout-id": "epo",
+      "supports-ascii": true
+    },
+    {
+      "description": "Espéranto (obsolète)",
+      "is-common": false,
+      "langs": [
+        "Esperanto"
+      ],
+      "layout-id": "epo (legacy)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Estonien",
+      "is-common": false,
+      "langs": [
+        "Estonian"
+      ],
+      "layout-id": "ee",
+      "supports-ascii": true
+    },
+    {
+      "description": "Estonien (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Estonian"
+      ],
+      "layout-id": "ee (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Estonien (Dvorak)",
+      "is-common": false,
+      "langs": [
+        "Estonian"
+      ],
+      "layout-id": "ee (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Estonien (US)",
+      "is-common": false,
+      "langs": [
+        "Estonian"
+      ],
+      "layout-id": "ee (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Féroïen",
+      "is-common": false,
+      "langs": [
+        "Faroese"
+      ],
+      "layout-id": "fo",
+      "supports-ascii": true
+    },
+    {
+      "description": "Féroïen (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Faroese"
+      ],
+      "layout-id": "fo (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Filipino",
+      "is-common": true,
+      "langs": [
+        "Pangasinan",
+        "Waray",
+        "Tagalog",
+        "Iloko",
+        "Bikol",
+        "Filipino; Pilipino",
+        "English",
+        "Philippine languages",
+        "Pampanga; Kapampangan",
+        "Hiligaynon",
+        "Cebuano"
+      ],
+      "layout-id": "ph",
+      "supports-ascii": true
+    },
+    {
+      "description": "Filipino (QWERTY, baybayin)",
+      "is-common": false,
+      "langs": [
+        "Pangasinan",
+        "Waray",
+        "Tagalog",
+        "Iloko",
+        "Bikol",
+        "Filipino; Pilipino",
+        "Philippine languages",
+        "Pampanga; Kapampangan",
+        "Hiligaynon",
+        "Cebuano"
+      ],
+      "layout-id": "ph (qwerty-bay)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Filipino (Capewell-Dvorak, latin)",
+      "is-common": false,
+      "langs": [
+        "Pangasinan",
+        "Waray",
+        "Tagalog",
+        "Iloko",
+        "Bikol",
+        "Filipino; Pilipino",
+        "English",
+        "Philippine languages",
+        "Pampanga; Kapampangan",
+        "Hiligaynon",
+        "Cebuano"
+      ],
+      "layout-id": "ph (capewell-dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Filipino (Capewell-Dvorak, baybayin)",
+      "is-common": false,
+      "langs": [
+        "Pangasinan",
+        "Waray",
+        "Tagalog",
+        "Iloko",
+        "Bikol",
+        "Filipino; Pilipino",
+        "Philippine languages",
+        "Pampanga; Kapampangan",
+        "Hiligaynon",
+        "Cebuano"
+      ],
+      "layout-id": "ph (capewell-dvorak-bay)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Filipino (Capewell-QWERF 2006, latin)",
+      "is-common": false,
+      "langs": [
+        "Pangasinan",
+        "Waray",
+        "Tagalog",
+        "Iloko",
+        "Bikol",
+        "Filipino; Pilipino",
+        "English",
+        "Philippine languages",
+        "Pampanga; Kapampangan",
+        "Hiligaynon",
+        "Cebuano"
+      ],
+      "layout-id": "ph (capewell-qwerf2k6)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Filipino (Capewell-QWERF 2006, baybayin)",
+      "is-common": false,
+      "langs": [
+        "Pangasinan",
+        "Waray",
+        "Tagalog",
+        "Iloko",
+        "Bikol",
+        "Filipino; Pilipino",
+        "Philippine languages",
+        "Pampanga; Kapampangan",
+        "Hiligaynon",
+        "Cebuano"
+      ],
+      "layout-id": "ph (capewell-qwerf2k6-bay)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Filipino (Colemak, latin)",
+      "is-common": false,
+      "langs": [
+        "Pangasinan",
+        "Waray",
+        "Tagalog",
+        "Iloko",
+        "Bikol",
+        "Filipino; Pilipino",
+        "English",
+        "Philippine languages",
+        "Pampanga; Kapampangan",
+        "Hiligaynon",
+        "Cebuano"
+      ],
+      "layout-id": "ph (colemak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Filipino (Colemak, baybayin)",
+      "is-common": false,
+      "langs": [
+        "Pangasinan",
+        "Waray",
+        "Tagalog",
+        "Iloko",
+        "Bikol",
+        "Filipino; Pilipino",
+        "Philippine languages",
+        "Pampanga; Kapampangan",
+        "Hiligaynon",
+        "Cebuano"
+      ],
+      "layout-id": "ph (colemak-bay)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Filipino (Dvorak, latin)",
+      "is-common": false,
+      "langs": [
+        "Pangasinan",
+        "Waray",
+        "Tagalog",
+        "Iloko",
+        "Bikol",
+        "Filipino; Pilipino",
+        "English",
+        "Philippine languages",
+        "Pampanga; Kapampangan",
+        "Hiligaynon",
+        "Cebuano"
+      ],
+      "layout-id": "ph (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Filipino (Dvorak, baybayin)",
+      "is-common": false,
+      "langs": [
+        "Pangasinan",
+        "Waray",
+        "Tagalog",
+        "Iloko",
+        "Bikol",
+        "Filipino; Pilipino",
+        "Philippine languages",
+        "Pampanga; Kapampangan",
+        "Hiligaynon",
+        "Cebuano"
+      ],
+      "layout-id": "ph (dvorak-bay)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Finnois",
+      "is-common": false,
+      "langs": [
+        "Finnish"
+      ],
+      "layout-id": "fi",
+      "supports-ascii": true
+    },
+    {
+      "description": "Finnois (Windows)",
+      "is-common": false,
+      "langs": [
+        "Finnish"
+      ],
+      "layout-id": "fi (winkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Finnois (classique)",
+      "is-common": false,
+      "langs": [
+        "Finnish"
+      ],
+      "layout-id": "fi (classic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Finnois (classique, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Finnish"
+      ],
+      "layout-id": "fi (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Finnois (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Finnish"
+      ],
+      "layout-id": "fi (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Same du Nord (Sami du Nord (Finlande))",
+      "is-common": false,
+      "langs": [
+        "Northern Sami"
+      ],
+      "layout-id": "fi (smi)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (variante)",
+      "is-common": true,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (oss)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (variante, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (oss_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (variante, Latin-9 uniquement)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (oss_latin9)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (obsolète, variante)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (latin9)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (obsolète, variante, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (latin9_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (AZERTY)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (azerty)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (AZERTY, AFNOR)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (afnor)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (BÉPO)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (bepo)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (BÉPO, Latin-9 uniquement)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (bepo_latin9)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (BÉPO, AFNOR)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (bepo_afnor)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Dvorak)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Ergo-L)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (ergol)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Ergo-L, variante ISO)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (ergol_iso)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (US)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "fr (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Breton (France)",
+      "is-common": false,
+      "langs": [
+        "Breton"
+      ],
+      "layout-id": "fr (bre)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Occitan",
+      "is-common": false,
+      "langs": [
+        "Occitan (post 1500); Provençal"
+      ],
+      "layout-id": "fr (oci)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Géorgien (France, AZERTY Tskapo)",
+      "is-common": false,
+      "langs": [
+        "Georgian"
+      ],
+      "layout-id": "fr (geo)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Français (Canada)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "ca",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Canada, Dvorak)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "ca (fr-dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Canada, obsolète)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "ca (fr-legacy)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Canadien (CSA))",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "ca (multix)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Canada)",
+      "is-common": true,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "ca (eng)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Inuktitut",
+      "is-common": false,
+      "langs": [
+        "Inuktitut"
+      ],
+      "layout-id": "ca (ike)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Français (République démocratique du Congo)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "cd",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Togo)",
+      "is-common": false,
+      "langs": [
+        "Ewe",
+        "Fon",
+        "French"
+      ],
+      "layout-id": "tg",
+      "supports-ascii": true
+    },
+    {
+      "description": "Géorgien",
+      "is-common": false,
+      "langs": [
+        "Georgian"
+      ],
+      "layout-id": "ge",
+      "supports-ascii": false
+    },
+    {
+      "description": "Géorgien (ergonomique)",
+      "is-common": false,
+      "langs": [
+        "Georgian"
+      ],
+      "layout-id": "ge (ergonomic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Géorgien (MESS)",
+      "is-common": false,
+      "langs": [
+        "Georgian"
+      ],
+      "layout-id": "ge (mess)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Ossète (Géorgie)",
+      "is-common": false,
+      "langs": [
+        "Ossetian; Ossetic"
+      ],
+      "layout-id": "ge (os)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Russe (Géorgie)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ge (ru)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (accent aigu en touche morte)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (deadacute)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (accents aigu et grave en touches mortes)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (deadgraveacute)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (tilde en touche morte)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (deadtilde)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (sans touche morte)",
+      "is-common": true,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (E1)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (e1)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (E2)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (e2)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (T3)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (T3)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (US)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Dvorak)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Macintosh, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (mac_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Neo 2)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (neo)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (QWERTY)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "de (qwerty)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bas-sorabe",
+      "is-common": false,
+      "langs": [
+        "Lower Sorbian"
+      ],
+      "layout-id": "de (dsb)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bas-sorabe (QWERTZ)",
+      "is-common": false,
+      "langs": [
+        "Lower Sorbian"
+      ],
+      "layout-id": "de (dsb_qwertz)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Roumain (Allemagne)",
+      "is-common": false,
+      "langs": [
+        "Romanian; Moldavian; Moldovan"
+      ],
+      "layout-id": "de (ro)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Roumain (Allemagne, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Romanian; Moldavian; Moldovan"
+      ],
+      "layout-id": "de (ro_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (Allemagne, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "de (ru)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Turc (Allemagne)",
+      "is-common": false,
+      "langs": [
+        "Turkish"
+      ],
+      "layout-id": "de (tr)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Autriche)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "at",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Autriche, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "at (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Autriche, Macintosh)",
+      "is-common": false,
+      "langs": [
+        "German"
+      ],
+      "layout-id": "at (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Suisse)",
+      "is-common": true,
+      "langs": [
+        "German",
+        "Swiss German; Alemannic; Alsatian"
+      ],
+      "layout-id": "ch",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Suisse, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "German",
+        "Swiss German; Alemannic; Alsatian"
+      ],
+      "layout-id": "ch (de_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Suisse, Macintosh)",
+      "is-common": false,
+      "langs": [
+        "German",
+        "Swiss German; Alemannic; Alsatian"
+      ],
+      "layout-id": "ch (de_mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Allemand (Suisse, obsolète)",
+      "is-common": false,
+      "langs": [
+        "German",
+        "Swiss German; Alemannic; Alsatian"
+      ],
+      "layout-id": "ch (legacy)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Suisse)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "ch (fr)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Suisse, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "ch (fr_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Français (Suisse, Macintosh)",
+      "is-common": false,
+      "langs": [
+        "French"
+      ],
+      "layout-id": "ch (fr_mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Greek, Modern (1453-); Greek (Grec)",
+      "is-common": false,
+      "langs": [
+        "Greek, Modern (1453-); Greek"
+      ],
+      "layout-id": "gr",
+      "supports-ascii": false
+    },
+    {
+      "description": "Greek, Modern (1453-); Greek (Grec (simple))",
+      "is-common": false,
+      "langs": [
+        "Greek, Modern (1453-); Greek"
+      ],
+      "layout-id": "gr (simple)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Greek, Modern (1453-); Greek (Grec (sans touche morte))",
+      "is-common": false,
+      "langs": [
+        "Greek, Modern (1453-); Greek"
+      ],
+      "layout-id": "gr (nodeadkeys)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Greek, Modern (1453-); Greek (Grec (polytonique))",
+      "is-common": false,
+      "langs": [
+        "Greek, Modern (1453-); Greek"
+      ],
+      "layout-id": "gr (polytonic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Hébreu",
+      "is-common": false,
+      "langs": [
+        "Hebrew"
+      ],
+      "layout-id": "il",
+      "supports-ascii": false
+    },
+    {
+      "description": "Hébreu (SI-1452-2)",
+      "is-common": false,
+      "langs": [
+        "Hebrew"
+      ],
+      "layout-id": "il (si2)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hébreu (lyx)",
+      "is-common": false,
+      "langs": [
+        "Hebrew"
+      ],
+      "layout-id": "il (lyx)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Hébreu (phonétique)",
+      "is-common": false,
+      "langs": [
+        "Hebrew"
+      ],
+      "layout-id": "il (phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Hébreu (biblique, Tiro)",
+      "is-common": false,
+      "langs": [
+        "Hebrew"
+      ],
+      "layout-id": "il (biblical)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Hongrois",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (standard)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (standard)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTY)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (qwerty)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 101 touches, virgule, touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (101_qwertz_comma_dead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 101 touches, virgule, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (101_qwertz_comma_nodead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 101 touches, point, touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (101_qwertz_dot_dead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 101 touches, point, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (101_qwertz_dot_nodead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTY, 101 touches, virgule, touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (101_qwerty_comma_dead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTY, 101 touches, virgule, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (101_qwerty_comma_nodead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTY, 101 touches, point, touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (101_qwerty_dot_dead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTY, 101 touches, point, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (101_qwerty_dot_nodead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 102 touches, virgule, touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (102_qwertz_comma_dead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 102 touches, virgule, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (102_qwertz_comma_nodead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 102 touches, point, touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (102_qwertz_dot_dead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 102 touches, point, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (102_qwertz_dot_nodead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 102 touches, virgule, touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (102_qwerty_comma_dead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 102 touches, virgule, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (102_qwerty_comma_nodead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 102 touches, point, touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (102_qwerty_dot_dead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hongrois (QWERTZ, 102 touches, point, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Hungarian"
+      ],
+      "layout-id": "hu (102_qwerty_dot_nodead)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Islandais",
+      "is-common": false,
+      "langs": [
+        "Icelandic"
+      ],
+      "layout-id": "is",
+      "supports-ascii": true
+    },
+    {
+      "description": "Islandais (Macintosh, obsolète)",
+      "is-common": false,
+      "langs": [
+        "Icelandic"
+      ],
+      "layout-id": "is (mac_legacy)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Islandais (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Icelandic"
+      ],
+      "layout-id": "is (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Islandais (Dvorak)",
+      "is-common": false,
+      "langs": [
+        "Icelandic"
+      ],
+      "layout-id": "is (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Indien",
+      "is-common": false,
+      "langs": [
+        "Braj",
+        "Marwari",
+        "Konkani",
+        "Awadhi",
+        "Magahi",
+        "Hindi",
+        "Marathi; Marāṭhī",
+        "Kurukh",
+        "Bhojpuri",
+        "Dogri",
+        "Nepali",
+        "Nepal Bhasa; Newari",
+        "Angika",
+        "Maithili",
+        "Rajasthani"
+      ],
+      "layout-id": "in",
+      "supports-ascii": false
+    },
+    {
+      "description": "Assamais (KaGaPa, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Assamese"
+      ],
+      "layout-id": "in (asm-kagapa)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bengali (Inde)",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Bengali; Bangla"
+      ],
+      "layout-id": "in (ben)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bengali (Inde, Probhat)",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Bengali; Bangla"
+      ],
+      "layout-id": "in (ben_probhat)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bengali (Inde, Baishakhi)",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Bengali; Bangla"
+      ],
+      "layout-id": "in (ben_baishakhi)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bengali (Inde, Bornona)",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Bengali; Bangla"
+      ],
+      "layout-id": "in (ben_bornona)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bengali (Inde, KaGaPa, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Bengali; Bangla"
+      ],
+      "layout-id": "in (ben-kagapa)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bengali (Inde, Gitanjali)",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Bengali; Bangla"
+      ],
+      "layout-id": "in (ben_gitanjali)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Bengali (Inde, InScript Baishakhi)",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Bengali; Bangla"
+      ],
+      "layout-id": "in (ben_inscript)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Anglais (Inde, avec le symbole Roupie)",
+      "is-common": true,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "in (eng)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Goudjarâtî (Gujrâtî) (Gujarâtî)",
+      "is-common": false,
+      "langs": [
+        "Gujarati"
+      ],
+      "layout-id": "in (guj)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Goudjarâtî (Gujrâtî) (Goudjarati (KaGaPa, phonétique))",
+      "is-common": false,
+      "langs": [
+        "Gujarati"
+      ],
+      "layout-id": "in (guj-kagapa)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Hindi (Bolnagri)",
+      "is-common": false,
+      "langs": [
+        "Hindi"
+      ],
+      "layout-id": "in (bolnagri)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Hindi (Wx)",
+      "is-common": false,
+      "langs": [
+        "Hindi"
+      ],
+      "layout-id": "in (hin-wx)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Hindi (KaGaPa, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Hindi"
+      ],
+      "layout-id": "in (hin-kagapa)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Kannara (Canara) (Kannada)",
+      "is-common": false,
+      "langs": [
+        "Kannada"
+      ],
+      "layout-id": "in (kan)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Kannara (Canara) (Kannada (KaGaPa, phonétique))",
+      "is-common": false,
+      "langs": [
+        "Kannada"
+      ],
+      "layout-id": "in (kan-kagapa)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Malayalam (Malayâlam)",
+      "is-common": false,
+      "langs": [
+        "Malayalam"
+      ],
+      "layout-id": "in (mal)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Malayalam (Malayâlam (lalitha))",
+      "is-common": false,
+      "langs": [
+        "Malayalam"
+      ],
+      "layout-id": "in (mal_lalitha)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Malayalam (Malayâlam (InScript amélioré avec le roupie))",
+      "is-common": false,
+      "langs": [
+        "Malayalam"
+      ],
+      "layout-id": "in (mal_enhanced)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Malayalam (Malayâlam (Poorna, InScript amélioré))",
+      "is-common": false,
+      "langs": [
+        "Malayalam"
+      ],
+      "layout-id": "in (mal_poorna)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Mara",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "in (mara)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Manipuri (Meitei)",
+      "is-common": false,
+      "langs": [
+        "Manipuri"
+      ],
+      "layout-id": "in (mni)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Marathi; Marāṭhī (Marathe (KaGaPa, phonétique))",
+      "is-common": false,
+      "langs": [
+        "Marathi; Marāṭhī"
+      ],
+      "layout-id": "in (mar-kagapa)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Marathi; Marāṭhī (Marathe (InScript amélioré))",
+      "is-common": false,
+      "langs": [
+        "Marathi; Marāṭhī"
+      ],
+      "layout-id": "in (marathi)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Oriya",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Oriya"
+      ],
+      "layout-id": "in (ori)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Oriya (Bolnagri)",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Oriya"
+      ],
+      "layout-id": "in (ori-bolnagri)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Oriya (Wx)",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Oriya"
+      ],
+      "layout-id": "in (ori-wx)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Pendjabi (Penjabi (Gurmukhî))",
+      "is-common": false,
+      "langs": [
+        "Panjabi; Punjabi"
+      ],
+      "layout-id": "in (guru)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Pendjabi (Penjabi (Gurmukhî, Jhelum))",
+      "is-common": false,
+      "langs": [
+        "Panjabi; Punjabi"
+      ],
+      "layout-id": "in (jhelum)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Sanskrit; Saṁskṛta (Sanscrit (KaGaPa, phonétique))",
+      "is-common": false,
+      "langs": [
+        "Sanskrit; Saṁskṛta"
+      ],
+      "layout-id": "in (san-kagapa)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Santali (Ol Cemet)",
+      "is-common": false,
+      "langs": [
+        "Santali"
+      ],
+      "layout-id": "in (sat)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tamoul (TamilNet '99)",
+      "is-common": false,
+      "langs": [
+        "Tamil"
+      ],
+      "layout-id": "in (tamilnet)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tamoul (TamilNet '99 avec chiffres tamouls)",
+      "is-common": false,
+      "langs": [
+        "Tamil"
+      ],
+      "layout-id": "in (tamilnet_tamilnumbers)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tamoul (TamilNet '99, codage TAB)",
+      "is-common": false,
+      "langs": [
+        "Tamil"
+      ],
+      "layout-id": "in (tamilnet_TAB)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tamoul (TamilNet '99, codage TSCII)",
+      "is-common": false,
+      "langs": [
+        "Tamil"
+      ],
+      "layout-id": "in (tamilnet_TSCII)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tamoul (InScript, avec chiffres arabes)",
+      "is-common": false,
+      "langs": [
+        "Tamil"
+      ],
+      "layout-id": "in (tam)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Tamoul (InScript, avec chiffres tamouls)",
+      "is-common": false,
+      "langs": [
+        "Tamil"
+      ],
+      "layout-id": "in (tam_tamilnumbers)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Télougou",
+      "is-common": false,
+      "langs": [
+        "Telugu"
+      ],
+      "layout-id": "in (tel)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Télougou (KaGaPa, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Telugu"
+      ],
+      "layout-id": "in (tel-kagapa)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Télougou (Sarala)",
+      "is-common": false,
+      "langs": [
+        "Telugu"
+      ],
+      "layout-id": "in (tel-sarala)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Ourdou (phonétique)",
+      "is-common": false,
+      "langs": [
+        "Urdu"
+      ],
+      "layout-id": "in (urd-phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ourdou (variante phonétique)",
+      "is-common": false,
+      "langs": [
+        "Urdu"
+      ],
+      "layout-id": "in (urd-phonetic3)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ourdou (Windows)",
+      "is-common": false,
+      "langs": [
+        "Urdu"
+      ],
+      "layout-id": "in (urd-winkeys)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Anglais (Indic IPA)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "in (iipa)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Indonésien (Latin)",
+      "is-common": false,
+      "langs": [
+        "Makasar",
+        "Javanese",
+        "Minangkabau",
+        "Balinese",
+        "Buginese",
+        "Achinese",
+        "Sasak",
+        "Madurese",
+        "Gorontalo",
+        "Indonesian",
+        "Sundanese"
+      ],
+      "layout-id": "id",
+      "supports-ascii": true
+    },
+    {
+      "description": "Indonésien (Arabe Malayu, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Makasar",
+        "Javanese",
+        "Minangkabau",
+        "Balinese",
+        "Buginese",
+        "Achinese",
+        "Sasak",
+        "Madurese",
+        "Gorontalo",
+        "Indonesian",
+        "Sundanese"
+      ],
+      "layout-id": "id (melayu-phonetic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Indonésien (Arabe Malayu, phonétique étendue)",
+      "is-common": false,
+      "langs": [
+        "Makasar",
+        "Javanese",
+        "Minangkabau",
+        "Balinese",
+        "Buginese",
+        "Achinese",
+        "Sasak",
+        "Madurese",
+        "Gorontalo",
+        "Indonesian",
+        "Sundanese"
+      ],
+      "layout-id": "id (melayu-phoneticx)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Indonésien (Arabe pégon, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Makasar",
+        "Javanese",
+        "Minangkabau",
+        "Balinese",
+        "Buginese",
+        "Achinese",
+        "Sasak",
+        "Madurese",
+        "Gorontalo",
+        "Indonesian",
+        "Sundanese"
+      ],
+      "layout-id": "id (pegon-phonetic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Javanais",
+      "is-common": false,
+      "langs": [
+        "Makasar",
+        "Javanese",
+        "Minangkabau",
+        "Balinese",
+        "Buginese",
+        "Achinese",
+        "Sasak",
+        "Madurese",
+        "Gorontalo",
+        "Indonesian",
+        "Sundanese"
+      ],
+      "layout-id": "id (javanese)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Irlandais)",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "ie",
+      "supports-ascii": true
+    },
+    {
+      "description": "Anglais (Irlandais (UnicodeExpert))",
+      "is-common": false,
+      "langs": [
+        "English"
+      ],
+      "layout-id": "ie (UnicodeExpert)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Irlandais (Cló Gaelach)",
+      "is-common": false,
+      "langs": [
+        "Irish"
+      ],
+      "layout-id": "ie (CloGaelach)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Vieil Irlandais (jusqu'à 900) (Ogham)",
+      "is-common": false,
+      "langs": [
+        "Irish, Old (to 900)"
+      ],
+      "layout-id": "ie (ogam)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Vieil Irlandais (jusqu'à 900) (Ogham (IS434))",
+      "is-common": false,
+      "langs": [
+        "Irish, Old (to 900)"
+      ],
+      "layout-id": "ie (ogam_is434)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Italien",
+      "is-common": false,
+      "langs": [
+        "Italian"
+      ],
+      "layout-id": "it",
+      "supports-ascii": true
+    },
+    {
+      "description": "Italien (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Italian"
+      ],
+      "layout-id": "it (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Italien (Windows)",
+      "is-common": false,
+      "langs": [
+        "Italian"
+      ],
+      "layout-id": "it (winkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Italien (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Italian"
+      ],
+      "layout-id": "it (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Italien (US)",
+      "is-common": false,
+      "langs": [
+        "Italian"
+      ],
+      "layout-id": "it (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Italien (IBM 142)",
+      "is-common": false,
+      "langs": [
+        "Italian"
+      ],
+      "layout-id": "it (ibm)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Frioulan (Italie)",
+      "is-common": false,
+      "langs": [
+        "Friulian"
+      ],
+      "layout-id": "it (fur)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Sicilien",
+      "is-common": false,
+      "langs": [
+        "Italian",
+        "Sicilian"
+      ],
+      "layout-id": "it (scn)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Géorgien (Italie)",
+      "is-common": false,
+      "langs": [
+        "Georgian"
+      ],
+      "layout-id": "it (geo)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Japonais",
+      "is-common": true,
+      "langs": [
+        "Japanese"
+      ],
+      "layout-id": "jp",
+      "supports-ascii": true
+    },
+    {
+      "description": "Japonais (Kana)",
+      "is-common": false,
+      "langs": [
+        "Japanese"
+      ],
+      "layout-id": "jp (kana)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Japonais (OADG 109A)",
+      "is-common": false,
+      "langs": [
+        "Japanese"
+      ],
+      "layout-id": "jp (OADG109A)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Japonais (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Japanese"
+      ],
+      "layout-id": "jp (mac)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Japonais (Dvorak)",
+      "is-common": false,
+      "langs": [
+        "Japanese"
+      ],
+      "layout-id": "jp (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kazakh",
+      "is-common": false,
+      "langs": [
+        "Kazakh"
+      ],
+      "layout-id": "kz",
+      "supports-ascii": false
+    },
+    {
+      "description": "Kazakh (avec russe)",
+      "is-common": false,
+      "langs": [
+        "Russian",
+        "Kazakh"
+      ],
+      "layout-id": "kz (kazrus)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Kazakh (étendu)",
+      "is-common": false,
+      "langs": [
+        "Kazakh"
+      ],
+      "layout-id": "kz (ext)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kazakh (latin)",
+      "is-common": false,
+      "langs": [
+        "Kazakh"
+      ],
+      "layout-id": "kz (latin)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (Kazakhstan, avec kazakh)",
+      "is-common": false,
+      "langs": [
+        "Russian",
+        "Kazakh"
+      ],
+      "layout-id": "kz (ruskaz)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Central Khmer; Khmer (Khmer (Cambodge))",
+      "is-common": false,
+      "langs": [
+        "Central Khmer; Khmer"
+      ],
+      "layout-id": "kh",
+      "supports-ascii": false
+    },
+    {
+      "description": "Coréen",
+      "is-common": false,
+      "langs": [
+        "Korean"
+      ],
+      "layout-id": "kr",
+      "supports-ascii": true
+    },
+    {
+      "description": "Coréen (compatible 101/104 touches)",
+      "is-common": false,
+      "langs": [
+        "Korean"
+      ],
+      "layout-id": "kr (kr104)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kirghize",
+      "is-common": false,
+      "langs": [
+        "Kirghiz; Kyrgyz"
+      ],
+      "layout-id": "kg",
+      "supports-ascii": false
+    },
+    {
+      "description": "Kirghize (phonétique)",
+      "is-common": false,
+      "langs": [
+        "Kirghiz; Kyrgyz"
+      ],
+      "layout-id": "kg (phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Laotien (Lao)",
+      "is-common": false,
+      "langs": [
+        "Lao"
+      ],
+      "layout-id": "la",
+      "supports-ascii": false
+    },
+    {
+      "description": "Laotien (Lao (STEA))",
+      "is-common": false,
+      "langs": [
+        "Lao"
+      ],
+      "layout-id": "la (stea)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Letton",
+      "is-common": false,
+      "langs": [
+        "Latvian"
+      ],
+      "layout-id": "lv",
+      "supports-ascii": true
+    },
+    {
+      "description": "Letton (apostrophe)",
+      "is-common": false,
+      "langs": [
+        "Latvian"
+      ],
+      "layout-id": "lv (apostrophe)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Letton (tilde)",
+      "is-common": false,
+      "langs": [
+        "Latvian"
+      ],
+      "layout-id": "lv (tilde)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Letton (F)",
+      "is-common": false,
+      "langs": [
+        "Latvian"
+      ],
+      "layout-id": "lv (fkey)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Letton (latin moderne)",
+      "is-common": false,
+      "langs": [
+        "Latvian"
+      ],
+      "layout-id": "lv (modern)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Letton (cyrillique moderne)",
+      "is-common": false,
+      "langs": [
+        "Latvian"
+      ],
+      "layout-id": "lv (modern-cyr)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Letton (ergonomique, ŪGJRMV)",
+      "is-common": false,
+      "langs": [
+        "Latvian"
+      ],
+      "layout-id": "lv (ergonomic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Letton (adapté)",
+      "is-common": false,
+      "langs": [
+        "Latvian"
+      ],
+      "layout-id": "lv (adapted)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Lituanien",
+      "is-common": false,
+      "langs": [
+        "Lithuanian"
+      ],
+      "layout-id": "lt",
+      "supports-ascii": true
+    },
+    {
+      "description": "Lituanien (standard)",
+      "is-common": false,
+      "langs": [
+        "Lithuanian"
+      ],
+      "layout-id": "lt (std)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Lituanien (US)",
+      "is-common": false,
+      "langs": [
+        "Lithuanian"
+      ],
+      "layout-id": "lt (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Lituanien (IBM)",
+      "is-common": false,
+      "langs": [
+        "Lithuanian"
+      ],
+      "layout-id": "lt (ibm)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Lituanien (LEKP)",
+      "is-common": false,
+      "langs": [
+        "Lithuanian"
+      ],
+      "layout-id": "lt (lekp)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Lituanien (LEKPa)",
+      "is-common": false,
+      "langs": [
+        "Lithuanian"
+      ],
+      "layout-id": "lt (lekpa)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Lituanien (Ratise)",
+      "is-common": false,
+      "langs": [
+        "Lithuanian"
+      ],
+      "layout-id": "lt (ratise)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Samogitien",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "lt (sgs)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Macédonien",
+      "is-common": false,
+      "langs": [
+        "Macedonian"
+      ],
+      "layout-id": "mk",
+      "supports-ascii": false
+    },
+    {
+      "description": "Macédonien (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Macedonian"
+      ],
+      "layout-id": "mk (nodeadkeys)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Malais (clavier jawi, arabe)",
+      "is-common": false,
+      "langs": [
+        "Minangkabau",
+        "Malay",
+        "Achinese",
+        "Indonesian"
+      ],
+      "layout-id": "my",
+      "supports-ascii": true
+    },
+    {
+      "description": "Malais (jawi, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Minangkabau",
+        "Malay",
+        "Achinese",
+        "Indonesian"
+      ],
+      "layout-id": "my (phonetic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Maltais",
+      "is-common": false,
+      "langs": [
+        "Maltese"
+      ],
+      "layout-id": "mt",
+      "supports-ascii": true
+    },
+    {
+      "description": "Maltais (US)",
+      "is-common": false,
+      "langs": [
+        "Maltese"
+      ],
+      "layout-id": "mt (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Maltais (US, surcharges via AltGr)",
+      "is-common": false,
+      "langs": [
+        "Maltese"
+      ],
+      "layout-id": "mt (alt-us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Maltais (Royaume-Uni, surcharges via AltGr)",
+      "is-common": false,
+      "langs": [
+        "Maltese"
+      ],
+      "layout-id": "mt (alt-gb)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Roumain ; Moldave (Moldave)",
+      "is-common": false,
+      "langs": [
+        "Romanian; Moldavian; Moldovan"
+      ],
+      "layout-id": "md",
+      "supports-ascii": true
+    },
+    {
+      "description": "Gagaouze (Moldavie)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "md (gag)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Mongol",
+      "is-common": false,
+      "langs": [
+        "Mongolian"
+      ],
+      "layout-id": "mn",
+      "supports-ascii": false
+    },
+    {
+      "description": "Serbe (Monténégrin)",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "me",
+      "supports-ascii": true
+    },
+    {
+      "description": "Serbe (Monténégrin (cyrillique))",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "me (cyrillic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Serbe (Monténégrin (cyrillique, ZE et ZHE intervertis))",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "me (cyrillicyz)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Serbe (Monténégrin (cyrillique, avec guillemets))",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "me (cyrillicalternatequotes)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Serbe (Monténégrin (latin, Unicode))",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "me (latinunicode)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Serbe (Monténégrin (latin, QWERTY))",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "me (latinyz)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Serbe (Monténégrin (latin, Unicode, QWERTY))",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "me (latinunicodeyz)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Serbe (Monténégrin (latin, avec guillemets))",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "me (latinalternatequotes)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Népalais",
+      "is-common": false,
+      "langs": [
+        "Santali",
+        "Nepali"
+      ],
+      "layout-id": "np",
+      "supports-ascii": false
+    },
+    {
+      "description": "N'Ko (AZERTY)",
+      "is-common": false,
+      "langs": [
+        "N'Ko"
+      ],
+      "layout-id": "gn",
+      "supports-ascii": true
+    },
+    {
+      "description": "Norvégien",
+      "is-common": false,
+      "langs": [
+        "Norwegian",
+        "Norwegian Nynorsk; Nynorsk, Norwegian",
+        "Bokmål, Norwegian; Norwegian Bokmål"
+      ],
+      "layout-id": "no",
+      "supports-ascii": true
+    },
+    {
+      "description": "Norvégien (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Norwegian",
+        "Norwegian Nynorsk; Nynorsk, Norwegian",
+        "Bokmål, Norwegian; Norwegian Bokmål"
+      ],
+      "layout-id": "no (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Norvégien (Windows)",
+      "is-common": false,
+      "langs": [
+        "Norwegian",
+        "Norwegian Nynorsk; Nynorsk, Norwegian",
+        "Bokmål, Norwegian; Norwegian Bokmål"
+      ],
+      "layout-id": "no (winkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Norvégien (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Norwegian",
+        "Norwegian Nynorsk; Nynorsk, Norwegian",
+        "Bokmål, Norwegian; Norwegian Bokmål"
+      ],
+      "layout-id": "no (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Norvégien (Macintosh, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Norwegian",
+        "Norwegian Nynorsk; Nynorsk, Norwegian",
+        "Bokmål, Norwegian; Norwegian Bokmål"
+      ],
+      "layout-id": "no (mac_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Norvégien (Colemak)",
+      "is-common": false,
+      "langs": [
+        "Norwegian",
+        "Norwegian Nynorsk; Nynorsk, Norwegian",
+        "Bokmål, Norwegian; Norwegian Bokmål"
+      ],
+      "layout-id": "no (colemak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Norvégien (Colemak-DH)",
+      "is-common": false,
+      "langs": [
+        "Norwegian",
+        "Norwegian Nynorsk; Nynorsk, Norwegian",
+        "Bokmål, Norwegian; Norwegian Bokmål"
+      ],
+      "layout-id": "no (colemak_dh)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Norvégien (Colemak-DH large)",
+      "is-common": false,
+      "langs": [
+        "Norwegian",
+        "Norwegian Nynorsk; Nynorsk, Norwegian",
+        "Bokmål, Norwegian; Norwegian Bokmål"
+      ],
+      "layout-id": "no (colemak_dh_wide)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Norvégien (Dvorak)",
+      "is-common": false,
+      "langs": [
+        "Norwegian",
+        "Norwegian Nynorsk; Nynorsk, Norwegian",
+        "Bokmål, Norwegian; Norwegian Bokmål"
+      ],
+      "layout-id": "no (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Same du Nord (Sami du Nord (Norvège))",
+      "is-common": false,
+      "langs": [
+        "Northern Sami"
+      ],
+      "layout-id": "no (smi)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Same du Nord (Sami du Nord (Norvège, sans touche morte))",
+      "is-common": false,
+      "langs": [
+        "Northern Sami"
+      ],
+      "layout-id": "no (smi_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Persian; Farsi (Persan)",
+      "is-common": false,
+      "langs": [
+        "Persian; Farsi"
+      ],
+      "layout-id": "ir",
+      "supports-ascii": false
+    },
+    {
+      "description": "Persian; Farsi (Persan (avec pavé numérique persan))",
+      "is-common": false,
+      "langs": [
+        "Persian; Farsi"
+      ],
+      "layout-id": "ir (pes_keypad)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Persian; Farsi (Perse (Windows))",
+      "is-common": false,
+      "langs": [
+        "Persian; Farsi"
+      ],
+      "layout-id": "ir (winkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Azéri (Iran)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "ir (azb)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Iran, Q latin)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "ir (ku)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Iran, Alt-Q latin)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "ir (ku_alt)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Iran, F)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "ir (ku_f)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Iran, arabe-latin)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "ir (ku_ara)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Polonais",
+      "is-common": false,
+      "langs": [
+        "Polish"
+      ],
+      "layout-id": "pl",
+      "supports-ascii": true
+    },
+    {
+      "description": "Polonais (obsolète)",
+      "is-common": false,
+      "langs": [
+        "Polish"
+      ],
+      "layout-id": "pl (legacy)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Polonais (QWERTZ)",
+      "is-common": false,
+      "langs": [
+        "Polish"
+      ],
+      "layout-id": "pl (qwertz)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Polonais (Dvorak)",
+      "is-common": false,
+      "langs": [
+        "Polish"
+      ],
+      "layout-id": "pl (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Polonais (Dvorak, guillemets polonais sur la touche guillemets)",
+      "is-common": false,
+      "langs": [
+        "Polish"
+      ],
+      "layout-id": "pl (dvorak_quotes)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Polonais (Dvorak, guillemets polonais sur le 1)",
+      "is-common": false,
+      "langs": [
+        "Polish"
+      ],
+      "layout-id": "pl (dvorak_altquotes)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Polonais (Dvorak pour le programmeur)",
+      "is-common": false,
+      "langs": [
+        "Polish"
+      ],
+      "layout-id": "pl (dvp)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kachoube (Cachoube)",
+      "is-common": false,
+      "langs": [
+        "Kashubian"
+      ],
+      "layout-id": "pl (csb)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Silésien",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "pl (szl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (Pologne, Dvorak phonétique)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "pl (ru_phonetic_dvorak)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Portugais",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "pt",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "pt (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "pt (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (Macintosh, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "pt (mac_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (PT-Nativo)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "pt (nativo)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (Nativo pour claviers US)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "pt (nativo-us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Espéranto (Portugal, PT-Nativo)",
+      "is-common": false,
+      "langs": [
+        "Esperanto"
+      ],
+      "layout-id": "pt (nativo-epo)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (Brésil)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "br",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (Brésil, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "br (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (Brésil, Dvorak)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "br (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (Brésil, Nativo)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "br (nativo)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (Brésil, Nativo pour claviers US)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "br (nativo-us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (Brésil, ThinkPad IBM/Lenovo)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "br (thinkpad)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Portugais (Brésil, ThinkPad IBM/Lenovo, sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Portuguese"
+      ],
+      "layout-id": "br (thinkpad_nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Espéranto (Brésil, Nativo)",
+      "is-common": false,
+      "langs": [
+        "Esperanto"
+      ],
+      "layout-id": "br (nativo-epo)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (Brésil, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "br (rus)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Roumain",
+      "is-common": false,
+      "langs": [
+        "Romanian; Moldavian; Moldovan"
+      ],
+      "layout-id": "ro",
+      "supports-ascii": true
+    },
+    {
+      "description": "Roumain (standard)",
+      "is-common": false,
+      "langs": [
+        "Romanian; Moldavian; Moldovan"
+      ],
+      "layout-id": "ro (std)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Roumain (Windows)",
+      "is-common": false,
+      "langs": [
+        "Romanian; Moldavian; Moldovan"
+      ],
+      "layout-id": "ro (winkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe",
+      "is-common": true,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru",
+      "supports-ascii": false
+    },
+    {
+      "description": "Russe (phonétique)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Russe (phonétique, Windows)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (phonetic_winkeys)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Russe (phonétique, YAZHERTY)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (phonetic_YAZHERTY)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (phonétique, AZERTY)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (phonetic_azerty)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (phonétique, Dvorak)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (phonetic_dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (machine à écrire)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (typewriter)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Russe (ingénierie, RU)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (ruchey_ru)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (ingénierie, EN)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (ruchey_en)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (obsolète)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (legacy)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Russe (machine à écrire, obsolète)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (typewriter-legacy)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Russe (DOS)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (dos)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Russe (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "ru (mac)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Abkhazian; Abkhaz (Abkhaze (Russe))",
+      "is-common": false,
+      "langs": [
+        "Abkhazian; Abkhaz"
+      ],
+      "layout-id": "ru (ab)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Bachkir",
+      "is-common": false,
+      "langs": [
+        "Bashkir"
+      ],
+      "layout-id": "ru (bak)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Tchouvache (Chuvash)",
+      "is-common": false,
+      "langs": [
+        "Chuvash"
+      ],
+      "layout-id": "ru (cv)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Tchouvache (latin)",
+      "is-common": false,
+      "langs": [
+        "Chuvash"
+      ],
+      "layout-id": "ru (cv_latin)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kalmouk ; Oïrat (Kalmyk)",
+      "is-common": false,
+      "langs": [
+        "Kalmyk; Oirat"
+      ],
+      "layout-id": "ru (xal)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Komi",
+      "is-common": false,
+      "langs": [
+        "Komi"
+      ],
+      "layout-id": "ru (kom)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Mari",
+      "is-common": false,
+      "langs": [
+        "Mari"
+      ],
+      "layout-id": "ru (chm)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ossète (obsolète)",
+      "is-common": false,
+      "langs": [
+        "Ossetian; Ossetic"
+      ],
+      "layout-id": "ru (os_legacy)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ossète (Windows)",
+      "is-common": false,
+      "langs": [
+        "Ossetian; Ossetic"
+      ],
+      "layout-id": "ru (os_winkeys)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Serbe (Russe)",
+      "is-common": false,
+      "langs": [
+        "Serbian",
+        "Russian"
+      ],
+      "layout-id": "ru (srp)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Tatar",
+      "is-common": false,
+      "langs": [
+        "Tatar"
+      ],
+      "layout-id": "ru (tt)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Oudmourte",
+      "is-common": false,
+      "langs": [
+        "Udmurt"
+      ],
+      "layout-id": "ru (udm)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Iakoute (Iakute)",
+      "is-common": false,
+      "langs": [
+        "Yakut"
+      ],
+      "layout-id": "ru (sah)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Serbe",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "rs",
+      "supports-ascii": false
+    },
+    {
+      "description": "Serbe (cyrillique, avec guillemets)",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "rs (alternatequotes)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Serbe (cyrillique, ZE et ZHE intervertis)",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "rs (yz)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Serbe (Latin)",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "rs (latin)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Serbe (Latin, avec guillemets)",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "rs (latinalternatequotes)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Serbe (latin, Unicode)",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "rs (latinunicode)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Serbe (Latin, QWERTY)",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "rs (latinyz)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Serbe (latin, Unicode, QWERTY)",
+      "is-common": false,
+      "langs": [
+        "Serbian"
+      ],
+      "layout-id": "rs (latinunicodeyz)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Ruthène pannonien",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "rs (rue)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Singhalais (Cingalais (phonétique))",
+      "is-common": false,
+      "langs": [
+        "Sinhala; Sinhalese"
+      ],
+      "layout-id": "lk",
+      "supports-ascii": false
+    },
+    {
+      "description": "Singhalais (Cingalais (US))",
+      "is-common": false,
+      "langs": [
+        "Sinhala; Sinhalese"
+      ],
+      "layout-id": "lk (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tamoul (Sri Lanka, TamilNet '99)",
+      "is-common": false,
+      "langs": [
+        "Tamil"
+      ],
+      "layout-id": "lk (tam_unicode)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Tamoul (Sri Lanka, TamilNet '99, codage TAB)",
+      "is-common": false,
+      "langs": [
+        "Tamil"
+      ],
+      "layout-id": "lk (tam_TAB)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Slovaque",
+      "is-common": false,
+      "langs": [
+        "Slovak"
+      ],
+      "layout-id": "sk",
+      "supports-ascii": true
+    },
+    {
+      "description": "Slovaque (barre oblique inverse supplémentaire)",
+      "is-common": false,
+      "langs": [
+        "Slovak"
+      ],
+      "layout-id": "sk (bksl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Slovaque (QWERTY)",
+      "is-common": false,
+      "langs": [
+        "Slovak"
+      ],
+      "layout-id": "sk (qwerty)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Slovaque (QWERTY, barre oblique inverse supplémentaire)",
+      "is-common": false,
+      "langs": [
+        "Slovak"
+      ],
+      "layout-id": "sk (qwerty_bksl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Slovenian; Slovene (Slovène)",
+      "is-common": false,
+      "langs": [
+        "Slovenian; Slovene"
+      ],
+      "layout-id": "si",
+      "supports-ascii": true
+    },
+    {
+      "description": "Slovenian; Slovene (Slovène (avec guillemets))",
+      "is-common": false,
+      "langs": [
+        "Slovenian; Slovene"
+      ],
+      "layout-id": "si (alternatequotes)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Slovenian; Slovene (Slovène (US))",
+      "is-common": false,
+      "langs": [
+        "Slovenian; Slovene"
+      ],
+      "layout-id": "si (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Castillan (Espagnol)",
+      "is-common": true,
+      "langs": [
+        "Spanish; Castilian"
+      ],
+      "layout-id": "es",
+      "supports-ascii": true
+    },
+    {
+      "description": "Castillan (Espagnol (sans touche morte))",
+      "is-common": false,
+      "langs": [
+        "Spanish; Castilian"
+      ],
+      "layout-id": "es (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Castillan (Espagnol (tilde en touche morte))",
+      "is-common": false,
+      "langs": [
+        "Spanish; Castilian"
+      ],
+      "layout-id": "es (deadtilde)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Castillan (Espagnol (Windows))",
+      "is-common": false,
+      "langs": [
+        "Spanish; Castilian"
+      ],
+      "layout-id": "es (winkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Castillan (Espagnol (Dvorak))",
+      "is-common": false,
+      "langs": [
+        "Spanish; Castilian"
+      ],
+      "layout-id": "es (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Asturien (Espagne, avec H et L point bas)",
+      "is-common": false,
+      "langs": [
+        "Asturian; Bable; Leonese; Asturleonese"
+      ],
+      "layout-id": "es (ast)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Catalan (Espagne, avec L point médian)",
+      "is-common": false,
+      "langs": [
+        "Catalan; Valencian"
+      ],
+      "layout-id": "es (cat)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Castillan (Espagnol (Amérique latine))",
+      "is-common": true,
+      "langs": [
+        "Spanish; Castilian"
+      ],
+      "layout-id": "latam",
+      "supports-ascii": true
+    },
+    {
+      "description": "Castillan (Espagnol (Amérique latine, sans touche morte))",
+      "is-common": false,
+      "langs": [
+        "Spanish; Castilian"
+      ],
+      "layout-id": "latam (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Castillan (Espagnol (Amérique latine, tilde en touche morte))",
+      "is-common": false,
+      "langs": [
+        "Spanish; Castilian"
+      ],
+      "layout-id": "latam (deadtilde)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Castillan (Espagnol (Amérique latine, Dvorak))",
+      "is-common": false,
+      "langs": [
+        "Spanish; Castilian"
+      ],
+      "layout-id": "latam (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Castillan (Espagnol (Amérique latine, Colemak))",
+      "is-common": false,
+      "langs": [
+        "Spanish; Castilian"
+      ],
+      "layout-id": "latam (colemak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Swahili (Kenya)",
+      "is-common": false,
+      "langs": [
+        "Swahili"
+      ],
+      "layout-id": "ke",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kikuyu",
+      "is-common": false,
+      "langs": [
+        "Kikuyu; Gikuyu"
+      ],
+      "layout-id": "ke (kik)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Swahili (Tanzanie)",
+      "is-common": false,
+      "langs": [
+        "Swahili"
+      ],
+      "layout-id": "tz",
+      "supports-ascii": false
+    },
+    {
+      "description": "Suédois",
+      "is-common": false,
+      "langs": [
+        "Swedish"
+      ],
+      "layout-id": "se",
+      "supports-ascii": true
+    },
+    {
+      "description": "Suédois (sans touche morte)",
+      "is-common": false,
+      "langs": [
+        "Swedish"
+      ],
+      "layout-id": "se (nodeadkeys)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Suédois (Dvorak)",
+      "is-common": false,
+      "langs": [
+        "Swedish"
+      ],
+      "layout-id": "se (dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Suédois (Dvorak, international)",
+      "is-common": false,
+      "langs": [
+        "Swedish"
+      ],
+      "layout-id": "se (us_dvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Suédois (Svdvorak)",
+      "is-common": false,
+      "langs": [
+        "Swedish"
+      ],
+      "layout-id": "se (svdvorak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Suédois (Colemak)",
+      "is-common": false,
+      "langs": [
+        "Swedish"
+      ],
+      "layout-id": "se (colemak)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Suédois (Macintosh)",
+      "is-common": false,
+      "langs": [
+        "Swedish"
+      ],
+      "layout-id": "se (mac)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Suédois (US)",
+      "is-common": false,
+      "langs": [
+        "Swedish"
+      ],
+      "layout-id": "se (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Langue des signes suédoise",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "se (swl)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Same du Nord (Sami du Nord (Suède))",
+      "is-common": false,
+      "langs": [
+        "Northern Sami"
+      ],
+      "layout-id": "se (smi)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Russe (Suède, phonétique)",
+      "is-common": false,
+      "langs": [
+        "Russian"
+      ],
+      "layout-id": "se (rus)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Taïwanais",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "tw",
+      "supports-ascii": true
+    },
+    {
+      "description": "Taïwanais (indigène)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "tw (indigenous)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Saisiyat (Taïwan)",
+      "is-common": false,
+      "langs": [],
+      "layout-id": "tw (saisiyat)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tadjik",
+      "is-common": false,
+      "langs": [
+        "Tajik"
+      ],
+      "layout-id": "tj",
+      "supports-ascii": false
+    },
+    {
+      "description": "Tadjik (obsolète)",
+      "is-common": false,
+      "langs": [
+        "Tajik"
+      ],
+      "layout-id": "tj (legacy)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Thaï",
+      "is-common": false,
+      "langs": [
+        "Thai"
+      ],
+      "layout-id": "th",
+      "supports-ascii": false
+    },
+    {
+      "description": "Thaï (TIS-820.2538)",
+      "is-common": false,
+      "langs": [
+        "Thai"
+      ],
+      "layout-id": "th (tis)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Thaï (Pattachote)",
+      "is-common": false,
+      "langs": [
+        "Thai"
+      ],
+      "layout-id": "th (pat)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Thaï (Manoonchai)",
+      "is-common": false,
+      "langs": [
+        "Thai"
+      ],
+      "layout-id": "th (mnc)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tswana",
+      "is-common": false,
+      "langs": [
+        "Tswana"
+      ],
+      "layout-id": "bw",
+      "supports-ascii": true
+    },
+    {
+      "description": "Turkmène",
+      "is-common": false,
+      "langs": [
+        "Turkmen"
+      ],
+      "layout-id": "tm",
+      "supports-ascii": true
+    },
+    {
+      "description": "Turkmène (Alt-Q)",
+      "is-common": false,
+      "langs": [
+        "Turkmen"
+      ],
+      "layout-id": "tm (alt)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Turc",
+      "is-common": false,
+      "langs": [
+        "Turkish"
+      ],
+      "layout-id": "tr",
+      "supports-ascii": true
+    },
+    {
+      "description": "Turc (F)",
+      "is-common": false,
+      "langs": [
+        "Turkish"
+      ],
+      "layout-id": "tr (f)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Turc (E)",
+      "is-common": false,
+      "langs": [
+        "Turkish"
+      ],
+      "layout-id": "tr (e)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Turc (Alt-Q)",
+      "is-common": false,
+      "langs": [
+        "Turkish"
+      ],
+      "layout-id": "tr (alt)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Turc (internat., avec touches mortes)",
+      "is-common": false,
+      "langs": [
+        "Turkish"
+      ],
+      "layout-id": "tr (intl)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Turquie, Q latin)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "tr (ku)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Turquie, F)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "tr (ku_f)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Kurde (Turquie, Alt-Q latin)",
+      "is-common": false,
+      "langs": [
+        "Kurdish"
+      ],
+      "layout-id": "tr (ku_alt)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Ukrainien",
+      "is-common": false,
+      "langs": [
+        "Ukrainian"
+      ],
+      "layout-id": "ua",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ukrainien (phonétique)",
+      "is-common": false,
+      "langs": [
+        "Ukrainian"
+      ],
+      "layout-id": "ua (phonetic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ukrainien (machine à écrire)",
+      "is-common": false,
+      "langs": [
+        "Ukrainian"
+      ],
+      "layout-id": "ua (typewriter)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ukrainien (Windows)",
+      "is-common": false,
+      "langs": [
+        "Ukrainian"
+      ],
+      "layout-id": "ua (winkeys)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ukrainien (amélioré Windows)",
+      "is-common": false,
+      "langs": [
+        "Ukrainian"
+      ],
+      "layout-id": "ua (winkeysenhanced)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Ukrainien (macOS)",
+      "is-common": false,
+      "langs": [
+        "Ukrainian"
+      ],
+      "layout-id": "ua (macOS)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Ukrainien (obsolète)",
+      "is-common": false,
+      "langs": [
+        "Ukrainian"
+      ],
+      "layout-id": "ua (legacy)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ukrainien (homophonique)",
+      "is-common": false,
+      "langs": [
+        "Ukrainian"
+      ],
+      "layout-id": "ua (homophonic)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Tatar de Crimée (Q turc)",
+      "is-common": false,
+      "langs": [
+        "Crimean Tatar; Crimean Turkish"
+      ],
+      "layout-id": "ua (crh)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tatar de Crimée (F turc)",
+      "is-common": false,
+      "langs": [
+        "Crimean Tatar; Crimean Turkish"
+      ],
+      "layout-id": "ua (crh_f)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Tatar de Crimée (Alt-Q turc)",
+      "is-common": false,
+      "langs": [
+        "Crimean Tatar; Crimean Turkish"
+      ],
+      "layout-id": "ua (crh_alt)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Ourdou (Pakistan)",
+      "is-common": false,
+      "langs": [
+        "Urdu"
+      ],
+      "layout-id": "pk",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ourdou (Pakistan, CRULP)",
+      "is-common": false,
+      "langs": [
+        "Urdu"
+      ],
+      "layout-id": "pk (urd-crulp)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ourdou (Pakistan, NLA)",
+      "is-common": false,
+      "langs": [
+        "Urdu"
+      ],
+      "layout-id": "pk (urd-nla)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ourdou (phonétique Pak Urdu)",
+      "is-common": false,
+      "langs": [
+        "Urdu"
+      ],
+      "layout-id": "pk (pak_urdu_phonetic)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Arabe (Pakistan)",
+      "is-common": false,
+      "langs": [
+        "Arabic"
+      ],
+      "layout-id": "pk (ara)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Sindhi (Sindhî)",
+      "is-common": false,
+      "langs": [
+        "Sindhi"
+      ],
+      "layout-id": "pk (snd)",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ouszbek (Ouzbek)",
+      "is-common": false,
+      "langs": [
+        "Uzbek"
+      ],
+      "layout-id": "uz",
+      "supports-ascii": false
+    },
+    {
+      "description": "Ouszbek (Ouzbek (latin))",
+      "is-common": false,
+      "langs": [
+        "Uzbek"
+      ],
+      "layout-id": "uz (latin)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Vietnamien",
+      "is-common": false,
+      "langs": [
+        "Vietnamese"
+      ],
+      "layout-id": "vn",
+      "supports-ascii": true
+    },
+    {
+      "description": "Vietnamien (US)",
+      "is-common": false,
+      "langs": [
+        "Vietnamese"
+      ],
+      "layout-id": "vn (us)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Vietnamien (France)",
+      "is-common": false,
+      "langs": [
+        "Vietnamese"
+      ],
+      "layout-id": "vn (fr)",
+      "supports-ascii": true
+    },
+    {
+      "description": "Wolof",
+      "is-common": false,
+      "langs": [
+        "Wolof"
+      ],
+      "layout-id": "sn",
+      "supports-ascii": true
+    },
+    {
+      "description": "Indéterminé (Une disposition définie par l'utilisateur)",
+      "is-common": false,
+      "langs": [
+        "Undetermined"
+      ],
+      "layout-id": "custom",
+      "supports-ascii": true
+    }
+  ],
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Localization",
+    "path": "/org/fedoraproject/Anaconda/Modules/Localization",
+    "interface": "org.fedoraproject.Anaconda.Modules.Localization",
+    "method": "GetKeyboardLayouts",
+    "in_sig": "",
+    "out_sig": "aa{sv}",
+    "reply_type": "(aa{sv})"
+  }
+}

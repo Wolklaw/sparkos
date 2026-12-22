@@ -7,7 +7,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, Vte
 
-from . import core
+from . import core, style
 from .core import log
 from .text import t
 
@@ -102,14 +102,9 @@ class Pane(Gtk.Box):
 
     def apply_settings(self, settings: Dict[str, Any]) -> None:
         self.settings = settings
+        look = style.current()
+        self.apply_look(look.theme, look.high_contrast)
         term = self.terminal
-        scheme = core.SCHEME
-        term.set_colors(rgba(scheme['foreground']), rgba(scheme['background']),
-                        [rgba(c) for c in scheme['palette']])
-        term.set_color_cursor(rgba(scheme['cursor']))
-        term.set_color_cursor_foreground(rgba(scheme['cursor_text']))
-        term.set_color_highlight(rgba(scheme['highlight']))
-        term.set_color_highlight_foreground(rgba(scheme['highlight_text']))
         font = Pango.FontDescription.from_string(settings['font'])
         font.set_size(settings['font_size'] * Pango.SCALE)
         term.set_font(font)
@@ -119,6 +114,17 @@ class Pane(Gtk.Box):
         term.set_cursor_blink_mode(Vte.CursorBlinkMode.ON if settings['cursor_blink']
                                    else Vte.CursorBlinkMode.OFF)
         term.set_audible_bell(settings['bell'] == 'sound')
+
+    def apply_look(self, theme: str, high_contrast: bool = False) -> None:
+        """Sets the terminal colours for the theme. Runs at start and on every theme switch."""
+        term = self.terminal
+        scheme = core.scheme(theme, high_contrast)
+        term.set_colors(rgba(scheme['foreground']), rgba(scheme['background']),
+                        [rgba(c) for c in scheme['palette']])
+        term.set_color_cursor(rgba(scheme['cursor']))
+        term.set_color_cursor_foreground(rgba(scheme['cursor_text']))
+        term.set_color_highlight(rgba(scheme['highlight']))
+        term.set_color_highlight_foreground(rgba(scheme['highlight_text']))
 
     def zoom(self, step: int) -> None:
         """step +1/-1 changes the size by about 10%, 0 goes back to the setting's size."""

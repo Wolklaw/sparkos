@@ -9,7 +9,7 @@ from .appstream import App
 from .catalog import CATEGORIES, ROWS
 from .text import t
 from .ui import Card, chip, scrollable
-from .widgets import T, GlitchText, WolkButton
+from .widgets import T, GlitchText, WolkButton, bg_key, style
 
 if TYPE_CHECKING:
     from .app import Store
@@ -23,14 +23,14 @@ def clear(frame: tk.Misc) -> None:
 def section(store: 'Store', parent: tk.Misc, title: str, note: str = '') -> GlitchText:
     """A section heading; its channels tear when the page opens (store.headings)."""
     px = store.px
-    head = tk.Frame(parent, bg=T["bg"])
+    head = style(tk.Frame(parent), bg='bg')
     head.pack(fill="x", padx=px(16), pady=(px(16), px(6)))
-    text = GlitchText(head, title.upper(), store.tkfont(11), T["bg"], split=1)
+    text = GlitchText(head, title.upper(), store.tkfont(11), 'bg', split=1)
     text.pack(side="left")
     store.headings.append(text)
     if note:
-        tk.Label(head, text=note, font=store.font(8, False), bg=T["bg"], fg=T["muted"],
-                 anchor="w").pack(side="left", padx=(px(8), 0), pady=(px(3), 0))
+        style(tk.Label(head, text=note, font=store.font(8, False), anchor="w"),
+              bg='bg', fg='muted').pack(side="left", padx=(px(8), 0), pady=(px(3), 0))
     return text
 
 
@@ -69,8 +69,8 @@ def app_card(store: 'Store', parent: tk.Misc, app: App, compact: bool = False,
     px = store.px
     card = Card(parent, command=lambda: store.open_app(app))
     inner = card.inner
-    bg = inner.cget("bg")
-    icon = tk.Label(inner, bg=bg, bd=0)
+    bg = bg_key(inner)
+    icon = style(tk.Label(inner, bd=0), bg=bg)
     icon.pack(side="left", anchor="n", padx=(px(10), px(10)), pady=px(10))
     size = px(40) if compact else px(48)
     if app.kind == 'spark':
@@ -78,25 +78,27 @@ def app_card(store: 'Store', parent: tk.Misc, app: App, compact: bool = False,
         store.icons.put(icon, app.id, sparkapps.icon_path(spark) if spark else None, size)
     else:
         store.icons.put(icon, app.id, store.catalog.icon_path(app, size), size)
-    col = tk.Frame(inner, bg=bg)
+    col = style(tk.Frame(inner), bg=bg)
     col.pack(side="left", fill="both", expand=True, pady=px(8), padx=(0, px(10)))
-    name = tk.Label(col, text=app.name, font=store.font(10), bg=bg, fg=T["text"], anchor="w",
-                    justify="left", wraplength=wrap)
+    name = style(tk.Label(col, text=app.name, font=store.font(10), anchor="w",
+                    justify="left", wraplength=wrap), fg='text', bg=bg)
     name.pack(fill="x")
     who = app.developer or app.id
-    dev = tk.Label(col, text=who, font=store.font(8, False), bg=bg, fg=T["muted"], anchor="w",
-                   justify="left", wraplength=wrap)
+    dev = style(tk.Label(col, text=who, font=store.font(8, False), anchor="w",
+                   justify="left", wraplength=wrap), fg='muted', bg=bg)
     dev.pack(fill="x")
     labels = [name, dev]
     if app.summary:
-        summary = tk.Label(col, text=app.summary, font=store.font(9, False), bg=bg,
-                           fg=T["text"], anchor="w", justify="left", wraplength=wrap)
+        summary = style(tk.Label(col, text=app.summary, font=store.font(9, False), anchor="w",
+                                 justify="left", wraplength=wrap),
+                        fg='text', bg=bg)
         summary.pack(fill="x", pady=(px(3), 0))
         labels.append(summary)
-    chips = tk.Frame(col, bg=bg)
+    chips = style(tk.Frame(col), bg=bg)
     made = [chip(chips, text, store.font(7), colour, filled, px)
             for text, colour, filled in store.chips_for(app)]
-    rows = [tk.Frame(chips, bg=bg) for _ in made]       # made now, so card.wire() reaches them
+    rows = [style(tk.Frame(chips),
+                  bg=bg) for _ in made]       # made now, so card.wire() reaches them
     shape: List[int] = []
 
     def flow(width: int) -> None:
@@ -131,7 +133,7 @@ def app_card(store: 'Store', parent: tk.Misc, app: App, compact: bool = False,
 def grid_cards(store: 'Store', parent: tk.Misc, apps: List[App], columns: int = 3,
                compact: bool = False) -> tk.Frame:
     px = store.px
-    grid = tk.Frame(parent, bg=T["bg"])
+    grid = style(tk.Frame(parent), bg='bg')
     grid.pack(fill="x", padx=px(14))
     for c in range(columns):
         grid.columnconfigure(c, weight=1, uniform="cards")
@@ -146,14 +148,14 @@ def notice(store: 'Store', parent: tk.Misc, title: str, text: str, colour: str,
            button: Optional[tuple] = None) -> Card:
     """A flat panel with a coloured title: the catalog is missing, an error, a warning."""
     px = store.px
-    card = Card(parent, bg=T["panel"])
-    card.edge.config(bg=colour)
+    card = Card(parent, bg='panel')
+    style(card.edge, bg=colour)
     card.pack(fill="x", padx=px(16), pady=(px(10), 0))
     inner = card.inner
-    tk.Label(inner, text=title.upper(), font=store.font(8), bg=T["panel"], fg=colour,
-             anchor="w").pack(fill="x", padx=px(12), pady=(px(8), 0))
-    body = tk.Label(inner, text=text, font=store.font(9, False), bg=T["panel"], fg=T["text"],
-                    anchor="w", justify="left")
+    style(tk.Label(inner, text=title.upper(), font=store.font(8),
+             anchor="w"), bg='panel', fg=colour).pack(fill="x", padx=px(12), pady=(px(8), 0))
+    body = style(tk.Label(inner, text=text, font=store.font(9, False),
+                    anchor="w", justify="left"), bg='panel', fg='text')
     body.pack(fill="x", padx=px(12), pady=(px(2), px(8)))
     wrap_on_resize(inner, [body], px(28))
     if button:
@@ -166,7 +168,7 @@ def notice(store: 'Store', parent: tk.Misc, title: str, text: str, colour: str,
 class HomePage:
     def __init__(self, store: 'Store'):
         self.store = store
-        self.frame, self.inner, self.canvas = scrollable(store.body, T["bg"], store.px)
+        self.frame, self.inner, self.canvas = scrollable(store.body, 'bg', store.px)
         self.built_for = None
 
     def refresh(self, force: bool = False):
@@ -184,18 +186,19 @@ class HomePage:
         if spark_apps:
             grid_cards(store, self.inner, spark_apps, compact=True)
         else:
-            tk.Label(self.inner, text=t('home.spark_none'), font=store.font(9, False),
-                     bg=T["bg"], fg=T["muted"], anchor="w").pack(fill="x", padx=px(16))
+            style(tk.Label(self.inner, text=t('home.spark_none'), font=store.font(9, False),
+                           anchor="w"),
+                  bg='bg', fg='muted').pack(fill="x", padx=px(16))
         cat = store.catalog
         if not cat.loaded or store.catalog_busy and not cat.apps:
             notice(store, self.inner, t('catalog.reading_title'), t('catalog.reading'),
-                   T["accent"])
+                   'accent')
         elif not cat.apps:
             if cat.error:
                 text = t('catalog.broken', error=cat.error)
             else:
                 text = t('catalog.missing')
-            notice(store, self.inner, t('catalog.missing_title'), text, T["gold"],
+            notice(store, self.inner, t('catalog.missing_title'), text, 'gold',
                    (t('catalog.get'), store.refresh_catalog) if store.flatpak_ok else None)
         else:
             exclude = set()
@@ -206,7 +209,7 @@ class HomePage:
                     section(store, self.inner, t(f'row.{key}'))
                     grid_cards(store, self.inner, apps)
             section(store, self.inner, t('home.browse'), t('home.more', n=len(cat.apps)))
-            browse = tk.Frame(self.inner, bg=T["bg"])
+            browse = style(tk.Frame(self.inner), bg='bg')
             browse.pack(anchor="w", padx=px(14))
             for c in range(5):
                 browse.columnconfigure(c, uniform="browse")
@@ -214,7 +217,7 @@ class HomePage:
                 WolkButton(browse, t(f'cat.{key}'), lambda k=key: store.go('category', k),
                            store.font(8), padx=12, pady=5).grid(
                     row=i // 5, column=i % 5, sticky="ew", padx=(0, px(6)), pady=(0, px(6)))
-        tk.Frame(self.inner, bg=T["bg"], height=px(20)).pack()
+        style(tk.Frame(self.inner, height=px(20)), bg='bg').pack()
         if y:
             self.inner.after_idle(lambda: self.canvas.yview_moveto(y))
 
@@ -224,7 +227,7 @@ class SearchPage:
 
     def __init__(self, store: 'Store'):
         self.store = store
-        self.frame, self.inner, self.canvas = scrollable(store.body, T["bg"], store.px)
+        self.frame, self.inner, self.canvas = scrollable(store.body, 'bg', store.px)
         self.query = None
         self.results: List[App] = []
 
@@ -245,11 +248,12 @@ class SearchPage:
         section(store, self.inner, t('search.title', query=query.strip()), note)
         if not results:
             text = t('search.none') if store.catalog.apps else t('search.no_catalog')
-            tk.Label(self.inner, text=text, font=store.font(9, False), bg=T["bg"],
-                     fg=T["muted"], anchor="w", justify="left").pack(fill="x", padx=px(16))
+            style(tk.Label(self.inner, text=text, font=store.font(9, False), anchor="w",
+                           justify="left"),
+                  bg='bg', fg='muted').pack(fill="x", padx=px(16))
         else:
             grid_cards(store, self.inner, results, columns=2)
-        tk.Frame(self.inner, bg=T["bg"], height=px(20)).pack()
+        style(tk.Frame(self.inner, height=px(20)), bg='bg').pack()
         self.canvas.yview_moveto(0)
 
     def first(self) -> Optional[App]:
@@ -265,9 +269,9 @@ class SearchPage:
         clear(self.inner)
         section(store, self.inner, t(f'cat.{key}'), t('search.count', n=len(apps)))
         if not apps:
-            tk.Label(self.inner, text=t('search.no_catalog') if not store.catalog.apps else
-                     t('cat.empty'), font=store.font(9, False), bg=T["bg"], fg=T["muted"],
-                     anchor="w").pack(fill="x", padx=px(16))
+            style(tk.Label(self.inner, text=t('search.no_catalog') if not store.catalog.apps else
+                     t('cat.empty'), font=store.font(9, False),
+                     anchor="w"), bg='bg', fg='muted').pack(fill="x", padx=px(16))
         else:
             grid_cards(store, self.inner, self.results, columns=2)
         if len(apps) > limit:
@@ -277,7 +281,7 @@ class SearchPage:
             y = self.canvas.yview()[0]
         else:
             y = 0
-        tk.Frame(self.inner, bg=T["bg"], height=px(20)).pack()
+        style(tk.Frame(self.inner, height=px(20)), bg='bg').pack()
         self.inner.after_idle(lambda: self.canvas.yview_moveto(y if limit > self.LIMIT else 0))
 
 

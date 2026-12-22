@@ -1,0 +1,16 @@
+{
+  "call": "localization_set_language",
+  "status": "PASS",
+  "args": {
+    "property": "Language",
+    "value": "fr_FR.UTF-8"
+  },
+  "reply": "fr_FR.UTF-8",
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Localization",
+    "path": "/org/fedoraproject/Anaconda/Modules/Localization",
+    "interface": "org.fedoraproject.Anaconda.Modules.Localization",
+    "property": "Language",
+    "variant_type": "s"
+  }
+}

@@ -20,7 +20,7 @@ from .jobs import ZIP, CompressJob, ExtractJob, Job, Listing, ListJob
 from .safety import DIR, FILE, HARDLINK, LINK, is_root
 from .text import t
 from .ui import Look, Progress, home_short, middle, result_lines, version_chip
-from .widgets import T, GlitchPanel, Strip
+from .widgets import T, GlitchPanel, Strip, follow, style
 
 
 class Node:
@@ -110,7 +110,7 @@ class App(Look):
     # ─── building ─────────────────────────────────────────────
 
     def _build(self) -> None:
-        px, bg, root = self.px, T["bg"], self.root
+        px, bg, root = self.px, 'bg', self.root
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.minsize(px(640), px(420))
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
@@ -122,7 +122,7 @@ class App(Look):
         self.strip = Strip(root, height=px(2))
         self.strip.pack(fill="x")
 
-        bar = tk.Frame(root, bg=bg)
+        bar = style(tk.Frame(root), bg=bg)
         bar.pack(fill="x", padx=px(14), pady=(px(10), px(8)))
         self.b_extract = self.button(bar, t('button.extract_all'), self.extract_all, "primary")
         self.b_extract.pack(side="left")
@@ -135,11 +135,11 @@ class App(Look):
         self.b_open = self.button(bar, t('button.open'), self.choose)
         self.b_open.pack(side="right", padx=(0, px(8)))
 
-        self.body = tk.Frame(root, bg=bg)
+        self.body = style(tk.Frame(root), bg=bg)
         self.body.pack(fill="both", expand=True, padx=px(14))
 
         # the table
-        self.table_frame = tk.Frame(self.body, bg=T["line"], padx=1, pady=1)
+        self.table_frame = style(tk.Frame(self.body, padx=1, pady=1), bg='line')
         self.table = ttk.Treeview(self.table_frame, columns=('size', 'modified'),
                                   style="Spark.Treeview", show="tree headings",
                                   selectmode="extended")
@@ -154,38 +154,35 @@ class App(Look):
         self.table.column('#0', width=px(460), stretch=True)
         self.table.column('size', width=px(110), anchor="e", stretch=False)
         self.table.column('modified', width=px(150), anchor="w", stretch=False)
-        self.table.tag_configure('dir', foreground=T["text"])
-        self.table.tag_configure('file', foreground=T["text"])
-        self.table.tag_configure('link', foreground=T["muted"])
-        self.table.tag_configure('unsafe', foreground=T["pink"])
+        follow(self.table, self._table_tags)
         self.table.bind('<<TreeviewOpen>>', self._expand)
         self.table.bind('<<TreeviewSelect>>', lambda _e: self._update_buttons())
         self.table.bind('<Double-1>', self._activate)
         self.table.bind('<Return>', self._activate)
 
         # nothing open
-        self.empty = GlitchPanel(self.body, T["panel"])
+        self.empty = GlitchPanel(self.body, 'panel')
         inner = self.empty.inner
-        tk.Label(inner, text=t('empty.title').upper(), bg=T["panel"], fg=T["text"],
-                 font=self.font(11)).pack(anchor="w", padx=px(18), pady=(px(18), px(6)))
-        tk.Label(inner, text=t('empty.body'), bg=T["panel"], fg=T["muted"],
-                 font=self.font(9, False), wraplength=px(560), justify="left",
-                 anchor="w").pack(anchor="w", fill="x", padx=px(18), pady=(0, px(18)))
+        style(tk.Label(inner, text=t('empty.title').upper(), font=self.font(11)),
+              bg='panel', fg='text').pack(anchor="w", padx=px(18), pady=(px(18), px(6)))
+        style(tk.Label(inner, text=t('empty.body'), font=self.font(9, False),
+                       wraplength=px(560), justify="left", anchor="w"),
+              bg='panel', fg='muted').pack(anchor="w", fill="x", padx=px(18), pady=(0, px(18)))
 
         # footer: summary, then the job or its result
-        foot = tk.Frame(root, bg=bg)
+        foot = style(tk.Frame(root), bg=bg)
         foot.pack(fill="x", padx=px(14), pady=(px(6), px(10)))
-        self.summary = tk.Label(foot, text="", bg=bg, fg=T["muted"], font=self.font(8, False),
-                                anchor="w")
+        self.summary = style(tk.Label(foot, text="", font=self.font(8, False), anchor="w"),
+                             bg=bg, fg='muted')
         self.summary.pack(side="left", fill="x", expand=True)
-        self.chip = tk.Label(foot, text=t('chip.password'), bg=T["panel"], fg=T["gold"],
-                             font=self.font(7), padx=px(6), pady=px(1), highlightthickness=1,
-                             highlightbackground=T["line2"])
-        self.lower = tk.Frame(root, bg=bg)
+        self.chip = style(tk.Label(foot, text=t('chip.password'), font=self.font(7),
+                                   padx=px(6), pady=px(1), highlightthickness=1),
+                          bg='panel', fg='gold', highlightbackground='line2')
+        self.lower = style(tk.Frame(root), bg=bg)
         self.lower.pack(fill="x", padx=px(14), pady=(0, px(12)))
         self.progress = Progress(self.lower, self, self.cancel_job)
-        self.result = tk.Frame(self.lower, bg=T["panel"], highlightthickness=1,
-                               highlightbackground=T["line"])
+        self.result = style(tk.Frame(self.lower, highlightthickness=1),
+                            bg='panel', highlightbackground='line')
 
         root.bind('<Control-o>', lambda _e: self.choose())
         root.bind('<Control-e>', lambda _e: self.extract_all())
@@ -200,11 +197,17 @@ class App(Look):
         self.set_status('status.ready')
         self._update_buttons()
 
+    def _table_tags(self) -> None:
+        for tag, key in (('dir', 'text'), ('file', 'text'), ('link', 'muted'), ('unsafe', 'pink')):
+            self.table.tag_configure(tag, foreground=T[key])
+
     def set_status(self, key: str, colour: Optional[str] = None, extra: str = '') -> None:
+        """colour is a palette key ('gold', 'pink'); the default is accent."""
         text = f"● {t(key)}"
         if extra:
             text += f"  ·  {extra}"
-        self.status.config(text=text, fg=colour or T["accent"])
+        self.status.config(text=text)
+        style(self.status, fg=colour or 'accent')
 
     def _update_buttons(self) -> None:
         busy = self.job is not None
@@ -341,16 +344,16 @@ class App(Look):
                 self._fill(job.listing)
                 return
             if res.cancelled:
-                self.set_status('status.cancelled', T["gold"])
+                self.set_status('status.cancelled', 'gold')
                 if self.listing is None:
                     self._show_empty()
                 return
             head, lines, _err = result_lines(res, 'extract')
-            self.set_status('status.error', T["pink"])
+            self.set_status('status.error', 'pink')
             self._show_result(head, lines, None, error=True)
             if self.listing is None:
                 self._show_empty()
-                self.set_status('status.error', T["pink"])
+                self.set_status('status.error', 'pink')
             return
         if self.after_job:
             callback, self.after_job = self.after_job, None
@@ -361,9 +364,9 @@ class App(Look):
         head, lines, error = result_lines(res, kind if kind != 'open' else 'extract',
                                           selected=kind == 'selected')
         if res.cancelled:
-            self.set_status('status.cancelled', T["gold"])
+            self.set_status('status.cancelled', 'gold')
         elif error:
-            self.set_status('status.error', T["pink"])
+            self.set_status('status.error', 'pink')
         else:
             self.set_status('status.done')
         target = res.output if res.ok else None
@@ -374,24 +377,25 @@ class App(Look):
         px = self.px
         for w in self.result.winfo_children():
             w.destroy()
-        self.result.configure(highlightbackground=T["pink"] if error else T["line"])
-        row = tk.Frame(self.result, bg=T["panel"])
+        style(self.result, highlightbackground='pink' if error else 'line')
+        row = style(tk.Frame(self.result), bg='panel')
         row.pack(fill="x", padx=px(12), pady=(px(10), px(4) if lines else px(10)))
-        tk.Label(row, text=head, bg=T["panel"], fg=T["pink"] if error else T["text"],
-                 font=self.font(9, False), anchor="w", justify="left",
-                 wraplength=px(600)).pack(side="left", fill="x", expand=True)
-        close = tk.Label(row, text="×", bg=T["panel"], fg=T["muted"], font=self.font(11),
-                         cursor="hand2", padx=px(6))
+        style(tk.Label(row, text=head, font=self.font(9, False), anchor="w", justify="left",
+                       wraplength=px(600)),
+              bg='panel', fg='pink' if error else 'text').pack(side="left", fill="x",
+                                                               expand=True)
+        close = style(tk.Label(row, text="×", font=self.font(11), cursor="hand2", padx=px(6)),
+                      bg='panel', fg='muted')
         close.pack(side="right")
         close.bind('<ButtonRelease-1>', lambda _e: self._hide_result())
         if target:
             self.button(row, t('button.show'), lambda: show_in_file_manager(target)).pack(
                 side="right", padx=(0, px(8)))
         for line in lines[:10]:
-            tk.Label(self.result, text=line, bg=T["panel"], fg=T["muted"],
-                     font=self.font(8, False), anchor="w").pack(fill="x", padx=px(12))
+            style(tk.Label(self.result, text=line, font=self.font(8, False), anchor="w"),
+                  bg='panel', fg='muted').pack(fill="x", padx=px(12))
         if lines:
-            tk.Frame(self.result, bg=T["panel"], height=px(8)).pack(fill="x")
+            style(tk.Frame(self.result, height=px(8)), bg='panel').pack(fill="x")
         self.result.pack(fill="x")
         self.glitch.now(self.title, self.mark, strong=error)
 

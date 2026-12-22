@@ -9,7 +9,8 @@ from typing import Any, Callable, List, Optional, Tuple
 import tkinter as tk
 import tkinter.font as tkfont
 from .shared_widgets import (  # noqa: F401
-    T, MONO_FAMILIES, pick_mono, mix, Glitch, GlitchText, WolkButton, Segmented, Strip,
+    T, MONO_FAMILIES, bg_key, follow, style, pick_mono, mix, Glitch, GlitchText, WolkButton,
+    Segmented, Strip,
     GlitchPanel, Toggle, Seek, MarkBase, IconButton as _IconButton,
 )
 

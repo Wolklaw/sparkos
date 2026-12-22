@@ -1,0 +1,190 @@
+{
+  "call": "storage_get_device_data",
+  "status": "PASS",
+  "args": {
+    "devices": [
+      "nvme0n1",
+      "nvme0n1p1",
+      "nvme0n1p2",
+      "nvme0n1p3",
+      "nvme0n1p4"
+    ]
+  },
+  "reply": {
+    "nvme0n1": {
+      "attrs": {
+        "serial": "QEMU_NVMe_Ctrl_SPARKDATA_1",
+        "model": "QEMU NVMe Ctrl"
+      },
+      "children": [
+        "nvme0n1p1",
+        "nvme0n1p2",
+        "nvme0n1p3",
+        "nvme0n1p4"
+      ],
+      "description": "QEMU NVMe Ctrl",
+      "device-id": "nvme0n1",
+      "is-disk": true,
+      "links": [
+        "/dev/disk/by-id/nvme-nvme.1b36-535041524b44415441-51454d55204e564d65204374726c-00000001",
+        "/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_SPARKDATA",
+        "/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_SPARKDATA_1",
+        "/dev/disk/by-diskseq/4",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1"
+      ],
+      "name": "nvme0n1",
+      "parents": [],
+      "path": "/dev/nvme0n1",
+      "protected": false,
+      "removable": false,
+      "size": 85899345920,
+      "type": "nvme"
+    },
+    "nvme0n1p1": {
+      "attrs": {
+        "uuid": "ef351a4c-42db-412d-9ef5-90f62f10b01a",
+        "partition-type-name": "EFI System",
+        "isleaf": "True"
+      },
+      "children": [],
+      "description": "",
+      "device-id": "nvme0n1p1",
+      "is-disk": false,
+      "links": [
+        "/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_SPARKDATA-part1",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part1",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-uuid/4C66-7EE2",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-label/SYSTEM",
+        "/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_SPARKDATA_1-part1",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partlabel/EFI\\x20system\\x20partition",
+        "/dev/disk/by-diskseq/4-part1",
+        "/dev/disk/by-uuid/4C66-7EE2",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partuuid/ef351a4c-42db-412d-9ef5-90f62f10b01a",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partnum/1",
+        "/dev/disk/by-partlabel/EFI\\x20system\\x20partition",
+        "/dev/disk/by-id/nvme-nvme.1b36-535041524b44415441-51454d55204e564d65204374726c-00000001-part1",
+        "/dev/disk/by-partuuid/ef351a4c-42db-412d-9ef5-90f62f10b01a",
+        "/dev/disk/by-label/SYSTEM"
+      ],
+      "name": "nvme0n1p1",
+      "parents": [
+        "nvme0n1"
+      ],
+      "path": "/dev/nvme0n1p1",
+      "protected": false,
+      "removable": false,
+      "size": 104857600,
+      "type": "partition"
+    },
+    "nvme0n1p2": {
+      "attrs": {
+        "uuid": "351af6fb-066c-43d9-a16f-2c35b7f5d218",
+        "partition-type-name": "Microsoft reserved",
+        "isleaf": "True"
+      },
+      "children": [],
+      "description": "",
+      "device-id": "nvme0n1p2",
+      "is-disk": false,
+      "links": [
+        "/dev/disk/by-diskseq/4-part2",
+        "/dev/disk/by-partlabel/Microsoft\\x20reserved\\x20partition",
+        "/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_SPARKDATA-part2",
+        "/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_SPARKDATA_1-part2",
+        "/dev/disk/by-id/nvme-nvme.1b36-535041524b44415441-51454d55204e564d65204374726c-00000001-part2",
+        "/dev/disk/by-partuuid/351af6fb-066c-43d9-a16f-2c35b7f5d218",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partlabel/Microsoft\\x20reserved\\x20partition",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part2",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partnum/2",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partuuid/351af6fb-066c-43d9-a16f-2c35b7f5d218"
+      ],
+      "name": "nvme0n1p2",
+      "parents": [
+        "nvme0n1"
+      ],
+      "path": "/dev/nvme0n1p2",
+      "protected": false,
+      "removable": false,
+      "size": 16777216,
+      "type": "partition"
+    },
+    "nvme0n1p3": {
+      "attrs": {
+        "uuid": "2d470642-0ffc-40a8-9a84-28b377e52874",
+        "partition-type-name": "Microsoft basic data",
+        "isleaf": "True"
+      },
+      "children": [],
+      "description": "",
+      "device-id": "nvme0n1p3",
+      "is-disk": false,
+      "links": [
+        "/dev/disk/by-partlabel/Basic\\x20data\\x20partition",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-uuid/6894A7600D83CB41",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partlabel/Basic\\x20data\\x20partition",
+        "/dev/disk/by-diskseq/4-part3",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partuuid/2d470642-0ffc-40a8-9a84-28b377e52874",
+        "/dev/disk/by-id/nvme-nvme.1b36-535041524b44415441-51454d55204e564d65204374726c-00000001-part3",
+        "/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_SPARKDATA_1-part3",
+        "/dev/disk/by-label/Data",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partnum/3",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part3",
+        "/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_SPARKDATA-part3",
+        "/dev/disk/by-uuid/6894A7600D83CB41",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-label/Data",
+        "/dev/disk/by-partuuid/2d470642-0ffc-40a8-9a84-28b377e52874"
+      ],
+      "name": "nvme0n1p3",
+      "parents": [
+        "nvme0n1"
+      ],
+      "path": "/dev/nvme0n1p3",
+      "protected": false,
+      "removable": false,
+      "size": 42949672960,
+      "type": "partition"
+    },
+    "nvme0n1p4": {
+      "attrs": {
+        "uuid": "ac848fb5-f0bb-4e25-af23-2e2d7b4a1142",
+        "partition-type-name": "Linux filesystem",
+        "isleaf": "True"
+      },
+      "children": [],
+      "description": "",
+      "device-id": "nvme0n1p4",
+      "is-disk": false,
+      "links": [
+        "/dev/disk/by-diskseq/4-part4",
+        "/dev/disk/by-id/nvme-nvme.1b36-535041524b44415441-51454d55204e564d65204374726c-00000001-part4",
+        "/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_SPARKDATA_1-part4",
+        "/dev/disk/by-partuuid/ac848fb5-f0bb-4e25-af23-2e2d7b4a1142",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-label/SPIKESCRATCH",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partlabel/Spike\\x20scratch",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partuuid/ac848fb5-f0bb-4e25-af23-2e2d7b4a1142",
+        "/dev/disk/by-uuid/44a29e31-8422-4d07-9cf6-675cb4a1cbfa",
+        "/dev/disk/by-label/SPIKESCRATCH",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-partnum/4",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part/by-uuid/44a29e31-8422-4d07-9cf6-675cb4a1cbfa",
+        "/dev/disk/by-partlabel/Spike\\x20scratch",
+        "/dev/disk/by-id/nvme-QEMU_NVMe_Ctrl_SPARKDATA-part4",
+        "/dev/disk/by-path/pci-0000:00:03.0-nvme-1-part4"
+      ],
+      "name": "nvme0n1p4",
+      "parents": [
+        "nvme0n1"
+      ],
+      "path": "/dev/nvme0n1p4",
+      "protected": false,
+      "removable": false,
+      "size": 536870912,
+      "type": "partition"
+    }
+  },
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.DeviceTree.Viewer",
+    "method": "GetDeviceData"
+  }
+}

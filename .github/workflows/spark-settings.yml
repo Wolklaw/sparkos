@@ -51,17 +51,30 @@ jobs:
 
       - name: Tests (Xvfb, as a normal user)
         run: |
-          dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth util-linux python3-dbusmock python3-dbus dbus-daemon systemd
+          dnf -y install --setopt=install_weak_deps=False xorg-x11-server-Xvfb xorg-x11-xauth util-linux python3-dbusmock python3-dbus dbus-daemon systemd python3-pillow-tk
           useradd -m tester
           cp -r files/spark-settings /home/tester/spark-settings
-          chown -R tester: /home/tester/spark-settings
+          cp -r files/spark-common /home/tester/spark-common   # tests/test_look.py uses its looktest.py
+          mkdir -p /home/tester/shots-en /home/tester/shots-fr
+          chown -R tester: /home/tester
           for lang in en fr; do
             echo "::group::SPARK_LANG=$lang"
             setpriv --reuid=tester --regid=tester --init-groups env -i HOME=/home/tester \
               USER=tester PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8 SPARK_LANG=$lang \
+              SPARK_SHOT_DIR=/home/tester/shots-$lang \
               bash -c 'cd ~/spark-settings && xvfb-run -a -s "-screen 0 1920x1080x24" python3 -m unittest discover -s tests -v'
             echo "::endgroup::"
           done
+
+      - name: Look screenshots (theme and glitch, both languages)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: look-shots-spark-settings
+          path: |
+            /home/tester/shots-en
+            /home/tester/shots-fr
+          if-no-files-found: ignore
 
   sparkos:
     runs-on: ubuntu-24.04

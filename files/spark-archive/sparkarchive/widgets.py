@@ -4,82 +4,33 @@ fault, the magenta and cyan channels slipping out of register.
 Most of it is shared: files/spark-common/shared_widgets.py (vendor.sh copies it in as
 shared_widgets.py). What is here is only what this app has of its own."""
 
-import random
 from typing import Any, Callable, List, Optional, Tuple
 import tkinter as tk
 import tkinter.font as tkfont
 from .shared_widgets import (  # noqa: F401
-    T, MONO_FAMILIES, pick_mono, mix, Glitch, GlitchText, WolkButton, Segmented, Strip,
-    GlitchPanel, Toggle, Seek, IconButton as _IconButton,
+    T, MONO_FAMILIES, pick_mono, mix, style, follow, bg_key, Glitch, GlitchText, WolkButton, Segmented, Strip,
+    GlitchPanel, Toggle, Seek, MarkBase, IconButton as _IconButton,
 )
 
 
-class Mark(tk.Canvas):
+class Mark(MarkBase):
     """Spark Archive's mark: a box with a zip down its middle, split into channels."""
 
     # same 32-unit geometry as make_icons.py
     TEETH = ((14, 10.5, 16, 10.5), (16, 12.5, 18, 12.5), (14, 14.5, 16, 14.5), (16, 16.5, 18, 16.5))
     TAB = (14.5, 18, 17.5, 22)
 
-    def __init__(self, parent: tk.Misc, size: int, bg: str):
-        super().__init__(parent, width=size, height=size, bg=bg, highlightthickness=0, bd=0)
-        self.size = size
-        self.running = False
-        self.bind("<Enter>", lambda _e: self.micro())
-        self.draw()
-
-    def draw(self, a=(-1.0, 0.0), b=(1.0, 0.0), c=(0.0, 0.0), bars=()):
-        self.delete("all")
-        s = self.size
-        k = s / 32
-        self.create_rectangle(0, 0, s - 1, s - 1, fill=T["tile"], outline=T["line2"])
-        width = max(2, round(1.8 * k))
+    def shape(self, offset, colour, k, width):
         thin = max(1, round(1.3 * k))
-
-        def shape(offset, colour):
-            ox, oy = offset[0] * k, offset[1] * k
-            self.create_rectangle(6.5 * k + ox, 8.5 * k + oy, 25.5 * k + ox, 23.5 * k + oy,
-                                  outline=colour, width=width)
-            for x0, y0, x1, y1 in self.TEETH:
-                self.create_line(x0 * k + ox, y0 * k + oy, x1 * k + ox, y1 * k + oy,
-                                 fill=colour, width=thin)
-            x0, y0, x1, y1 = self.TAB
-            self.create_rectangle(x0 * k + ox, y0 * k + oy, x1 * k + ox, y1 * k + oy,
-                                  fill=colour, outline="")
-
-        shape(a, T["ch_a"])
-        shape(b, T["ch_b"])
-        shape(c, T["accent"])
-        for y0, h, colour in bars:
-            self.create_rectangle(1, y0, s - 1, y0 + h, fill=colour, stipple="gray50", width=0)
-
-    def micro(self):
-        if not self.running:
-            self.draw(a=(-2.6, 0.4), b=(2.6, -0.4))
-            self._root().after(130, lambda: None if self.running else self.draw())
-
-    def burst(self, strong: bool = False):
-        if self.running:
-            return
-        self.running = True
-        frames = [((random.uniform(-5, -2), random.uniform(-1, 1)),
-                   (random.uniform(2, 5), random.uniform(-1, 1)),
-                   (random.uniform(-1.2, 1.2), 0.0),
-                   [(random.randint(2, self.size - 4), random.randint(1, 3),
-                     random.choice([T["ch_a"], T["ch_b"]])) for _ in range(random.randint(1, 3))])
-                  for _ in range(8 if strong else 6)]
-
-        def step(i=0):
-            if not self.winfo_exists():
-                return
-            if i < len(frames):
-                self.draw(*frames[i])
-                self._root().after(48, lambda: step(i + 1))
-            else:
-                self.draw()
-                self.running = False
-
-        step()
+        ox, oy = offset[0] * k, offset[1] * k
+        self.create_rectangle(6.5 * k + ox, 8.5 * k + oy, 25.5 * k + ox, 23.5 * k + oy,
+                              outline=colour, width=width)
+        for x0, y0, x1, y1 in self.TEETH:
+            self.create_line(x0 * k + ox, y0 * k + oy, x1 * k + ox, y1 * k + oy,
+                             fill=colour, width=thin)
+        x0, y0, x1, y1 = self.TAB
+        self.create_rectangle(x0 * k + ox, y0 * k + oy, x1 * k + ox, y1 * k + oy,
+                              fill=colour, outline="")
 
 
 class IconButton(_IconButton):

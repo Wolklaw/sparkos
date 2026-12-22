@@ -1,0 +1,15 @@
+{
+  "call": "storage_partitioning_get_device_tree",
+  "status": "PASS",
+  "args": null,
+  "reply": "/org/fedoraproject/Anaconda/Modules/Storage/DeviceTree/1",
+  "meta": {
+    "bus": "org.fedoraproject.Anaconda.Modules.Storage",
+    "path": "/org/fedoraproject/Anaconda/Modules/Storage/Partitioning/1",
+    "interface": "org.fedoraproject.Anaconda.Modules.Storage.Partitioning",
+    "method": "GetDeviceTree",
+    "in_sig": "",
+    "out_sig": "o",
+    "reply_type": "(o)"
+  }
+}

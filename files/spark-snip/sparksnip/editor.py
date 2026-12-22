@@ -12,7 +12,7 @@ from .annotate import (PRESET_COLOURS, SHAPE_TOOLS, STROKE_TOOLS, Document, Item
                        normalise, render_item, text_size)
 from .core import Monitor
 from .text import t
-from .widgets import T, Strip, WolkButton
+from .widgets import T, Strip, WolkButton, follow, style
 
 if TYPE_CHECKING:
     from .app import App
@@ -47,7 +47,7 @@ class EditorWindow(tk.Toplevel):
         self.swatches: Dict[str, tk.Frame] = {}
 
         self.title(f"{APP_NAME}: {t('ed.title')}")
-        self.configure(bg=T["bg"])
+        style(self, bg='bg')
         self.protocol("WM_DELETE_WINDOW", self.cancel)
         if app.icon is not None:
             self.iconphoto(False, app.icon)
@@ -61,13 +61,13 @@ class EditorWindow(tk.Toplevel):
 
     # layout
     def _build(self):
-        app, bg = self.app, T["bg"]
+        app, bg = self.app, 'bg'
         px, small = app.px, app.font(8)
         self.strip = Strip(self, height=px(2))
         self.strip.pack(side="top", fill="x")
         self.strip.draw(fraction=0)
 
-        bar = tk.Frame(self, bg=bg)
+        bar = style(tk.Frame(self), bg=bg)
         bar.pack(side="top", fill="x", padx=px(12), pady=(px(10), px(4)))
         for key in TOOL_KEYS:
             button = WolkButton(bar, t(f'ed.tool.{key}'), lambda k=key: self.set_tool(k), small,
@@ -75,21 +75,20 @@ class EditorWindow(tk.Toplevel):
             button.pack(side="left", padx=(0, px(2)))
             self.tool_buttons[key] = button
 
-        opts = tk.Frame(self, bg=bg)
+        opts = style(tk.Frame(self), bg=bg)
         opts.pack(side="top", fill="x", padx=px(14), pady=(px(2), px(6)))
-        tk.Label(opts, text=t('ed.colour'), bg=bg, fg=T["dim"], font=app.font(7)).pack(side="left")
+        style(tk.Label(opts, text=t('ed.colour'), font=app.font(7)), bg=bg, fg='dim').pack(side="left")
         for colour in PRESET_COLOURS:
             self._swatch(opts, colour)
         custom = WolkButton(opts, t('ed.custom'), self.pick_custom_colour, small, variant="ghost",
                             padx=px(6), pady=px(1))
         custom.pack(side="left", padx=(px(4), 0))
-        tk.Label(opts, text=t('ed.width'), bg=bg, fg=T["dim"], font=app.font(7)).pack(
+        style(tk.Label(opts, text=t('ed.width'), font=app.font(7)), bg=bg, fg='dim').pack(
             side="left", padx=(px(18), px(6)))
-        self.scale = tk.Scale(opts, from_=1, to=40, orient="horizontal", showvalue=True,
-                              length=px(150), bg=bg, fg=T["text"], troughcolor=T["panel2"],
-                              highlightthickness=0, bd=0, sliderrelief="flat",
-                              activebackground=T["accent"], font=app.font(7),
-                              command=self._on_width)
+        self.scale = style(tk.Scale(opts, from_=1, to=40, orient="horizontal", showvalue=True,
+                              length=px(150), highlightthickness=0, bd=0, sliderrelief="flat",
+                              font=app.font(7),
+                              command=self._on_width), bg=bg, fg='text', troughcolor='panel2', activebackground='accent')
         self.scale.set(self.width)
         self.scale.pack(side="left")
         self.redo_btn = WolkButton(opts, t('ed.redo'), self.redo, small, variant="ghost",
@@ -99,9 +98,9 @@ class EditorWindow(tk.Toplevel):
                                    padx=px(8), pady=px(4))
         self.undo_btn.pack(side="right", padx=(0, px(2)))
 
-        foot = tk.Frame(self, bg=bg)
+        foot = style(tk.Frame(self), bg=bg)
         foot.pack(side="bottom", fill="x", padx=px(12), pady=(px(6), px(12)))
-        self.hint = tk.Label(foot, text="", bg=bg, fg=T["dim"], font=app.font(7), anchor="w")
+        self.hint = style(tk.Label(foot, text="", font=app.font(7), anchor="w"), bg=bg, fg='dim')
         self.hint.pack(side="left")
         WolkButton(foot, t('ed.save'), self.save, small, variant="ghost", padx=px(10)).pack(
             side="right")
@@ -109,14 +108,15 @@ class EditorWindow(tk.Toplevel):
             side="right", padx=px(4))
         WolkButton(foot, t('ed.cancel'), self.cancel, small, variant="danger", padx=px(10)).pack(
             side="right", padx=(0, px(10)))
-        self.size_label = tk.Label(foot, text="", bg=bg, fg=T["muted"], font=app.font(7))
+        self.size_label = style(tk.Label(foot, text="", font=app.font(7)), bg=bg, fg='muted')
         self.size_label.pack(side="right", padx=px(12))
 
-        frame = tk.Frame(self, bg=T["line2"])
+        frame = style(tk.Frame(self), bg='line2')
         frame.pack(side="top", padx=px(14), pady=px(4))
-        self.canvas = tk.Canvas(frame, bg=T["out_bg"], highlightthickness=0, bd=0,
-                                cursor="crosshair")
+        self.canvas = style(tk.Canvas(frame, highlightthickness=0, bd=0,
+                                cursor="crosshair"), bg='out_bg')
         self.canvas.pack(padx=1, pady=1)
+        follow(self.canvas, self._draw_preview)      # a drag in progress is redrawn on a switch
         self.canvas.bind("<ButtonPress-1>", self._press)
         self.canvas.bind("<B1-Motion>", self._motion)
         self.canvas.bind("<ButtonRelease-1>", self._release)
@@ -124,9 +124,10 @@ class EditorWindow(tk.Toplevel):
 
     def _swatch(self, parent: tk.Misc, colour: str):
         px = self.app.px
-        box = tk.Frame(parent, bg=T["bg"], padx=2, pady=2)
+        box = style(tk.Frame(parent, padx=2, pady=2), bg='bg')
         box.pack(side="left", padx=px(2))
-        chip = tk.Frame(box, bg=colour, width=px(18), height=px(18), cursor="hand2")
+        chip = tk.Frame(box, bg=colour, width=px(18), height=px(18),   # content: the pen colour
+                        cursor="hand2")
         chip.pack()
         chip.bind("<ButtonRelease-1>", lambda _e, c=colour: self.set_colour(c))
         self.swatches[colour] = box
@@ -155,16 +156,12 @@ class EditorWindow(tk.Toplevel):
             self.canvas.configure(cursor="crosshair")
 
     def _style(self, button: WolkButton, variant: str):
-        button.variant = variant
-        button.bg_idle, button.fg_idle, button.border_idle, button.bg_hover = \
-            WolkButton.STYLES[variant]
-        button.label.config(bg=button.bg_idle, fg=button.fg_idle)
-        button.box.config(bg=button.border_idle)
+        button.set_variant(variant)
 
     def set_colour(self, colour: str):
         self.colour = colour
         for key, box in self.swatches.items():
-            box.config(bg=T["accent"] if key == colour else T["bg"])
+            style(box, bg='accent' if key == colour else 'bg')
 
     def pick_custom_colour(self):
         _rgb, chosen = colorchooser.askcolor(color=self.colour, parent=self,
@@ -287,6 +284,8 @@ class EditorWindow(tk.Toplevel):
 
     def _draw_preview(self):
         self._clear_preview()
+        if self._drag is None:
+            return
         v = self.view
         pts = [(x * v, y * v) for x, y in self._drag]
         w = max(1, int(self.width * v))
@@ -308,9 +307,11 @@ class EditorWindow(tk.Toplevel):
         elif self.tool == "rect":
             ident = c.create_rectangle(x0, y0, x1, y1, outline=self.colour, width=w)
         else:                          # pixelate and crop: a dashed frame in the two channels
-            ident = c.create_rectangle(x0, y0, x1, y1, outline=T["ch_b"], dash=(5, 4), width=2)
-            self._preview_ids.append(c.create_rectangle(
-                x0 + 1, y0 + 1, x1 + 1, y1 + 1, outline=T["ch_a"], dash=(5, 4)))
+            ident = c.create_rectangle(x0, y0, x1, y1, dash=(5, 4), width=2,
+                                       outline=T["ch_b"] if T.glitch else T["accent"])
+            if T.glitch:
+                self._preview_ids.append(c.create_rectangle(
+                    x0 + 1, y0 + 1, x1 + 1, y1 + 1, outline=T["ch_a"], dash=(5, 4)))
         self._preview_ids.append(ident)
 
     # text
@@ -318,10 +319,12 @@ class EditorWindow(tk.Toplevel):
         size = text_size(Item("text", (point,), self.colour, self.width))
         family = self.app.mono
         self._entry_at = point
-        self._entry = tk.Entry(self.canvas, bg=T["bg"], fg=self.colour, relief="flat", bd=1,
-                               insertbackground=self.colour, highlightthickness=1,
-                               highlightbackground=T["ch_b"], highlightcolor=T["ch_a"],
-                               font=(family, max(8, int(size * self.view * 0.75))), width=22)
+        entry = self._entry = style(
+            tk.Entry(self.canvas, fg=self.colour, relief="flat", bd=1,     # content: the pen colour
+                     insertbackground=self.colour, highlightthickness=1,
+                     font=(family, max(8, int(size * self.view * 0.75))), width=22), bg='bg')
+        follow(entry, lambda: entry.configure(highlightbackground=T["ch_b"] if T.glitch else T["line2"],
+                                              highlightcolor=T["ch_a"] if T.glitch else T["accent"]))
         self.canvas.create_window(cx, cy, window=self._entry, anchor="nw", tags="entry")
         self.hint.config(text=t('ed.hint.text'))
         self._entry.bind("<Return>", lambda _e: self._commit_text())

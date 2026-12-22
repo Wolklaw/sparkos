@@ -38,10 +38,19 @@ os.environ.update({
     'DBUS_SESSION_BUS_ADDRESS': 'unix:path=/nonexistent/session',
 })
 os.environ.pop('DBUS_STARTER_ADDRESS', None)
-# Windows only open on CI's Xvfb, never on the desktop someone is using
+# Windows only open on CI's Xvfb, never on the desktop someone is using. A desktop session
+# sets XDG_SESSION_TYPE; xvfb-run (the CI job and the test runner, which clear the environment)
+# does not, so their display stays and the Window and look tests run in the normal suite.
 os.environ.pop('WAYLAND_DISPLAY', None)
-if not os.environ.get('CI'):
+if os.environ.get('XDG_SESSION_TYPE') and not os.environ.get('CI'):
     os.environ.pop('DISPLAY', None)
+
+# the look check needs files/spark-common (looktest.py); CI copies it next to the app
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'spark-common'))
+try:
+    import looktest  # noqa: E402
+except ImportError:
+    looktest = None
 
 from sparksettings import (bluetooth, clock, core, defaults, displays, network,  # noqa: E402
                            power, printers, sound, startup, sysinfo)
@@ -366,6 +375,34 @@ class Backends(unittest.TestCase):
         finally:
             del os.environ['SPARK_SETTINGS_SHARE_DIRS']
 
+    def test_theme_and_glitch_switches(self):
+        from sparksettings import appearance
+        user = core.spark_file('appearance')
+        if os.path.exists(user):
+            os.remove(user)
+        sysfile = os.path.join(_tmp, 'system-appearance.json')
+        with open(sysfile, 'w') as f:
+            json.dump({'theme': 'light', 'glitch': False}, f)
+        os.environ['SPARK_APPEARANCE_SYSTEM'] = sysfile
+        try:
+            now = appearance.get()
+            self.assertEqual((now['system_theme'], now['system_glitch']), ('light', False))
+            self.assertEqual((now['theme'], now['glitch']), ('light', False))   # no choice of theirs
+            self.assertTrue(appearance.set_theme('dark'))
+            self.assertTrue(appearance.set_glitch(True))
+            now = appearance.get()
+            self.assertEqual((now['theme'], now['glitch']), ('dark', True))     # their file wins
+            self.assertEqual(core.spark_load('appearance')['theme'], 'dark')
+            self.assertFalse(appearance.set_theme('blue'))
+            self.assertEqual(core.spark_load('appearance')['theme'], 'dark')
+            reset_calls()
+            self.assertEqual(appearance.set_system_default('light', False), 'saved')
+            self.assertIn('pkexec /usr/libexec/spark-appearance-helper set-default '
+                          '--theme light --glitch off', calls())
+            self.assertEqual(appearance.set_system_default('blue', True), 'failed')
+        finally:
+            del os.environ['SPARK_APPEARANCE_SYSTEM']
+
     def test_startup_add_and_remove(self):
         from sparksettings import startup
         os.makedirs(os.path.join(_tmp, 'autostart'), exist_ok=True)
@@ -519,6 +556,12 @@ class SelfTest(unittest.TestCase):
         self.assertIn('self-test passed', r.stdout)
 
 
+def _descendants(widget):
+    for child in widget.winfo_children():
+        yield child
+        yield from _descendants(child)
+
+
 @unittest.skipUnless(have_display(), 'no display')
 class Window(unittest.TestCase):
     app = None
@@ -531,6 +574,84 @@ class Window(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.app.root.destroy()
+
+    def test_appearance_page_switches_theme_and_glitch(self):
+        from sparksettings import appearance
+        from sparksettings.widgets import Segmented
+        self.app.open_page('appearance')
+        self.app.idle(5)
+        page = self.app.pages['appearance']
+        segs = [w for w in _descendants(page.holder) if isinstance(w, Segmented)]
+        themes = [s for s in segs if set(s.labels) == {'dark', 'light'}]
+        glitches = [s for s in segs if set(s.labels) == {'on', 'off'}]
+        self.assertEqual(len(themes), 2)      # their own, then the sign-in screen's
+        self.assertEqual(len(glitches), 2)
+        mine_theme, mine_glitch = themes[0], glitches[0]
+        mine_theme.set('light', fire=True)
+        self.app.idle(5)
+        self.assertEqual(core.spark_load('appearance')['theme'], 'light')
+        mine_glitch.set('off', fire=True)
+        self.app.idle(5)
+        self.assertIs(core.spark_load('appearance')['glitch'], False)
+        mine_theme.set('dark', fire=True)
+        mine_glitch.set('on', fire=True)
+        self.app.idle(5)
+        self.assertEqual((appearance.get()['theme'], appearance.get()['glitch']), ('dark', True))
+        reset_calls()
+        themes[1].set('light', fire=True)
+        glitches[1].set('off', fire=True)
+        page.apply_sign_in()
+        self.app.idle(10)
+        self.assertIn('pkexec /usr/libexec/spark-appearance-helper set-default '
+                      '--theme light --glitch off', calls())
+
+    def apply_sign_in_with_pkexec(self, rc):
+        from sparksettings.i18n import _
+        os.environ['FAKE_PKEXEC_RC'] = str(rc)
+        try:
+            self.app.open_page('appearance')
+            self.app.idle(5)
+            page = self.app.pages['appearance']
+            page.apply_sign_in()
+            self.app.idle(10)
+            return page.status.cget('text'), _
+        finally:
+            os.environ.pop('FAKE_PKEXEC_RC', None)
+
+    def test_sign_in_default_saved_says_so(self):
+        text, _ = self.apply_sign_in_with_pkexec(0)
+        self.assertEqual(text, _('Sign-in default saved.'))
+
+    def test_sign_in_default_cancelled_says_nothing_changed(self):
+        # pkexec exits 126 when the password prompt is dismissed, 127 when it is not authorized
+        for rc in (126, 127):
+            text, _ = self.apply_sign_in_with_pkexec(rc)
+            self.assertEqual(text, _('Nothing changed.'), rc)
+
+    def test_sign_in_default_failure_says_could_not_change(self):
+        text, _ = self.apply_sign_in_with_pkexec(1)
+        self.assertEqual(text, _('Could not change it.'))
+
+    @unittest.skipIf(looktest is None, 'looktest.py (files/spark-common) is not next to the app')
+    def test_appearance_page_has_no_stale_colours_after_a_switch(self):
+        from sparksettings import appearance
+        from sparksettings.widgets import Segmented
+        self.addCleanup(looktest.switch, self.app.root, 'dark', True)
+        self.app.open_page('appearance')
+        self.app.idle(5)
+        page = self.app.pages['appearance']
+        segs = [w for w in _descendants(page.holder) if isinstance(w, Segmented)]
+        mine_theme = [s for s in segs if set(s.labels) == {'dark', 'light'}][0]
+        mine_glitch = [s for s in segs if set(s.labels) == {'on', 'off'}][0]
+        for theme, glitch in (('light', 'off'), ('dark', 'on'), ('light', 'on')):
+            mine_theme.set(theme, fire=True)
+            mine_glitch.set(glitch, fire=True)
+            self.app.idle(5)
+            self.assertEqual(appearance.get()['theme'], theme)
+            looktest.switch(self.app.root, theme, glitch == 'on')
+            self.app.idle(3)
+            self.assertEqual(looktest.stale_colours(self.app.root, theme, glitch == 'on'), [],
+                             (theme, glitch))
 
     def test_every_page_opens(self):
         from sparksettings.pages import SIDEBAR

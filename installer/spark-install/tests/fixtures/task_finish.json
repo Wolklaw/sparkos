@@ -1,0 +1,12 @@
+{
+  "call": "task_finish",
+  "status": "PASS",
+  "args": {
+    "tasks": [
+      "/org/fedoraproject/Anaconda/Boss/Task/2"
+    ]
+  },
+  "reply": {
+    "errors": []
+  }
+}

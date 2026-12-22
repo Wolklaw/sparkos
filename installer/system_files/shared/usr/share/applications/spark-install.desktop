@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Spark Install
+Name[fr]=Installateur Spark
+Comment=Install SparkOS on this computer
+Comment[fr]=Installer SparkOS sur cet ordinateur
+Exec=/usr/bin/spark-install
+Icon=system-software-install
+Terminal=false
+Categories=System;
+NoDisplay=false

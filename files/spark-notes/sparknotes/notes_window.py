@@ -12,7 +12,7 @@ from typing import Callable, List, Optional
 from gi.repository import Gdk, GLib, Gtk, Pango
 
 from . import core
-from .core import CHROME as C
+from . import style
 from .core import Note, NoteStore
 from .text import t
 
@@ -139,6 +139,7 @@ class NotesWindow(Gtk.ApplicationWindow):
         right.append(bar)
 
         self.buffer = Gtk.TextBuffer()
+        self.colours = core.chrome(style.current())
         self._make_tags()
         self.buffer.connect('changed', self._on_changed)
         self.view = Gtk.TextView(buffer=self.buffer)
@@ -171,15 +172,31 @@ class NotesWindow(Gtk.ApplicationWindow):
 
     # --- tags: the Markdown-light look ---
 
+    def _tag_props(self) -> dict:
+        C = self.colours
+        return {
+            'h1': dict(weight=Pango.Weight.BOLD, scale=1.5, foreground=C['accent']),
+            'h2': dict(weight=Pango.Weight.BOLD, scale=1.25, foreground=C['accent']),
+            'h3': dict(weight=Pango.Weight.BOLD, scale=1.1, foreground=C['accent']),
+            'bold': dict(weight=Pango.Weight.BOLD),
+            'code': dict(foreground=C['gold'], background=C['panel2']),
+            'task': dict(foreground=C['muted']),
+            'done': dict(foreground=C['dim'], strikethrough=True),
+        }
+
     def _make_tags(self) -> None:
-        b = self.buffer
-        b.create_tag('h1', weight=Pango.Weight.BOLD, scale=1.5, foreground=C['accent'])
-        b.create_tag('h2', weight=Pango.Weight.BOLD, scale=1.25, foreground=C['accent'])
-        b.create_tag('h3', weight=Pango.Weight.BOLD, scale=1.1, foreground=C['accent'])
-        b.create_tag('bold', weight=Pango.Weight.BOLD)
-        b.create_tag('code', foreground=C['gold'], background=C['panel2'])
-        b.create_tag('task', foreground=C['muted'])
-        b.create_tag('done', foreground=C['dim'], strikethrough=True)
+        for name, props in self._tag_props().items():
+            self.buffer.create_tag(name, **props)
+
+    def apply_look(self, settings) -> None:
+        """The theme switch changed: the tags take the new colours."""
+        self.colours = core.chrome(settings)
+        table = self.buffer.get_tag_table()
+        for name, props in self._tag_props().items():
+            tag = table.lookup(name)
+            if tag is not None:
+                for key, value in props.items():
+                    tag.set_property(key, value)
 
     def restyle(self) -> None:
         b = self.buffer

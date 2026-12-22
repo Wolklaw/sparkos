@@ -1,0 +1,28 @@
+#!/bin/bash
+# The live ISO's only session (greetd's initial_session for liveuser). Runs the Spark compositor
+# with spark-install-startup as its child: no Spark shell, no desktop. The environment is the
+# same as spark-wl-session's first block (Wayland, the desktop names, the Secret Service marker),
+# so the Spark Install window and the apps it opens (GParted, the error log) see what they
+# would see in Spark.
+export XDG_CURRENT_DESKTOP=sparkwl:Spark
+export XDG_SESSION_DESKTOP=spark-wl
+export XDG_SESSION_TYPE=wayland
+export MOZ_ENABLE_WAYLAND=1
+export SDL_VIDEODRIVER=wayland,x11
+# Java's toolkit needs this under Xwayland, as in the Spark session (spark-wl-session).
+export _JAVA_AWT_WM_NONREPARENTING=1
+export QT_QPA_PLATFORM="wayland;xcb"
+export QT_QPA_PLATFORMTHEME=xdgdesktopportal
+export GTK_USE_PORTAL=1
+export GNOME_DESKTOP_SESSION_ID=this-is-deprecated
+# SSH keys: the same socket as the Spark session.
+[ -n "$XDG_RUNTIME_DIR" ] && export SSH_AUTH_SOCK="${SSH_AUTH_SOCK:-$XDG_RUNTIME_DIR/ssh-agent.socket}"
+export PATH="$HOME/.local/bin:${PATH:-/usr/bin:/bin}"
+# The session's output goes to the journal; the compositor's own log is per session in the state
+# folder (the last ten), the same as the Spark session's.
+logs="${XDG_STATE_HOME:-$HOME/.local/state}/spark-install/logs"
+if mkdir -p "$logs" 2>/dev/null; then
+    ls -1t "$logs"/session-*.log 2>/dev/null | tail -n +10 | xargs -r rm -f
+    exec >>"$logs/session-$(date +%Y%m%d-%H%M%S).log" 2>&1 </dev/null
+fi
+exec spark-compositor -s /usr/libexec/spark-install-startup

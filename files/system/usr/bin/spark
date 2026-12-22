@@ -150,7 +150,7 @@ COMMANDS=(
   "Virtual machines;"
   "virt;[status|setup|undo];Set up KVM virtual machines (libvirt) for Spark Boxes, or turn them off"
   "Accessibility;"
-  "access;[status|screen-reader|text-size|high-contrast|motion|cursor-size|key-repeat] ...;Screen reader, text size, high contrast, motion, cursor size, key repeat"
+  "access;[status|theme|glitch|screen-reader|text-size|high-contrast|motion|cursor-size|key-repeat] ...;Theme, glitch, screen reader, text size, high contrast, motion, cursor size, key repeat"
   "Problems;"
   "logs;[this|last|errors];Show the system log of this boot or the one before"
   "report;[--app NAME] [FOLDER];Gather a redacted report into one file for a bug report (nothing is sent)"
@@ -748,6 +748,8 @@ EOF
 SPARK_SETTINGS_LIB=${SPARK_SETTINGS_LIB:-/usr/lib/spark-settings}
 ACCESS_UNIT=spark-screen-reader.service
 HELP[access]="  status                         (default) every setting below, as name=value lines
+  theme dark|light               the colours of SparkOS: dark (default) or light
+  glitch on|off                  the magenta and cyan channel slip; off removes it everywhere
   screen-reader [on|off|toggle]  the Orca screen reader, now and at every sign-in (Super+Alt+S)
   text-size 100|125|150|175|200  text size in percent, in the Spark shell and in apps that follow it
   high-contrast on|off           white on black, solid borders, no colour effects
@@ -769,9 +771,13 @@ sys.path.insert(0, sys.argv[1])
 from sparksettings import core
 op, args = sys.argv[2], sys.argv[3:]
 if op == 'get':
+    from sparksettings import appearance
     ap, ax = core.spark_load('appearance'), core.spark_load('accessibility')
     kb = core.spark_load('input').get('keyboard') or {}
+    eff = appearance.get()     # the user's choice, else /etc/spark/appearance.json, else the default
     print('screen_reader=%s' % ('on' if ax.get('screen_reader') is True else 'off'))
+    print('theme=%s' % eff['theme'])
+    print('glitch=%s' % ('on' if eff['glitch'] else 'off'))
     try:
         scale = float(ap.get('text_scale') or 1.0)
     except (TypeError, ValueError):
@@ -842,6 +848,17 @@ cmd_access() {
   shift || true
   case "$what" in
     status) access_py get ;;
+    theme)
+      case "${1:-}" in
+        dark|light) v=$1 ;;
+        *) die "theme takes dark or light" ;;
+      esac
+      access_set appearance theme "\"$v\""
+      say "Theme: $v." ;;
+    glitch)
+      v=$(access_onoff "${1:-}") || die "glitch takes on or off"
+      access_set appearance glitch "$v"
+      say "Glitch: $([ "$v" = true ] && echo on || echo off)." ;;
     screen-reader) access_screen_reader "$@" ;;
     text-size)
       v=${1:-}; v=${v%\%}
@@ -881,7 +898,7 @@ cmd_access() {
       if [ "$DRY_RUN" = 1 ]; then say "would set the key repeat to $delay ms, $rate a second (input.json, compositor.conf)"; return 0; fi
       access_py key-repeat "$delay" "$rate" || die "could not save the key repeat"
       say "Key repeat: after $delay ms, $rate a second." ;;
-    *) die "access takes status, screen-reader, text-size, high-contrast, motion, cursor-size or key-repeat. See: spark help access" ;;
+    *) die "access takes status, theme, glitch, screen-reader, text-size, high-contrast, motion, cursor-size or key-repeat. See: spark help access" ;;
   esac
 }
 

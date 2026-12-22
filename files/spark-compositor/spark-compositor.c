@@ -81,12 +81,14 @@
 #include <wlr/types/wlr_primary_selection_v1.h>
 #include <wlr/types/wlr_relative_pointer_v1.h>
 #include <wlr/types/wlr_scene.h>
+#include <sys/inotify.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <errno.h>
 #include <ctype.h>
+#include "look.h"
 #include <wlr/types/wlr_ext_image_capture_source_v1.h>
 #include <wlr/types/wlr_screencopy_v1.h>
 #include <wlr/types/wlr_seat.h>
@@ -161,6 +163,12 @@ struct a11y {
 	uint32_t pass[16]; int npass;         /* second taps of a grabbed modifier: go on to the app */
 	uint32_t last_mod_sym, last_mod_ms;
 };
+
+/* inotify on the folder of one appearance file: dir[0] is its folder, dir[1..] its parents; wd
+ * watches dir[level], the deepest one that is there */
+#define LOOK_FILES 2
+#define LOOK_UP 3
+struct look_watch { char dir[LOOK_UP][512]; char name[256]; int wd, level; };
 
 struct server {
 	struct wl_display *display;
@@ -261,6 +269,14 @@ struct server {
 	enum { TEAR_HINT, TEAR_ALWAYS, TEAR_OFF } tear_mode;   /* gaming tearing=: who may tear */
 	bool scanout_on;                      /* gaming scanout=: let wlroots scan a fullscreen buffer out */
 	bool want_vulkan;                     /* HDR asked for the Vulkan renderer at start */
+	/* the look (theme, high contrast, glitch) from appearance.json, and the palette it picks */
+	struct spark_palette pal;
+	struct look_cfg look;
+	bool look_loaded;
+	int look_ifd;
+	struct look_watch look_w[LOOK_FILES];  /* the system default, the user's file */
+	struct wl_event_source *look_src;
+
 	struct wl_listener new_output, new_xdg_toplevel, new_xdg_popup, new_layer_surface, new_input,
 		new_xwayland_surface, xwayland_ready, request_set_cursor, request_set_selection,
 		request_set_primary, cursor_motion, cursor_motion_abs, cursor_button, cursor_axis,
@@ -742,6 +758,181 @@ static void free_config(struct server *s) {
 	wl_list_for_each_safe(c, ct, &s->out_cfgs, link) { wl_list_remove(&c->link); free(c->name); free(c); }
 	struct bind *b, *bt;
 	wl_list_for_each_safe(b, bt, &s->binds, link) { wl_list_remove(&b->link); free(b->arg); free(b); }
+}
+
+/* ---------- appearance (dark/light, high contrast, glitch) ---------- */
+
+/* The reader and the palettes are in look.h and palette.h (generated from
+ * files/spark-common/palettes.py). Here: the live part. Both files' folders are watched with
+ * inotify; a folder that is not there yet (no ~/.config/spark before the first change in Spark
+ * Settings, no /etc/spark before a system default is set) is watched through its parent, up to
+ * LOOK_UP levels, and the watch moves down once it appears. On a change every titlebar, the
+ * Alt-Tab switcher, the snap preview and the lock rectangle are drawn again. */
+
+static void rgb_to_f4(uint32_t rgb, float alpha, float out[4]) {   /* premultiplied, for scene rects */
+	out[0] = ((rgb >> 16) & 255) / 255.0f * alpha;
+	out[1] = ((rgb >> 8) & 255) / 255.0f * alpha;
+	out[2] = (rgb & 255) / 255.0f * alpha;
+	out[3] = alpha;
+}
+
+/* Read both files and pick the palette. false when nothing changed, or when a file is half-way
+ * through a write once a look is loaded (the last good look stays). */
+static bool look_load(struct server *s) {
+	struct look_cfg cfg;
+	bool ok = look_read_all(&cfg);
+	if (!ok) {
+		char sp[512], up[512];
+		look_paths(sp, sizeof sp, up, sizeof up);
+		wlr_log(WLR_INFO, "appearance: a file (%s, %s) cannot be read or is half-way through a write%s",
+			sp, up, s->look_loaded ? ", keeping the last look" : ", that file is skipped");
+	}
+	if (!ok && s->look_loaded) return false;
+	bool changed = !s->look_loaded || cfg.light != s->look.light || cfg.hc != s->look.hc ||
+		cfg.glitch != s->look.glitch;
+	s->look_loaded = true;
+	s->look = cfg;
+	look_pick(&cfg, &s->pal);
+	return changed;
+}
+
+static void look_redraw(struct server *s) {
+	struct view *v;
+	wl_list_for_each(v, &s->views, link) {
+		v->deco_w = -1;           /* forces deco_sync to draw the bar again */
+		deco_sync(v);
+	}
+	if (s->sw.on) switcher_draw(s);
+	if (s->snap_preview) {
+		float tint[4];
+		rgb_to_f4(s->pal.accent, 0.25f, tint);
+		wlr_scene_rect_set_color(s->snap_preview, tint);
+	}
+	if (s->lock_rect) {
+		float bg[4];
+		rgb_to_f4(s->pal.bg, 1.0f, bg);
+		wlr_scene_rect_set_color(s->lock_rect, bg);
+	}
+}
+
+static void look_reload(struct server *s) {
+	if (!look_load(s)) return;
+	wlr_log(WLR_INFO, "appearance: theme=%s high_contrast=%s glitch=%s", s->look.light ? "light" : "dark",
+		s->look.hc ? "on" : "off", s->look.glitch ? "on" : "off");
+	look_redraw(s);
+}
+
+/* the folder part of path into out ("" when there is none) */
+static void look_dirname(const char *path, char *out, size_t cap) {
+	out[0] = '\0';
+	const char *slash = strrchr(path, '/');
+	if (!slash) return;
+	size_t n = slash == path ? 1 : (size_t)(slash - path);
+	if (n >= cap) return;
+	memcpy(out, path, n);
+	out[n] = '\0';
+}
+
+static const char *look_basename(const char *path) {
+	const char *slash = strrchr(path, '/');
+	return slash ? slash + 1 : path;
+}
+
+static bool look_wd_used(struct server *s, int wd, int except) {
+	for (int t = 0; t < LOOK_FILES; t++)
+		if (t != except && s->look_w[t].wd == wd) return true;
+	return false;
+}
+
+/* watch each file's folder, or its nearest parent that is there */
+static void look_arm(struct server *s) {
+	const uint32_t mask = IN_CLOSE_WRITE | IN_MOVED_TO | IN_MOVED_FROM | IN_CREATE | IN_DELETE |
+		IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR;
+	for (int t = 0; t < LOOK_FILES; t++) {
+		struct look_watch *w = &s->look_w[t];
+		for (int lvl = 0; lvl < LOOK_UP && w->dir[lvl][0]; lvl++) {
+			if (w->wd >= 0 && w->level <= lvl) break;   /* already as deep as it can be */
+			int wd = inotify_add_watch(s->look_ifd, w->dir[lvl], mask);
+			if (wd < 0) continue;
+			if (w->wd >= 0 && w->wd != wd && !look_wd_used(s, w->wd, t))
+				inotify_rm_watch(s->look_ifd, w->wd);
+			w->wd = wd;
+			w->level = lvl;
+			break;
+		}
+		if (w->wd < 0 && w->dir[0][0])
+			wlr_log(WLR_ERROR, "appearance: cannot watch %s or any folder above it (%s), changes to it need a restart",
+				w->dir[0], strerror(errno));
+	}
+}
+
+static int look_inotify_cb(int fd, uint32_t mask, void *data) {
+	struct server *s = data;
+	char buf[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
+	bool rearm = false, reload = false;
+	for (;;) {
+		ssize_t n = read(fd, buf, sizeof buf);
+		if (n < 0 && errno == EINTR) continue;
+		if (n <= 0) break;
+		for (char *p = buf; p + sizeof(struct inotify_event) <= buf + n; ) {
+			const struct inotify_event *ev = (const struct inotify_event *)p;
+			const char *name = ev->len ? ev->name : "";
+			if (ev->mask & IN_Q_OVERFLOW) rearm = reload = true;   /* events were lost: look again */
+			for (int t = 0; t < LOOK_FILES; t++) {
+				struct look_watch *w = &s->look_w[t];
+				if (ev->wd != w->wd) continue;
+				if (ev->mask & (IN_IGNORED | IN_DELETE_SELF | IN_MOVE_SELF)) {
+					/* the folder went: watch its parent. A moved folder is still watched
+					 * under its new name; the kernel drops the watch itself otherwise. */
+					if ((ev->mask & IN_MOVE_SELF) && !look_wd_used(s, w->wd, t))
+						inotify_rm_watch(s->look_ifd, w->wd);
+					w->wd = -1;
+					rearm = reload = true;
+				} else if (w->level == 0) {
+					if (!strcmp(name, w->name)) reload = true;
+				} else if (!strcmp(name, look_basename(w->dir[w->level - 1]))) {
+					/* the folder below appeared (or went): move the watch down */
+					rearm = reload = true;
+				}
+			}
+			p += sizeof(struct inotify_event) + ev->len;
+		}
+	}
+	if (rearm) look_arm(s);
+	/* a file written right after its folder appeared, before the new watch, is read here */
+	if (reload) look_reload(s);
+	return 0;
+}
+
+static void look_watch_init(struct server *s) {
+	char paths[LOOK_FILES][512];
+	look_paths(paths[0], sizeof paths[0], paths[1], sizeof paths[1]);
+	for (int t = 0; t < LOOK_FILES; t++) {
+		struct look_watch *w = &s->look_w[t];
+		memset(w, 0, sizeof *w);
+		w->wd = -1;
+		if (!paths[t][0]) continue;
+		const char *base = look_basename(paths[t]);
+		size_t bl = strlen(base);
+		if (bl >= sizeof w->name) continue;
+		memcpy(w->name, base, bl + 1);
+		look_dirname(paths[t], w->dir[0], sizeof w->dir[0]);
+		for (int lvl = 1; lvl < LOOK_UP && w->dir[lvl - 1][0] && strcmp(w->dir[lvl - 1], "/"); lvl++)
+			look_dirname(w->dir[lvl - 1], w->dir[lvl], sizeof w->dir[lvl]);
+	}
+	s->look_ifd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+	if (s->look_ifd < 0) {
+		wlr_log(WLR_ERROR, "appearance: no inotify (%s), theme changes need a restart", strerror(errno));
+		return;
+	}
+	look_arm(s);
+	s->look_src = wl_event_loop_add_fd(s->loop, s->look_ifd, WL_EVENT_READABLE, look_inotify_cb, s);
+	look_reload(s);   /* a change between the first read and the watch */
+}
+
+static void look_watch_finish(struct server *s) {
+	if (s->look_src) { wl_event_source_remove(s->look_src); s->look_src = NULL; }
+	if (s->look_ifd >= 0) { close(s->look_ifd); s->look_ifd = -1; }
 }
 
 /* ---------- outputs ---------- */
@@ -1613,24 +1804,25 @@ static void ink(cairo_t *cr, uint32_t rgb, double a) {
 	cairo_set_source_rgba(cr, ((rgb >> 16) & 255) / 255.0, ((rgb >> 8) & 255) / 255.0, (rgb & 255) / 255.0, a);
 }
 
-/* Spark house style (the BotWatch app palette): flat dark bar, 1px line, mono caps-free title,
- * the magenta/cyan channel slip on the active window's title as the only decoration */
+/* Spark house style: flat bar, 1px line, mono caps-free title, with the magenta/cyan
+ * channel slip on the active window's title when glitch is enabled */
 static void deco_render(struct view *v, int w, float scale, bool active, int hover, const char *title) {
+	const struct spark_palette *pal = &v->server->pal;
 	int pw = (int)ceilf(w * scale), ph = (int)ceilf(TB_H * scale);
 	struct cbuf *c = calloc(1, sizeof *c);
 	c->cs = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, pw, ph);
 	wlr_buffer_init(&c->base, &cbuf_impl, pw, ph);
 	cairo_t *cr = cairo_create(c->cs);
 	cairo_scale(cr, scale, scale);
-	ink(cr, active ? 0x0e1f22 : 0x0a1517, 1); cairo_paint(cr);
-	ink(cr, active ? 0x1f6a66 : 0x143a3d, 1); cairo_rectangle(cr, 0, TB_H - 1, w, 1); cairo_fill(cr);
-	uint32_t fg = active ? 0xd4f1ec : 0x6f9f98;
+	ink(cr, active ? pal->panel2 : pal->panel, 1); cairo_paint(cr);
+	ink(cr, active ? pal->line2 : pal->line, 1); cairo_rectangle(cr, 0, TB_H - 1, w, 1); cairo_fill(cr);
+	uint32_t fg = active ? pal->text : pal->dim;
 	int bx = w - 3 * TB_BTN;
 	for (int i = 0; i < 3; i++) {
 		int part = HIT_MIN + i, x = bx + i * TB_BTN;
 		bool hov = hover == part;
-		if (hov) { ink(cr, part == HIT_CLOSE ? 0xff4d8d : 0x12292c, 1); cairo_rectangle(cr, x, 0, TB_BTN, TB_H - 1); cairo_fill(cr); }
-		ink(cr, hov && part == HIT_CLOSE ? 0x04090b : fg, 1);
+		if (hov) { ink(cr, part == HIT_CLOSE ? pal->pink : pal->hover, 1); cairo_rectangle(cr, x, 0, TB_BTN, TB_H - 1); cairo_fill(cr); }
+		ink(cr, hov && part == HIT_CLOSE ? pal->on_accent : fg, 1);
 		cairo_set_line_width(cr, 1.5);
 		double cx = x + TB_BTN / 2.0, cy = (TB_H - 1) / 2.0;
 		if (part == HIT_MIN) { cairo_move_to(cr, cx - 5, cy + 3.5); cairo_line_to(cr, cx + 5, cy + 3.5); }
@@ -1657,9 +1849,9 @@ static void deco_render(struct view *v, int w, float scale, bool active, int hov
 		pango_layout_set_ellipsize(pl, PANGO_ELLIPSIZE_END);
 		int lw, lh; pango_layout_get_pixel_size(pl, &lw, &lh);
 		double ty = (TB_H - 1 - lh) / 2.0;
-		if (active) {
-			ink(cr, 0xff2e88, 0.5); cairo_move_to(cr, 11, ty); pango_cairo_show_layout(cr, pl);
-			ink(cr, 0x22d8ff, 0.5); cairo_move_to(cr, 13, ty); pango_cairo_show_layout(cr, pl);
+		if (active && pal->slip) {
+			ink(cr, pal->ch_a, 0.5); cairo_move_to(cr, 11, ty); pango_cairo_show_layout(cr, pl);
+			ink(cr, pal->ch_b, 0.5); cairo_move_to(cr, 13, ty); pango_cairo_show_layout(cr, pl);
 		}
 		ink(cr, fg, 1); cairo_move_to(cr, 12, ty); pango_cairo_show_layout(cr, pl);
 		g_object_unref(pl);
@@ -2484,8 +2676,10 @@ static void snap_preview_set(struct server *s, int zone, struct output *o) {
 		return;
 	}
 	/* the accent colour at a quarter strength (premultiplied) */
-	const float tint[4] = { 0.239f * 0.25f, 0.910f * 0.25f, 0.784f * 0.25f, 0.25f };
+	float tint[4];
+	rgb_to_f4(s->pal.accent, 0.25f, tint);
 	if (!s->snap_preview) s->snap_preview = wlr_scene_rect_create(s->layers[L_WINDOWS], 1, 1, tint);
+	else wlr_scene_rect_set_color(s->snap_preview, tint);
 	struct wlr_box b = snap_box(o, zone);
 	const int pad = 6;
 	wlr_scene_node_set_position(&s->snap_preview->node, b.x + pad, b.y + pad);
@@ -2850,8 +3044,9 @@ static void new_lock(struct wl_listener *l, void *data) {
 	s->lock_sent = false;
 	if (!s->locked) {
 		s->lock_tree = wlr_scene_tree_create(s->layers[L_LOCK]);
-		float black[4] = {0, 0, 0, 1};
-		s->lock_rect = wlr_scene_rect_create(s->layers[L_LOCK], 100000, 100000, black);
+		float bg[4];
+		rgb_to_f4(s->pal.bg, 1.0f, bg);
+		s->lock_rect = wlr_scene_rect_create(s->layers[L_LOCK], 100000, 100000, bg);
 		wlr_scene_node_lower_to_bottom(&s->lock_rect->node);
 		wlr_scene_node_set_position(&s->lock_rect->node, -50000, -50000);
 	}
@@ -3440,7 +3635,7 @@ static void rrect(cairo_t *cr, double x, double y, double w, double h, double r)
 	cairo_close_path(cr);
 }
 
-static void sw_text(cairo_t *cr, const char *text, const char *font, double x, double y, int w, uint32_t rgb, double a, bool slip) {
+static void sw_text(cairo_t *cr, const struct spark_palette *pal, const char *text, const char *font, double x, double y, int w, uint32_t rgb, double a, bool slip) {
 	PangoLayout *pl = pango_cairo_create_layout(cr);
 	PangoFontDescription *fd = pango_font_description_from_string(font);
 	pango_layout_set_font_description(pl, fd);
@@ -3449,15 +3644,15 @@ static void sw_text(cairo_t *cr, const char *text, const char *font, double x, d
 	pango_layout_set_width(pl, w * PANGO_SCALE);
 	pango_layout_set_ellipsize(pl, PANGO_ELLIPSIZE_END);
 	pango_layout_set_alignment(pl, PANGO_ALIGN_CENTER);
-	if (slip) {
-		ink(cr, 0xff2e88, 0.55); cairo_move_to(cr, x - 2, y); pango_cairo_show_layout(cr, pl);
-		ink(cr, 0x22d8ff, 0.55); cairo_move_to(cr, x + 2, y); pango_cairo_show_layout(cr, pl);
+	if (slip && pal->slip) {
+		ink(cr, pal->ch_a, 0.55); cairo_move_to(cr, x - 2, y); pango_cairo_show_layout(cr, pl);
+		ink(cr, pal->ch_b, 0.55); cairo_move_to(cr, x + 2, y); pango_cairo_show_layout(cr, pl);
 	}
 	ink(cr, rgb, a); cairo_move_to(cr, x, y); pango_cairo_show_layout(cr, pl);
 	g_object_unref(pl);
 }
 
-static void sw_icon(cairo_t *cr, struct sw_app *a, double x, double y, double sz, bool dim) {
+static void sw_icon(cairo_t *cr, const struct spark_palette *pal, struct sw_app *a, double x, double y, double sz, bool dim) {
 	bool drawn = false;
 	size_t l = strlen(a->icon);
 	cairo_save(cr);
@@ -3486,13 +3681,14 @@ static void sw_icon(cairo_t *cr, struct sw_app *a, double x, double y, double sz
 	cairo_restore(cr);
 	if (drawn) return;
 	/* no icon: the app's first letter on a flat tile */
-	ink(cr, 0x12292c, 1); rrect(cr, x, y, sz, sz, 3); cairo_fill(cr);
+	ink(cr, pal->hover, 1); rrect(cr, x, y, sz, sz, 3); cairo_fill(cr);
 	char letter[8] = "?";
 	if (a->name[0]) { gunichar c = g_unichar_toupper(g_utf8_get_char(a->name)); letter[g_unichar_to_utf8(c, letter)] = 0; }
-	sw_text(cr, letter, "Cascadia Mono, monospace Bold 22", x, y + sz / 2 - 16, (int)sz, 0x3de8c8, dim ? 0.5 : 1, false);
+	sw_text(cr, pal, letter, "Cascadia Mono, monospace Bold 22", x, y + sz / 2 - 16, (int)sz, pal->accent, dim ? 0.5 : 1, false);
 }
 
 static void switcher_draw(struct server *s) {
+	const struct spark_palette *pal = &s->pal;
 	struct view *list[ALTTAB_MAX];
 	int n = switcher_list(s, list);
 	if (!s->sw.on || n == 0) { if (s->sw.buf) wlr_scene_node_set_enabled(&s->sw.buf->node, false); return; }
@@ -3514,12 +3710,12 @@ static void switcher_draw(struct server *s) {
 	cairo_t *cr = cairo_create(c->cs);
 	cairo_scale(cr, scale, scale);
 	/* panel: flat, 1px line, 3px corners */
-	ink(cr, 0x04090b, 0.96); rrect(cr, 0, 0, w, h, 3); cairo_fill(cr);
-	ink(cr, 0x1f6a66, 1); cairo_set_line_width(cr, 1); rrect(cr, 0.5, 0.5, w - 1, h - 1, 3); cairo_stroke(cr);
+	ink(cr, pal->bg, 0.96); rrect(cr, 0, 0, w, h, 3); cairo_fill(cr);
+	ink(cr, pal->line2, 1); cairo_set_line_width(cr, 1); rrect(cr, 0.5, 0.5, w - 1, h - 1, 3); cairo_stroke(cr);
 	struct view *selv = list[s->sw.sel];
 	const char *title = selv->is_x11 ? selv->xw->title : selv->xdg->title;
 	if (!title || !*title) title = sw_app_for(view_app_id(selv))->name;
-	sw_text(cr, title, "Cascadia Mono, monospace Bold 11", ALTTAB_PAD, ALTTAB_PAD + 2, w - 2 * ALTTAB_PAD, 0xd4f1ec, 1, true);
+	sw_text(cr, pal, title, "Cascadia Mono, monospace Bold 11", ALTTAB_PAD, ALTTAB_PAD + 2, w - 2 * ALTTAB_PAD, pal->text, 1, true);
 	int x0 = (w - cols * ALTTAB_TW) / 2;
 	for (int i = 0; i < n; i++) {
 		struct view *v = list[i];
@@ -3527,15 +3723,17 @@ static void switcher_draw(struct server *s) {
 		double tx = x0 + (i % cols) * ALTTAB_TW, ty = ALTTAB_PAD + ALTTAB_HEAD + (i / cols) * ALTTAB_TH;
 		bool sel = i == s->sw.sel;
 		if (sel) {
-			ink(cr, 0x12292c, 1); rrect(cr, tx + 4, ty + 2, ALTTAB_TW - 8, ALTTAB_TH - 4, 3); cairo_fill(cr);
+			ink(cr, pal->hover, 1); rrect(cr, tx + 4, ty + 2, ALTTAB_TW - 8, ALTTAB_TH - 4, 3); cairo_fill(cr);
 			cairo_set_line_width(cr, 1.5);
-			ink(cr, 0xff2e88, 0.8); rrect(cr, tx + 2.75, ty + 2.75, ALTTAB_TW - 8, ALTTAB_TH - 4, 3); cairo_stroke(cr);
-			ink(cr, 0x22d8ff, 0.8); rrect(cr, tx + 5.25, ty + 2.75, ALTTAB_TW - 8, ALTTAB_TH - 4, 3); cairo_stroke(cr);
-			ink(cr, 0x3de8c8, 1); rrect(cr, tx + 4.75, ty + 2.75, ALTTAB_TW - 9.5, ALTTAB_TH - 5.5, 3); cairo_stroke(cr);
+			if (pal->slip) {
+				ink(cr, pal->ch_a, 0.8); rrect(cr, tx + 2.75, ty + 2.75, ALTTAB_TW - 8, ALTTAB_TH - 4, 3); cairo_stroke(cr);
+				ink(cr, pal->ch_b, 0.8); rrect(cr, tx + 5.25, ty + 2.75, ALTTAB_TW - 8, ALTTAB_TH - 4, 3); cairo_stroke(cr);
+			}
+			ink(cr, pal->accent, 1); rrect(cr, tx + 4.75, ty + 2.75, ALTTAB_TW - 9.5, ALTTAB_TH - 5.5, 3); cairo_stroke(cr);
 		}
-		sw_icon(cr, a, tx + (ALTTAB_TW - ALTTAB_ICON) / 2.0, ty + 16, ALTTAB_ICON, v->minimized);
-		sw_text(cr, a->name, "Cascadia Mono, monospace Bold 9", tx + 10, ty + 16 + ALTTAB_ICON + 14, ALTTAB_TW - 20,
-			sel ? 0xd4f1ec : 0x6f9f98, 1, false);
+		sw_icon(cr, pal, a, tx + (ALTTAB_TW - ALTTAB_ICON) / 2.0, ty + 16, ALTTAB_ICON, v->minimized);
+		sw_text(cr, pal, a->name, "Cascadia Mono, monospace Bold 9", tx + 10, ty + 16 + ALTTAB_ICON + 14, ALTTAB_TW - 20,
+			sel ? pal->text : pal->dim, 1, false);
 	}
 	cairo_destroy(cr);
 	cairo_surface_flush(c->cs);
@@ -4192,7 +4390,7 @@ static bool run_action(struct server *s, struct bind *b) {
 static int on_signal(int sig, void *data) { wl_display_terminate(S.display); return 0; }
 /* SIGHUP: read the config again (Spark Settings sends it after writing compositor.conf) */
 static int on_reload_signal(int sig, void *data) {
-	free_config(&S); set_default_binds(&S); load_config(&S); apply_input_cfg(&S);
+	free_config(&S); set_default_binds(&S); load_config(&S); apply_input_cfg(&S); look_reload(&S);
 	wlr_log(WLR_INFO, "config reloaded (SIGHUP)");
 	return 0;
 }
@@ -4604,6 +4802,7 @@ int main(int argc, char **argv) {
 	wl_list_init(&s->cap_toplevel_request.link);
 	set_default_binds(s);
 	load_config(s);
+	look_load(s);
 
 	s->display = wl_display_create();
 	/* libwayland's default is 4 KiB per client: a client that is busy for a moment (Spark Tray
@@ -4783,9 +4982,11 @@ int main(int argc, char **argv) {
 
 	ctl_init(s);
 	a11y_init(s);
+	look_watch_init(s);
 	workspaces_apply(s);
 	wl_display_run(s->display);
 
+	look_watch_finish(s);
 	ctl_finish(s);
 	a11y_finish(s);
 	if (s->idle_timer) { wl_event_source_remove(s->idle_timer); s->idle_timer = NULL; }
