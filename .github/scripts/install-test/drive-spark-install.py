@@ -263,10 +263,12 @@ def _walk(vm, W, result):
                 "'Make room' choice"):
         return False
     time.sleep(2)
-    hit = scr.find("shrinking")
+    # The Data partition's heading is "DATA NTFS 43 GB" with the slider 28 px under it at 800 px
+    # high (50958575179: gui-035). A click on the trough's middle moves the slider there.
+    hit = scr.find("DATA")
     if hit:
         _, x, y, w, h = hit
-        scr.click_at(scr.size[0] // 2, y + 3 * h)  # the slider's trough, under its label
+        scr.click_at(scr.size[0] // 2, y + int(28 * scr.size[1] / 800))
     time.sleep(2)
     click_next(scr)
     if not wait_for(scr, [TITLES["account"]], 60, "account"):
