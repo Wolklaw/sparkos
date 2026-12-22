@@ -165,13 +165,63 @@ def load_palettes():
     raise FileNotFoundError('palettes.py not found next to the shell or in spark-common')
 
 
+_PNG_CACHE = {}
+
+
+def read_png(path):
+    """(width, height, bytes per pixel, rows) of an 8-bit RGB or RGBA PNG, read with zlib alone.
+    The CI image's gdk-pixbuf loader (glycin) exits early inside the container (50: 51108988749),
+    so the test does not depend on it."""
+    if path in _PNG_CACHE:
+        return _PNG_CACHE[path]
+    import struct
+    import zlib
+    with open(path, 'rb') as f:
+        raw = f.read()
+    if raw[:8] != b'\x89PNG\r\n\x1a\n':
+        raise ValueError('not a PNG: ' + path)
+    pos, idat, width = 8, b'', 0
+    while pos < len(raw):
+        n, kind = struct.unpack('>I4s', raw[pos:pos + 8])
+        body = raw[pos + 8:pos + 8 + n]
+        if kind == b'IHDR':
+            width, height, depth, ctype, _c, _f, interlace = struct.unpack('>IIBBBBB', body)
+            if depth != 8 or ctype not in (2, 6) or interlace:
+                raise ValueError('unsupported PNG: ' + path)
+            bpp = 3 if ctype == 2 else 4
+        elif kind == b'IDAT':
+            idat += body
+        pos += 12 + n
+    data = zlib.decompress(idat)
+    stride, rows, prev = width * bpp, [], bytearray(width * bpp)
+    for y in range(height):
+        ft = data[y * (stride + 1)]
+        line = bytearray(data[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            a = line[i - bpp] if i >= bpp else 0
+            b = prev[i]
+            c = prev[i - bpp] if i >= bpp else 0
+            if ft == 1:
+                line[i] = (line[i] + a) & 255
+            elif ft == 2:
+                line[i] = (line[i] + b) & 255
+            elif ft == 3:
+                line[i] = (line[i] + ((a + b) >> 1)) & 255
+            elif ft == 4:
+                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
+                pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                line[i] = (line[i] + pr) & 255
+        rows.append(line)
+        prev = line
+    _PNG_CACHE[path] = (width, height, bpp, rows)
+    return _PNG_CACHE[path]
+
+
 def rgba_at(path, x, y):
     """(r, g, b, a) of one pixel of a PNG."""
-    pix = GdkPixbuf.Pixbuf.new_from_file(path)
-    data = pix.get_pixels()
-    off = y * pix.get_rowstride() + x * pix.get_n_channels()
-    alpha = data[off + 3] if pix.get_has_alpha() else 255
-    return (data[off], data[off + 1], data[off + 2], alpha)
+    _w, _h, bpp, rows = read_png(path)
+    px = rows[y][x * bpp:(x + 1) * bpp]
+    return (px[0], px[1], px[2], px[3] if bpp == 4 else 255)
 
 
 def hex_rgba(colour):
@@ -212,7 +262,7 @@ def look_check(conn, args, env, out):
     want = hex_rgba(light['BG'])
     for name in panels:
         path = os.path.join(out, name)
-        width = GdkPixbuf.Pixbuf.new_from_file(path).get_width()
+        width = read_png(path)[0]
         seen = [rgba_at(path, x, 1) for x in (0, width // 4, width // 2, 3 * width // 4, width - 1)]
         check('light: %s background is the Light BG %s (no dark left)' % (name, light['BG']),
               all(p == want for p in seen), str(seen[0]) + ' want ' + str(want))
