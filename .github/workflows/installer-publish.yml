@@ -29,6 +29,7 @@ jobs:
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }} # the job has no checkout: gh release needs to be told the repo (run 51152040940)
       TESTED_RUN: ${{ github.event.workflow_run.id }}
       TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
     steps:
