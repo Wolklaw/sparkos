@@ -40,6 +40,11 @@ def _size(n):
     return _lang.local_units(S._size(n), strings.current())
 
 
+def _rows(disks) -> list:
+    """(disk, size, [(partition, size)]) for the session log when the disks look changed."""
+    return [(d.name, d.size, [(p.name, p.size) for p in d.partitions]) for d in disks]
+
+
 class DiskPage(Page):
     title_key = "disk_title"
 
@@ -386,6 +391,9 @@ class DiskPage(Page):
                        or (plan is not None and not S.plan_valid(plan, disks)))
             if changed:
                 self._notice = "disk_changed"
+                print("spark-install: disk call: the disks changed since the choice. before="
+                      f"{_rows(self._disks)} after={_rows(disks)} plan_valid="
+                      f"{plan is None or S.plan_valid(plan, disks)}", file=sys.stderr, flush=True)
                 finish("changed")
                 return
             if plan is None or not S.plan_valid(plan, self._disks) or not self._passphrase_ok():
