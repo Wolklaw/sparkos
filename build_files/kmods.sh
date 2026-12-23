@@ -49,7 +49,7 @@ SOURCES=(
   "xone|https://github.com/OpenGamingCollective/xonedo/archive/36a2a87d9d3604a8ee61f50d846cdb72d96c9f7a.tar.gz|aaaeda0c630a0a9ad66d580f833f704a347463a3fd2e2b0eebfed58b21f5f440|GPL-2.0"
   "hid-fanatecff|https://github.com/gotzl/hid-fanatecff/archive/426b20fa841d959645ebe8cb2b90f1df1357541d.tar.gz|e199201c8493d0aaac6a24972df68c653681cf19ea94ee4ad115c77a708fbc60|GPL-2.0"
   "new-lg4ff|https://github.com/berarma/new-lg4ff/archive/2092db19f7b40854e0427a1b2e39eda9f8d0c3cd.tar.gz|5f772ed2b1c967a9d62f8da14f56b75d40c8a51dc804b977780a9048851cce46|GPL-2.0"
-  "hid-tmff2|https://github.com/Kimplul/hid-tmff2/archive/de19c2c3a18e9d1d3dc4e89eae13d8413e3353d2.tar.gz|1b035d9b3e02f78d28027d108b977181330c5439a323b14ac028e718d7b14cff|GPL-2.0"
+  "hid-tmff2|https://github.com/Kimplul/hid-tmff2/archive/431d0b63e2b7bbd51251f07a5a65adb67b980564.tar.gz|5733b23293f7537d68db95754afeb850a4d83e76db2188fdfa0d35a1acd8c803|GPL-2.0"
   "hid-tminit|https://github.com/Kimplul/hid-tminit/archive/8c4547288a6c182ed4ff131e36f710f11a76c4a9.tar.gz|c57b196c85c2a9baa0960b30274a8632b4095ff05f1395253a8bc6840bad59b6|GPL-2.0"
   "vhba|https://downloads.sourceforge.net/cdemu/vhba-module-20260313.tar.xz|293003bf5d9dc2b386db0d05f595c5548355a535d6dfc06fd379fd98bb190174|GPL-2.0-or-later"
 )
