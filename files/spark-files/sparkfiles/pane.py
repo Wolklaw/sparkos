@@ -550,6 +550,8 @@ class Pane(Timers, tk.Frame):
             self.view.canvas.focus_set()
         elif self.view.selected:
             self.view.clear_selection()
+        elif getattr(self.window, 'picking', False):
+            self.window.close()                 # nothing left to undo in an Open or Save dialog: cancel it
         else:
             self.view.canvas.focus_set()
 
