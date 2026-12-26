@@ -353,6 +353,28 @@ class ChooserWindow(unittest.TestCase):
         self.assertEqual(self.replies[0][1]['uris'][1],
                          [file_uri(os.path.join(self.dir, 'new.txt'))])
 
+    def press(self, key):
+        """A key where the keyboard is once the window has settled, as a person types it."""
+        end = time.monotonic() + 0.6
+        while time.monotonic() < end:
+            self.app.root.update()
+            time.sleep(0.02)
+        self.app.root.focus_get().event_generate(key, when='now')
+        self.app.root.update()
+
+    def test_save_enter_saves(self):
+        w, _close = self.open('SaveFile', {'current_name': 'new.txt'})
+        self.press('<Return>')
+        self.assertEqual([r[0] for r in self.replies], [OK])
+        self.assertFalse(w.winfo_exists())
+
+    def test_escape_cancels(self):
+        for method, options in (('SaveFile', {'current_name': 'new.txt'}), ('OpenFile', {})):
+            self.replies.clear()
+            self.open(method, options)
+            self.press('<Escape>')
+            self.assertEqual(self.replies, [(CANCELLED, {})], method)
+
     def test_directory(self):
         w, _close = self.open('OpenFile', {'directory': True})
         self.assertEqual(self.names(w), ['sub'])

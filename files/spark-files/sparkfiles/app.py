@@ -229,7 +229,8 @@ class App:
                 w.focus_force()
             except tk.TclError:
                 pass
-            w.active.view.canvas.focus_set()
+            entry = getattr(w, 'name_entry', None)     # a Save dialog: typing names the file, Enter saves
+            (entry if entry is not None else w.active.view.canvas).focus_set()
 
     def window_closed(self, w) -> None:
         if w in self.windows:
