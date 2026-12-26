@@ -1,0 +1,59 @@
+hid-fanatecff: build on kernels where hidraw.h is private to the HID core
+
+Linux 7.5 (commit bed04b3b8a67, "HID: hidraw: Make hidraw.h private to HID subsystem") moves
+hidraw.h into drivers/hid and drops the export of hidraw_report_event, which the driver uses to
+feed its virtual hidraw device. Older kernels build the same code as before.
+
+Not fixed upstream at 426b20f (2026-12-12). When it is, this patch stops applying and the build
+fails: then remove this file.
+
+--- a/hid-ftec.c
++++ b/hid-ftec.c
+@@ -387,6 +387,29 @@
+ 	drv_data->client.opened--;
+ }
+ 
++/* Hand a report to the client device's hidraw node. Newer kernels keep hidraw.h private to the HID
++   core (its include guard is then missing here) and no longer export hidraw_report_event, so go
++   through hid_report_raw_event, which reaches the same place for a device claimed by hidraw only. */
++static void ftec_client_send(struct hid_device *client, u8 *data, int size)
++{
++#ifdef _HIDRAW_H
++	hidraw_report_event(client, data, size);
++#else
++	u8 buf[128] = { 0 };
++
++	if (!client || !(client->claimed & HID_CLAIMED_HIDRAW))
++		return;
++	/* It refuses a report shorter than the descriptor says unless the buffer is long enough to
++	   pad it, so give it a padded copy. The hidraw node still gets only the real size. */
++	if (size < sizeof(buf)) {
++		memcpy(buf, data, size);
++		hid_report_raw_event(client, HID_INPUT_REPORT, buf, sizeof(buf), size, 1);
++	} else {
++		hid_report_raw_event(client, HID_INPUT_REPORT, data, size, size, 1);
++	}
++#endif
++}
++
+ struct __attribute__((packed)) pid_state_report {
+ 	u8 report_id;
+ 	u8 id;
+@@ -515,7 +538,7 @@
+ 	report.actuators_enabled = 1;
+ 	report.actuator_power = 1;
+ 	report.effect_playing = effect_state;
+-	hidraw_report_event(hdev, (u8 *)&report, sizeof(report));
++	ftec_client_send(hdev, (u8 *)&report, sizeof(report));
+ }
+ 
+ static void stop_all_other_effects(struct ftec_drv_data *drv_data,
+@@ -1204,7 +1227,7 @@
+ 	// printk("ftec_raw_event %#02x %i; client opened: %i\n", report->id, size,
+ 	// drv_data->client.opened);
+ 	if (drv_data->client.opened) {
+-		hidraw_report_event(drv_data->client.hdev, data, size);
++		ftec_client_send(drv_data->client.hdev, data, size);
+ 	}
+ 	if (drv_data->quirks & FTEC_FF) {
+ 		ftecff_raw_event(hdev, report, data, size);
