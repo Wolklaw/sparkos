@@ -2507,6 +2507,9 @@ static void view_map(struct wl_listener *l, void *data) {
 	}
 	wlr_scene_node_set_position(&v->tree->node, v->x, v->y);
 	if (v->is_x11) wlr_xwayland_surface_configure(v->xw, v->x, v->y, v->xw->width, v->xw->height);
+	/* a window that left while minimized comes back shown: clear the X11 mark too, or Wine keeps
+	 * drawing it as minimized (Warcraft III: a black screen with a little title bar in a corner) */
+	if (v->is_x11) wlr_xwayland_surface_set_minimized(v->xw, false);
 
 	if (v->ws == s->ws_cur) view_ftl_create(v);   /* tells the task list which output the window is on */
 	else view_place(v, v->x, v->y);
