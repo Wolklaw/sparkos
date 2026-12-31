@@ -111,6 +111,9 @@ def legendary(args):
                                                               'disk_size': 2097152}}))
     elif cmd == 'install':
         app = rest[0]
+        # a game with optional packs (Fortnite): a fresh install asks which ones unless told not to
+        if '--base-path' in rest and '--skip-sdl' not in rest:
+            input('Additional packs [Enter to confirm]: ')
         progress()
         data = load_state('legendary')
         if '--base-path' in rest:

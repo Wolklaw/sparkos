@@ -8,13 +8,14 @@ at the launchers' files (their modification times) decides whether to scan again
 import os
 from typing import Dict, List, Optional, Set, Tuple
 
-from . import bottles, heroic, itch, launchers as added, lutris, minecraft, owngames, steam, stores
+from . import bottles, egl, heroic, itch, launchers as added, lutris, minecraft, owngames, steam, stores
 from .core import Game, cache_dir, home, log, mtime, now, read_json, write_json
 
 CACHE_VERSION = 1
 # Spark Games' own installs come first so they win over the same game in Heroic; the games you
 # own but haven't installed come last, so an installed copy anywhere hides them (first key wins).
 SCANNERS = (('stores', stores.scan_installed), ('added', added.scan),
+            ('epicapp', egl.scan),
             ('steam', steam.scan), ('heroic', heroic.scan), ('lutris', lutris.scan),
             ('itch', itch.scan), ('bottles', bottles.scan), ('minecraft', minecraft.scan),
             ('own', owngames.scan), ('owned', stores.scan_owned))

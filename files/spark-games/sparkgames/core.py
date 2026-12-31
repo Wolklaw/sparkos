@@ -39,6 +39,8 @@ class Game:
     def launcher(self) -> str:
         if (self.launch or {}).get('spark'):      # Spark Games itself installs and starts it
             return 'spark'
+        if (self.launch or {}).get('egl'):        # installed by Epic's own launcher
+            return 'epicapp'
         return LAUNCHER_OF.get(self.source, self.source)
 
     def to_json(self) -> Dict[str, Any]:

@@ -28,7 +28,7 @@ APP_DIR = os.path.dirname(HERE)
 sys.path.insert(0, APP_DIR)
 os.environ['SPARK_LANG'] = 'en'
 
-from sparkgames import (clients, fixtures, jobs, launch, launchers, library, minecraft,  # noqa: E402
+from sparkgames import (clients, egl, fixtures, jobs, launch, launchers, library, minecraft,  # noqa: E402
                         proton, registry, stores, strings)
 from sparkgames.core import Game, data_dir, write_json  # noqa: E402
 
@@ -423,6 +423,31 @@ class JobTests(StoreCase):
         self.assertEqual(state['speed'], '14.54 MiB/s')
         self.assertFalse(jobs.parse_line('unrelated', state))
 
+    def test_epic_launcher_installs_show_as_installed(self):
+        base = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, base)
+        folder = os.path.join(base, 'Games', 'Fortnite')
+        os.makedirs(folder)
+        os.makedirs(os.path.dirname(egl.records_path(base)))
+        rec = {'installationId': 'A1', 'dir': folder, 'namespace': 'fn', 'itemId': 'abc',
+               'artifactId': 'Fortnite'}
+
+        def write(*lines):
+            with open(egl.records_path(base), 'w') as f:
+                f.write(''.join(json.dumps(x) + '\n' for x in lines) + '{"half a li')
+
+        write({'version': 1}, dict(rec, complete=False))
+        self.assertEqual(egl.scan(base, []), [])          # still downloading
+        write({'version': 1}, dict(rec, complete=False), dict(rec, complete=True))
+        game = egl.scan(base, [])[0]
+        self.assertEqual((game.key, game.installed, game.launcher, game.install_dir),
+                         ('epic:Fortnite', True, 'epicapp', folder))
+        plan = launch.plan(game, which=lambda name: '/usr/bin/' + name)
+        self.assertEqual(plan.argv, ['/usr/bin/epic-games-launcher',
+                         'com.epicgames.launcher://apps/fn:abc:Fortnite?action=launch'])
+        os.rmdir(folder)
+        self.assertEqual(egl.scan(base, []), [])          # uninstalled
+
     def test_epic_install_records_the_game(self):
         job_id, code = self.run_job(**self.spec())
         self.assertEqual(code, 0)
@@ -434,6 +459,7 @@ class JobTests(StoreCase):
         install = [c for c in self.calls_made() if 'install' in c][0]
         self.assertIn('--base-path', install)
         self.assertIn('-y', install)
+        self.assertIn('--skip-sdl', install)
 
     def test_gog_and_amazon_install(self):
         stores.finish_signin('gog', 'https://embed.gog.com/on_login_success?origin=client&code=abcdefghij0123456789')
