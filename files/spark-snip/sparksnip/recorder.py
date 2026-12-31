@@ -22,9 +22,11 @@ PORTAL_BUS = 'org.freedesktop.portal.Desktop'
 PORTAL_PATH = '/org/freedesktop/portal/desktop'
 SCREENCAST = 'org.freedesktop.portal.ScreenCast'
 PORTAL_TIMEOUT = 180            # the user may take a while in the share dialog
+DBUS_CALL_TIMEOUT_MS = 30_000   # finite timeout so a wedged portal cannot hang forever
 FPS = 30
 EARLY_EXIT = 2.5                # an encoder that dies this fast is treated as unusable
 STOP_TIMEOUT = 15
+KILL_WAIT_TIMEOUT = 5           # bounded wait after SIGKILL
 NO_FRAMES_AFTER = 8             # an empty file this long after the start means no picture comes
 FINISH_TIMEOUT = 600            # rewriting a long recording into a normal MP4 (a copy, no encode)
 # While recording, MP4s are written in one-second fragments: if GStreamer is killed (a stop that
@@ -35,6 +37,10 @@ MUX_OPTIONS = {'mp4mux': ('fragment-duration=1000',)}
 # is not. WebM keeps Opus.
 AAC_ENCODERS = (('fdkaacenc', 'bitrate=192000'), ('avenc_aac', 'bitrate=192000'))
 OPUS = ('opusenc', 'bitrate=128000')
+LIVE_VIDEO_QUEUE = ('queue', 'max-size-buffers=4', 'max-size-bytes=0', 'max-size-time=0',
+                    'leaky=downstream')
+LIVE_AUDIO_QUEUE = ('queue', 'max-size-buffers=0', 'max-size-bytes=0',
+                    'max-size-time=2000000000', 'leaky=downstream')
 
 
 class RecordError(Exception):
@@ -53,16 +59,19 @@ class Encoder(NamedTuple):
     mux: str
     extension: str
     label: str
+    gpu: bool = False           # VA-API hardware encoder (uses vapostproc + DMABuf)
 
 
 ENCODERS = (
     # GPU first: the AMD and Intel VA-API encoders cost almost no CPU
-    Encoder('vah264enc', ('vah264enc', 'bitrate=12000', 'key-int-max=60'), 'NV12',
-            'h264parse', 'mp4mux', 'mp4', 'H.264 (GPU)'),
+    Encoder('vah264enc', ('vah264enc', 'rate-control=vbr', 'bitrate=12000',
+                          'target-percentage=70', 'key-int-max=60', 'b-frames=0'),
+            'NV12', 'h264parse', 'mp4mux', 'mp4', 'H.264 (GPU)', True),
     Encoder('x264enc', ('x264enc', 'tune=zerolatency', 'speed-preset=veryfast',
-                        'bitrate=10000', 'key-int-max=60'), 'I420',
+                        'bitrate=10000', 'key-int-max=60', 'bframes=0'), 'I420',
             'h264parse', 'mp4mux', 'mp4', 'H.264'),
-    Encoder('openh264enc', ('openh264enc', 'bitrate=10000000', 'complexity=low'), 'I420',
+    Encoder('openh264enc', ('openh264enc', 'bitrate=10000000', 'gop-size=60',
+                            'complexity=low', 'rate-control=bitrate'), 'I420',
             'h264parse', 'mp4mux', 'mp4', 'H.264 (OpenH264)'),
     Encoder('vp8enc', ('vp8enc', 'deadline=1', 'cpu-used=8', 'target-bitrate=10000000',
                        'keyframe-max-dist=60'), 'I420',
@@ -90,11 +99,16 @@ class Crop(NamedTuple):
     def bottom(self) -> int:
         return self.frame_h - self.top - self.height
 
+    @property
+    def is_cropped(self) -> bool:
+        return bool(self.left or self.top or self.right or self.bottom)
+
 
 def crop_for(region: Box, monitor: Monitor) -> Crop:
-    """The picked area, relative to its monitor, with even sides (H.264 needs them)."""
-    left = max(0, min(monitor.w - 2, region[0] - monitor.x))
-    top = max(0, min(monitor.h - 2, region[1] - monitor.y))
+    """The picked area, relative to its monitor, with even offsets and sides (H.264 and
+    4:2:0 NV12/I420 chroma subsampling need even coordinates)."""
+    left = max(0, min(monitor.w - 2, region[0] - monitor.x)) // 2 * 2
+    top = max(0, min(monitor.h - 2, region[1] - monitor.y)) // 2 * 2
     width = max(2, min(monitor.w - left, region[2] - region[0]) // 2 * 2)
     height = max(2, min(monitor.h - top, region[3] - region[1]) // 2 * 2)
     return Crop(monitor.w, monitor.h, left, top, width, height)
@@ -124,7 +138,9 @@ def element_exists(element: str) -> bool:
 
 def available_encoders() -> List[Encoder]:
     return [enc for enc in ENCODERS if element_exists(enc.element)
-            and (enc.parser is None or element_exists(enc.parser)) and element_exists(enc.mux)]
+            and (not enc.gpu or element_exists('vapostproc'))
+            and (enc.parser is None or element_exists(enc.parser))
+            and element_exists(enc.mux)]
 
 
 def audio_codec(encoder: Encoder) -> Tuple[str, ...]:
@@ -136,28 +152,89 @@ def audio_codec(encoder: Encoder) -> Tuple[str, ...]:
     return OPUS
 
 
+def portal_source(fd: int, node: int, dmabuf: bool = False,
+                  fps: int = FPS) -> List[str]:
+    """The PipeWire screen stream. With dmabuf the frames stay on the graphics card (the
+    compositor copies GPU to GPU and VA-API reads them in place, avoiding a compositor-thread
+    readback that stalls games). Without dmabuf, PipeWire negotiates shared-memory frames."""
+    src = ['pipewiresrc', f'fd={fd}', f'path={node}', 'do-timestamp=true', 'keepalive-time=1000']
+    if dmabuf:
+        return src + ['!', f'video/x-raw(memory:DMABuf),format=DMA_DRM,max-framerate={fps}/1']
+    return src
+
+
 def build_pipeline(video_source: List[str], crop: Crop, encoder: Encoder,
                    audio_sources: List[List[str]], out_path: str,
-                   audio: Tuple[str, ...] = OPUS) -> List[str]:
-    """gst-launch-1.0 arguments for: source -> scale to monitor size -> crop -> 30 fps ->
-    encode -> mux, with any audio sources mixed into one track (audio: its encoder)."""
-    tokens = [*video_source, '!', 'videoconvert', '!', 'videoscale', '!',
-              f'video/x-raw,width={crop.frame_w},height={crop.frame_h}', '!',
-              'videocrop', f'left={crop.left}', f'top={crop.top}',
-              f'right={crop.right}', f'bottom={crop.bottom}', '!',
-              'videorate', '!', f'video/x-raw,framerate={FPS}/1', '!',
-              'videoconvert', '!', f'video/x-raw,format={encoder.raw_format}', '!',
-              'queue', 'max-size-buffers=0', 'max-size-bytes=0', 'max-size-time=3000000000', '!',
-              *encoder.pipeline]
+                   audio: Tuple[str, ...] = OPUS, dmabuf: bool = False,
+                   scale: bool = True, live: bool = True) -> List[str]:
+    """gst-launch-1.0 arguments for: source -> cap fps -> crop -> encode -> mux, with any
+    audio sources mixed into one track.
+
+    When live=True (real recordings):
+    - Video queues are small and leaky=downstream so encoder stalls never backpressure the
+      compositor or games.
+    - videorate uses max-rate (drop-only), never duplicating frames in bursts after stalls.
+    - audiomixer uses force-live=true + latency + ignore-inactive-pads=true so a silent or
+      suspended PipeWire monitor sink never stalls mp4mux or hangs EOS on stop.
+    """
+    vqueue = LIVE_VIDEO_QUEUE if live else ('queue',)
+    aqueue = LIVE_AUDIO_QUEUE if live else ('queue',)
+    tokens: List[str] = [*video_source, '!', *vqueue]
+
+    if not dmabuf:
+        # Cap frame rate BEFORE scaling/cropping/conversion so 60-240 Hz monitors don't burn
+        # CPU on discarded frames. max-rate only drops excess frames; never synthesizes bursts.
+        tokens += ['!', 'videorate', f'max-rate={FPS}']
+
+    if encoder.gpu:
+        if not crop.is_cropped:
+            # Full-monitor capture: 100% GPU zero-copy when dmabuf=True
+            tokens += ['!', 'vapostproc', '!',
+                       f'video/x-raw(memory:VAMemory),format={encoder.raw_format},'
+                       f'width={crop.width},height={crop.height}']
+        elif dmabuf or scale:
+            # Keep compositor on DMABuf (no compositor readback); GPU converts BGRx->NV12
+            # (2.67x smaller than RGBx) and scales if needed, then crop only the NV12 region.
+            tokens += ['!', 'vapostproc', '!',
+                       f'video/x-raw,format={encoder.raw_format},'
+                       f'width={crop.frame_w},height={crop.frame_h}',
+                       '!', 'videocrop', f'left={crop.left}', f'top={crop.top}',
+                       f'right={crop.right}', f'bottom={crop.bottom}',
+                       '!', *vqueue]
+        else:
+            # SHM fallback at native monitor size: crop first so discarded pixels aren't
+            # converted, then GPU converts + uploads straight to VAMemory.
+            tokens += ['!', 'videocrop', f'left={crop.left}', f'top={crop.top}',
+                       f'right={crop.right}', f'bottom={crop.bottom}',
+                       '!', 'vapostproc', '!',
+                       f'video/x-raw(memory:VAMemory),format={encoder.raw_format}']
+        tokens += ['!', *encoder.pipeline]
+    else:
+        if scale:
+            tokens += ['!', 'videoscale', '!',
+                       f'video/x-raw,width={crop.frame_w},height={crop.frame_h}']
+        if crop.is_cropped:
+            tokens += ['!', 'videocrop', f'left={crop.left}', f'top={crop.top}',
+                       f'right={crop.right}', f'bottom={crop.bottom}']
+        tokens += ['!', 'videoconvert', '!', f'video/x-raw,format={encoder.raw_format}',
+                   '!', *vqueue, '!', *encoder.pipeline]
+
     if encoder.parser:
         tokens += ['!', encoder.parser]
+        if encoder.parser in ('h264parse', 'h265parse'):
+            tokens += ['config-interval=-1']
     tokens += ['!', 'queue', '!', 'mux.']
+
     if audio_sources:
-        tokens += ['audiomixer', 'name=amix', '!', 'audioconvert', '!', 'audioresample', '!',
-                   *audio, '!', 'queue', '!', 'mux.']
+        amix = ['audiomixer', 'name=amix']
+        if live:
+            amix += ['force-live=true', 'latency=100000000', 'ignore-inactive-pads=true']
+        tokens += [*amix, '!', 'audio/x-raw,rate=48000,channels=2', '!',
+                   'audioconvert', '!', 'audioresample', '!', *audio, '!', 'queue', '!', 'mux.']
         for source in audio_sources:
             tokens += [*source, '!', 'audioconvert', '!', 'audioresample', '!',
-                       'queue', '!', 'amix.']
+                       *aqueue, '!', 'amix.']
+
     tokens += [encoder.mux, 'name=mux', *MUX_OPTIONS.get(encoder.mux, ()),
                '!', 'filesink', f'location={out_path}']
     return tokens
@@ -230,7 +307,8 @@ def finish_mp4(path: str, audio: Tuple[str, ...], with_audio: bool) -> bool:
 
 def audio_sources(mic: bool, sound: bool) -> List[List[str]]:
     """PipeWire, through its PulseAudio side: the default microphone, and what the
-    speakers play (the default output's monitor)."""
+    speakers play (the default output's monitor). provide-clock=false keeps an idle/suspended
+    audio sink from hijacking or stalling the pipeline clock."""
     sources = []
     if sound:
         sink = ''
@@ -241,9 +319,10 @@ def audio_sources(mic: bool, sound: bool) -> List[List[str]]:
             except (OSError, subprocess.SubprocessError):
                 pass
         sources.append(['pulsesrc', f'device={sink}.monitor' if sink else 'device=@DEFAULT_MONITOR@',
-                        'do-timestamp=true'])
+                        'do-timestamp=true', 'provide-clock=false', 'buffer-time=200000'])
     if mic:
-        sources.append(['pulsesrc', 'do-timestamp=true'])
+        sources.append(['pulsesrc', 'do-timestamp=true', 'provide-clock=false',
+                        'buffer-time=200000'])
     return sources
 
 
@@ -263,8 +342,11 @@ def name_screen(name: str):
                           APP_SLUG)
     try:
         os.makedirs(folder, mode=0o700, exist_ok=True)
-        with open(os.path.join(folder, 'screen'), 'w', encoding='utf-8') as fh:
+        path = os.path.join(folder, 'screen')
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, 'w', encoding='utf-8') as fh:
             fh.write(name + '\n')
+        os.replace(tmp, path)
     except OSError as exc:
         log.warning("could not name the screen for the portal chooser: %s", exc)
 
@@ -284,8 +366,9 @@ class ScreenCastPortal:
         except (ImportError, ValueError) as exc:
             raise RecordError(t('rec.no_gi')) from exc
         self.Gio, self.GLib = Gio, GLib
+        self._cancellable = Gio.Cancellable()
         try:
-            self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, self._cancellable)
         except Exception as exc:                    # noqa: BLE001 - GLib.Error
             raise RecordError(t('rec.no_bus', error=exc)) from exc
         self.sender = self.bus.get_unique_name()[1:].replace('.', '_')
@@ -293,11 +376,13 @@ class ScreenCastPortal:
         self.cancelled = False
 
     def _call(self, method: str, params, reply: Optional[str] = None,
-              interface: str = SCREENCAST, path: str = PORTAL_PATH):
+              interface: str = SCREENCAST, path: str = PORTAL_PATH,
+              cancellable=None):
         GLib = self.GLib
         return self.bus.call_sync(PORTAL_BUS, path, interface, method, params,
                                   GLib.VariantType(reply) if reply else None,
-                                  self.Gio.DBusCallFlags.NONE, -1, None)
+                                  self.Gio.DBusCallFlags.NONE, DBUS_CALL_TIMEOUT_MS,
+                                  self._cancellable if cancellable is None else cancellable)
 
     def _property(self, name: str, default):
         try:
@@ -337,6 +422,8 @@ class ScreenCastPortal:
         except RecordError:
             raise
         except Exception as exc:                    # noqa: BLE001 - GLib.Error from D-Bus
+            if self.cancelled:
+                raise RecordCancelled("cancelled") from exc
             raise RecordError(t('rec.portal', error=exc)) from exc
         finally:
             context.pop_thread_default()
@@ -380,21 +467,28 @@ class ScreenCastPortal:
         result, fds = self.bus.call_with_unix_fd_list_sync(
             PORTAL_BUS, PORTAL_PATH, SCREENCAST, 'OpenPipeWireRemote',
             v('(oa{sv})', (self.session, {})), GLib.VariantType('(h)'),
-            self.Gio.DBusCallFlags.NONE, -1, None, None)
+            self.Gio.DBusCallFlags.NONE, DBUS_CALL_TIMEOUT_MS, None, self._cancellable)
         fd = fds.get(result.unpack()[0])
+        if fd < 0:
+            raise RecordError(t('rec.no_screen'))
         log.info("portal stream node=%s props=%s", node, props)
         return PortalStream(fd, int(node), dict(props), self.session,
                             started.get('restore_token'))
 
     def close(self):
         self.cancelled = True
-        if self.session:
+        try:
+            self._cancellable.cancel()
+        except Exception:                           # noqa: BLE001
+            pass
+        session, self.session = self.session, None
+        if session:
             try:
+                # Pass a fresh non-cancelled cancellable so Close still runs after cancel().
                 self._call('Close', None, interface='org.freedesktop.portal.Session',
-                           path=self.session)
+                           path=session, cancellable=self.Gio.Cancellable())
             except Exception:                       # noqa: BLE001 - already gone
                 pass
-            self.session = None
 
 
 def stream_matches(monitor: Monitor, props: Dict[str, Any]) -> bool:
@@ -412,13 +506,39 @@ def stream_matches(monitor: Monitor, props: Dict[str, Any]) -> bool:
     return abs(position[0] * scale - monitor.x) <= 2 and abs(position[1] * scale - monitor.y) <= 2
 
 
+def _attempt_plan(encoders: List[Encoder]) -> List[Tuple[Encoder, bool]]:
+    """Ordered (encoder, dmabuf) attempts: try DMABuf first for GPU encoders, then SHM for the
+    same GPU encoder, then fall through to software encoders."""
+    plan: List[Tuple[Encoder, bool]] = []
+    for enc in encoders:
+        if enc.gpu:
+            plan.append((enc, True))
+            plan.append((enc, False))
+        else:
+            plan.append((enc, False))
+    return plan
+
+
+def _reap(process: Optional[subprocess.Popen]) -> None:
+    """Kill and reap a stalled GStreamer process with a bounded wait."""
+    if process is None:
+        return
+    try:
+        if process.poll() is None:
+            process.kill()
+        process.wait(timeout=KILL_WAIT_TIMEOUT)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 # ─── A recording ──────────────────────────────────────────────
 
 class Recording:
     """One recording, from the portal request to the finished file.
 
-    Every method runs on the Tk thread except the portal handshake, which runs on a worker
-    thread and reports back through a queue that poll() empties.
+    Every method runs on the Tk thread except the portal handshake and stop finalization,
+    which run on worker threads. All state transitions and FD ownership are synchronized
+    through self._lock.
     """
 
     def __init__(self, monitor: Monitor, region: Box, out_path_stem: str,
@@ -430,32 +550,37 @@ class Recording:
         self.restore_token = restore_token
         self.portal: Optional[ScreenCastPortal] = None
         self.stream: Optional[PortalStream] = None
+        self._stream_fd: Optional[int] = None
         self.process: Optional[subprocess.Popen] = None
         self.encoders = available_encoders()
         if preferred:
             self.encoders.sort(key=lambda e: e.element != preferred)
+        self._attempts: List[Tuple[Encoder, bool]] = _attempt_plan(self.encoders)
         self.encoder: Optional[Encoder] = None
+        self.using_dmabuf = False
         self.audio: Tuple[str, ...] = OPUS
         self.with_audio = False
         self.path = ''
-        self.state = 'idle'       # idle, asking, starting, recording, stopping, done, failed
+        self.state = 'idle'       # idle, asking, starting, recording, stopping, done, failed, cancelled
         self.error = ''
         self.new_token: Optional[str] = None
         self.started_at = 0.0
         self.launched_at = 0.0
         self.duration = 0.0
         self._stderr: List[str] = []
+        self._stop_callbacks: List[Callable[[], None]] = []
         self._lock = threading.Lock()
 
     # start
     def begin(self):
         if not gst_tool('gst-launch-1.0'):
             raise RecordError(t('rec.no_gst'))
-        if not self.encoders:
+        if not self._attempts:
             raise RecordError(t('rec.no_encoder'))
         name_screen(self.monitor.name)
         self.portal = ScreenCastPortal()
-        self.state = 'asking'
+        with self._lock:
+            self.state = 'asking'
         threading.Thread(target=self._ask, daemon=True).start()
 
     def _ask(self):
@@ -469,11 +594,17 @@ class Recording:
             return
         with self._lock:
             if self.state != 'asking':          # stopped while the dialog was open
-                os.close(stream.fd)
+                fd = stream.fd
+            else:
+                self.stream = stream
+                self._stream_fd = stream.fd
+                self.new_token = stream.restore_token
+                self.state = 'starting'
                 return
-            self.stream = stream
-            self.new_token = stream.restore_token
-            self.state = 'starting'
+        try:
+            os.close(fd)
+        except OSError:
+            pass
 
     def _fail(self, message: str, cancelled: bool = False):
         with self._lock:
@@ -482,66 +613,108 @@ class Recording:
         log.warning("recording failed: %s", message)
         self._cleanup()
 
-    def _launch(self):
-        self.encoder = self.encoders.pop(0)
-        self.path = f"{self.stem}.{self.encoder.extension}"
-        self.audio = audio_codec(self.encoder)
+    def _stream_needs_scale(self) -> bool:
+        if not self.stream:
+            return True
+        size = self.stream.props.get('size')
+        if size and len(size) == 2 and size[0] == self.crop.frame_w and size[1] == self.crop.frame_h:
+            return False
+        return True
+
+    def _launch(self) -> bool:
+        with self._lock:
+            if self.state not in ('starting', 'recording') or not self._attempts or self._stream_fd is None:
+                return False
+            encoder, dmabuf = self._attempts.pop(0)
+            fd = self._stream_fd
+            node = self.stream.node
+            scale = self._stream_needs_scale()
+            self.encoder = encoder
+            self.using_dmabuf = dmabuf
+            self.path = f"{self.stem}.{encoder.extension}"
+            self.audio = audio_codec(encoder)
         sources = audio_sources(self.mic, self.sound)
         self.with_audio = bool(sources)
-        source = ['pipewiresrc', f'fd={self.stream.fd}', f'path={self.stream.node}',
-                  'do-timestamp=true', 'keepalive-time=1000', 'always-copy=true']
+        source = portal_source(fd, node, dmabuf=dmabuf, fps=FPS)
         args = [gst_tool('gst-launch-1.0'), '-e', '-q',
-                *build_pipeline(source, self.crop, self.encoder,
-                                sources, self.path, self.audio)]
-        log.info("recording with %s: %s", self.encoder.element, ' '.join(args))
+                *build_pipeline(source, self.crop, encoder, sources, self.path,
+                                self.audio, dmabuf=dmabuf, scale=scale, live=True)]
+        mode = 'dmabuf' if dmabuf else 'shm'
+        log.info("recording with %s (%s): %s", encoder.element, mode, ' '.join(args))
         self._stderr = []
         # warnings on stderr too, so a stop that hangs leaves a reason in the log
         env = dict(os.environ, GST_DEBUG=os.environ.get('GST_DEBUG', '2'), GST_DEBUG_NO_COLOR='1')
-        self.process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                        stderr=subprocess.PIPE, pass_fds=(self.stream.fd,),
-                                        env=env)
-        threading.Thread(target=self._drain, args=(self.process,), daemon=True).start()
-        self.launched_at = time.monotonic()
-        if not self.started_at:
-            self.started_at = self.launched_at
-        self.state = 'recording'
+        try:
+            proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.PIPE, pass_fds=(fd,), env=env)
+        except OSError as exc:
+            log.warning("could not start gst-launch with %s: %s", encoder.element, exc)
+            self._fail(t('rec.stopped', detail=str(exc)))
+            return False
+        with self._lock:
+            if self.state not in ('starting', 'recording'):
+                # Cancelled while Popen was starting
+                threading.Thread(target=_reap, args=(proc,), daemon=True).start()
+                return False
+            self.process = proc
+            self.launched_at = time.monotonic()
+            if not self.started_at:
+                self.started_at = self.launched_at
+            self.state = 'recording'
+        threading.Thread(target=self._drain, args=(proc,), daemon=True).start()
+        return True
 
     def _drain(self, process: subprocess.Popen):
+        if process.stderr is None:
+            return
         for line in process.stderr:
             text = line.decode('utf-8', 'replace').rstrip()
             if text:
                 self._stderr = (self._stderr + [text])[-20:]
 
+    def _has_fallback(self) -> bool:
+        with self._lock:
+            return bool(self._attempts and self._stream_fd is not None)
+
     # called every few hundred ms from the Tk thread
     def poll(self) -> str:
         with self._lock:
             state = self.state
+            process = self.process
         if state == 'starting':
-            if not stream_matches(self.monitor, self.stream.props):
+            if self.stream and not stream_matches(self.monitor, self.stream.props):
                 self._fail(t('rec.other_screen', screen=self.monitor.name))
                 return self.state
             self._launch()
-        elif state == 'recording' and self.process.poll() is None:
+        elif state == 'recording' and process is not None and process.poll() is None:
             if time.monotonic() - self.launched_at > NO_FRAMES_AFTER and self._written() == 0:
-                # the stream is open but the screen never sent a frame: say so now instead of
-                # recording nothing until the user presses stop
-                log.warning("no frame from the screen after %ss; stopping. Last output:\n%s",
-                            NO_FRAMES_AFTER, '\n'.join(self._stderr) or '(none)')
+                # the stream is open but nothing was written: try the next mode/encoder
+                # (e.g. DMABuf -> SHM) before giving up
+                log.warning("no frame from the screen after %ss (%s, %s); stopping. Last output:\n%s",
+                            NO_FRAMES_AFTER, self.encoder.element if self.encoder else '?',
+                            'dmabuf' if self.using_dmabuf else 'shm',
+                            '\n'.join(self._stderr) or '(none)')
+                if self._has_fallback():
+                    _reap(process)
+                    self._remove_partial()
+                    self._launch()
+                    return self.state
                 with self._lock:
                     if self.state != 'recording':
                         return self.state
                     self.state = 'stopping'
-                self.process.kill()
-                self.process.wait()
+                _reap(process)
                 self._remove_partial()
                 self._fail(t('rec.no_frames'))
-        elif state == 'recording':
-            early = time.monotonic() - self.launched_at < EARLY_EXIT
-            detail = self._reason() or f"exit {self.process.returncode}"
-            log.warning("gst-launch with %s exited: %s", self.encoder.element, detail)
+        elif state == 'recording' and process is not None:
+            early = (time.monotonic() - self.launched_at < EARLY_EXIT) or self._written() == 0
+            detail = self._reason() or f"exit {process.returncode}"
+            log.warning("gst-launch with %s (%s) exited: %s",
+                        self.encoder.element if self.encoder else '?',
+                        'dmabuf' if self.using_dmabuf else 'shm', detail)
             self._remove_partial()
-            if early and self.encoders:
-                self._launch()                     # that encoder can't run here; next one
+            if early and self._has_fallback():
+                self._launch()                     # that mode/encoder can't run here; next one
             else:
                 self._fail(t('rec.stopped', detail=detail))
         return self.state
@@ -554,29 +727,33 @@ class Recording:
         """Ask GStreamer to finish the file (EOS on SIGINT, thanks to -e), then call done
         on a worker thread; the caller polls the state."""
         with self._lock:
-            if self.state == 'asking':
+            if self.state in ('asking', 'starting'):
                 self.state = 'cancelled'
                 self.error = 'cancelled'
                 if self.portal:
                     self.portal.cancelled = True
                 threading.Thread(target=lambda: (self._cleanup(), done()), daemon=True).start()
                 return
+            if self.state == 'stopping':
+                self._stop_callbacks.append(done)
+                return
             if self.state != 'recording':
                 threading.Thread(target=done, daemon=True).start()
                 return
             self.state = 'stopping'
+            self._stop_callbacks.append(done)
+            process = self.process
         self.duration = self.elapsed()
 
         def finish():
-            process = self.process
             try:
-                process.send_signal(signal.SIGINT)
-                process.wait(timeout=STOP_TIMEOUT)
+                if process is not None:
+                    process.send_signal(signal.SIGINT)
+                    process.wait(timeout=STOP_TIMEOUT)
             except subprocess.TimeoutExpired:
                 log.warning("gst-launch did not finish in %ss; killing it. Last output:\n%s",
                             STOP_TIMEOUT, '\n'.join(self._stderr[-20:]) or '(none)')
-                process.kill()
-                process.wait()
+                _reap(process)
             except OSError:
                 pass
             # a killed recording keeps every fragment written; finishing makes it a plain MP4
@@ -592,8 +769,11 @@ class Recording:
                 self.state = 'done' if ok else 'failed'
                 if not ok:
                     self.error = error
+                callbacks = list(self._stop_callbacks)
+                self._stop_callbacks.clear()
             self._cleanup()
-            done()
+            for cb in callbacks:
+                cb()
 
         threading.Thread(target=finish, daemon=True).start()
 
@@ -619,11 +799,14 @@ class Recording:
             pass
 
     def _cleanup(self):
-        if self.portal:
-            self.portal.close()
-        if self.stream:
+        with self._lock:
+            portal, self.portal = self.portal, None
+            fd, self._stream_fd = self._stream_fd, None
+        if portal:
+            portal.close()
+        if fd is not None:
             try:
-                os.close(self.stream.fd)
+                os.close(fd)
             except OSError:
                 pass
 
@@ -688,7 +871,7 @@ def self_test_encode(seconds: float = 1.5) -> Dict[str, Any]:
         args = [gst_tool('gst-launch-1.0'), '-e', '-q', *build_pipeline(
             ['videotestsrc', f'num-buffers={frames}', 'pattern=smpte'], crop, encoder,
             [['audiotestsrc', f'num-buffers={buffers}', 'samplesperbuffer=1024']], path,
-            audio_codec(encoder))]
+            audio_codec(encoder), dmabuf=False, scale=True, live=False)]
         try:
             proc = subprocess.run(args, capture_output=True, timeout=60)
             ok = proc.returncode == 0 and os.path.isfile(path) and os.path.getsize(path) > 1000
