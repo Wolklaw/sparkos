@@ -385,7 +385,8 @@ class DaemonSaveIncomplete(unittest.TestCase):
         self.assertTrue(reply.get('incomplete'))
         self.assertEqual(reply.get('missing'), 1)
         self.assertTrue(shown)
-        self.assertIn('incomplete', shown[0][0].lower())
+        from sparkclips.text import t
+        self.assertEqual(shown[0][0], t('notify.saved_incomplete', seconds=2, missing=1))
 
     def test_save_without_hole_is_plain_success(self):
         from unittest import mock

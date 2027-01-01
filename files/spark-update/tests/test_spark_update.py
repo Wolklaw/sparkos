@@ -618,7 +618,7 @@ class SystemRunTests(unittest.TestCase):
         res = updater.update_flatpak('system', runner, self.clock())
         self.assertIsNone(res['ok'])
         self.assertEqual(res['updated'], [])
-        self.assertIn("couldn't check", res['error'].lower())
+        self.assertEqual(res['error'], t('err.flatpak_check'))
         self.assertFalse(updater.apps_up_to_date(
             settings.SystemSettings(True, 'stage', 6, True),
             {'flatpak': res}, {'flatpak': {'ok': True, 'at': self.clock()}}, self.clock()))
@@ -640,7 +640,7 @@ class SystemRunTests(unittest.TestCase):
             self.assertEqual(updater.system_run(self.env, runner=runner, clock=self.clock), 0)
         joined = '\n'.join(logs.output).lower()
         self.assertNotIn('nothing to update', joined)
-        self.assertIn("couldn't check", joined)
+        self.assertIn(t('err.flatpak_check').lower(), joined)
         self.assertIsNone(self.state()['flatpak']['ok'])
 
     def test_not_due_runs_nothing(self):
