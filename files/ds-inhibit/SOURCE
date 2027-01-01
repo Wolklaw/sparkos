@@ -1,7 +1,10 @@
 ds-inhibit, written by Valve (Vicki Pfau) for SteamOS. BSD-2-Clause licence, text in LICENSE
 next to this file.
 
-ds-inhibit and ds-inhibit.service are copied unchanged from Bazzite's ds-inhibit package
+ds-inhibit was rewritten for SparkOS, retaining Valve's controller detection, inhibition, and
+cleanup behavior while replacing pyinotify with a stdlib ctypes wrapper over libc inotify.
+ds-inhibit.service remains based on the Bazzite package. Valve's original BSD-2-Clause license
+and copyright notice are retained in LICENSE and the ds-inhibit script header.
 (0.0.git.7588.352f6387-2.fc45, Universal Blue's COPR), which packages Valve's SteamOS file.
 SHA-256:
   ds-inhibit          c5a4d5d6e792019e5ee93a432efb4833a51917f37bf4c0d91ad1c8919cfe9697

@@ -105,7 +105,7 @@ COPY --from=compositor-build /spark-wl-windows /usr/libexec/spark-wl-windows
 COPY --from=compositor-build /spark-rdp /usr/libexec/spark-rdp
 
 # 4. Packages (build_files/packages.sh lists each one and why): what Bazzite
-#    brought (printing, scanning, ImageMagick, the gaming layer, distrobox, btop, tmux and other
+#    brought (printing, scanning, the gaming layer, distrobox, btop, tmux and other
 #    tools, compilers, ROCm OpenCL, fonts, greenboot, umu-run from Terra for this one package;
 #    docs/fedora-base.md "Package parity") and RPM Fusion free's FFmpeg and Mesa video
 #    decode, so H.264/H.265 play. Then the SparkOS list (Claude Code's

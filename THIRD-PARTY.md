@@ -10,7 +10,7 @@ authors gave them.
 | `files/device-rules/game-devices-udev/` (controller udev rules) | game-devices-udev 1.1 by Fabian Bornschein (codeberg.org/fabiscafe/game-devices-udev), unchanged | MIT, text in [files/device-rules/game-devices-udev/LICENSE](files/device-rules/game-devices-udev/LICENSE) |
 | `files/device-rules/udev-joystick-blacklist/` | udev-joystick-blacklist by denilsonsa (github.com/denilsonsa/udev-joystick-blacklist), unchanged | Public domain |
 | `files/device-rules/oversteer/` (Logitech wheel udev rule) | Oversteer by berarma (github.com/berarma/oversteer), unchanged | GPL-3.0, text in [files/device-rules/oversteer/LICENSE](files/device-rules/oversteer/LICENSE) |
-| `files/ds-inhibit/` (DualShock 4/DualSense touchpad fix) | ds-inhibit by Valve (Vicki Pfau), from SteamOS, as packaged for Bazzite; unchanged | BSD-2-Clause, text in [files/ds-inhibit/LICENSE](files/ds-inhibit/LICENSE) |
+| `files/ds-inhibit/LICENSE` (DualShock 4/DualSense touchpad fix) | Original ds-inhibit by Valve (Vicki Pfau), from SteamOS, as packaged for Bazzite; the current implementation is a SparkOS rewrite using the same behavior | BSD-2-Clause, text in [files/ds-inhibit/LICENSE](files/ds-inhibit/LICENSE); Valve copyright and license headers remain in the rewritten script |
 
 ## In the SparkOS image
 
