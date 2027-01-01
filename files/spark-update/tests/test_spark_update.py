@@ -604,6 +604,45 @@ class SystemRunTests(unittest.TestCase):
             self.assertNotIn('reboot', call)
             self.assertNotIn('--apply', call)
 
+    def test_flatpak_update_ok_but_list_after_fails(self):
+        before, _ = staged_flatpak()
+        lists = iter([(0, before, ''), (1, '', 'flatpak list failed')])
+
+        def runner(cmd, timeout=60, quiet=False):
+            if cmd[:2] == ['flatpak', 'list']:
+                return next(lists)
+            if cmd[:2] == ['flatpak', 'update']:
+                return 0, '', ''
+            return 0, '', ''
+
+        res = updater.update_flatpak('system', runner, self.clock())
+        self.assertIsNone(res['ok'])
+        self.assertEqual(res['updated'], [])
+        self.assertIn("couldn't check", res['error'].lower())
+        self.assertFalse(updater.apps_up_to_date(
+            settings.SystemSettings(True, 'stage', 6, True),
+            {'flatpak': res}, {'flatpak': {'ok': True, 'at': self.clock()}}, self.clock()))
+
+    def test_system_run_logs_when_flatpak_after_list_fails(self):
+        before, _ = staged_flatpak()
+        base = FakeRunner(self.root, stage_to='rpm-ostree-staged.json', flatpak_before=before)
+        list_calls = 0
+
+        def runner(cmd, timeout=60, quiet=False):
+            nonlocal list_calls
+            if cmd[:2] == ['flatpak', 'list']:
+                list_calls += 1
+                if list_calls == 2:
+                    return 1, '', 'boom'
+            return base(cmd, timeout=timeout, quiet=quiet)
+
+        with self.assertLogs('spark-update', level='INFO') as logs:
+            self.assertEqual(updater.system_run(self.env, runner=runner, clock=self.clock), 0)
+        joined = '\n'.join(logs.output).lower()
+        self.assertNotIn('nothing to update', joined)
+        self.assertIn("couldn't check", joined)
+        self.assertIsNone(self.state()['flatpak']['ok'])
+
     def test_not_due_runs_nothing(self):
         run = FakeRunner(self.root)
         updater.save_state(self.env, {'last_check': self.clock.t - 3600, 'result': 'up_to_date'})

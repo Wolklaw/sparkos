@@ -72,6 +72,7 @@ EN = {
     'apps.updated': "{n} updated {when}: {names}",
     'apps.none': "Up to date (checked {when}).",
     'apps.failed': "Couldn't update {when}: {why}.",
+    'apps.unknown': "Couldn't check {when}: {why}.",
     'apps.off': "Flatpak updates are off.",
     'apps.not_yet': "Not updated by Spark Update yet.",
     'apps.yours': "Yours",
@@ -227,6 +228,7 @@ EN = {
 
     # errors from the updater
     'err.no_flatpak': "flatpak isn't available",
+    'err.flatpak_check': "couldn't check which apps were updated",
     'err.no_status': "can't read the system status: {why}",
     'err.no_previous': "there is no previous version on this PC",
     'err.bad_channel': "{channel} isn't a channel (stable or testing)",
@@ -311,6 +313,7 @@ FR = {
     'apps.updated': "{n} mises à jour {when} : {names}",
     'apps.none': "À jour (vérifié {when}).",
     'apps.failed': "Mise à jour impossible {when} : {why}.",
+    'apps.unknown': "Vérification impossible {when} : {why}.",
     'apps.off': "Les mises à jour Flatpak sont désactivées.",
     'apps.not_yet': "Pas encore mises à jour par Spark Update.",
     'apps.yours': "Les vôtres",
@@ -477,6 +480,7 @@ FR = {
 
     # errors from the updater
     'err.no_flatpak': "flatpak n'est pas disponible",
+    'err.flatpak_check': "impossible de vérifier quelles applications ont été mises à jour",
     'err.no_status': "impossible de lire l'état du système : {why}",
     'err.no_previous': "il n'y a pas de version précédente sur ce PC",
     'err.bad_channel': "{channel} n'est pas un canal (stable ou testing)",

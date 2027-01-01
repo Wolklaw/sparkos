@@ -444,17 +444,24 @@ class Service:
             folder = os.path.join(clips_dir(), name)
             dst = unique_path(folder, f"{name} {stamp()}", '.mp4')
             started = time.monotonic()
-            clipfile.save_clip([p.path for p in chosen], dst, folder)
+            missing = clipfile.save_clip([p.path for p in chosen], dst, folder)
             info = clipfile.probe(dst)
             seconds = int(round(info['duration'])) or len(chosen)
-            log.info("saved %s (%s s) in %.1f s", dst, seconds, time.monotonic() - started)
+            if missing:
+                log.warning("saved %s (%s s) in %.1f s, incomplete (%d piece(s) missing)",
+                            dst, seconds, time.monotonic() - started, len(missing))
+            else:
+                log.info("saved %s (%s s) in %.1f s", dst, seconds, time.monotonic() - started)
         except (clipfile.ClipError, OSError) as exc:
             log.warning("save failed: %s", exc)
             return {'ok': False, 'problem': 'save_failed', 'detail': str(exc)}
         finally:
             with self.lock:
                 self.saving -= 1
-        clip = {'path': dst, 'seconds': seconds, 'game': name, 'at': time.time()}
+        clip: Dict[str, Any] = {'path': dst, 'seconds': seconds, 'game': name, 'at': time.time()}
+        if missing:
+            clip['incomplete'] = True
+            clip['missing'] = len(missing)
         with self.lock:
             self.last_clip = clip
         self._tell_saved(clip)
@@ -464,7 +471,9 @@ class Service:
         if self.notifier is None:
             return
         try:
-            number = self.notifier.show(t('notify.saved', seconds=clip['seconds']),
+            title = (t('notify.saved_incomplete', seconds=clip['seconds'], missing=clip['missing'])
+                     if clip.get('incomplete') else t('notify.saved', seconds=clip['seconds']))
+            number = self.notifier.show(title,
                                         os.path.basename(clip['path']),
                                         [('open', t('notify.open')),
                                          ('folder', t('notify.folder'))])

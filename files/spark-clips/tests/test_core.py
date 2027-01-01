@@ -295,5 +295,116 @@ class RenumberMatchesPacketByPacket(unittest.TestCase):
                     self.stream(rng, 1, [300])])
 
 
+class JoinPieces(unittest.TestCase):
+    def setUp(self):
+        testenv.reset()
+        self.folder = core.buffer_dir()
+        self.joined = os.path.join(self.folder, 'joined.ts')
+
+    def _write(self, name, data=None):
+        path = os.path.join(self.folder, name)
+        with open(path, 'wb') as f:
+            f.write(data if data is not None else ts_packet(256, 0) * 6)
+        return path
+
+    def test_leading_rotated_piece_is_not_a_hole(self):
+        gone = os.path.join(self.folder, 'piece-00000001.ts')
+        p2 = self._write('piece-00000002.ts')
+        p3 = self._write('piece-00000003.ts')
+        missing = []
+        total = clipfile.join_pieces([gone, p2, p3], self.joined, missing)
+        self.assertEqual(total, 188 * 12)
+        self.assertEqual(missing, [])
+
+    def test_middle_missing_piece_is_reported_and_rest_kept(self):
+        p1 = self._write('piece-00000001.ts')
+        gone = os.path.join(self.folder, 'piece-00000002.ts')
+        p3 = self._write('piece-00000003.ts')
+        missing = []
+        total = clipfile.join_pieces([p1, gone, p3], self.joined, missing)
+        self.assertEqual(total, 188 * 12)
+        self.assertEqual(missing, [gone])
+
+    def test_trailing_missing_piece_is_reported(self):
+        p1 = self._write('piece-00000001.ts')
+        gone = os.path.join(self.folder, 'piece-00000002.ts')
+        missing = []
+        total = clipfile.join_pieces([p1, gone], self.joined, missing)
+        self.assertEqual(total, 188 * 6)
+        self.assertEqual(missing, [gone])
+
+    def test_unreadable_leading_piece_is_reported(self):
+        from unittest import mock
+        p1 = self._write('piece-00000001.ts')
+        p2 = self._write('piece-00000002.ts')
+        real_open = open
+
+        def fake_open(path, *args, **kw):
+            if path == p1 and 'rb' in args:
+                raise PermissionError("denied")
+            return real_open(path, *args, **kw)
+
+        missing = []
+        with mock.patch('builtins.open', side_effect=fake_open):
+            total = clipfile.join_pieces([p1, p2], self.joined, missing)
+        self.assertEqual(total, 188 * 6)
+        self.assertEqual(missing, [p1])
+
+
+class DaemonSaveIncomplete(unittest.TestCase):
+    def setUp(self):
+        testenv.reset()
+        self.folder = core.buffer_dir()
+        for i in (1, 2, 3):
+            path = os.path.join(self.folder, buffer.PATTERN % i)
+            with open(path, 'wb') as f:
+                f.write(ts_packet(256, 0) * 6)
+
+    def _service(self, notifier=None):
+        from sparkclips import daemon
+        svc = daemon.Service(notifier=notifier, probe=lambda: None)
+        svc.state = 'recording'
+        svc.proc = object()
+        return svc
+
+    def test_save_with_hole_reports_incomplete_and_keeps_clip(self):
+        from unittest import mock
+        shown = []
+
+        class Note:
+            def show(self, title, body, actions):
+                shown.append((title, body))
+                return 1
+
+        svc = self._service(notifier=Note())
+        missing_path = os.path.join(self.folder, buffer.PATTERN % 2)
+        with mock.patch.object(clipfile, 'save_clip', return_value=[missing_path]), \
+                mock.patch.object(clipfile, 'probe', return_value={'duration': 2.0}):
+            reply = svc.save()
+        self.assertTrue(reply['ok'])
+        self.assertTrue(reply.get('incomplete'))
+        self.assertEqual(reply.get('missing'), 1)
+        self.assertTrue(shown)
+        self.assertIn('incomplete', shown[0][0].lower())
+
+    def test_save_without_hole_is_plain_success(self):
+        from unittest import mock
+        shown = []
+
+        class Note:
+            def show(self, title, body, actions):
+                shown.append((title, body))
+                return 1
+
+        svc = self._service(notifier=Note())
+        with mock.patch.object(clipfile, 'save_clip', return_value=[]), \
+                mock.patch.object(clipfile, 'probe', return_value={'duration': 2.0}):
+            reply = svc.save()
+        self.assertTrue(reply['ok'])
+        self.assertNotIn('incomplete', reply)
+        self.assertTrue(shown)
+        self.assertNotIn('incomplete', shown[0][0].lower())
+
+
 if __name__ == '__main__':
     unittest.main()

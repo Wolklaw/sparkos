@@ -199,12 +199,18 @@ def update_flatpak(scope: str, runner: Runner, now: float) -> Dict[str, Any]:
         return {'ok': None, 'at': now, 'updated': [], 'error': t('err.no_flatpak')}
     code, out, err = runner(['flatpak', 'update', f'--{scope}', '--noninteractive', '-y'],
                             timeout=2 * 3600)
-    after = flatpak_apps(scope, runner) or {}
-    updated = sorted(a for a, commit in after.items() if a in before and before[a] != commit)
-    result = {'ok': code == 0, 'at': now, 'updated': updated, 'count': len(after)}
+    after = flatpak_apps(scope, runner)
     if code != 0:
-        result['error'] = _first_error(out, err, code)
-    return result
+        updated = (sorted(a for a, commit in after.items() if a in before and before[a] != commit)
+                   if after is not None else [])
+        return {'ok': False, 'at': now, 'updated': updated,
+                'count': len(after) if after is not None else None,
+                'error': _first_error(out, err, code)}
+    if after is None:
+        return {'ok': None, 'at': now, 'updated': [], 'count': None,
+                'error': t('err.flatpak_check')}
+    updated = sorted(a for a, commit in after.items() if a in before and before[a] != commit)
+    return {'ok': True, 'at': now, 'updated': updated, 'count': len(after)}
 
 
 # ─── The system run (root) ────────────────────────────────────

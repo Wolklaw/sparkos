@@ -261,9 +261,14 @@ def _renumber_slow(data: bytearray, last: Dict[int, int]) -> None:
         last[pid] = cc
 
 
-def join_pieces(paths: List[str], joined: str) -> int:
-    """MPEG-TS pieces joined into one stream (counters renumbered). Returns the bytes."""
+def join_pieces(paths: List[str], joined: str,
+                missing: Optional[List[str]] = None) -> int:
+    """MPEG-TS pieces joined into one stream (counters renumbered). Returns the bytes.
+    If `missing` is given, append paths that were unreadable or left a hole (a leading
+    piece removed by ring-buffer rotation with ENOENT before any piece is read is only
+    logged)."""
     total = 0
+    seen = False
     last: Dict[int, int] = {}
     with open(joined, 'wb') as out:
         for path in paths:
@@ -272,19 +277,24 @@ def join_pieces(paths: List[str], joined: str) -> int:
                     data = bytearray(f.read())
             except OSError as exc:
                 log.warning("piece %s lost while saving: %s", path, exc)
+                if missing is not None and (seen or not isinstance(exc, FileNotFoundError)):
+                    missing.append(path)
                 continue
+            seen = True
             _renumber(data, last)
             out.write(data)
             total += len(data)
     return total
 
 
-def save_clip(paths: List[str], dst: str, scratch: str, timeout: float = 120.0) -> None:
-    """Pieces in, MP4 out, no re-encoding. `scratch` is a folder for the joined stream."""
+def save_clip(paths: List[str], dst: str, scratch: str, timeout: float = 120.0) -> List[str]:
+    """Pieces in, MP4 out, no re-encoding. `scratch` is a folder for the joined stream.
+    Returns paths that were unreadable or left a hole in the saved clip."""
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     joined = os.path.join(scratch, f'join-{os.getpid()}-{int(time.time() * 1000)}.ts')
+    missing: List[str] = []
     try:
-        if join_pieces(paths, joined) < 1000:
+        if join_pieces(paths, joined, missing) < 1000:
             raise ClipError("the buffer is empty")
         _run_remux(joined, dst, 'tsdemux', timeout)
     finally:
@@ -292,6 +302,7 @@ def save_clip(paths: List[str], dst: str, scratch: str, timeout: float = 120.0) 
             os.remove(joined)
         except OSError:
             pass
+    return missing
 
 
 def trim_clip(src: str, dst: str, start: float, end: float, timeout: float = 120.0) -> None:

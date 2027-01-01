@@ -726,6 +726,9 @@ class App:
                 elif result.get('ok') is False:
                     parts.append(f"{label}: " + t('apps.failed', when=core.when(result.get('at')),
                                                   why=explain(result.get('error'))))
+                elif result.get('ok') is None:
+                    parts.append(f"{label}: " + t('apps.unknown', when=core.when(result.get('at')),
+                                                  why=explain(result.get('error'))))
                 elif result.get('updated'):
                     parts.append(f"{label}: " + t('apps.updated', n=len(result['updated']),
                                                   when=core.when(result.get('at')),

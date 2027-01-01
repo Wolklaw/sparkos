@@ -62,6 +62,8 @@ def cmd_save() -> int:
         return EXIT_NO_SERVICE
     if reply.get('ok'):
         print(reply['path'])
+        if reply.get('incomplete'):
+            print(t('cli.saved_incomplete', missing=reply.get('missing', 0)), file=sys.stderr)
         return EXIT_OK
     print(t('problem.' + reply.get('problem', 'save_failed'), detail=reply.get('detail') or ''),
           file=sys.stderr)
