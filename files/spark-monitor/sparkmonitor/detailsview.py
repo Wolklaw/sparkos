@@ -145,10 +145,16 @@ class DetailsView(tk.Frame):
                                        t('end.confirm', name=p.comm, pid=p.pid),
                                        icon='warning', default='no', parent=self.app.root):
                 return
-        pids = sampler.children(p.pid) if tree else [p.pid]
+        pids = sampler.children(p.pid, skip_protected=True) if tree else [p.pid]
         name = f"{p.comm} ({p.pid})"
-        self.app.end_processes(name, pids,
-                               more=(lambda: sampler.children(p.pid)) if tree else None)
+        self.app.end_processes(
+            name, pids,
+            more=(lambda: sampler.children(p.pid, skip_protected=True)) if tree else None,
+            tree=tree,
+            starts=sampler.pid_starts(pids),
+            protected=sampler.protected_pid,
+            cross_apps=tree,
+        )
 
     def select_pid(self, pid: int) -> bool:
         iid = str(pid)

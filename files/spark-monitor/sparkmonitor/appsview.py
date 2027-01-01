@@ -262,7 +262,15 @@ class AppsView(tk.Frame):
                 self.app.glitch.now(self.app.title, strong=True)
             return
         key = g.key
-        self.app.end_processes(g.name, g.pids, more=lambda: self.app.procs.group_pids(key))
+        self.app.end_processes(
+            g.name, g.pids,
+            more=lambda: self.app.procs.group_pids(key),
+            tree=True,
+            cgroup=g.cgroup or None,
+            starts=self.app.procs.pid_starts(g.pids),
+            protected=self.app.procs.protected_pid,
+            exclude=lambda pid: self.app.procs.pid_in_other_group(pid, key),
+        )
 
     def key_select_first(self) -> None:
         apps = self.tree.get_children(self.sections[APP]) or \

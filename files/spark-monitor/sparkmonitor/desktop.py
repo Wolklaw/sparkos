@@ -68,6 +68,18 @@ class DesktopIndex:
         self.dirs = [os.path.join(d, 'applications') for d in [src.data_home] + src.data_dirs]
         self.langs = languages()
         self._cache: Dict[str, Optional[Entry]] = {}
+        self._by_comm: Optional[Dict[str, Entry]] = None
+
+    def _load(self, desktop_id: str, path: str) -> Optional[Entry]:
+        keys = parse_desktop(read_text(path) or '')
+        if not keys:
+            return None
+        return Entry(id=desktop_id, path=path,
+                     name=localized(keys, 'Name', self.langs) or desktop_id,
+                     icon=keys.get('Icon') or None,
+                     no_display=keys.get('NoDisplay', '').lower() == 'true'
+                     or keys.get('Hidden', '').lower() == 'true',
+                     keys=keys)
 
     def lookup(self, desktop_id: Optional[str]) -> Optional[Entry]:
         if not desktop_id:
@@ -86,20 +98,48 @@ class DesktopIndex:
                     path = os.path.join(d, cand.replace('-', '/', 1) + '.desktop')
                     if '-' not in cand or not os.path.isfile(path):
                         continue
-                keys = parse_desktop(read_text(path) or '')
-                if not keys:
-                    continue
-                found = Entry(id=cand, path=path,
-                              name=localized(keys, 'Name', self.langs) or cand,
-                              icon=keys.get('Icon') or None,
-                              no_display=keys.get('NoDisplay', '').lower() == 'true'
-                              or keys.get('Hidden', '').lower() == 'true',
-                              keys=keys)
-                break
+                found = self._load(cand, path)
+                if found:
+                    break
             if found:
                 break
         self._cache[desktop_id] = found
         return found
+
+    def lookup_comm(self, comm: Optional[str]) -> Optional[Entry]:
+        """Find a visible desktop entry for a process comm (handles reverse-DNS IDs like
+        org.mozilla.firefox.desktop and Exec= basenames)."""
+        if not comm:
+            return None
+        direct = self.lookup(comm)
+        if direct and not direct.no_display:
+            return direct
+        if self._by_comm is None:
+            by_comm: Dict[str, Entry] = {}
+            for d in self.dirs:
+                try:
+                    names = sorted(os.listdir(d))
+                except OSError:
+                    continue
+                for name in names:
+                    if not name.endswith('.desktop'):
+                        continue
+                    did = name[:-8]
+                    entry = self._cache.get(did)
+                    if entry is None:
+                        entry = self._load(did, os.path.join(d, name))
+                    if not entry or entry.no_display:
+                        continue
+                    tail = did.rsplit('.', 1)[-1].lower()
+                    by_comm.setdefault(tail, entry)
+                    exec_val = entry.keys.get('Exec', '').strip()
+                    if exec_val:
+                        tok = exec_val.split()[0].strip('"\'')
+                        exe = os.path.basename(tok).lower()
+                        if exe:
+                            by_comm.setdefault(exe, entry)
+            self._by_comm = by_comm
+        return self._by_comm.get(comm.lower())
 
 
 ICON_SIZES = (32, 24, 48, 22, 64, 16, 128, 256)
