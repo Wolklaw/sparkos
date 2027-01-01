@@ -26,6 +26,7 @@ from the game's folder, and stops when that is gone. It reads /proc only; nothin
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -35,7 +36,7 @@ from urllib.parse import quote
 
 from . import (BOTTLES_FLATPAK, LUTRIS_FLATPAK, MINECRAFT_FLATPAK, PRISM_FLATPAK,
                STEAM_FLATPAK)
-from .core import Game, data_dir, log, read_json, setup_logging, write_json
+from .core import Game, data_dir, home, log, read_json, setup_logging, state_dir, write_json
 
 try:
     import fcntl
@@ -46,6 +47,8 @@ ENTRY = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MIN_SESSION = 30          # seconds; shorter runs (a crash at start) aren't counted
 POLL = 10.0               # seconds between looks at /proc while a launcher game runs
 APPEAR = 600.0            # how long to wait for a launcher game to show up (Steam may update it)
+STEAM_RETRY_WAIT = 45.0   # seconds without Steam log activity before resending
+STEAM_MAX_RETRIES = 2     # resend at most twice (3 attempts total)
 
 
 class LaunchError(Exception):
@@ -66,6 +69,7 @@ class Plan:
     pre: List[Dict[str, Any]] = field(default_factory=list)    # {argv, env}: run before (cloud saves)
     post: List[Dict[str, Any]] = field(default_factory=list)   # ... and after the game ends
     session: Dict[str, Any] = field(default_factory=dict)      # an added launcher: screens.keep
+    steam: Dict[str, Any] = field(default_factory=dict)        # installed Steam game: retry watch
 
 
 def steam_paste_line(mangohud: bool, gamemode: bool) -> str:
@@ -86,7 +90,8 @@ def plan(game: Game, options: Optional[Dict[str, Any]] = None,
     if game.source == 'steam':
         # owned but not installed: Steam's install dialog (it starts the game after)
         verb = 'rungameid' if game.installed else 'install'
-        url = f'steam://{verb}/{info.get("appid") or game.store_id}'
+        appid = str(info.get('appid') or game.store_id or '')
+        url = f'steam://{verb}/{appid}'
         if info.get('flatpak'):
             if not which('flatpak'):
                 raise LaunchError('missing_program', 'flatpak')
@@ -97,7 +102,8 @@ def plan(game: Game, options: Optional[Dict[str, Any]] = None,
             argv = ['xdg-open', url]
         else:
             raise LaunchError('missing_program', 'steam')
-        return Plan(argv, watch_dir=game.install_dir)
+        steam_info = {'appid': appid, 'flatpak': bool(info.get('flatpak'))} if (game.installed and appid) else {}
+        return Plan(argv, watch_dir=game.install_dir, steam=steam_info)
 
     if game.launcher == 'spark':          # Epic, GOG, Amazon and added launchers (stores.py)
         from . import stores
@@ -210,7 +216,7 @@ def start(game: Game, options: Optional[Dict[str, Any]] = None,
         os.makedirs(p.env['WINEPREFIX'], exist_ok=True)
     spec = {'key': game.key, 'title': game.title, 'argv': p.argv, 'env': p.env, 'cwd': p.cwd,
             'wait': p.wait, 'watch_dir': p.watch_dir, 'pre': p.pre, 'post': p.post,
-            'session': p.session}
+            'session': p.session, 'steam': p.steam}
     # Store games carry a sign-in token in their arguments: log the program only.
     log.info("starting %s: %s", game.key, os.path.basename(p.argv[0]) if p.argv else '')
     try:
@@ -222,6 +228,23 @@ def start(game: Game, options: Optional[Dict[str, Any]] = None,
 
 
 # ─── Watching a game (the --track helper) ─────────────────────
+
+def _is_track_helper(cmdline: bytes) -> bool:
+    """True for a spark-games --track helper process (its JSON arg holds watch_dir)."""
+    args = cmdline.split(b'\0')
+    try:
+        idx = args.index(b'--track')
+    except ValueError:
+        return False
+    return any(
+        os.path.basename(a) in (b'spark_games.py', b'spark-games') or b'sparkgames' in a
+        for a in args[:idx]
+    )
+
+
+def _matches_folder(cmdline: bytes, needle: bytes) -> bool:
+    return needle in cmdline and not _is_track_helper(cmdline)
+
 
 def _find_running(folder: str, proc: str, skip: Optional[set]) -> Optional[str]:
     """The pid (as text) of a process whose command line points into this folder."""
@@ -236,7 +259,7 @@ def _find_running(folder: str, proc: str, skip: Optional[set]) -> Optional[str]:
     for pid in pids:
         try:
             with open(os.path.join(proc, pid, 'cmdline'), 'rb') as f:
-                if needle in f.read():
+                if _matches_folder(f.read(), needle):
                     return pid
         except OSError:
             continue
@@ -260,14 +283,128 @@ class RunningFrom:
 
     def __call__(self) -> bool:
         if self.pid is not None:
+            needle = os.path.normpath(self.folder).encode('utf-8', 'surrogateescape')
             try:
                 with open(os.path.join(self.proc, self.pid, 'cmdline'), 'rb') as f:
-                    if os.path.normpath(self.folder).encode('utf-8', 'surrogateescape') in f.read():
+                    if _matches_folder(f.read(), needle):
                         return True
             except OSError:
                 pass
         self.pid = _find_running(self.folder, self.proc, self.skip)
         return self.pid is not None
+
+
+# ─── Steam launch retry and helper-to-app notice ─────────────
+
+def steam_running(proc: str = '/proc', skip: Optional[set] = None) -> bool:
+    """Whether Steam itself is already running (native or Flatpak)."""
+    if not os.path.isdir(proc):
+        return False
+    skip = skip or set()
+    try:
+        pids = [p for p in os.listdir(proc) if p.isdigit() and p not in skip]
+    except OSError:
+        return False
+    for pid in pids:
+        try:
+            with open(os.path.join(proc, pid, 'cmdline'), 'rb') as f:
+                cmdline = f.read()
+        except OSError:
+            continue
+        if not cmdline or _is_track_helper(cmdline):
+            continue
+        arg0 = cmdline.split(b'\0', 1)[0]
+        if os.path.basename(arg0) in (b'steam', b'steamwebhelper'):
+            return True
+    return False
+
+
+def steam_console_log(flatpak: bool, home_dir: Optional[str] = None) -> Optional[str]:
+    """Path to Steam's logs/console_log.txt, or None if not found."""
+    base = home() if home_dir is None else home_dir
+    if flatpak:
+        candidates = (
+            os.path.join(base, '.var', 'app', STEAM_FLATPAK, '.local', 'share', 'Steam'),
+            os.path.join(base, '.var', 'app', STEAM_FLATPAK, 'data', 'Steam'),
+        )
+    else:
+        candidates = (
+            os.path.join(base, '.local', 'share', 'Steam'),
+            os.path.join(base, '.steam', 'steam'),
+            os.path.join(base, '.steam', 'root'),
+        )
+    for root in candidates:
+        path = os.path.join(root, 'logs', 'console_log.txt')
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def steam_log_seen(path: str, offset: int, appid: str) -> bool:
+    """Whether Steam's console_log.txt shows a launch action for appid after byte offset."""
+    if not path or not appid:
+        return False
+    try:
+        size = os.path.getsize(path)
+        start = 0 if size < offset else offset
+        with open(path, 'rb') as f:
+            f.seek(start)
+            text = f.read().decode('utf-8', 'replace')
+    except OSError:
+        return False
+    action = f'GameAction [AppID {appid},'
+    url_re = re.compile(rf'(?<!\d){re.escape(appid)}(?!\d)')
+    for line in text.splitlines():
+        if action in line:
+            return True
+        if 'ExecuteSteamURL' in line and url_re.search(line):
+            return True
+    return False
+
+
+def notice_path() -> str:
+    return os.path.join(state_dir(), 'launch-notice.json')
+
+
+def write_notice(key: str, text: str, now: Optional[float] = None) -> None:
+    """Leave a message for the Spark Games window to show, if it is still open."""
+    write_json(notice_path(), {
+        'key': key, 'text': text, 'at': int(time.time() if now is None else now),
+    })
+
+
+def consume_notice(max_age: float = 300.0, now: Optional[float] = None) -> Optional[str]:
+    """Read and remove a pending notice from a --track helper, if any and not stale."""
+    path = notice_path()
+    data = read_json(path, None)
+    if data is None:
+        return None
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    if not isinstance(data, dict):
+        return None
+    text = str(data.get('text') or '').strip()
+    if not text:
+        return None
+    at = data.get('at')
+    cur = time.time() if now is None else now
+    if isinstance(at, (int, float)) and cur - at > max_age:
+        return None
+    return text
+
+
+def notify_user(text: str, key: str = '') -> None:
+    """Surface a message from the --track helper: write the notice file for the open window
+    and send a desktop notification in case the window was minimized or closed."""
+    write_notice(key, text)
+    try:
+        subprocess.Popen(['notify-send', '-a', 'Spark Games', '-i', 'spark-games',
+                          'Spark Games', text], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        pass
 
 
 def _hooks(hooks: Optional[List[Dict[str, Any]]], base_env: Dict[str, str],
@@ -288,11 +425,31 @@ def _hooks(hooks: Optional[List[Dict[str, Any]]], base_env: Dict[str, str],
 
 def track(spec: Dict[str, Any], proc: str = '/proc', poll: float = POLL, appear: float = APPEAR,
           clock: Callable[[], float] = time.time,
-          sleep: Callable[[float], None] = time.sleep) -> Optional[Dict[str, Any]]:
+          sleep: Callable[[float], None] = time.sleep,
+          steam_log: Optional[str] = None,
+          steam_wait: float = STEAM_RETRY_WAIT,
+          steam_retries: int = STEAM_MAX_RETRIES,
+          tell: Optional[Callable[[str], None]] = None) -> Optional[Dict[str, Any]]:
     """Start the game, wait for it to end, and record the session. Returns the session."""
     env = dict(os.environ)
     env.update(spec.get('env') or {})
     _hooks(spec.get('pre'), env)
+    steam_info = spec.get('steam') if isinstance(spec.get('steam'), dict) else {}
+    appid = str(steam_info.get('appid') or '')
+    steam_watch = False
+    log_path = ''
+    log_offset = 0
+    if appid and not spec.get('wait') and not spec.get('session') and spec.get('watch_dir'):
+        if steam_running(proc, skip={str(os.getpid())}):
+            found_log = (steam_console_log(bool(steam_info.get('flatpak')))
+                         if steam_log is None else steam_log)
+            if found_log:
+                try:
+                    log_offset = os.path.getsize(found_log)
+                    log_path = found_log
+                    steam_watch = True
+                except OSError:
+                    pass
     start_time = clock()
     try:
         child = subprocess.Popen(spec['argv'], env=env, cwd=spec.get('cwd') or None,
@@ -321,13 +478,45 @@ def track(spec: Dict[str, Any], proc: str = '/proc', poll: float = POLL, appear:
             return None                          # nothing to watch (Battle.net and the other
                                                  # added launchers): don't scan /proc for 10 min
         skip = {str(os.getpid()), str(child.pid)}
+        children = [child]
+        attempt = 1
+        sent_at = start_time
         seen_at = None
         running = RunningFrom(folder, proc, skip)
         while seen_at is None and clock() - start_time < appear:
             sleep(poll)
-            child.poll()                         # reap the launcher command when it returns
+            for c in children:
+                c.poll()                         # reap launcher commands when they return
             if running():
                 seen_at = clock()
+                break
+            if steam_watch:
+                if steam_log_seen(log_path, log_offset, appid):
+                    steam_watch = False
+                elif clock() - sent_at >= steam_wait:
+                    ts = time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(clock()))
+                    log.warning("steam launch miss: time=%s appid=%s attempt=%d/%d",
+                                ts, appid, attempt, steam_retries + 1)
+                    if attempt <= steam_retries:
+                        try:
+                            again_child = subprocess.Popen(
+                                spec['argv'], env=env, cwd=spec.get('cwd') or None,
+                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+                            skip.add(str(again_child.pid))
+                            children.append(again_child)
+                        except OSError as exc:
+                            log.warning("could not resend %s: %s", spec.get('key'), exc)
+                        attempt += 1
+                        sent_at = clock()
+                    else:
+                        steam_watch = False
+                        from .strings import tr
+                        msg = tr('steam_no_response')
+                        if tell is not None:
+                            tell(msg)
+                        else:
+                            notify_user(msg, str(spec.get('key') or ''))
         if seen_at is None:
             return None                          # never started, or nothing to watch
         start_time = seen_at                     # loading and updates don't count
@@ -335,7 +524,8 @@ def track(spec: Dict[str, Any], proc: str = '/proc', poll: float = POLL, appear:
         misses = 0
         while misses < 2:                         # two empty looks in a row: it has ended
             sleep(poll)
-            child.poll()
+            for c in children:
+                c.poll()
             if running():
                 end, misses = clock(), 0
             else:

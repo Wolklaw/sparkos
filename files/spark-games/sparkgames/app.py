@@ -119,6 +119,8 @@ class App:
         self._busy = 0
         self._pump_id: Optional[str] = None
         self._status_id: Optional[str] = None
+        self._notice_id: Optional[str] = None
+        self._notice_until: float = 0.0
         self.view = None
         self.big = None                  # the big screen, while it is open
         self._windowed_geometry: Optional[str] = None
@@ -562,11 +564,28 @@ class App:
     def _play_started(self, game: Game):
         self.set_status(tr('starting', title=game.title.upper())[:60])
         self.glitch.now(self.title, self.mark, strong=True)
+        if game.source == 'steam' and game.installed:
+            self._watch_launch_notice()
         after = self.settings.get('after_launch', 'stay')
         if after == 'minimize':
             self.root.after(800, self.root.iconify)
         elif after == 'close':
             self.root.after(800, self._on_close)
+
+    def _watch_launch_notice(self):
+        self._notice_until = time.monotonic() + 180.0
+        if self._notice_id is None:
+            self._notice_id = self.root.after(2000, self._poll_launch_notice)
+
+    def _poll_launch_notice(self):
+        self._notice_id = None
+        text = launch.consume_notice()
+        if text:
+            self.set_status(text, 'gold', hold_ms=10000)
+            self.glitch.now(self.title, strong=True)
+            return
+        if time.monotonic() < self._notice_until:
+            self._notice_id = self.root.after(2000, self._poll_launch_notice)
 
     # the stores: owned lists and taking over Heroic's installs
     def refresh_owned(self, force: bool = False):
@@ -673,6 +692,9 @@ class App:
         return None
 
     def _on_close(self):
+        if self._notice_id:
+            self.root.after_cancel(self._notice_id)
+            self._notice_id = None
         if self.big is not None:
             if self._windowed_geometry:
                 self.settings["geometry"] = self._windowed_geometry
