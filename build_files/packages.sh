@@ -2,7 +2,7 @@
 # Containerfile step 4: packages, on Fedora's atomic desktop base (base-atomic: no desktop).
 #
 # First what Fedora Kinoite brought when SparkOS was built on it (2026-11-23 to 2026-11-26)
-# that SparkOS uses, then what Bazzite brought before that (ImageMagick, printing, scanning, the
+# that SparkOS uses, then what Bazzite brought before that (printing, scanning, the
 # gaming layer, device rules, everyday tools, umu-run, tuning), and full video playback from
 # RPM Fusion free. Then SparkOS's own list.
 set -euo pipefail
@@ -25,7 +25,7 @@ dnf -y upgrade --exclude='kernel*'
 #   with two GPUs), bolt (Thunderbolt), fprintd and fprintd-pam (fingerprint readers),
 #   udev-hid-bpf (fixes for odd mice and tablets), bluez-obexd (Bluetooth file transfer)
 # - xdg-user-dirs: creates Documents, Pictures, Downloads... at first sign-in
-# - smartmontools and parted: Spark Disks (drive health, partitions)
+# - smartmontools: Spark Disks (drive health)
 # - NetworkManager-openvpn and NetworkManager-openconnect: Spark Settings' VPN connections
 # - glx-utils: glxinfo for `spark info` and Spark Monitor; openssl: Spark Link's pairing keys
 # - fonts: Noto Sans, Serif and Mono (the fallbacks every app expects), Hack (the mono font in
@@ -33,19 +33,18 @@ dnf -y upgrade --exclude='kernel*'
 #   cursors are SparkOS's own, drawn at build time by sparkos-icons.sh)
 dnf_install \
   tuned tuned-ppd iio-sensor-proxy switcheroo-control bolt fprintd fprintd-pam \
-  udev-hid-bpf bluez-obexd xdg-user-dirs smartmontools parted \
+  udev-hid-bpf bluez-obexd xdg-user-dirs smartmontools \
   NetworkManager-openvpn NetworkManager-openconnect glx-utils openssl \
   google-noto-sans-fonts google-noto-serif-fonts google-noto-sans-mono-fonts \
   source-foundry-hack-fonts breeze-icon-theme
 
 # What Bazzite brought that SparkOS's scripts and the boot test use, from Fedora's own
-# repositories: ImageMagick (sparkos-theme.sh draws the wallpaper and boot splash), printing, scanning, libratbag (gaming mice), the gaming layer (gamescope, MangoHud,
+# repositories: printing, scanning, libratbag (gaming mice), the gaming layer (gamescope, MangoHud,
 # GameMode), vulkaninfo/vainfo to check the drivers, and xdg-terminal-exec (how apps open the default
 # terminal, Spark Terminal).
 # fuse-sshfs and rclone: Spark Files' network places (sshfs for sftp, rclone for smb and Google
 # Drive); user mounts through fusermount3, no root and no KIO.
 dnf_install \
-  ImageMagick \
   cups-browsed ipp-usb \
   sane-airscan sane-backends-drivers-scanners \
   libratbag-ratbagd \
@@ -117,15 +116,15 @@ dnf_install distrobox btop lm_sensors tmux fzf cabextract
 # Font symbols, ls-iommu, ...). About 680 MiB in all, 220 of it the compilers, 146 ROCm.
 # - command-line tools: nvtop (GPU use), fish, just, vim, squashfs-tools, duf, glow, gum, f3
 #   (fake USB stick check), evtest, lshw, powerstat, stress-ng, usbip, v4l-utils (webcams),
-#   wmctrl, xdotool, ydotool, xwininfo, wlr-randr, tcpdump, traceroute, ncurses-term (fish's
-#   terminal list), lzip, unrar, 7zip-standalone (7za), icoutils (Windows icons, for game
-#   shortcuts), mtools, symlinks, msedit, libinput-utils, libimobiledevice-utils (iPhones),
+#   wmctrl, xdotool, ydotool, xwininfo, tcpdump, traceroute, ncurses-term (fish's
+#   terminal list), lzip, unrar, 7zip-standalone (7za), mtools, symlinks, msedit, libinput-utils,
+#   libimobiledevice-utils (iPhones),
 #   libbluray-utils, sbsigntools and grub2-tools-extra (boot files), udica, python3-pip
 # - yad and zenity: the dialogs winetricks, Proton tools and scripts open
 dnf_install \
   nvtop fish just vim-enhanced squashfs-tools duf glow gum f3 evtest lshw powerstat \
-  stress-ng usbip v4l-utils wmctrl xdotool ydotool xwininfo wlr-randr tcpdump traceroute \
-  ncurses-term lzip unrar 7zip-standalone icoutils mtools symlinks msedit libinput-utils \
+  stress-ng usbip v4l-utils wmctrl xdotool ydotool xwininfo tcpdump traceroute \
+  ncurses-term lzip unrar 7zip-standalone mtools symlinks msedit libinput-utils \
   libimobiledevice-utils libbluray-utils sbsigntools grub2-tools-extra udica python3-pip \
   yad zenity
 # - unrar: Fedora's `unrar` is unrar-free 0.3, which can't decrypt RAR, so password-protected
@@ -153,12 +152,12 @@ dnf_install \
 # - security keys: sign in or sudo with a YubiKey or other U2F key, and YubiKey's manager
 dnf_install pam-u2f pamu2fcfg pam_yubico yubikey-manager
 # - desktop: xdg-native-messaging-proxy (browser extensions talking to apps, for Flatpak
-#   browsers), flatpak-spawn, dbus-x11 (dbus-launch for older apps), gvfs (trash, network
+#   browsers), flatpak-spawn, gvfs (trash, network
 #   folders and phones in GTK apps), wsdd (Windows network discovery), openxr (VR runtime
 #   loader), libFAudio, libnsl and libxcrypt-compat (older games and Linux programs),
 #   bluez-cups (Bluetooth printers)
 dnf_install \
-  xdg-native-messaging-proxy flatpak-spawn dbus-x11 gvfs wsdd openxr libFAudio libnsl \
+  xdg-native-messaging-proxy flatpak-spawn gvfs wsdd openxr libFAudio libnsl \
   libxcrypt-compat bluez-cups
 # - sound: alsa-firmware and alsa-tools-firmware (firmware for sound cards that load it, with
 #   fxload), PipeWire's SOFA spatial audio filter, the CAPS LADSPA plugins (EasyEffects and
@@ -202,9 +201,8 @@ test -s /usr/share/vulkan/icd.d/radeon_icd.i686.json \
   || { echo "32-bit Vulkan driver missing"; exit 1; }
 
 # Tuning Bazzite has (files/scripts/fedora-tuning.sh sets the rest up), from Fedora:
-# vkBasalt (Vulkan post-processing layer, off unless ENABLE_VKBASALT=1) and python3-pyinotify
-# (for ds-inhibit, the DualSense touchpad fix in files/ds-inhibit)
-dnf_install vkBasalt python3-pyinotify
+# vkBasalt (Vulkan post-processing layer, off unless ENABLE_VKBASALT=1).
+dnf_install vkBasalt
 
 # From Terra (Fyra Labs, which builds Bazzite's copies), because Fedora doesn't package them:
 # - umu-launcher: umu-run, which Spark Games uses to start Windows games with Proton
@@ -311,9 +309,8 @@ test -e /usr/lib64/libfreerdp-shadow3.so.3
 test -e /usr/lib64/libwlroots-0.20.so
 
 # The Spark session (files/spark-shell): the shell draws its panel, wallpaper and launcher as
-# layer-shell surfaces (gtk4-layer-shell) from PyGObject. ddcutil sets the brightness of
-# monitors that have no backlight device (the OSD keys).
-dnf_install gtk4-layer-shell python3-gobject gtk4 ddcutil
+# layer-shell surfaces (gtk4-layer-shell) from PyGObject.
+dnf_install gtk4-layer-shell python3-gobject gtk4
 rpm -q gtk4-layer-shell python3-gobject
 test -e /usr/lib64/libgtk4-layer-shell.so.0
 

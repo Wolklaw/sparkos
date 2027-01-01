@@ -650,6 +650,8 @@ class PlaytimeTests(unittest.TestCase):
         def sleep(seconds):
             clock.sleep(seconds)
             looks['n'] += 1
+            if looks['n'] > 40:
+                raise AssertionError('track() kept alive by sibling --track helper')
             path = os.path.join(proc, '500')
             if looks['n'] == 3:                 # the game appears on the third look
                 os.makedirs(path)
@@ -682,6 +684,288 @@ class PlaytimeTests(unittest.TestCase):
                 'watch_dir': os.path.join(self.tmp, 'Nothing')}
         self.assertIsNone(launch.track(spec, proc=os.path.join(self.tmp, 'proc'), poll=10,
                                        appear=60, clock=clock, sleep=clock.sleep))
+
+    def test_running_from_ignores_other_track_helpers(self):
+        proc = os.path.join(self.tmp, 'proc-helpers')
+        game_dir = os.path.join(self.tmp, 'Games', 'Hades')
+        payload = json.dumps({'key': 'steam:1145360', 'watch_dir': game_dir}).encode()
+        for pid, cmd in (
+            ('20', b'/usr/bin/python3\0/opt/spark-games/spark_games.py\0--track\0' + payload + b'\0'),
+            ('21', b'/usr/bin/spark-games\0--track\0' + payload + b'\0'),
+            ('22', b'/usr/bin/python3\0-m\0sparkgames\0--track\0' + payload + b'\0'),
+        ):
+            os.makedirs(os.path.join(proc, pid))
+            with open(os.path.join(proc, pid, 'cmdline'), 'wb') as f:
+                f.write(cmd)
+        self.assertFalse(launch.running_from(game_dir, proc))
+        self.assertFalse(launch.RunningFrom(game_dir, proc)())
+        # A real game that happens to take a --track flag is still detected.
+        os.makedirs(os.path.join(proc, '23'))
+        with open(os.path.join(proc, '23', 'cmdline'), 'wb') as f:
+            f.write(game_dir.encode() + b'/racer\0--track\0monza\0')
+        self.assertTrue(launch.running_from(game_dir, proc))
+
+    def test_track_ignores_sibling_track_helper_and_records_playtime(self):
+        proc = os.path.join(self.tmp, 'proc-sibling')
+        os.makedirs(proc)
+        game_dir = os.path.join(self.tmp, 'Hades')
+        payload = json.dumps({'key': 'steam:9', 'watch_dir': game_dir}).encode()
+        os.makedirs(os.path.join(proc, '400'))
+        with open(os.path.join(proc, '400', 'cmdline'), 'wb') as f:
+            f.write(b'/usr/bin/python3\0/usr/lib/spark-games/spark_games.py\0--track\0' + payload + b'\0')
+        clock = FakeClock()
+        looks = {'n': 0}
+
+        def sleep(seconds):
+            clock.sleep(seconds)
+            looks['n'] += 1
+            if looks['n'] > 40:
+                raise AssertionError('track() kept alive by sibling --track helper')
+            path = os.path.join(proc, '500')
+            if looks['n'] == 2:
+                os.makedirs(path)
+                with open(os.path.join(path, 'cmdline'), 'wb') as f:
+                    f.write(game_dir.encode() + b'/game\0')
+            elif looks['n'] == 10:
+                shutil.rmtree(path)
+
+        spec = {'key': 'steam:9', 'title': 'H', 'argv': [sys.executable, '-c', 'pass'],
+                'watch_dir': game_dir}
+        session = launch.track(spec, proc=proc, poll=10, appear=60, clock=clock, sleep=sleep)
+        self.assertIsNotNone(session)
+        self.assertEqual(session['end'] - session['start'], 70)
+
+
+class SteamRetryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix='spark-games-steam-retry-')
+        self.proc = os.path.join(self.tmp, 'proc')
+        os.makedirs(self.proc)
+        self.game_dir = os.path.join(self.tmp, 'Games', 'Portal2')
+        self.log_path = os.path.join(self.tmp, 'console_log.txt')
+        if os.path.exists(launch.playtime_path()):
+            os.remove(launch.playtime_path())
+        if os.path.exists(launch.notice_path()):
+            os.remove(launch.notice_path())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+        if os.path.exists(launch.notice_path()):
+            os.remove(launch.notice_path())
+
+    def _put_proc(self, pid, cmdline):
+        path = os.path.join(self.proc, str(pid))
+        os.makedirs(path, exist_ok=True)
+        with open(os.path.join(path, 'cmdline'), 'wb') as f:
+            f.write(cmdline)
+
+    def _fake_popen(self, launches):
+        class FakeProc:
+            def __init__(self, pid):
+                self.pid = pid
+
+            def poll(self):
+                return 0
+
+        def popen(argv, **kw):
+            launches.append(list(argv))
+            return FakeProc(9000 + len(launches))
+
+        return popen
+
+    def test_steam_plan_carries_steam_metadata_only_when_installed(self):
+        installed_fp = Game(key='steam:620', title='Portal 2', source='steam',
+                            install_dir=self.game_dir, store_id='620', installed=True,
+                            launch={'appid': '620', 'flatpak': True})
+        p = launch.plan(installed_fp, which=fake_which('flatpak'))
+        self.assertEqual(p.steam, {'appid': '620', 'flatpak': True})
+
+        installed_nat = Game(key='steam:620', title='Portal 2', source='steam',
+                             install_dir=self.game_dir, store_id='620', installed=True,
+                             launch={'appid': '620', 'flatpak': False})
+        p2 = launch.plan(installed_nat, which=fake_which('steam'))
+        self.assertEqual(p2.steam, {'appid': '620', 'flatpak': False})
+
+        uninstalled = Game(key='steam:620', title='Portal 2', source='steam',
+                           store_id='620', installed=False,
+                           launch={'appid': '620', 'flatpak': True})
+        p3 = launch.plan(uninstalled, which=fake_which('flatpak'))
+        self.assertEqual(p3.steam, {})
+
+    def test_steam_running_detection(self):
+        self.assertFalse(launch.steam_running(self.proc))
+        # A --track helper or flatpak wrapper is not a running Steam client.
+        self._put_proc(10, b'/usr/bin/python3\0spark_games.py\0--track\0{"argv":["flatpak","run","com.valvesoftware.Steam","steam://rungameid/620"]}\0')
+        self._put_proc(11, b'/usr/bin/flatpak\0run\0com.valvesoftware.Steam\0steam://rungameid/620\0')
+        self.assertFalse(launch.steam_running(self.proc))
+        # Steam client process.
+        self._put_proc(12, b'/home/u/.local/share/Steam/ubuntu12_32/steam\0-silent\0')
+        self.assertTrue(launch.steam_running(self.proc))
+        shutil.rmtree(os.path.join(self.proc, '12'))
+        self._put_proc(13, b'/home/u/.local/share/Steam/ubuntu12_64/steamwebhelper\0')
+        self.assertTrue(launch.steam_running(self.proc))
+
+    def test_steam_console_log_paths(self):
+        home = os.path.join(self.tmp, 'home')
+        self.assertIsNone(launch.steam_console_log(True, home))
+        self.assertIsNone(launch.steam_console_log(False, home))
+        fp_log = os.path.join(home, '.var', 'app', 'com.valvesoftware.Steam',
+                              '.local', 'share', 'Steam', 'logs', 'console_log.txt')
+        os.makedirs(os.path.dirname(fp_log), exist_ok=True)
+        open(fp_log, 'w').close()
+        self.assertEqual(launch.steam_console_log(True, home), fp_log)
+        self.assertIsNone(launch.steam_console_log(False, home))
+
+        nat_log = os.path.join(home, '.local', 'share', 'Steam', 'logs', 'console_log.txt')
+        os.makedirs(os.path.dirname(nat_log), exist_ok=True)
+        open(nat_log, 'w').close()
+        self.assertEqual(launch.steam_console_log(False, home), nat_log)
+
+    def test_steam_log_ack_from_offset(self):
+        with open(self.log_path, 'w', encoding='utf-8') as f:
+            f.write('GameAction [AppID 620, ActionID 1] : LaunchApp\n')
+        offset = os.path.getsize(self.log_path)
+        self.assertFalse(launch.steam_log_seen(self.log_path, offset, '620'))
+        with open(self.log_path, 'a', encoding='utf-8') as f:
+            f.write('GameAction [AppID 6200, ActionID 2] : LaunchApp\n')
+            f.write('ExecuteSteamURL: "steam://rungameid/6200"\n')
+        self.assertFalse(launch.steam_log_seen(self.log_path, offset, '620'))
+        with open(self.log_path, 'a', encoding='utf-8') as f:
+            f.write('ExecuteSteamURL: "steam://rungameid/620"\n')
+        self.assertTrue(launch.steam_log_seen(self.log_path, offset, '620'))
+
+        offset2 = os.path.getsize(self.log_path)
+        self.assertFalse(launch.steam_log_seen(self.log_path, offset2, '620'))
+        with open(self.log_path, 'a', encoding='utf-8') as f:
+            f.write('GameAction [AppID 620, ActionID 3] : LaunchApp changed task\n')
+        self.assertTrue(launch.steam_log_seen(self.log_path, offset2, '620'))
+
+    def test_track_steam_resends_twice_logs_misses_and_notifies(self):
+        self._put_proc(12, b'/home/u/.local/share/Steam/ubuntu12_32/steam\0-silent\0')
+        with open(self.log_path, 'w', encoding='utf-8') as f:
+            f.write('GameAction [AppID 620, ActionID 1] : old launch\n')
+        clock = FakeClock()
+        launches, told = [], []
+        spec = {
+            'key': 'steam:620', 'title': 'Portal 2',
+            'argv': ['flatpak', 'run', 'com.valvesoftware.Steam', 'steam://rungameid/620'],
+            'watch_dir': self.game_dir,
+            'steam': {'appid': '620', 'flatpak': True},
+        }
+        with mock.patch('sparkgames.launch.subprocess.Popen', side_effect=self._fake_popen(launches)), \
+             self.assertLogs('spark-games', level='WARNING') as logs:
+            res = launch.track(spec, proc=self.proc, poll=10, appear=200,
+                               clock=clock, sleep=clock.sleep,
+                               steam_log=self.log_path, tell=told.append)
+        self.assertIsNone(res)
+        # 1 initial send + 2 resends = 3 total attempts.
+        self.assertEqual(len(launches), 3)
+        self.assertEqual(told, ["Steam didn't respond. Press Play in Steam."])
+        # Every miss (3 total) is logged with timestamp, appid, and attempt.
+        miss_logs = [m for m in logs.output if '620' in m and 'attempt' in m]
+        self.assertEqual(len(miss_logs), 3)
+        for i, line in enumerate(miss_logs, 1):
+            self.assertIn(f'attempt={i}/3', line)
+            self.assertIn('time=', line)
+        # French translation also exists.
+        self.assertIn('steam_no_response', strings.FR)
+        self.assertTrue(strings.FR['steam_no_response'])
+
+    def test_track_steam_stops_resending_when_log_acknowledges(self):
+        self._put_proc(12, b'/home/u/.local/share/Steam/ubuntu12_32/steam\0-silent\0')
+        open(self.log_path, 'w', encoding='utf-8').close()
+        clock = FakeClock()
+        launches, told = [], []
+
+        def sleep(seconds):
+            clock.sleep(seconds)
+            if len(launches) == 2:
+                with open(self.log_path, 'a', encoding='utf-8') as f:
+                    f.write('GameAction [AppID 620, ActionID 9] : LaunchApp\n')
+
+        spec = {
+            'key': 'steam:620', 'title': 'Portal 2',
+            'argv': ['flatpak', 'run', 'com.valvesoftware.Steam', 'steam://rungameid/620'],
+            'watch_dir': self.game_dir,
+            'steam': {'appid': '620', 'flatpak': True},
+        }
+        with mock.patch('sparkgames.launch.subprocess.Popen', side_effect=self._fake_popen(launches)):
+            launch.track(spec, proc=self.proc, poll=10, appear=200,
+                         clock=clock, sleep=sleep,
+                         steam_log=self.log_path, tell=told.append)
+        self.assertEqual(len(launches), 2)
+        self.assertEqual(told, [])
+
+    def test_track_steam_no_resend_on_cold_start(self):
+        open(self.log_path, 'w', encoding='utf-8').close()
+        clock = FakeClock()
+        launches, told = [], []
+        spec = {
+            'key': 'steam:620', 'title': 'Portal 2',
+            'argv': ['flatpak', 'run', 'com.valvesoftware.Steam', 'steam://rungameid/620'],
+            'watch_dir': self.game_dir,
+            'steam': {'appid': '620', 'flatpak': True},
+        }
+        with mock.patch('sparkgames.launch.subprocess.Popen', side_effect=self._fake_popen(launches)):
+            launch.track(spec, proc=self.proc, poll=10, appear=200,
+                         clock=clock, sleep=clock.sleep,
+                         steam_log=self.log_path, tell=told.append)
+        self.assertEqual(len(launches), 1)
+        self.assertEqual(told, [])
+
+    def test_track_steam_no_resend_when_log_missing(self):
+        self._put_proc(12, b'/home/u/.local/share/Steam/ubuntu12_32/steam\0-silent\0')
+        clock = FakeClock()
+        launches, told = [], []
+        spec = {
+            'key': 'steam:620', 'title': 'Portal 2',
+            'argv': ['flatpak', 'run', 'com.valvesoftware.Steam', 'steam://rungameid/620'],
+            'watch_dir': self.game_dir,
+            'steam': {'appid': '620', 'flatpak': True},
+        }
+        with mock.patch('sparkgames.launch.subprocess.Popen', side_effect=self._fake_popen(launches)):
+            launch.track(spec, proc=self.proc, poll=10, appear=200,
+                         clock=clock, sleep=clock.sleep,
+                         steam_log='', tell=told.append)
+        self.assertEqual(len(launches), 1)
+        self.assertEqual(told, [])
+
+    def test_track_steam_no_resend_when_game_already_running(self):
+        self._put_proc(12, b'/home/u/.local/share/Steam/ubuntu12_32/steam\0-silent\0')
+        self._put_proc(500, self.game_dir.encode() + b'/portal2_linux\0')
+        open(self.log_path, 'w', encoding='utf-8').close()
+        clock = FakeClock()
+        launches, told = [], []
+        looks = {'n': 0}
+
+        def sleep(seconds):
+            clock.sleep(seconds)
+            looks['n'] += 1
+            if looks['n'] == 6:
+                shutil.rmtree(os.path.join(self.proc, '500'))
+
+        spec = {
+            'key': 'steam:620', 'title': 'Portal 2',
+            'argv': ['flatpak', 'run', 'com.valvesoftware.Steam', 'steam://rungameid/620'],
+            'watch_dir': self.game_dir,
+            'steam': {'appid': '620', 'flatpak': True},
+        }
+        with mock.patch('sparkgames.launch.subprocess.Popen', side_effect=self._fake_popen(launches)):
+            session = launch.track(spec, proc=self.proc, poll=10, appear=200,
+                                   clock=clock, sleep=sleep,
+                                   steam_log=self.log_path, tell=told.append)
+        self.assertEqual(len(launches), 1)
+        self.assertEqual(told, [])
+        self.assertIsNotNone(session)
+
+    def test_launch_notice_round_trip_and_stale(self):
+        self.assertIsNone(launch.consume_notice(now=1000))
+        launch.write_notice('steam:620', "Steam didn't respond. Press Play in Steam.", now=1000)
+        self.assertEqual(launch.consume_notice(now=1010),
+                         "Steam didn't respond. Press Play in Steam.")
+        self.assertIsNone(launch.consume_notice(now=1011))
+        launch.write_notice('steam:620', "Old message", now=1000)
+        self.assertIsNone(launch.consume_notice(max_age=300, now=1500))
 
 
 # ─── Anti-cheat, covers, metadata ─────────────────────────────

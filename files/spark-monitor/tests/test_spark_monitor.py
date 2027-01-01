@@ -8,10 +8,12 @@ running a game). They run anywhere, Windows included. End task tests start real 
 and need Linux. UI tests need a display (on CI: xvfb-run).
 """
 
+import errno
 import io
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -19,6 +21,7 @@ import threading
 import time
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP_DIR = os.path.dirname(HERE)
@@ -389,6 +392,74 @@ class ProcessTests(FixtureCase):
         self.assertTrue(p.protected_pid(1))
         self.assertFalse(p.protected_pid(2100))
 
+    def _add_fake_proc(self, pid, comm, ppid, cgroup, uid=1000, cmdline=None):
+        folder = os.path.join(self.root, 'proc', str(pid))
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, 'stat'), 'w', encoding='utf-8') as f:
+            f.write(f'{pid} ({comm}) S {ppid} {pid} {pid} 0 -1 4194304 '
+                    f'0 0 0 0 10 5 0 0 20 0 1 0 {1000 + pid} 10000 100 ' + '0 ' * 28 + '\n')
+        with open(os.path.join(folder, 'statm'), 'w', encoding='utf-8') as f:
+            f.write('1000 500 200 0 0 0 0\n')
+        with open(os.path.join(folder, 'status'), 'w', encoding='utf-8') as f:
+            f.write(f'Name:\t{comm}\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n')
+        with open(os.path.join(folder, 'cgroup'), 'w', encoding='utf-8') as f:
+            f.write(f'0::{cgroup}\n')
+        with open(os.path.join(folder, 'cmdline'), 'wb') as f:
+            f.write((cmdline or comm).encode('utf-8') + b'\0')
+
+    def test_session_scope_splits_apps_from_session_infrastructure(self):
+        cg = '/user.slice/user-1000.slice/session-2.scope'
+        # Spark compositor and shell live in session-2.scope alongside user apps they launch
+        self._add_fake_proc(7100, 'spark-composit', 1150, cg, cmdline='/usr/bin/spark-compositor')
+        self._add_fake_proc(7101, 'spark-shell', 7100, cg, cmdline='/usr/bin/spark-shell')
+        self._add_fake_proc(7200, 'my-game', 7101, cg, cmdline='/usr/bin/my-game')
+        self._add_fake_proc(7201, 'my-game-worker', 7200, cg, cmdline='/usr/bin/my-game --worker')
+        p = self.two_samples()
+        self.assertTrue(p.protected_pid(1150))
+        self.assertTrue(p.protected_pid(7100))
+        self.assertTrue(p.protected_pid(7101))
+        self.assertFalse(p.protected_pid(7200))
+        self.assertFalse(p.protected_pid(7201))
+        game_group = p.groups[p.procs[7200].group]
+        self.assertTrue(game_group.endable)
+        self.assertEqual(sorted(game_group.pids), [7200, 7201])
+        # Session infrastructure stays in Login session (SYSTEM, not endable)
+        sess_group = p.groups[p.procs[7100].group]
+        self.assertFalse(sess_group.endable)
+        self.assertIn(7100, sess_group.pids)
+        self.assertIn(7101, sess_group.pids)
+        self.assertNotIn(7200, sess_group.pids)
+
+    def test_session_scope_child_desktop_app_gets_own_row(self):
+        cg = '/user.slice/user-1000.slice/session-2.scope'
+        # A chat/terminal app in session-2.scope launches Firefox (which has a desktop entry)
+        self._add_fake_proc(7100, 'spark-composit', 1150, cg, cmdline='/usr/bin/spark-compositor')
+        self._add_fake_proc(7101, 'spark-shell', 7100, cg, cmdline='/usr/bin/spark-shell')
+        self._add_fake_proc(7200, 'my-launcher', 7101, cg, cmdline='/usr/bin/my-launcher')
+        self._add_fake_proc(7201, 'my-launcher-hlp', 7200, cg, cmdline='/usr/bin/my-launcher --hlp')
+        self._add_fake_proc(7300, 'firefox', 7200, cg, cmdline='/usr/bin/firefox')
+        self._add_fake_proc(7301, 'Web Content', 7300, cg, cmdline='/usr/lib/firefox/firefox -contentproc')
+        p = self.two_samples()
+        launcher_group = p.groups[p.procs[7200].group]
+        firefox_group = p.groups[p.procs[7300].group]
+        self.assertNotEqual(launcher_group.key, firefox_group.key)
+        self.assertEqual(sorted(launcher_group.pids), [7200, 7201])
+        self.assertEqual(sorted(firefox_group.pids), [7300, 7301])
+        self.assertEqual(firefox_group.section, 'app')
+        self.assertTrue(p.pid_in_other_group(7300, launcher_group.key))
+        self.assertTrue(p.pid_in_other_group(7301, launcher_group.key))
+        self.assertFalse(p.pid_in_other_group(7201, launcher_group.key))
+
+    def test_group_with_mixed_uids_is_still_mine(self):
+        cg = '/user.slice/user-1000.slice/user@1000.service/app.slice/app-org.mozilla.firefox@5e6f.scope'
+        # A root setuid helper inside Firefox's scope shouldn't disable End task for Firefox
+        self._add_fake_proc(7300, 'helper-root', 2100, cg, uid=0)
+        p = self.two_samples()
+        fx = self.groups_by_name(p)['Firefox']
+        self.assertTrue(fx.mine)
+        # A group where every process belongs to root is still not mine
+        self.assertFalse(self.groups_by_name(p)['NetworkManager'].mine)
+
     def test_steam_library(self):
         lib = SteamLibrary(self.src)
         self.assertEqual(lib.name('1091500'), 'Cyberpunk 2077')
@@ -450,6 +521,369 @@ class EndTaskTests(unittest.TestCase):
         e = Ender(Source('/'), [os.getpid()])
         self.assertEqual(e.pids, [])
         self.assertEqual(e.start(), ENDED)
+
+    def _run_ender_obj(self, e):
+        result = e.start()
+        deadline = time.time() + 10
+        while result == RUNNING and time.time() < deadline:
+            time.sleep(0.05)
+            result = e.poll()
+        return result
+
+    def _pid_alive(self, pid):
+        try:
+            with open(f'/proc/{pid}/stat', 'rb') as f:
+                data = f.read()
+            state = data[data.rfind(b')') + 2:].split()[0]
+            return state != b'Z'
+        except OSError:
+            return False
+
+    def _cleanup_pid(self, pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_ends_whole_tree_when_parent_exits_and_child_ignores_sigterm(self):
+        # Parent exits on SIGTERM, leaving a stubborn child that ignores SIGTERM.
+        parent = subprocess.Popen(
+            [sys.executable, '-c',
+             'import subprocess, sys, time\n'
+             'c = subprocess.Popen([sys.executable, "-c",\n'
+             '    "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); '
+             'print(\'child\', flush=True); time.sleep(60)"], stdout=subprocess.PIPE)\n'
+             'c.stdout.readline()\n'
+             'print(c.pid, flush=True)\n'
+             'time.sleep(60)'],
+            stdout=subprocess.PIPE, start_new_session=True)
+        child_pid = int(parent.stdout.readline().strip())
+        self.addCleanup(self._cleanup_pid, child_pid)
+        self.addCleanup(lambda: parent.poll() is None and parent.kill())
+        self.addCleanup(parent.stdout.close)
+
+        e = Ender(Source('/'), [parent.pid], grace=0.5, tree=True)
+        result = self._run_ender_obj(e)
+        parent.wait(timeout=5)
+        self.assertEqual(result, FORCED)
+        # Give the kernel a brief moment to reap/update /proc
+        for _ in range(20):
+            if not self._pid_alive(child_pid):
+                break
+            time.sleep(0.05)
+        self.assertFalse(self._pid_alive(child_pid), "stubborn child survived End task")
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_child_spawned_on_sigterm_is_caught_and_killed(self):
+        # Parent traps SIGTERM, spawns a stubborn child, then exits immediately.
+        # Set SIG_IGN before spawning so the child inherits SIG_IGN across execve
+        # instead of racing with Ender's SIGTERM during Python interpreter startup.
+        parent = subprocess.Popen(
+            [sys.executable, '-c',
+             'import signal, subprocess, sys, time\n'
+             'def on_term(_s, _f):\n'
+             '    signal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
+             '    c = subprocess.Popen([sys.executable, "-c",\n'
+             '        "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); '
+             'time.sleep(60)"])\n'
+             '    print(c.pid, flush=True)\n'
+             '    sys.exit(0)\n'
+             'signal.signal(signal.SIGTERM, on_term)\n'
+             'print("ready", flush=True)\n'
+             'time.sleep(60)'],
+            stdout=subprocess.PIPE, start_new_session=True)
+        self.assertEqual(parent.stdout.readline().strip(), b'ready')
+        self.addCleanup(lambda: parent.poll() is None and parent.kill())
+        self.addCleanup(parent.stdout.close)
+
+        e = Ender(Source('/'), [parent.pid], grace=0.5, tree=True)
+        result = self._run_ender_obj(e)
+        line = parent.stdout.readline().strip()
+        child_pid = int(line) if line else None
+        if child_pid:
+            self.addCleanup(self._cleanup_pid, child_pid)
+        parent.wait(timeout=5)
+        self.assertIsNotNone(child_pid)
+        self.assertEqual(result, FORCED)
+        for _ in range(20):
+            if not self._pid_alive(child_pid):
+                break
+            time.sleep(0.05)
+        self.assertFalse(self._pid_alive(child_pid), "child spawned on SIGTERM survived")
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_reparented_grandchild_in_process_group_is_killed(self):
+        # Root spawns a middle process that spawns a grandchild and exits, so the grandchild
+        # is reparented to PID 1/subreaper while remaining in root's process group.
+        root = subprocess.Popen(
+            [sys.executable, '-c',
+             'import subprocess, sys, time\n'
+             'mid = subprocess.Popen([sys.executable, "-c",\n'
+             '    "import subprocess, sys; "\n'
+             '    "g = subprocess.Popen([sys.executable, \'-c\', \'import time; time.sleep(60)\']); "\n'
+             '    "print(g.pid, flush=True)"], stdout=subprocess.PIPE)\n'
+             'gpid = int(mid.stdout.readline().strip())\n'
+             'mid.wait()\n'
+             'print(gpid, flush=True)\n'
+             'time.sleep(60)'],
+            stdout=subprocess.PIPE, start_new_session=True)
+        grandchild_pid = int(root.stdout.readline().strip())
+        self.addCleanup(self._cleanup_pid, grandchild_pid)
+        self.addCleanup(lambda: root.poll() is None and root.kill())
+        self.addCleanup(root.stdout.close)
+
+        e = Ender(Source('/'), [root.pid], grace=0.5, tree=True)
+        result = self._run_ender_obj(e)
+        root.wait(timeout=5)
+        self.assertIn(result, (ENDED, FORCED))
+        for _ in range(20):
+            if not self._pid_alive(grandchild_pid):
+                break
+            time.sleep(0.05)
+        self.assertFalse(self._pid_alive(grandchild_pid), "reparented grandchild survived")
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_never_kills_shared_process_group_siblings(self):
+        # Two siblings sharing our process group: ending one must not touch the other.
+        a = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+        b = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+        self.addCleanup(lambda: a.poll() is None and a.kill())
+        self.addCleanup(lambda: b.poll() is None and b.kill())
+
+        e = Ender(Source('/'), [a.pid], grace=0.5, tree=True)
+        result = self._run_ender_obj(e)
+        a.wait(timeout=5)
+        self.assertEqual(result, ENDED)
+        self.assertIsNone(b.poll(), "sibling in shared process group was killed!")
+        b.kill()
+        b.wait(timeout=5)
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_pid_reuse_with_expected_start_time_is_not_signalled(self):
+        child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+        self.addCleanup(lambda: child.poll() is None and child.kill())
+        e = Ender(Source('/'), [child.pid], grace=0.5, starts={child.pid: 1})
+        result = self._run_ender_obj(e)
+        self.assertEqual(result, ENDED)
+        self.assertIsNone(child.poll(), "reused PID with wrong start time was signalled!")
+        child.kill()
+        child.wait(timeout=5)
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_permission_denied_reports_failed(self):
+        # Never signal a process we did not start: simulate EPERM on our own throwaway child.
+        child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+        self.addCleanup(lambda: child.poll() is None and child.kill())
+        with mock.patch('os.pidfd_open', side_effect=PermissionError(errno.EPERM, 'denied')), \
+             mock.patch('sparkmonitor.ender._start_time', return_value=None):
+            e = Ender(Source('/'), [child.pid], grace=0.5)
+            result = self._run_ender_obj(e)
+        self.assertEqual(result, FAILED)
+        self.assertIsNone(child.poll())
+        child.kill()
+        child.wait(timeout=5)
+
+    def test_safe_cgroup_filter(self):
+        from sparkmonitor.ender import _is_safe_cgroup
+        u = '/user.slice/user-1000.slice/user@1000.service'
+        self.assertTrue(_is_safe_cgroup(u + '/app.slice/app-flatpak-com.valvesoftware.Steam-3000.scope'))
+        self.assertTrue(_is_safe_cgroup(u + '/app.slice/app-org.mozilla.firefox@5e6f.scope'))
+        self.assertFalse(_is_safe_cgroup(''))
+        self.assertFalse(_is_safe_cgroup('/'))
+        self.assertFalse(_is_safe_cgroup('/init.scope'))
+        self.assertFalse(_is_safe_cgroup('/user.slice/user-1000.slice/session-2.scope'))
+        self.assertFalse(_is_safe_cgroup(u + '/init.scope'))
+        self.assertFalse(_is_safe_cgroup(u + '/session.slice/spark-compositor.service'))
+        self.assertFalse(_is_safe_cgroup(u + '/session.slice/spark-shell.service'))
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_protected_descendant_is_skipped_when_not_explicitly_requested(self):
+        # Parent spawns a child; mark child as protected -> parent ends, child is untouched.
+        parent = subprocess.Popen(
+            [sys.executable, '-c',
+             'import subprocess, sys, time\n'
+             'c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])\n'
+             'print(c.pid, flush=True)\n'
+             'time.sleep(60)'],
+            stdout=subprocess.PIPE, start_new_session=True)
+        child_pid = int(parent.stdout.readline().strip())
+        self.addCleanup(self._cleanup_pid, child_pid)
+        self.addCleanup(lambda: parent.poll() is None and parent.kill())
+        self.addCleanup(parent.stdout.close)
+
+        e = Ender(Source('/'), [parent.pid], grace=0.5, tree=True,
+                  protected=lambda pid: pid == child_pid)
+        result = self._run_ender_obj(e)
+        parent.wait(timeout=5)
+        self.assertEqual(result, ENDED)
+        self.assertTrue(self._pid_alive(child_pid), "protected descendant was signalled!")
+        self._cleanup_pid(child_pid)
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_never_kills_descendant_in_different_app_scope(self):
+        # Opener in app-discord.scope spawns a browser in app-org.mozilla.firefox.scope
+        # (which itself has a worker child). Ending opener must not touch browser or its worker,
+        # including on SIGKILL escalation.
+        opener = subprocess.Popen(
+            [sys.executable, '-c',
+             'import signal, subprocess, sys, time\n'
+             'signal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
+             'b = subprocess.Popen([sys.executable, "-c",\n'
+             '    "import subprocess, sys, time; "\n'
+             '    "w = subprocess.Popen([sys.executable, \'-c\', \'import time; time.sleep(60)\']); "\n'
+             '    "print(w.pid, flush=True); time.sleep(60)"], stdout=subprocess.PIPE)\n'
+             'wpid = int(b.stdout.readline().strip())\n'
+             'print(f"{b.pid} {wpid}", flush=True)\n'
+             'time.sleep(60)'],
+            stdout=subprocess.PIPE, start_new_session=True)
+        browser_pid, worker_pid = map(int, opener.stdout.readline().strip().split())
+        self.addCleanup(self._cleanup_pid, worker_pid)
+        self.addCleanup(self._cleanup_pid, browser_pid)
+        self.addCleanup(lambda: opener.poll() is None and opener.kill())
+        self.addCleanup(opener.stdout.close)
+
+        u = '/user.slice/user-1000.slice/user@1000.service/app.slice'
+        cgroups = {
+            opener.pid: u + '/app-discord@1111.scope',
+            browser_pid: u + '/app-org.mozilla.firefox@2222.scope',
+            worker_pid: u + '/app-org.mozilla.firefox@2222.scope',
+        }
+        with mock.patch('sparkmonitor.ender._proc_cgroup',
+                        side_effect=lambda _src, pid: cgroups.get(pid, '')):
+            e = Ender(Source('/'), [opener.pid], grace=0.3, tree=True)
+            result = self._run_ender_obj(e)
+        opener.wait(timeout=5)
+        self.assertEqual(result, FORCED)
+        self.assertTrue(self._pid_alive(browser_pid), "browser in different app scope was killed!")
+        self.assertTrue(self._pid_alive(worker_pid), "browser worker in different app scope was killed!")
+        self._cleanup_pid(worker_pid)
+        self._cleanup_pid(browser_pid)
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_never_kills_excluded_child_app_or_cgroup_kill_when_other_app_present(self):
+        # Opener in session-N.scope (or Steam with a game in the same cgroup) spawns a child
+        # that is its own row in Apps (exclude(pid) == True). The child and its worker must
+        # survive through SIGKILL escalation, and cgroup.kill must not be used.
+        opener = subprocess.Popen(
+            [sys.executable, '-c',
+             'import signal, subprocess, sys, time\n'
+             'signal.signal(signal.SIGTERM, signal.SIG_IGN)\n'
+             'g = subprocess.Popen([sys.executable, "-c",\n'
+             '    "import subprocess, sys, time; "\n'
+             '    "w = subprocess.Popen([sys.executable, \'-c\', \'import time; time.sleep(60)\']); "\n'
+             '    "print(w.pid, flush=True); time.sleep(60)"], stdout=subprocess.PIPE)\n'
+             'wpid = int(g.stdout.readline().strip())\n'
+             'print(f"{g.pid} {wpid}", flush=True)\n'
+             'time.sleep(60)'],
+            stdout=subprocess.PIPE, start_new_session=True)
+        game_pid, worker_pid = map(int, opener.stdout.readline().strip().split())
+        self.addCleanup(self._cleanup_pid, worker_pid)
+        self.addCleanup(self._cleanup_pid, game_pid)
+        self.addCleanup(lambda: opener.poll() is None and opener.kill())
+        self.addCleanup(opener.stdout.close)
+
+        cg = '/user.slice/user-1000.slice/user@1000.service/app.slice/app-flatpak-com.valvesoftware.Steam-3000.scope'
+        kill_writes = []
+        real_open = os.open
+
+        def fake_open(path, *args, **kwargs):
+            if str(path).endswith('cgroup.kill'):
+                kill_writes.append(path)
+                raise OSError(errno.ENOENT, 'mock')
+            return real_open(path, *args, **kwargs)
+
+        with mock.patch('sparkmonitor.ender._cgroup_pids',
+                        return_value=[opener.pid, game_pid, worker_pid]), \
+             mock.patch('sparkmonitor.ender._proc_cgroup', return_value=cg), \
+             mock.patch('os.open', side_effect=fake_open):
+            e = Ender(Source('/'), [opener.pid], grace=0.3, tree=True, cgroup=cg,
+                      exclude=lambda pid: pid == game_pid)
+            result = self._run_ender_obj(e)
+        opener.wait(timeout=5)
+        self.assertEqual(result, FORCED)
+        self.assertEqual(kill_writes, [], "cgroup.kill must not run when another app shares the cgroup")
+        self.assertTrue(self._pid_alive(game_pid), "excluded child app was killed!")
+        self.assertTrue(self._pid_alive(worker_pid), "worker of excluded child app was killed!")
+        self._cleanup_pid(worker_pid)
+        self._cleanup_pid(game_pid)
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_details_end_process_tree_crosses_app_scopes_but_not_protected(self):
+        # Details 'End process tree' (cross_apps=True) ends descendants even in another app
+        # scope, but still never crosses into protected processes or their children.
+        root = subprocess.Popen(
+            [sys.executable, '-c',
+             'import subprocess, sys, time\n'
+             'c = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])\n'
+             'p = subprocess.Popen([sys.executable, "-c",\n'
+             '    "import subprocess, sys, time; "\n'
+             '    "k = subprocess.Popen([sys.executable, \'-c\', \'import time; time.sleep(60)\']); "\n'
+             '    "print(k.pid, flush=True); time.sleep(60)"], stdout=subprocess.PIPE)\n'
+             'kpid = int(p.stdout.readline().strip())\n'
+             'print(f"{c.pid} {p.pid} {kpid}", flush=True)\n'
+             'time.sleep(60)'],
+            stdout=subprocess.PIPE, start_new_session=True)
+        child_pid, prot_pid, prot_kid_pid = map(int, root.stdout.readline().strip().split())
+        self.addCleanup(self._cleanup_pid, prot_kid_pid)
+        self.addCleanup(self._cleanup_pid, prot_pid)
+        self.addCleanup(self._cleanup_pid, child_pid)
+        self.addCleanup(lambda: root.poll() is None and root.kill())
+        self.addCleanup(root.stdout.close)
+
+        u = '/user.slice/user-1000.slice/user@1000.service/app.slice'
+        cgroups = {
+            root.pid: u + '/app-discord@1111.scope',
+            child_pid: u + '/app-org.mozilla.firefox@2222.scope',
+            prot_pid: u + '/app-discord@1111.scope',
+            prot_kid_pid: u + '/app-discord@1111.scope',
+        }
+        with mock.patch('sparkmonitor.ender._proc_cgroup',
+                        side_effect=lambda _src, pid: cgroups.get(pid, '')):
+            e = Ender(Source('/'), [root.pid], grace=0.5, tree=True, cross_apps=True,
+                      protected=lambda pid: pid == prot_pid)
+            result = self._run_ender_obj(e)
+        root.wait(timeout=5)
+        self.assertIn(result, (ENDED, FORCED))
+        for _ in range(20):
+            if not self._pid_alive(child_pid):
+                break
+            time.sleep(0.05)
+        self.assertFalse(self._pid_alive(child_pid), "Details tree should end non-protected descendant")
+        self.assertTrue(self._pid_alive(prot_pid), "Details tree must not kill protected descendant")
+        self.assertTrue(self._pid_alive(prot_kid_pid), "Details tree must not cross through protected")
+        self._cleanup_pid(prot_kid_pid)
+        self._cleanup_pid(prot_pid)
+
+    @unittest.skipUnless(LINUX, "needs Linux")
+    def test_never_kills_non_descendant_sibling_when_pgrp_leader_is_targeted(self):
+        # Shell/terminal pipeline: A is the process group leader (pgid == A.pid), and sibling B
+        # (not a descendant of A) shares A's process group (pgid == A.pid). Ending A must not
+        # kill B.
+        a = subprocess.Popen(
+            [sys.executable, '-c', 'import time; print("a", flush=True); time.sleep(60)'],
+            stdout=subprocess.PIPE, process_group=0)
+        self.assertEqual(a.stdout.readline().strip(), b'a')
+        self.addCleanup(lambda: a.poll() is None and a.kill())
+        self.addCleanup(a.stdout.close)
+
+        b = subprocess.Popen(
+            [sys.executable, '-c', 'import time; print("b", flush=True); time.sleep(60)'],
+            stdout=subprocess.PIPE, process_group=a.pid)
+        self.assertEqual(b.stdout.readline().strip(), b'b')
+        self.addCleanup(lambda: b.poll() is None and b.kill())
+        self.addCleanup(b.stdout.close)
+
+        self.assertEqual(os.getpgid(a.pid), a.pid)
+        self.assertEqual(os.getpgid(b.pid), a.pid)
+
+        e = Ender(Source('/'), [a.pid], grace=0.5, tree=True)
+        result = self._run_ender_obj(e)
+        a.wait(timeout=5)
+        self.assertEqual(result, ENDED)
+        self.assertIsNone(b.poll(), "non-descendant sibling in targeted leader's pgrp was killed!")
+        b.kill()
+        b.wait(timeout=5)
 
 
 # ─── Startup ──────────────────────────────────────────────────

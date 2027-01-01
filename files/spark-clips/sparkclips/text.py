@@ -14,6 +14,7 @@ EN = {
     'status.service_off': "SERVICE NOT RUNNING",
     'status.saving': "SAVING THE CLIP",
     'status.saved': "SAVED  ·  {name}",
+    'status.saved_incomplete': "SAVED (INCOMPLETE)  ·  {name}",
     'status.trashed': "MOVED TO THE TRASH  ·  {name}",
     'status.trimming': "CUTTING",
     'status.vertical': "MAKING THE VERTICAL VIDEO  ·  {percent}%",
@@ -67,6 +68,7 @@ EN = {
 
     # notification
     'notify.saved': "Clip saved ({seconds} s)",
+    'notify.saved_incomplete': "Clip saved, incomplete ({seconds} s, {missing} missing)",
     'notify.open': "Open",
     'notify.folder': "Show in folder",
 
@@ -196,6 +198,7 @@ EN = {
     'cli.held': "Holding {held} of {keep}, {size} in memory",
     'cli.problem': "Problem: {text}",
     'cli.encoder': "Encoder: {name}, audio: {audio}",
+    'cli.saved_incomplete': "Saved, but incomplete: {missing} buffer piece(s) could not be read.",
 }
 
 FR = {
@@ -208,6 +211,7 @@ FR = {
     'status.service_off': "SERVICE ARRÊTÉ",
     'status.saving': "ENREGISTREMENT DU CLIP",
     'status.saved': "ENREGISTRÉ  ·  {name}",
+    'status.saved_incomplete': "ENREGISTRÉ (INCOMPLET)  ·  {name}",
     'status.trashed': "À LA CORBEILLE  ·  {name}",
     'status.trimming': "DÉCOUPE",
     'status.vertical': "VIDÉO VERTICALE  ·  {percent} %",
@@ -258,6 +262,7 @@ FR = {
     'rec.no_screen': "Le bureau n'a partagé aucun écran.",
 
     'notify.saved': "Clip enregistré ({seconds} s)",
+    'notify.saved_incomplete': "Clip enregistré, incomplet ({seconds} s, {missing} manquant(s))",
     'notify.open': "Ouvrir",
     'notify.folder': "Afficher dans le dossier",
 
@@ -382,6 +387,7 @@ FR = {
     'cli.held': "{held} gardées sur {keep}, {size} en mémoire",
     'cli.problem': "Problème : {text}",
     'cli.encoder': "Encodeur : {name}, audio : {audio}",
+    'cli.saved_incomplete': "Enregistré, mais incomplet : {missing} segment(s) du tampon illisible(s).",
 }
 
 _TABLE = FR if ui_language() == 'fr' else EN

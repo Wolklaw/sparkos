@@ -2,7 +2,7 @@
 # Containerfile step 5. The system tuning Bazzite had that plain Fedora doesn't, as SparkOS's own config. docs/fedora-base.md ("Performance
 # and tuning") lists every Bazzite tweak and why each one is here or left out.
 #
-# Packages for this are installed by build_files/packages.sh: vkBasalt and python3-pyinotify
+# Packages for this are installed by build_files/packages.sh: vkBasalt
 # (Fedora), dmemcg-booster (Terra, build time only).
 # The gaming sysctls (split lock, max_map_count, inotify) are in fedora-gaming.sh.
 set -oue pipefail
@@ -112,8 +112,8 @@ EOS
 # without changing the kernel command line.
 echo 'options bluetooth disable_ertm=1' > /usr/lib/modprobe.d/sparkos-bluetooth.conf
 
-# ds-inhibit (Valve's, from SteamOS): while Steam has a DualShock 4 or DualSense open, its
-# touchpad stops moving the mouse pointer. Copied unchanged into files/ds-inhibit.
+# ds-inhibit (based on Valve's SteamOS script): while Steam has a DualShock 4 or DualSense open,
+# its touchpad stops moving the mouse pointer. Its inotify monitoring uses Python's stdlib/ctypes.
 install -m 0755 "$SRC/ds-inhibit/ds-inhibit" /usr/bin/ds-inhibit
 install -m 0644 "$SRC/ds-inhibit/ds-inhibit.service" /usr/lib/systemd/system/ds-inhibit.service
 install -Dm 0644 -t /usr/share/licenses/sparkos-ds-inhibit "$SRC/ds-inhibit/LICENSE" "$SRC/ds-inhibit/SOURCE"
@@ -126,8 +126,8 @@ systemctl enable dmemcg-booster-system.service
 systemctl --global enable dmemcg-booster-user.service
 
 # Fail the build if the tuning layer is incomplete
-rpm -q vkBasalt python3-pyinotify dmemcg-booster
-python3 -c 'import pyinotify'
+rpm -q vkBasalt dmemcg-booster
+python3 -c 'import ctypes, select, struct'
 for f in /usr/lib/sysctl.d/75-sparkos-network.conf /usr/lib/udev/rules.d/60-sparkos-io-scheduler.rules \
   /usr/lib/systemd/zram-generator.conf.d/50-sparkos.conf /usr/lib/sysctl.d/72-sparkos-zram.conf \
   /usr/lib/tmpfiles.d/sparkos-btrfs-reclaim.conf \

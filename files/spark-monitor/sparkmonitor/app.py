@@ -405,7 +405,13 @@ class App:
 
     # — End task —
     def end_processes(self, name: str, pids: List[int],
-                      more: Optional[Callable[[], List[int]]] = None):
+                      more: Optional[Callable[[], List[int]]] = None,
+                      tree: bool = False,
+                      cgroup: Optional[str] = None,
+                      starts: Optional[Dict[int, int]] = None,
+                      protected: Optional[Callable[[int], bool]] = None,
+                      exclude: Optional[Callable[[int], bool]] = None,
+                      cross_apps: bool = False):
         if self.ending is not None:
             return
         if not self.src.can_signal():
@@ -413,8 +419,13 @@ class App:
             self.glitch.now(self.title, strong=True)
             return
         log.info("end task: %s, pids %s", name, pids[:50])
-        self.ending = Ender(self.src, pids, grace=END_GRACE_S, more=more)
+        self.ending = Ender(self.src, pids, grace=END_GRACE_S, more=more,
+                            tree=tree, cgroup=cgroup, starts=starts, protected=protected,
+                            exclude=exclude, cross_apps=cross_apps)
         self.ending.start()
+        view = self.views.get(self.tab)
+        if view is not None and hasattr(view, 'selection_changed'):
+            view.selection_changed()
         self.set_status(t('end.ending', name=name.upper()), 'gold', hold_ms=60000)
         self.glitch.now(self.title)
         self._poll_end(name)
@@ -474,6 +485,9 @@ class App:
         return None
 
     def close(self):
+        if self.ending is not None:
+            self.ending.close()
+            self.ending = None
         for view in self.views.values():
             if hasattr(view, 'shutdown'):
                 view.shutdown()

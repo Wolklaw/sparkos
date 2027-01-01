@@ -408,7 +408,11 @@ class App:
         if reply and reply.get('ok'):
             self.last_seen = f"{reply.get('path')}|{reply.get('at')}"
             self.event(self.live, strong=True)
-            self.set_status('status.saved', name=os.path.basename(reply['path']))
+            if reply.get('incomplete'):
+                self.set_status('status.saved_incomplete', 'gold',
+                                name=os.path.basename(reply['path']))
+            else:
+                self.set_status('status.saved', name=os.path.basename(reply['path']))
             self.refresh_library(force=True)
             self.selected = reply['path']
             self.mark_selected()

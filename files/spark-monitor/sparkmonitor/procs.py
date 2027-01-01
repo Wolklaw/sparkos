@@ -35,8 +35,8 @@ PROTECTED = re.compile(
     r'dbus|xdg-desktop-portal|xdg-document-portal|xdg-permission|'
     r'pipewire|wireplumber|systemd|at-spi|gvfs|xwayland|polkit)', re.I)
 PROTECTED_COMM = re.compile(
-    r'^(systemd|spark-composit|spark-shell|spark-session|greetd|'
-    r'Xwayland|dbus-broker|dbus-daemon|pipewire|wireplumber)', re.I)
+    r'^(systemd|spark-composit|spark-shell|spark-session|spark-wl-sessio|'
+    r'spark-wl-startu|greetd|Xwayland|dbus-broker|dbus-daemon|pipewire|wireplumber)', re.I)
 
 STEAM_IDS = ('steam', 'com.valvesoftware.steam', 'valve-steam')
 
@@ -80,12 +80,13 @@ class Group:
     desktop_id: Optional[str] = None
     icon: Optional[str] = None
     unit: str = ""
+    cgroup: str = ""
     pids: List[int] = field(default_factory=list)
     cpu: float = 0.0
     mem: int = 0
     disk: float = 0.0
     gpu: Optional[float] = None
-    mine: bool = True              # all its processes are yours (so you may end them)
+    mine: bool = True              # at least one of its processes is yours (so you may end it)
 
     @property
     def endable(self) -> bool:
@@ -399,6 +400,32 @@ class ProcSampler:
         return len(names) + 1
 
     # — grouping —
+    def _session_app_root(self, p: Proc, session_cg: str) -> Optional[Proc]:
+        """For a non-protected process inside a login session scope, walk up to the root
+        process of the app launched inside that session (stopping at protected session
+        infrastructure like spark-compositor or spark-shell, or at a distinct desktop app)."""
+        if p.pid == 1 or PROTECTED_COMM.match(p.comm):
+            return None
+        root = p
+        seen = {p.pid}
+        q = self.procs.get(p.ppid)
+        for _ in range(32):
+            if q is None or q.pid in seen or q.kthread:
+                break
+            seen.add(q.pid)
+            if not q.cgroup or not (q.cgroup == session_cg or q.cgroup.startswith(session_cg + '/')):
+                break
+            if q.pid == 1 or PROTECTED_COMM.match(q.comm):
+                break
+            root_entry = self.desktop.lookup_comm(root.comm)
+            if root_entry and not root_entry.no_display:
+                q_entry = self.desktop.lookup_comm(q.comm)
+                if not q_entry or q_entry.id != root_entry.id:
+                    break
+            root = q
+            q = self.procs.get(q.ppid)
+        return root
+
     def _group(self) -> None:
         groups: Dict[str, Group] = {}
         procs = self.procs
@@ -407,29 +434,49 @@ class ProcSampler:
                 continue
             key, section, name, did, unit = classify(p.cgroup, self.desktop) \
                 if p.cgroup else ("", BACKGROUND, "", None, "")
+            cgroup = ""
             if not key:
                 # not started by a systemd session (containers, other init systems)
                 key, section, name, did, unit = f'pid:{p.pid}', BACKGROUND, p.comm, None, ""
                 if PROTECTED_COMM.match(p.comm) or p.pid == 1:
                     section = SYSTEM
+            elif unit and re.fullmatch(r'session-\w+\.scope', unit):
+                # SparkOS launches non-Flatpak apps inside session-N.scope alongside the
+                # compositor and shell. Keep session infrastructure in Login session (SYSTEM),
+                # and split user app trees into their own endable rows.
+                root = self._session_app_root(p, key)
+                if root is not None:
+                    entry = self.desktop.lookup_comm(root.comm)
+                    if entry and not entry.no_display:
+                        key, section, name, did, unit = (
+                            f'session:{root.pid}', APP, entry.name, entry.id, "")
+                    else:
+                        label = "Spark Monitor" if root.pid == self.self_pid else root.comm
+                        key, section, name, did, unit = (
+                            f'session:{root.pid}', BACKGROUND, label, None, "")
             elif did and did.lower() in STEAM_IDS:
                 appid = self._steam_app(p)
                 if appid:
                     key, section, name = f'{key}:game:{appid}', APP, self.steam.name(appid)
+                else:
+                    cgroup = key
+            else:
+                cgroup = key
             p.group = key
             g = groups.get(key)
             if g is None:
                 entry = self.desktop.lookup(did) if did else None
                 g = groups[key] = Group(key=key, section=section, name=name, desktop_id=did,
-                                        icon=entry.icon if entry else None, unit=unit)
+                                        icon=entry.icon if entry else None, unit=unit,
+                                        cgroup=cgroup, mine=False)
             g.pids.append(p.pid)
             g.cpu += p.cpu
             g.mem += p.mem
             g.disk += p.disk
             if p.gpu_fds:
                 g.gpu = (g.gpu or 0.0) + p.gpu
-            if p.uid != self.src.uid:
-                g.mine = False
+            if p.uid == self.src.uid:
+                g.mine = True
         for g in groups.values():
             g.cpu = min(100.0, g.cpu)
             if g.gpu is not None:
@@ -464,8 +511,9 @@ class ProcSampler:
         g = self.groups.get(key)
         return g.section if g else None
 
-    def children(self, pid: int) -> List[int]:
-        """The PID and everything it started, deepest first."""
+    def children(self, pid: int, skip_protected: bool = False) -> List[int]:
+        """The PID and everything it started, deepest first.
+        When skip_protected is True, never crosses into protected descendants."""
         kids: Dict[int, List[int]] = {}
         for p in self.procs.values():
             kids.setdefault(p.ppid, []).append(p.pid)
@@ -473,6 +521,8 @@ class ProcSampler:
 
         def walk(q: int, depth: int = 0):
             if depth > 64:
+                return
+            if skip_protected and q != pid and self.protected_pid(q):
                 return
             for c in kids.get(q, []):
                 walk(c, depth + 1)
@@ -483,6 +533,16 @@ class ProcSampler:
     def group_pids(self, key: str) -> List[int]:
         g = self.groups.get(key)
         return list(g.pids) if g else []
+
+    def pid_in_other_group(self, pid: int, group_key: str) -> bool:
+        """True if pid is known to belong to a different group/row than group_key."""
+        p = self.procs.get(pid)
+        if p is None or not p.group:
+            return False
+        return p.group != group_key
+
+    def pid_starts(self, pids: Iterable[int]) -> Dict[int, int]:
+        return {pid: self.procs[pid].start for pid in pids if pid in self.procs}
 
     def totals(self) -> Tuple[int, int]:
         return len(self.procs) - self.kernel_threads, self.kernel_threads
