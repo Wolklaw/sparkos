@@ -141,7 +141,7 @@ try:
     check(wait_log(r"mapped layer surface namespace=wallpaper layer=0"), "layer-shell client mapped (swaybg)")
 
     # 4. xdg-shell client
-    start(["foot", "--app-id=spark-test", "--title=xdg-test", "sleep", "60"])
+    start(["foot", "--app-id=spark-test", "--title=xdg-test", "sleep", "120"])
     check(wait_log(r"mapped xdg window app_id=spark-test title=xdg-test"), "xdg-shell client mapped (foot)")
 
     # 5. XWayland client
@@ -154,6 +154,31 @@ try:
         xt.wait(10)
         time.sleep(2)
         check(comp.poll() is None, "compositor survives an X11 window closing")
+        # an X11 window that leaves while minimized (Wine, a fullscreen game changing mode) comes
+        # back shown, so it must not still say it is minimized (Warcraft III drew its title bar
+        # on a black screen)
+        state_out = os.path.join(work, "remap-state.txt")
+        rm = start(["python3", "-c",
+            "import subprocess, tkinter\n"
+            "r = tkinter.Tk(); r.title('x11-remap'); r.geometry('200x100')\n"
+            "def state():\n"
+            "    return subprocess.run(['xprop', '-name', 'x11-remap', 'WM_STATE', '_NET_WM_STATE'],\n"
+            "                          capture_output=True, text=True).stdout\n"
+            "def done():\n"
+            f"    open({state_out!r}, 'w').write(state())\n"
+            "r.after(1500, r.iconify)\n"
+            "r.after(3000, r.withdraw)\n"
+            "r.after(4500, r.deiconify)\n"
+            "r.after(6000, done)\n"
+            "r.mainloop()\n"])
+        for _ in range(100):
+            if os.path.exists(state_out) and os.path.getsize(state_out):
+                break
+            time.sleep(0.2)
+        got = open(state_out).read() if os.path.exists(state_out) else ""
+        check("window state: Normal" in got and "_NET_WM_STATE_HIDDEN" not in got,
+              f"X11 window shown again after leaving minimized is not minimized ({got.split()})")
+        rm.terminate(); rm.wait(10); time.sleep(1)
         # an X11 menu (override-redirect, like a Tk drop-down in Spark Settings) that is clicked,
         # then closed, then the active window closes: the click put the menu in the window list,
         # and the next close walked into the freed menu and crashed the session

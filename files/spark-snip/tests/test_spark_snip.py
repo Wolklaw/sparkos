@@ -93,6 +93,11 @@ class LogicTests(unittest.TestCase):
         self.assertEqual(crop.bottom, 1080 - 20 - 150)
         whole = recorder.crop_for(mon.box, mon)
         self.assertEqual((whole.left, whole.top, whole.right, whole.bottom), (0, 0, 0, 0))
+        self.assertFalse(whole.is_cropped)
+        # odd offsets are snapped to even pixels for 4:2:0 chroma alignment
+        odd = recorder.crop_for((2601, 203, 2901, 353), mon)
+        self.assertEqual((odd.left % 2, odd.top % 2, odd.width % 2, odd.height % 2), (0, 0, 0, 0))
+        self.assertTrue(odd.is_cropped)
 
     def test_pipeline_with_audio(self):
         crop = recorder.Crop(1920, 1080, 40, 20, 300, 150)
@@ -101,10 +106,12 @@ class LogicTests(unittest.TestCase):
                                          [['pulsesrc'], ['pulsesrc', 'device=x.monitor']],
                                          '/tmp/out.mp4')
         line = ' '.join(tokens)
+        self.assertIn('videorate max-rate=30', line)
         self.assertIn('video/x-raw,width=1920,height=1080', line)
         self.assertIn('videocrop left=40 top=20 right=1580 bottom=910', line)
         self.assertIn('x264enc', line)
-        self.assertIn('h264parse ! queue ! mux.', line)
+        self.assertIn('h264parse config-interval=-1 ! queue ! mux.', line)
+        self.assertIn('audiomixer name=amix force-live=true latency=100000000 ignore-inactive-pads=true', line)
         self.assertEqual(line.count('! amix.'), 2)
         self.assertIn('opusenc bitrate=128000 ! queue ! mux.', line)
         self.assertTrue(line.endswith(
@@ -112,6 +119,45 @@ class LogicTests(unittest.TestCase):
         aac = ' '.join(recorder.build_pipeline(['videotestsrc'], crop, enc, [['pulsesrc']],
                                                '/tmp/out.mp4', ('fdkaacenc', 'bitrate=192000')))
         self.assertIn('fdkaacenc bitrate=192000 ! queue ! mux.', aac)
+
+    def test_gpu_dmabuf_and_shm_pipelines(self):
+        gpu = recorder.ENCODERS[0]
+        full = recorder.Crop(2560, 1440, 0, 0, 2560, 1440)
+        dmabuf_src = recorder.portal_source(9, 42, dmabuf=True)
+        self.assertIn('video/x-raw(memory:DMABuf),format=DMA_DRM,max-framerate=30/1',
+                      ' '.join(dmabuf_src))
+        # Full-screen DMABuf: zero-copy GPU path, no videorate or videocrop
+        full_line = ' '.join(recorder.build_pipeline(dmabuf_src, full, gpu, [], '/tmp/full.mp4',
+                                                     dmabuf=True, scale=False))
+        self.assertNotIn('videorate', full_line)
+        self.assertNotIn('videocrop', full_line)
+        self.assertIn('vapostproc ! video/x-raw(memory:VAMemory),format=NV12,width=2560,height=1440',
+                      full_line)
+        self.assertIn('leaky=downstream', full_line)
+        self.assertIn('b-frames=0', full_line)
+
+        # Cropped DMABuf: GPU converts to NV12 first, then videocrop
+        cropped = recorder.Crop(2560, 1440, 40, 20, 1280, 720)
+        crop_line = ' '.join(recorder.build_pipeline(dmabuf_src, cropped, gpu, [], '/tmp/crop.mp4',
+                                                     dmabuf=True, scale=False))
+        self.assertIn('vapostproc ! video/x-raw,format=NV12,width=2560,height=1440 ! videocrop',
+                      crop_line)
+
+        # Cropped SHM fallback at native size: videorate -> videocrop -> vapostproc(VAMemory)
+        shm_src = recorder.portal_source(9, 42, dmabuf=False)
+        self.assertNotIn('always-copy', ' '.join(shm_src))
+        shm_line = ' '.join(recorder.build_pipeline(shm_src, cropped, gpu, [], '/tmp/shm.mp4',
+                                                    dmabuf=False, scale=False))
+        self.assertIn('videorate max-rate=30 ! videocrop', shm_line)
+        self.assertIn('vapostproc ! video/x-raw(memory:VAMemory),format=NV12', shm_line)
+
+    def test_audio_sources_do_not_provide_clock(self):
+        with mock.patch.object(recorder.shutil, 'which', return_value=None):
+            srcs = recorder.audio_sources(mic=True, sound=True)
+        self.assertEqual(len(srcs), 2)
+        for src in srcs:
+            self.assertIn('provide-clock=false', src)
+            self.assertIn('buffer-time=200000', src)
 
     def test_has_video_reads_mp4_boxes(self):
         import struct
@@ -262,6 +308,58 @@ class RecordingFailureTests(unittest.TestCase):
     def test_reason_is_the_error_not_a_warning(self):
         self.rec._stderr.insert(0, '0:00:00.2 ERROR pipewiresrc stream error: no more buffers')
         self.assertIn('ERROR pipewiresrc', self.rec._reason())
+
+    def test_stop_during_starting_cancels_cleanly(self):
+        r_fd, w_fd = os.pipe()
+        os.close(w_fd)
+        self.rec.stream = recorder.PortalStream(r_fd, 42, {}, '/s', None)
+        self.rec._stream_fd = r_fd
+        self.rec.state = 'starting'
+        finished = []
+        self.rec.stop(lambda: finished.append(True))
+        deadline = time.monotonic() + 5
+        while not finished and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(self.rec.state, 'cancelled')
+        self.assertIsNone(self.rec._stream_fd)
+        # calling _cleanup a second time must not raise or double-close
+        self.rec._cleanup()
+
+    def test_dmabuf_stall_falls_back_to_shm(self):
+        r_fd, w_fd = os.pipe()
+        os.close(w_fd)
+        gpu, sw = recorder.ENCODERS[0], recorder.ENCODERS[1]
+        self.rec.stream = recorder.PortalStream(r_fd, 42, {'size': (2560, 1440)}, '/s', None)
+        self.rec._stream_fd = r_fd
+        self.rec._attempts = [(gpu, False), (sw, False)]
+        self.rec.encoder = gpu
+        self.rec.using_dmabuf = True
+        self.rec.process = self._sleeper()
+        self.rec.state = 'recording'
+        self.rec.launched_at = time.monotonic() - recorder.NO_FRAMES_AFTER - 1
+        fake_proc = self._sleeper()
+        try:
+            with mock.patch.object(recorder.subprocess, 'Popen', return_value=fake_proc):
+                self.assertEqual(self.rec.poll(), 'recording')
+            self.assertFalse(self.rec.using_dmabuf)
+            self.assertEqual(self.rec.encoder, gpu)
+            self.assertIs(self.rec.process, fake_proc)
+        finally:
+            fake_proc.kill()
+            fake_proc.wait()
+            self.rec._cleanup()
+
+    def test_launch_oserror_fails_without_raising(self):
+        r_fd, w_fd = os.pipe()
+        os.close(w_fd)
+        self.rec.stream = recorder.PortalStream(r_fd, 42, {'size': (2560, 1440)}, '/s', None)
+        self.rec._stream_fd = r_fd
+        self.rec._attempts = [(recorder.ENCODERS[1], False)]
+        self.rec.state = 'starting'
+        with mock.patch.object(recorder.subprocess, 'Popen', side_effect=OSError("no gst")):
+            self.assertEqual(self.rec.poll(), 'failed')
+        self.assertIn('no gst', self.rec.error)
+        self.assertIsNone(self.rec._stream_fd)
 
 
 class CaptureLogicTests(unittest.TestCase):

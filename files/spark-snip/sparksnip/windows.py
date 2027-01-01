@@ -462,20 +462,28 @@ class RecordFrame:
 
     THICK = 2
 
-    def __init__(self, root: tk.Misc, region: Box):
+    def __init__(self, root: tk.Misc, region: Box, monitor: Optional[Monitor] = None):
         x0, y0, x1, y1 = region
         t = self.THICK
         self.windows = []
+        mx0 = monitor.x if monitor else -10**9
+        my0 = monitor.y if monitor else -10**9
+        mx1 = (monitor.x + monitor.w) if monitor else 10**9
+        my1 = (monitor.y + monitor.h) if monitor else 10**9
         for x, y, w, h, key in ((x0 - t, y0 - t, x1 - x0 + 2 * t, t, "ch_a"),
                                 (x0 - t, y1, x1 - x0 + 2 * t, t, "ch_b"),
                                 (x0 - t, y0, t, y1 - y0, "ch_a"),
                                 (x1, y0, t, y1 - y0, "ch_b")):
+            cx0, cy0 = max(mx0, x), max(my0, y)
+            cx1, cy1 = min(mx1, x + w), min(my1, y + h)
+            if cx1 <= cx0 or cy1 <= cy0:
+                continue
             win = tk.Toplevel(root)
             win.overrideredirect(True)
             # the two channels with glitch on, the accent alone with it off
             follow(win, lambda win=win, key=key: win.configure(
                 bg=T[key] if T.glitch else T["accent"]))
-            win.geometry(f"{max(1, w)}x{max(1, h)}+{x}+{y}")
+            win.geometry(f"{cx1 - cx0}x{cy1 - cy0}+{cx0}+{cy0}")
             try:
                 win.attributes('-topmost', True)
             except tk.TclError:

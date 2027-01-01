@@ -572,7 +572,9 @@ def job_args(kind: str, store: str, app: str, target: str) -> List[str]:
     if store == 'epic':
         if kind == 'install':
             return ['install', app, '--base-path', os.path.dirname(target), '-y',
-                    '--platform', 'Windows']
+                    # a game with optional packs (Fortnite) asks which ones, and there is
+                    # nobody to answer: take the required files only
+                    '--platform', 'Windows', '--skip-sdl']
         if kind == 'update':
             return ['install', app, '--update-only', '-y']
         return ['install', app, '--repair', '-y']

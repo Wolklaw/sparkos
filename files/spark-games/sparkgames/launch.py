@@ -103,6 +103,13 @@ def plan(game: Game, options: Optional[Dict[str, Any]] = None,
         from . import stores
         return stores.plan(game, options, which)
 
+    if game.launcher == 'epicapp':
+        from . import egl
+        program = egl.program(which)
+        if not program:
+            raise LaunchError('missing_program', 'Epic Games Launcher')
+        return Plan([program, str(info['egl'])], watch_dir=game.install_dir)
+
     if game.launcher == 'heroic':
         if not which('xdg-open'):
             raise LaunchError('missing_program', 'xdg-open')

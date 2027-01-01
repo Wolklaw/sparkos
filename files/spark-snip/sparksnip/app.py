@@ -471,7 +471,12 @@ class App:
             self.open_popup(selection.image, selection.monitor).show_error(
                 t('fail.record'), t('fail.folder', folder=folder, error=exc))
             return
-        stem = os.path.join(folder, datetime.now().strftime("SparkSnip_%Y-%m-%d_%H-%M-%S"))
+        base = os.path.join(folder, datetime.now().strftime("SparkSnip_%Y-%m-%d_%H-%M-%S"))
+        stem = base
+        suffix = 2
+        while any(os.path.exists(f"{stem}.{ext}") for ext in ('mp4', 'webm')):
+            stem = f"{base}_{suffix}"
+            suffix += 1
         tokens = self.config.get("screencast_tokens")
         token = tokens.get(selection.monitor.name) if isinstance(tokens, dict) else None
         recording = Recording(selection.monitor, selection.region, stem,
@@ -525,7 +530,8 @@ class App:
         self._beat += 1
         if state == 'recording':
             if self.rec_frame is None:
-                self.rec_frame = RecordFrame(self.root, self.rec_selection.region)
+                self.rec_frame = RecordFrame(self.root, self.rec_selection.region,
+                                             self.rec_selection.monitor)
             if self._beat % 2 == 0:
                 self.rec_bar.recording(rec.elapsed())
                 elapsed = int(rec.elapsed())
